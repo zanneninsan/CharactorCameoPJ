@@ -16,6 +16,10 @@
       }
     ]
   },
+  "visualGuide": {
+    "primary": "assets/yuzu3men.png",
+    "settings": ["外見・通常衣装", "特徴"]
+  },
   "theme": {
     "primary": "#38bdf8",
     "secondary": "#f97316",

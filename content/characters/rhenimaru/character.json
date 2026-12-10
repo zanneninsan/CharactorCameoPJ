@@ -16,6 +16,10 @@
       }
     ]
   },
+  "visualGuide": {
+    "primary": "assets/rhenimaru-reference.png",
+    "settings": ["外見・通常衣装", "チャームポイント"]
+  },
   "theme": {
     "primary": "#ff5d00",
     "secondary": "#479355",

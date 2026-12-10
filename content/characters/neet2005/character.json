@@ -16,6 +16,10 @@
       }
     ]
   },
+  "visualGuide": {
+    "primary": "assets/three-view.jpg",
+    "settings": ["外見", "ヘルメット"]
+  },
   "theme": {
     "primary": "#FF8A3D",
     "secondary": "#1F3B34",

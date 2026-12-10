@@ -16,6 +16,10 @@
       }
     ]
   },
+  "visualGuide": {
+    "primary": "assets/plain-three-view.png",
+    "settings": ["外見", "衣装"]
+  },
   "theme": {
     "primary": "#d4a72c",
     "secondary": "#ffffff",

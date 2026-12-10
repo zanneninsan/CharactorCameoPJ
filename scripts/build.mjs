@@ -878,6 +878,22 @@ function validateCharacter(character, filePath) {
       throw new Error(`${filePath}: siteIntroduction.questions must contain question and answer pairs.`);
     }
   }
+
+  const guide = character.visualGuide;
+  if (guide !== undefined) {
+    const references = character.visualReferences ?? [];
+    if (!guide?.primary || !references.some((item) => item.source !== "google-drive" && item.path === guide.primary)) {
+      throw new Error(`${filePath}: visualGuide.primary must refer to a base visual reference.`);
+    }
+    if (!Array.isArray(guide.settings) || !guide.settings.length || new Set(guide.settings).size !== guide.settings.length) {
+      throw new Error(`${filePath}: visualGuide.settings must be a non-empty list of unique titles.`);
+    }
+    for (const title of guide.settings) {
+      if (!character.settings.some((item) => item.title === title && item.status === "official")) {
+        throw new Error(`${filePath}: visualGuide references missing or unofficial setting: ${title}`);
+      }
+    }
+  }
 }
 
 function siteSummary(character) {
@@ -9653,6 +9669,39 @@ function timelineImageCaption(item) {
   return timelineImageData(item)?.caption ?? "";
 }
 
+function renderVisualGuide(character, references) {
+  const guide = character.visualGuide;
+  if (!guide) return "";
+  const historyPath = guide.primary.split("/").map(encodeURIComponent).join("/");
+  const historyUrl = `${sourceRepoUrl}/commits/main/content/characters/${character.id}/${historyPath}`;
+  const notes = guide.settings.map((title) =>
+    character.settings.find((item) => item.status === "official" && item.title === title)
+  );
+  return `
+    <div class="visual-guide">
+      ${references.length > 1 ? `
+        <nav aria-label="資料を拡大して見る">
+          ${references.map((item) => `
+            <a href="./${escapeHtml(visualReferenceLargePath(item.path))}" data-reference-shortcut
+              target="_blank" rel="noopener noreferrer">${escapeHtml(item.label)}</a>
+          `).join("")}
+        </nav>` : ""}
+      <details>
+        <summary>作画メモ</summary>
+        <dl>
+          ${notes.map((item) => `
+            <dt>${escapeHtml(item.title)}</dt>
+            <dd>${escapeHtml(item.body)}</dd>
+          `).join("")}
+        </dl>
+        <a href="${escapeHtml(historyUrl)}" target="_blank" rel="noopener noreferrer">
+          ${escapeHtml(references[0].label)}の変更履歴（GitHub）
+        </a>
+      </details>
+    </div>
+  `;
+}
+
 function renderVisualReferences(character) {
   if (!Array.isArray(character.visualReferences) || character.visualReferences.length === 0) {
     return "";
@@ -9660,18 +9709,23 @@ function renderVisualReferences(character) {
 
   const baseReferences = character.visualReferences.filter((item) => item.source !== "google-drive");
   const driveReferences = character.visualReferences.filter((item) => item.source === "google-drive");
+  if (character.visualGuide) {
+    const primaryIndex = baseReferences.findIndex((item) => item.path === character.visualGuide.primary);
+    if (primaryIndex > 0) baseReferences.unshift(...baseReferences.splice(primaryIndex, 1));
+  }
 
   return `
     <section class="panel wide visual-references" id="visual">
       <p class="eyebrow">🎀 Visual Reference</p>
       ${renderSectionHeading("visual")}
+      ${renderVisualGuide(character, baseReferences)}
       ${baseReferences.length > 0 ? `
         <div class="visual-carousel" data-visual-carousel>
-          <div class="visual-carousel-toolbar">
+          ${character.id === "zannenin" && baseReferences.length > 1 ? `<div class="visual-carousel-toolbar">
             <button type="button" data-visual-prev aria-label="前の資料">←</button>
             <span data-visual-count>1 / ${baseReferences.length}</span>
             <button type="button" data-visual-next aria-label="次の資料">→</button>
-          </div>
+          </div>` : ""}
           <div class="visual-carousel-viewport" data-visual-viewport>
             <div class="visual-base">
               ${baseReferences.map((item) => renderVisualReferenceCard(item)).join("")}
@@ -10534,20 +10588,24 @@ function renderClientScript() {
       if (event.key === "ArrowRight") showNext();
     });
 
-    lightboxLinks.forEach((link, index) => {
+    for (const link of document.querySelectorAll("[data-lightbox-image], [data-reference-shortcut]")) {
       link.addEventListener("click", (event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
           return;
         }
+        const target = link.hasAttribute("data-reference-shortcut")
+          ? lightboxLinks.find((image) => image.href === link.href)
+          : link;
+        if (!target) return;
         event.preventDefault();
-        const group = link.dataset.lightboxGroup;
+        const group = target.dataset.lightboxGroup;
         activeLightboxLinks = group
           ? lightboxLinks.filter((candidate) => candidate.dataset.lightboxGroup === group)
           : lightboxLinks;
-        showImageAt(activeLightboxLinks.indexOf(link));
+        showImageAt(activeLightboxLinks.indexOf(target));
         modal.showModal();
       });
-    });
+    }
   }
 
   for (const gallery of document.querySelectorAll("[data-progressive-gallery]")) {
@@ -10597,7 +10655,7 @@ function renderClientScript() {
     const previous = carousel.querySelector("[data-visual-prev]");
     const next = carousel.querySelector("[data-visual-next]");
     const count = carousel.querySelector("[data-visual-count]");
-    if (!viewport || cards.length < 2) continue;
+    if (!viewport || !previous || !next || cards.length < 2) continue;
 
     const update = () => {
       const index = Math.round(viewport.scrollLeft / Math.max(viewport.clientWidth, 1));
@@ -11529,6 +11587,56 @@ h3 {
 .site-intro summary:focus-visible { outline: 3px solid currentColor; }
 .site-intro summary:hover { text-decoration: underline; }
 .site-intro details p { padding: 0 16px 16px; }
+
+.visual-guide {
+  margin: 0 0 18px;
+  color: #22212a;
+  overflow-wrap: anywhere;
+}
+.visual-guide nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.visual-guide nav a,
+.visual-guide details {
+  color: inherit;
+  background: white;
+  border: 1px solid color-mix(in srgb, var(--theme-primary) 28%, #ddd);
+  border-radius: 10px;
+}
+.visual-guide nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: .9rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.visual-guide nav a:hover,
+.visual-guide nav a:focus-visible {
+  background: color-mix(in srgb, var(--theme-primary) 10%, white);
+  text-decoration: underline;
+}
+.visual-guide summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  font-weight: 800;
+}
+.visual-guide dl {
+  margin: 0 16px;
+  line-height: 1.8;
+}
+.visual-guide dt { font-weight: 700; }
+.visual-guide dd { margin: 0 0 12px; }
+.visual-guide details a {
+  display: inline-block;
+  margin: 0 16px 16px;
+  color: inherit;
+  text-decoration: underline;
+}
 
 .visual-base {
   display: grid;

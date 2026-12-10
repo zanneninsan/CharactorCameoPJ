@@ -16,6 +16,10 @@
       }
     ]
   },
+  "visualGuide": {
+    "primary": "assets/character-sheet-01.png",
+    "settings": ["外見・服装", "装備・ギア"]
+  },
   "theme": {
     "primary": "#6A5CFF",
     "secondary": "#0D1220",

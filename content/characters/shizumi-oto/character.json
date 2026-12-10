@@ -16,6 +16,10 @@
       }
     ]
   },
+  "visualGuide": {
+    "primary": "assets/visual-reference.png",
+    "settings": ["外見・衣装", "モチーフ"]
+  },
   "theme": {
     "primary": "#3CB9F8",
     "secondary": "#F56CB8",

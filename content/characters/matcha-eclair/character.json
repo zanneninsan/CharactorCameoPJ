@@ -16,6 +16,10 @@
       }
     ]
   },
+  "visualGuide": {
+    "primary": "assets/matcha-eclair-reference.png",
+    "settings": ["外見・配色", "通常衣装"]
+  },
   "theme": {
     "primary": "#6c7a3a",
     "secondary": "#8a5a3b",
