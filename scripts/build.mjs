@@ -866,6 +866,24 @@ function validateCharacter(character, filePath) {
       throw new Error(`${filePath}: ${key} must be an array.`);
     }
   }
+
+  const intro = character.siteIntroduction;
+  if (intro !== undefined) {
+    const hasText = (value) => typeof value === "string" && value.trim().length > 0;
+    if (!hasText(intro?.greeting)) {
+      throw new Error(`${filePath}: siteIntroduction.greeting must be non-empty text.`);
+    }
+    if (intro.questions !== undefined && (!Array.isArray(intro.questions) ||
+        intro.questions.some((item) => !hasText(item?.question) || !hasText(item?.answer)))) {
+      throw new Error(`${filePath}: siteIntroduction.questions must contain question and answer pairs.`);
+    }
+  }
+}
+
+function siteSummary(character) {
+  return character.summary === "未定義" && character.siteIntroduction
+    ? character.siteIntroduction.greeting
+    : character.summary;
 }
 
 function renderIndex(characters) {
@@ -908,7 +926,7 @@ function renderIndex(characters) {
               <article class="character-card">
                 ${renderCharacterCardMedia(character)}
                 <h3><a href="./${escapeHtml(character.id)}/">${escapeHtml(character.displayName)}</a></h3>
-                <p>${escapeHtml(character.summary)}</p>
+                <p>${escapeHtml(siteSummary(character))}</p>
                 <div class="links">
                   <a href="./${escapeHtml(character.id)}/">公式サイト</a>
                   <a href="./prompts/${escapeHtml(character.id)}/agent.md">Agent</a>
@@ -990,7 +1008,7 @@ function renderCharacter(character) {
 
   return htmlPage({
     title: character.displayName,
-    description: character.summary,
+    description: siteSummary(character),
     urlPath: `${character.id}/`,
     imagePath: `${character.id}/assets/generated/ogp.png`,
     type: "profile",
@@ -1007,13 +1025,14 @@ function renderCharacter(character) {
             <a class="back-link" href="../">公式設定アーカイブ</a>
             <p class="eyebrow">✨ Official Profile</p>
             <h1>${escapeHtml(character.displayName)}</h1>
-            ${character.catchphrase ? `<p class="catchphrase">${escapeHtml(character.catchphrase)}</p>` : ""}
-            <p class="lead">${escapeHtml(character.summary)}</p>
+            ${character.catchphrase && character.catchphrase !== "未定義" ? `<p class="catchphrase">${escapeHtml(character.catchphrase)}</p>` : ""}
+            ${character.summary !== "未定義" ? `<p class="lead">${escapeHtml(character.summary)}</p>` : ""}
             ${pageOverride.heroDetails ?? renderHeroFacts(character)}
             ${pageOverride.heroAfterDetails ?? ""}
           </div>
         </section>
         ${pageOverride.afterHero ?? ""}
+        ${renderSiteIntroduction(character)}
         ${renderPageMenu(character)}
         <div class="shell content-layout">
           ${renderOfficialLinks(character)}
@@ -2499,7 +2518,7 @@ function renderZanneninCharacter(character) {
               <h2>気品と悪戯が、<br>同じ顔をしている。</h2>
             </div>
             <div class="zn-intro-copy">
-              <p>${escapeHtml(character.summary)}</p>
+              ${renderSiteIntroduction(character) || `<p>${escapeHtml(character.summary)}</p>`}
               <dl class="zn-quick-facts">
                 ${profileFacts.map(([key, value]) => `<div><dt>${escapeHtml(key)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}
               </dl>
@@ -9400,6 +9419,28 @@ function renderBrandBanner(character) {
   `;
 }
 
+function renderSiteIntroduction({ displayName, siteIntroduction }) {
+  if (!siteIntroduction) return "";
+  const { greeting, questions = [] } = siteIntroduction;
+  return `
+    <section class="site-intro" aria-label="${escapeHtml(displayName)}の自己紹介" id="greeting">
+      <div class="site-intro-message">
+        <h2>${escapeHtml(displayName)}からひとこと</h2>
+        <p>${escapeHtml(greeting)}</p>
+      </div>
+      ${questions.length ? `
+        <div class="site-intro-questions">
+          ${questions.map(({ question, answer }) => `
+            <details>
+              <summary>${escapeHtml(question)}</summary>
+              <p>${escapeHtml(answer)}</p>
+            </details>
+          `).join("")}
+        </div>` : ""}
+    </section>
+  `;
+}
+
 function renderHeroFacts(character) {
   const keys = ["年齢", "身長", "好きな食べ物", "チャームポイント"];
   const facts = keys
@@ -9421,6 +9462,7 @@ function renderHeroFacts(character) {
 
 function renderPageMenu(character) {
   const items = [
+    ["greeting", "自己紹介"],
     ["links", sectionLabels.links.en],
     ["visual", "Visual"],
     ["videos", sectionLabels.videos.en],
@@ -9435,6 +9477,7 @@ function renderPageMenu(character) {
   ];
 
   const visibleItems = items.filter(([id]) => {
+    if (id === "greeting") return Boolean(character.siteIntroduction);
     if (id === "links") {
       return hasItems(character.links) || hasItems(character.contentLinks);
     }
@@ -10270,14 +10313,14 @@ function characterStructuredData(character, urlPath) {
     "@context": "https://schema.org",
     "@type": "ProfilePage",
     name: character.displayName,
-    description: character.summary,
+    description: siteSummary(character),
     url: absoluteUrl(urlPath),
     inLanguage: "ja",
     image: absoluteUrl(`${character.id}/assets/generated/ogp.png`),
     about: {
       "@type": "Thing",
       name: character.displayName,
-      description: character.summary,
+      description: siteSummary(character),
       image: absoluteUrl(`${character.id}/assets/generated/ogp.png`),
       sameAs
     },
@@ -11399,6 +11442,93 @@ h3 {
   align-items: start;
   gap: 16px;
 }
+
+.site-intro {
+  scroll-margin-top: 1.5rem;
+  --intro-tint: color-mix(in srgb, var(--theme-primary) 9%, white);
+  --intro-ink: color-mix(in srgb, var(--theme-primary) 46%, #141420);
+  width: min(1120px, 92%);
+  margin: clamp(20px, 4vw, 48px) auto;
+  display: grid;
+  align-items: center;
+  gap: 18px 4%;
+  padding: clamp(18px, 3vw, 36px);
+  background: var(--intro-tint);
+  border-radius: 22px;
+  color: var(--intro-ink);
+  overflow-wrap: anywhere;
+  line-break: strict;
+}
+@media (min-width: 860px) {
+  .site-intro:has(.site-intro-questions) {
+    grid-template-columns: 1.25fr 1fr;
+  }
+}
+.zn-intro-copy .site-intro {
+  width: 100%;
+  grid-template-columns: 1fr;
+  margin: 0 0 24px;
+  border-radius: 0;
+  border-top: 4px solid var(--theme-secondary);
+  --intro-tint: #fff8e7;
+}
+.site-intro .site-intro-message h2 {
+  margin: 0 0 10px;
+  font-weight: 800;
+  line-height: 1.6;
+  font-size: .92rem;
+  letter-spacing: .04em;
+  color: inherit;
+}
+.site-intro-message h2::before {
+  content: "";
+  display: inline-block;
+  width: .72em;
+  height: .72em;
+  margin-right: .55em;
+  background: var(--theme-primary);
+  border-radius: 50%;
+}
+.site-intro p {
+  margin: 0;
+  color: inherit;
+  line-height: 1.85;
+  text-wrap: pretty;
+}
+.site-intro-message p {
+  font-size: clamp(1rem, 1.55vw, 1.23rem);
+  font-weight: 650;
+}
+.site-intro-questions {
+  display: grid;
+  gap: 10px;
+}
+.site-intro details {
+  background: white;
+  border-radius: 14px;
+}
+.site-intro summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 12px 16px;
+  cursor: pointer;
+  font-weight: 700;
+  list-style: none;
+  border-radius: inherit;
+}
+.site-intro summary::-webkit-details-marker { display: none; }
+.site-intro summary::after {
+  content: "+";
+  font: 500 1.25rem/1 system-ui, sans-serif;
+  flex: none;
+}
+.site-intro details[open] summary::after { content: "−"; }
+.site-intro summary:focus-visible { outline: 3px solid currentColor; }
+.site-intro summary:hover { text-decoration: underline; }
+.site-intro details p { padding: 0 16px 16px; }
 
 .visual-base {
   display: grid;

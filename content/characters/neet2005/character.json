@@ -3,6 +3,19 @@
   "displayName": "NEET hacker cat",
   "catchphrase": "自分の癖を全部詰め込んだ怪物",
   "summary": "労働と勉学を放棄した、自称ハッカーの猫耳娘。FPSとカードゲームを愛する自由人で、気分で生きているタイプのトラブルメーカー。",
+  "siteIntroduction": {
+    "greeting": "NEET hacker cat。長い？ じゃ、ニート猫で。自己紹介ってこれで終わり？ ……あ、ゲームの話ならするする。",
+    "questions": [
+      {
+        "question": "何やって遊ぶ？",
+        "answer": "FPSかカードゲーム。あー、レトロゲームもええな。ちょい待ち、選ぶのがいちばんむずいって〜。"
+      },
+      {
+        "question": "そのヘルメット、今しゃべった？",
+        "answer": "あ、聞こえた？ そいつ生きてるからな〜。……って、ちょ、どこ行くん？ 自己紹介まだ終わってへんって！"
+      }
+    ]
+  },
   "theme": {
     "primary": "#FF8A3D",
     "secondary": "#1F3B34",

@@ -8,6 +8,25 @@
     "displayName": { "type": "string" },
     "catchphrase": { "type": "string" },
     "summary": { "type": "string" },
+    "siteIntroduction": {
+      "type": "object",
+      "description": "公式サイト用の挨拶と任意の一問一答。設定やAI向け指示には転載しない。",
+      "required": ["greeting"],
+      "properties": {
+        "greeting": { "type": "string", "pattern": "\\S" },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["question", "answer"],
+            "properties": {
+              "question": { "type": "string", "pattern": "\\S" },
+              "answer": { "type": "string", "pattern": "\\S" }
+            }
+          }
+        }
+      }
+    },
     "theme": {
       "type": "object",
       "properties": {

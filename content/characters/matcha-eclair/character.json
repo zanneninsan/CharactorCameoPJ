@@ -3,6 +3,19 @@
   "displayName": "抹茶エクレア",
   "catchphrase": "未定義",
   "summary": "未定義",
+  "siteIntroduction": {
+    "greeting": "抹茶エクレアの伝道師、抹茶エクレアやで。名前、覚えやすいやろ？ そっちはなんて呼んだらええ？",
+    "questions": [
+      {
+        "question": "同じ名前が二回出てきたで？",
+        "answer": "せやから覚えやすいやん！ ほら、もう一回言うてみ？"
+      },
+      {
+        "question": "伝道師の野望って？",
+        "answer": "世界中を抹茶エクレアで染め上げることや。名付けて、パックス抹茶エクレアーナ！ ……まずは一口、どや？"
+      }
+    ]
+  },
   "theme": {
     "primary": "#6c7a3a",
     "secondary": "#8a5a3b",
