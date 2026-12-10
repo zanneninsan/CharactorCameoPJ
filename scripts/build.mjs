@@ -9694,8 +9694,9 @@ function renderVisualGuide(character, references) {
             <dd>${escapeHtml(item.body)}</dd>
           `).join("")}
         </dl>
-        <a href="${escapeHtml(historyUrl)}" target="_blank" rel="noopener noreferrer">
-          ${escapeHtml(references[0].label)}の変更履歴（GitHub）
+        <a href="${escapeHtml(historyUrl)}" target="_blank" rel="noopener noreferrer"
+          aria-label="${escapeHtml(references[0].label)}の変更履歴（GitHub）">
+          メイン画像の変更履歴（GitHub）
         </a>
       </details>
     </div>
@@ -11579,11 +11580,11 @@ h3 {
 }
 .site-intro summary::-webkit-details-marker { display: none; }
 .site-intro summary::after {
-  content: "+";
+  content: "+" / "";
   font: 500 1.25rem/1 system-ui, sans-serif;
   flex: none;
 }
-.site-intro details[open] summary::after { content: "−"; }
+.site-intro details[open] summary::after { content: "−" / ""; }
 .site-intro summary:focus-visible { outline: 3px solid currentColor; }
 .site-intro summary:hover { text-decoration: underline; }
 .site-intro details p { padding: 0 16px 16px; }
@@ -11609,6 +11610,9 @@ h3 {
 .visual-guide nav a {
   display: flex;
   align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-wrap: balance;
   min-height: 44px;
   padding: 8px 14px;
   font-size: .9rem;
@@ -11626,11 +11630,22 @@ h3 {
   font-weight: 800;
 }
 .visual-guide dl {
-  margin: 0 16px;
+  margin: 8px 16px;
   line-height: 1.8;
 }
 .visual-guide dt { font-weight: 700; }
-.visual-guide dd { margin: 0 0 12px; }
+.visual-guide dd {
+  margin: 4px 0 14px;
+  font-weight: 400;
+}
+@media (max-width: 640px) {
+  .visual-guide nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .visual-guide nav a { padding: 8px; }
+  .visual-guide nav a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 .visual-guide details a {
   display: inline-block;
   margin: 0 16px 16px;
@@ -11994,10 +12009,22 @@ h3 {
 
 .rights-list div {
   display: grid;
-  grid-template-columns: minmax(112px, 0.28fr) 1fr;
+  grid-template-columns: minmax(112px, 0.28fr) minmax(0, 1fr);
   gap: 12px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
+}
+
+.rights-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .rights-list div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
 }
 
 .revision-list {
