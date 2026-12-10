@@ -8,6 +8,25 @@
     "displayName": { "type": "string" },
     "catchphrase": { "type": "string" },
     "summary": { "type": "string" },
+    "siteIntroduction": {
+      "type": "object",
+      "description": "公式サイト用の挨拶と任意の一問一答。設定やAI向け指示には転載しない。",
+      "required": ["greeting"],
+      "properties": {
+        "greeting": { "type": "string", "pattern": "\\S" },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["question", "answer"],
+            "properties": {
+              "question": { "type": "string", "pattern": "\\S" },
+              "answer": { "type": "string", "pattern": "\\S" }
+            }
+          }
+        }
+      }
+    },
     "theme": {
       "type": "object",
       "properties": {
@@ -194,6 +213,20 @@
           "title": { "type": "string" },
           "body": { "type": "string" },
           "status": { "type": "string" }
+        }
+      }
+    },
+    "visualGuide": {
+      "type": "object",
+      "required": ["primary", "settings"],
+      "properties": {
+        "primary": { "type": "string", "description": "最初に表示する基本資料の visualReferences.path" },
+        "settings": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string" },
+          "description": "作画メモに掲載する公式設定のタイトル。配列順で表示する。"
         }
       }
     },

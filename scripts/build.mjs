@@ -866,6 +866,40 @@ function validateCharacter(character, filePath) {
       throw new Error(`${filePath}: ${key} must be an array.`);
     }
   }
+
+  const intro = character.siteIntroduction;
+  if (intro !== undefined) {
+    const hasText = (value) => typeof value === "string" && value.trim().length > 0;
+    if (!hasText(intro?.greeting)) {
+      throw new Error(`${filePath}: siteIntroduction.greeting must be non-empty text.`);
+    }
+    if (intro.questions !== undefined && (!Array.isArray(intro.questions) ||
+        intro.questions.some((item) => !hasText(item?.question) || !hasText(item?.answer)))) {
+      throw new Error(`${filePath}: siteIntroduction.questions must contain question and answer pairs.`);
+    }
+  }
+
+  const guide = character.visualGuide;
+  if (guide !== undefined) {
+    const references = character.visualReferences ?? [];
+    if (!guide?.primary || !references.some((item) => item.source !== "google-drive" && item.path === guide.primary)) {
+      throw new Error(`${filePath}: visualGuide.primary must refer to a base visual reference.`);
+    }
+    if (!Array.isArray(guide.settings) || !guide.settings.length || new Set(guide.settings).size !== guide.settings.length) {
+      throw new Error(`${filePath}: visualGuide.settings must be a non-empty list of unique titles.`);
+    }
+    for (const title of guide.settings) {
+      if (!character.settings.some((item) => item.title === title && item.status === "official")) {
+        throw new Error(`${filePath}: visualGuide references missing or unofficial setting: ${title}`);
+      }
+    }
+  }
+}
+
+function siteSummary(character) {
+  return character.summary === "未定義" && character.siteIntroduction
+    ? character.siteIntroduction.greeting
+    : character.summary;
 }
 
 function renderIndex(characters) {
@@ -908,7 +942,7 @@ function renderIndex(characters) {
               <article class="character-card">
                 ${renderCharacterCardMedia(character)}
                 <h3><a href="./${escapeHtml(character.id)}/">${escapeHtml(character.displayName)}</a></h3>
-                <p>${escapeHtml(character.summary)}</p>
+                <p>${escapeHtml(siteSummary(character))}</p>
                 <div class="links">
                   <a href="./${escapeHtml(character.id)}/">公式サイト</a>
                   <a href="./prompts/${escapeHtml(character.id)}/agent.md">Agent</a>
@@ -990,7 +1024,7 @@ function renderCharacter(character) {
 
   return htmlPage({
     title: character.displayName,
-    description: character.summary,
+    description: siteSummary(character),
     urlPath: `${character.id}/`,
     imagePath: `${character.id}/assets/generated/ogp.png`,
     type: "profile",
@@ -1007,13 +1041,14 @@ function renderCharacter(character) {
             <a class="back-link" href="../">公式設定アーカイブ</a>
             <p class="eyebrow">✨ Official Profile</p>
             <h1>${escapeHtml(character.displayName)}</h1>
-            ${character.catchphrase ? `<p class="catchphrase">${escapeHtml(character.catchphrase)}</p>` : ""}
-            <p class="lead">${escapeHtml(character.summary)}</p>
+            ${character.catchphrase && character.catchphrase !== "未定義" ? `<p class="catchphrase">${escapeHtml(character.catchphrase)}</p>` : ""}
+            ${character.summary !== "未定義" ? `<p class="lead">${escapeHtml(character.summary)}</p>` : ""}
             ${pageOverride.heroDetails ?? renderHeroFacts(character)}
             ${pageOverride.heroAfterDetails ?? ""}
           </div>
         </section>
         ${pageOverride.afterHero ?? ""}
+        ${renderSiteIntroduction(character)}
         ${renderPageMenu(character)}
         <div class="shell content-layout">
           ${renderOfficialLinks(character)}
@@ -2499,7 +2534,7 @@ function renderZanneninCharacter(character) {
               <h2>気品と悪戯が、<br>同じ顔をしている。</h2>
             </div>
             <div class="zn-intro-copy">
-              <p>${escapeHtml(character.summary)}</p>
+              ${renderSiteIntroduction(character) || `<p>${escapeHtml(character.summary)}</p>`}
               <dl class="zn-quick-facts">
                 ${profileFacts.map(([key, value]) => `<div><dt>${escapeHtml(key)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}
               </dl>
@@ -9400,6 +9435,28 @@ function renderBrandBanner(character) {
   `;
 }
 
+function renderSiteIntroduction({ displayName, siteIntroduction }) {
+  if (!siteIntroduction) return "";
+  const { greeting, questions = [] } = siteIntroduction;
+  return `
+    <section class="site-intro" aria-label="${escapeHtml(displayName)}の自己紹介" id="greeting">
+      <div class="site-intro-message">
+        <h2>${escapeHtml(displayName)}からひとこと</h2>
+        <p>${escapeHtml(greeting)}</p>
+      </div>
+      ${questions.length ? `
+        <div class="site-intro-questions">
+          ${questions.map(({ question, answer }) => `
+            <details>
+              <summary>${escapeHtml(question)}</summary>
+              <p>${escapeHtml(answer)}</p>
+            </details>
+          `).join("")}
+        </div>` : ""}
+    </section>
+  `;
+}
+
 function renderHeroFacts(character) {
   const keys = ["年齢", "身長", "好きな食べ物", "チャームポイント"];
   const facts = keys
@@ -9421,6 +9478,7 @@ function renderHeroFacts(character) {
 
 function renderPageMenu(character) {
   const items = [
+    ["greeting", "自己紹介"],
     ["links", sectionLabels.links.en],
     ["visual", "Visual"],
     ["videos", sectionLabels.videos.en],
@@ -9435,6 +9493,7 @@ function renderPageMenu(character) {
   ];
 
   const visibleItems = items.filter(([id]) => {
+    if (id === "greeting") return Boolean(character.siteIntroduction);
     if (id === "links") {
       return hasItems(character.links) || hasItems(character.contentLinks);
     }
@@ -9610,6 +9669,40 @@ function timelineImageCaption(item) {
   return timelineImageData(item)?.caption ?? "";
 }
 
+function renderVisualGuide(character, references) {
+  const guide = character.visualGuide;
+  if (!guide) return "";
+  const historyPath = guide.primary.split("/").map(encodeURIComponent).join("/");
+  const historyUrl = `${sourceRepoUrl}/commits/main/content/characters/${character.id}/${historyPath}`;
+  const notes = guide.settings.map((title) =>
+    character.settings.find((item) => item.status === "official" && item.title === title)
+  );
+  return `
+    <div class="visual-guide">
+      ${references.length > 1 ? `
+        <nav aria-label="資料を拡大して見る">
+          ${references.map((item) => `
+            <a href="./${escapeHtml(visualReferenceLargePath(item.path))}" data-reference-shortcut
+              target="_blank" rel="noopener noreferrer">${escapeHtml(item.label)}</a>
+          `).join("")}
+        </nav>` : ""}
+      <details>
+        <summary>作画メモ</summary>
+        <dl>
+          ${notes.map((item) => `
+            <dt>${escapeHtml(item.title)}</dt>
+            <dd>${escapeHtml(item.body)}</dd>
+          `).join("")}
+        </dl>
+        <a href="${escapeHtml(historyUrl)}" target="_blank" rel="noopener noreferrer"
+          aria-label="${escapeHtml(references[0].label)}の変更履歴（GitHub）">
+          メイン画像の変更履歴（GitHub）
+        </a>
+      </details>
+    </div>
+  `;
+}
+
 function renderVisualReferences(character) {
   if (!Array.isArray(character.visualReferences) || character.visualReferences.length === 0) {
     return "";
@@ -9617,18 +9710,23 @@ function renderVisualReferences(character) {
 
   const baseReferences = character.visualReferences.filter((item) => item.source !== "google-drive");
   const driveReferences = character.visualReferences.filter((item) => item.source === "google-drive");
+  if (character.visualGuide) {
+    const primaryIndex = baseReferences.findIndex((item) => item.path === character.visualGuide.primary);
+    if (primaryIndex > 0) baseReferences.unshift(...baseReferences.splice(primaryIndex, 1));
+  }
 
   return `
     <section class="panel wide visual-references" id="visual">
       <p class="eyebrow">🎀 Visual Reference</p>
       ${renderSectionHeading("visual")}
+      ${renderVisualGuide(character, baseReferences)}
       ${baseReferences.length > 0 ? `
         <div class="visual-carousel" data-visual-carousel>
-          <div class="visual-carousel-toolbar">
+          ${character.id === "zannenin" && baseReferences.length > 1 ? `<div class="visual-carousel-toolbar">
             <button type="button" data-visual-prev aria-label="前の資料">←</button>
             <span data-visual-count>1 / ${baseReferences.length}</span>
             <button type="button" data-visual-next aria-label="次の資料">→</button>
-          </div>
+          </div>` : ""}
           <div class="visual-carousel-viewport" data-visual-viewport>
             <div class="visual-base">
               ${baseReferences.map((item) => renderVisualReferenceCard(item)).join("")}
@@ -10270,14 +10368,14 @@ function characterStructuredData(character, urlPath) {
     "@context": "https://schema.org",
     "@type": "ProfilePage",
     name: character.displayName,
-    description: character.summary,
+    description: siteSummary(character),
     url: absoluteUrl(urlPath),
     inLanguage: "ja",
     image: absoluteUrl(`${character.id}/assets/generated/ogp.png`),
     about: {
       "@type": "Thing",
       name: character.displayName,
-      description: character.summary,
+      description: siteSummary(character),
       image: absoluteUrl(`${character.id}/assets/generated/ogp.png`),
       sameAs
     },
@@ -10491,20 +10589,24 @@ function renderClientScript() {
       if (event.key === "ArrowRight") showNext();
     });
 
-    lightboxLinks.forEach((link, index) => {
+    for (const link of document.querySelectorAll("[data-lightbox-image], [data-reference-shortcut]")) {
       link.addEventListener("click", (event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
           return;
         }
+        const target = link.hasAttribute("data-reference-shortcut")
+          ? lightboxLinks.find((image) => image.href === link.href)
+          : link;
+        if (!target) return;
         event.preventDefault();
-        const group = link.dataset.lightboxGroup;
+        const group = target.dataset.lightboxGroup;
         activeLightboxLinks = group
           ? lightboxLinks.filter((candidate) => candidate.dataset.lightboxGroup === group)
           : lightboxLinks;
-        showImageAt(activeLightboxLinks.indexOf(link));
+        showImageAt(activeLightboxLinks.indexOf(target));
         modal.showModal();
       });
-    });
+    }
   }
 
   for (const gallery of document.querySelectorAll("[data-progressive-gallery]")) {
@@ -10554,7 +10656,7 @@ function renderClientScript() {
     const previous = carousel.querySelector("[data-visual-prev]");
     const next = carousel.querySelector("[data-visual-next]");
     const count = carousel.querySelector("[data-visual-count]");
-    if (!viewport || cards.length < 2) continue;
+    if (!viewport || !previous || !next || cards.length < 2) continue;
 
     const update = () => {
       const index = Math.round(viewport.scrollLeft / Math.max(viewport.clientWidth, 1));
@@ -11400,6 +11502,157 @@ h3 {
   gap: 16px;
 }
 
+.site-intro {
+  scroll-margin-top: 1.5rem;
+  --intro-tint: color-mix(in srgb, var(--theme-primary) 9%, white);
+  --intro-ink: color-mix(in srgb, var(--theme-primary) 46%, #141420);
+  width: min(1120px, 92%);
+  margin: clamp(20px, 4vw, 48px) auto;
+  display: grid;
+  align-items: center;
+  gap: 18px 4%;
+  padding: clamp(18px, 3vw, 36px);
+  background: var(--intro-tint);
+  border-radius: 22px;
+  color: var(--intro-ink);
+  overflow-wrap: anywhere;
+  line-break: strict;
+}
+@media (min-width: 860px) {
+  .site-intro:has(.site-intro-questions) {
+    grid-template-columns: 1.25fr 1fr;
+  }
+}
+.zn-intro-copy .site-intro {
+  width: 100%;
+  grid-template-columns: 1fr;
+  margin: 0 0 24px;
+  border-radius: 0;
+  border-top: 4px solid var(--theme-secondary);
+  --intro-tint: #fff8e7;
+}
+.site-intro .site-intro-message h2 {
+  margin: 0 0 10px;
+  font-weight: 800;
+  line-height: 1.6;
+  font-size: .92rem;
+  letter-spacing: .04em;
+  color: inherit;
+}
+.site-intro-message h2::before {
+  content: "";
+  display: inline-block;
+  width: .72em;
+  height: .72em;
+  margin-right: .55em;
+  background: var(--theme-primary);
+  border-radius: 50%;
+}
+.site-intro p {
+  margin: 0;
+  color: inherit;
+  line-height: 1.85;
+  text-wrap: pretty;
+}
+.site-intro-message p {
+  font-size: clamp(1rem, 1.55vw, 1.23rem);
+  font-weight: 650;
+}
+.site-intro-questions {
+  display: grid;
+  gap: 10px;
+}
+.site-intro details {
+  background: white;
+  border-radius: 14px;
+}
+.site-intro summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 12px 16px;
+  cursor: pointer;
+  font-weight: 700;
+  list-style: none;
+  border-radius: inherit;
+}
+.site-intro summary::-webkit-details-marker { display: none; }
+.site-intro summary::after {
+  content: "+" / "";
+  font: 500 1.25rem/1 system-ui, sans-serif;
+  flex: none;
+}
+.site-intro details[open] summary::after { content: "−" / ""; }
+.site-intro summary:focus-visible { outline: 3px solid currentColor; }
+.site-intro summary:hover { text-decoration: underline; }
+.site-intro details p { padding: 0 16px 16px; }
+
+.visual-guide {
+  margin: 0 0 18px;
+  color: #22212a;
+  overflow-wrap: anywhere;
+}
+.visual-guide nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.visual-guide nav a,
+.visual-guide details {
+  color: inherit;
+  background: white;
+  border: 1px solid color-mix(in srgb, var(--theme-primary) 28%, #ddd);
+  border-radius: 10px;
+}
+.visual-guide nav a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-wrap: balance;
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: .9rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.visual-guide nav a:hover,
+.visual-guide nav a:focus-visible {
+  background: color-mix(in srgb, var(--theme-primary) 10%, white);
+  text-decoration: underline;
+}
+.visual-guide summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  font-weight: 800;
+}
+.visual-guide dl {
+  margin: 8px 16px;
+  line-height: 1.8;
+}
+.visual-guide dt { font-weight: 700; }
+.visual-guide dd {
+  margin: 4px 0 14px;
+  font-weight: 400;
+}
+@media (max-width: 640px) {
+  .visual-guide nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .visual-guide nav a { padding: 8px; }
+  .visual-guide nav a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.visual-guide details a {
+  display: inline-block;
+  margin: 0 16px 16px;
+  color: inherit;
+  text-decoration: underline;
+}
+
 .visual-base {
   display: grid;
   gap: 16px;
@@ -11756,10 +12009,22 @@ h3 {
 
 .rights-list div {
   display: grid;
-  grid-template-columns: minmax(112px, 0.28fr) 1fr;
+  grid-template-columns: minmax(112px, 0.28fr) minmax(0, 1fr);
   gap: 12px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
+}
+
+.rights-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .rights-list div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
 }
 
 .revision-list {
