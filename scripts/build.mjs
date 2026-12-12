@@ -10136,7 +10136,11 @@ function defaultOutfitGuidance(character) {
     return "- 通常衣装は未定義。推測で補完しない。";
   }
 
-  return `- 通常衣装: ${outfit.body}`;
+  const referencePath = "assets/outfit-reference.png";
+  const officialReference = character.id === "zannenin" && character.visualReferences?.some((item) => item.path === referencePath)
+    ? `\n- [通常教祖服の衣装設定画（正本）](${absoluteUrl(`${character.id}/${referencePath}`)})`
+    : "";
+  return `- 通常衣装: ${outfit.body}${officialReference}`;
 }
 
 function outfitChangeGuidance(character) {
