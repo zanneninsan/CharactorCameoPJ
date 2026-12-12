@@ -11,6 +11,7 @@ import { DemoGame } from './game.js';
 import { AudioEngine } from './audio.js';
 import { MODES, SHOW, DEMO_SCRIPT, DEMO_COMMENTS, DEMO_NAMES, HYMN, GREETINGS } from './show.js';
 import { DEMO_VOICE } from './demo-voice.js';
+import { PUBLIC_DEMOS, playLecturedDemo } from './public-demos.js';
 
 const params = new URLSearchParams(location.search);
 // 公式サイトの公開版（サーバーなし）。ビルド時に window.STREAM_WORLD_STATIC を埋め込む
@@ -161,14 +162,20 @@ async function boot() {
   }
   applyMode('confession');
   rig.set('wide', { cut: true });
-  await soundGate();
+  const demo = await choosePublicDemo();
+  if (!demo) await soundGate();
   overlay.loadingDone();
   sendStageInfo();
   requestAnimationFrame(loop);
   if (initialState) applyState(initialState);
   ready = true;
   for (const msg of pendingMessages.splice(0)) dispatch(msg);
-  if (params.has('demo') || staticMode) setTimeout(() => startDemo(staticMode || params.get('demo') === 'loop'), 600);
+  if (demo && demo !== 'standard') {
+    playLecturedDemo(demo, { overlay, setMode, setCamera, speak, audio, setVideoVolume }).catch((error) => {
+      console.error(error);
+      overlay.showSubtitle(`${PUBLIC_DEMOS[demo]}を再生できませんでした。デモ選択から再試行できます。`, { kind: 'explicit' });
+    });
+  } else if (params.has('demo') || staticMode) setTimeout(() => startDemo(staticMode || params.get('demo') === 'loop'), 600);
   else setTimeout(() => rig.set(MODES[currentMode].camera === 'pip' ? 'pip' : MODES[currentMode].camera, { speed: 1.2 }), 400);
 }
 
@@ -192,15 +199,23 @@ function loop() {
 const VOLUME_KEY = 'zannenin-stream-world:volume';
 const volumeEl = document.getElementById('volume');
 const volSlider = document.getElementById('vol-slider');
+let enteredSilently = false;
 let volumeState = { level: 1, muted: false };
 try { Object.assign(volumeState, JSON.parse(localStorage.getItem(VOLUME_KEY)) || {}); } catch { /* 保存なし */ }
+function setVideoVolume(video) {
+  if (!video) return;
+  video.volume = volumeState.level;
+  video.muted = muted || enteredSilently || volumeState.muted || volumeState.level === 0;
+}
 function applyVolume(save = true) {
   volSlider.value = volumeState.level;
   volumeEl.classList.toggle('muted', volumeState.muted || volumeState.level === 0);
-  audio.setViewerVolume(volumeState.muted ? 0 : volumeState.level);
+  audio.setViewerVolume(muted || enteredSilently || volumeState.muted ? 0 : volumeState.level);
+  setVideoVolume(document.querySelector('.lecture-video'));
   if (save) { try { localStorage.setItem(VOLUME_KEY, JSON.stringify(volumeState)); } catch { /* 保存不可 */ } }
 }
 volSlider.addEventListener('input', () => {
+  enteredSilently = false;
   if (!audio.ready) audio.unlock();
   volumeState.level = Number(volSlider.value);
   volumeState.muted = false;
@@ -208,7 +223,8 @@ volSlider.addEventListener('input', () => {
 });
 document.getElementById('vol-mute').addEventListener('click', async () => {
   if (!audio.ready) await audio.unlock();
-  volumeState.muted = !volumeState.muted;
+  volumeState.muted = !enteredSilently && !volumeState.muted;
+  enteredSilently = false;
   applyVolume();
 });
 let volumeHide;
@@ -220,6 +236,33 @@ function showVolume() {
 addEventListener('pointermove', showVolume);
 addEventListener('pointerdown', showVolume);
 applyVolume(false);
+
+async function choosePublicDemo() {
+  const menu = document.getElementById('demo-menu');
+  if (!staticMode || !menu || params.has('obs') || params.has('preview')) return null;
+  const select = menu.querySelector('select');
+  for (const [id, title] of Object.entries(PUBLIC_DEMOS)) select.add(new Option(title, id));
+  const loading = document.getElementById('loading');
+  document.getElementById('loading-text').textContent = '満足教大聖堂・懺悔室';
+  loading.classList.remove('error');
+  loading.classList.add('choosing');
+  menu.hidden = false;
+  const choice = await new Promise((resolve) => {
+    menu.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const id = select.value;
+      enteredSilently = event.submitter?.value === 'silent';
+      menu.hidden = true;
+      applyVolume(false);
+      if (!muted && !enteredSilently) await audio.unlock();
+      resolve(id);
+    }, { once: true });
+  });
+  const back = document.getElementById('demo-menu-return');
+  back.hidden = false;
+  back.addEventListener('click', () => location.reload());
+  return choice;
+}
 
 // ---------- 音の許可 ----------
 // ブラウザは操作なしに音を鳴らせないため、必要なときだけ「入堂」ボタンを出す（OBSでは自動で鳴る）
