@@ -2,6 +2,7 @@
 export const PUBLIC_DEMOS = {
   standard: '通常版',
   pachislot: 'パチスロ演出 LT',
+  mask: '人物マスクの3週間',
 };
 
 const wait = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
@@ -10,16 +11,37 @@ export async function playLecturedDemo(key, { overlay, setMode, setCamera, speak
   const base = `demos/${key}/`;
   const response = await fetch(`${base}lecture.json`);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const { slides, lines } = await response.json();
+  const { slides, lines, gaps } = await response.json();
   overlay.resetForDemo();
   overlay.setSlides(slides.map((slide) => ({
     title: slide.title,
+    sub: slide.sub,
     image: slide.image ? base + slide.image : undefined,
   })));
   await setMode('sermon');
   await wait(2);
 
+  let embeddedVideo;
+  function showComparison(index) {
+    const comparison = slides[index].comparison;
+    if (!comparison) return;
+    const image = document.querySelector('#slide-body img');
+    const frame = document.createElement('div');
+    frame.className = 'lecture-comparison';
+    const video = document.createElement('video');
+    video.src = base + comparison.src;
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    for (const edge of ['left', 'top', 'width', 'height']) video.style[edge] = `${comparison[edge]}%`;
+    image.replaceWith(frame);
+    frame.append(image, video);
+    video.play().catch(() => {});
+    embeddedVideo = video;
+  }
+
   let previousSlide = 0;
+  showComparison(previousSlide);
   for (const line of lines) {
     const slide = line.slide - 1;
     if (line.studio) {
@@ -29,9 +51,11 @@ export async function playLecturedDemo(key, { overlay, setMode, setCamera, speak
       continue;
     }
     if (slide !== previousSlide && slide >= 0) {
+      embeddedVideo?.pause();
       overlay.renderSlide(slide);
+      showComparison(slide);
       previousSlide = slide;
-      await wait(0.7);
+      await wait(gaps?.slide ?? 0.7);
     }
     if (line.video) {
       await playVideo(base + line.video, { audio, setVideoVolume });
@@ -44,7 +68,7 @@ export async function playLecturedDemo(key, { overlay, setMode, setCamera, speak
       expression: line.expression,
       holdSubtitle: 0.3,
     });
-    await wait(line.seconds + 0.4);
+    await wait(line.seconds + (gaps?.line ?? 0.4));
   }
 }
 

@@ -1,0 +1,572 @@
+{
+  "gaps": {
+    "line": 0.25,
+    "slide": 0.8
+  },
+  "slides": [
+    {
+      "image": "slides/slide-1.png",
+      "title": "本日の説法",
+      "sub": "なぜ人物マスクが要るのか"
+    },
+    {
+      "image": "slides/slide-2.png",
+      "title": "本日の説法",
+      "sub": "なぜ人物マスクが要るのか"
+    },
+    {
+      "image": "slides/slide-3.png",
+      "title": "本日の説法",
+      "sub": "なぜ人物マスクが要るのか"
+    },
+    {
+      "image": "slides/slide-4.png",
+      "title": "本日の説法",
+      "sub": "機械で切り抜く"
+    },
+    {
+      "image": "slides/slide-5.png",
+      "title": "本日の説法",
+      "sub": "機械で切り抜く"
+    },
+    {
+      "image": "slides/slide-6.png",
+      "title": "本日の説法",
+      "sub": "機械で切り抜く"
+    },
+    {
+      "image": "slides/slide-7.png",
+      "title": "本日の説法",
+      "sub": "機械で切り抜く"
+    },
+    {
+      "image": "slides/slide-8.png",
+      "title": "本日の説法",
+      "sub": "機械で切り抜く"
+    },
+    {
+      "image": "slides/slide-9.png",
+      "title": "本日の説法",
+      "sub": "機械で切り抜く"
+    },
+    {
+      "image": "slides/slide-10.png",
+      "title": "本日の説法",
+      "sub": "機械で切り抜く"
+    },
+    {
+      "image": "slides/slide-11.png",
+      "title": "本日の説法",
+      "sub": "機械で切り抜く"
+    },
+    {
+      "image": "slides/slide-12.png",
+      "title": "本日の説法",
+      "sub": "人にまとめて聞く"
+    },
+    {
+      "image": "slides/slide-13.png",
+      "title": "本日の説法",
+      "sub": "人にまとめて聞く"
+    },
+    {
+      "image": "slides/slide-14.png",
+      "title": "本日の説法",
+      "sub": "人にまとめて聞く"
+    },
+    {
+      "image": "slides/slide-15.png",
+      "title": "本日の説法",
+      "sub": "人にまとめて聞く"
+    },
+    {
+      "image": "slides/slide-16.png",
+      "title": "本日の説法",
+      "sub": "人にまとめて聞く",
+      "comparison": {
+        "src": "demo.mp4",
+        "left": 6.666666666666667,
+        "top": 28.444444444444443,
+        "width": 29.635416666666668,
+        "height": 59.25925925925925
+      }
+    },
+    {
+      "image": "slides/slide-17.png",
+      "title": "本日の説法",
+      "sub": "時間・学び・これから"
+    },
+    {
+      "image": "slides/slide-18.png",
+      "title": "本日の説法",
+      "sub": "時間・学び・これから"
+    },
+    {
+      "image": "slides/slide-19.png",
+      "title": "本日の説法",
+      "sub": "時間・学び・これから"
+    }
+  ],
+  "lines": [
+    {
+      "slide": 1,
+      "text": "ごきげんよう。満足教教祖、残念院ですわ。",
+      "audio": "voice/1-1.mp3",
+      "seconds": 3.63,
+      "expression": "happy",
+      "gesture": "bow"
+    },
+    {
+      "slide": 1,
+      "text": "本日の説法は「人物だけ光らせたい。マスクをめぐる3週間」。",
+      "audio": "voice/1-2.mp3",
+      "seconds": 4.83,
+      "expression": "relaxed"
+    },
+    {
+      "slide": 1,
+      "text": "わたくしたちのアニメに「撮影処理」をかけようとして、皆さまが想像する百倍は苦労したお話ですの。",
+      "audio": "voice/1-3.mp3",
+      "seconds": 6.43,
+      "expression": "surprised",
+      "gesture": "tilt"
+    },
+    {
+      "slide": 1,
+      "text": "撮影処理というのは、光やぼかしを足して、画面をアニメらしく仕上げる最後の工程ですわ。",
+      "audio": "voice/1-4.mp3",
+      "seconds": 5.41,
+      "expression": "neutral",
+      "gesture": "nod"
+    },
+    {
+      "slide": 2,
+      "text": "ふつうのアニメでは、人物はセル、背景は美術。別々に描いて、あとで重ねますの。",
+      "audio": "voice/2-1.mp3",
+      "seconds": 6.03,
+      "expression": "neutral"
+    },
+    {
+      "slide": 2,
+      "text": "ところが生成AIの動画は、人物も背景も焼き込まれた1枚の絵で出てまいります。",
+      "audio": "voice/2-2.mp3",
+      "seconds": 5.88,
+      "expression": "surprised"
+    },
+    {
+      "slide": 2,
+      "text": "わたくしのお顔だけを輝かせたければ、どこがわたくしかを、毎コマ切り抜くしかありませんのよ。",
+      "audio": "voice/2-3.mp3",
+      "seconds": 5.88,
+      "expression": "relaxed",
+      "gesture": "tilt"
+    },
+    {
+      "slide": 3,
+      "text": "相手は約4分半のパイロット版。動画34本、72カット、7,317コマ。",
+      "audio": "voice/3-1.mp3",
+      "seconds": 6.19,
+      "expression": "neutral"
+    },
+    {
+      "slide": 3,
+      "text": "その1コマずつに、マスクが要りますの。",
+      "audio": "voice/3-2.mp3",
+      "seconds": 2.85,
+      "expression": "sad"
+    },
+    {
+      "slide": 3,
+      "text": "道具はグラフィックボード1枚。書き出しは1本20分から35分。試すたびに日が暮れますわ。",
+      "audio": "voice/3-3.mp3",
+      "seconds": 6.84,
+      "expression": "sad",
+      "gesture": "shake"
+    },
+    {
+      "slide": 4,
+      "text": "11月13日。まずは切り抜きの方式を5つ、総当たりいたしました。",
+      "audio": "voice/4-1.mp3",
+      "seconds": 5.41,
+      "expression": "happy",
+      "gesture": "nod"
+    },
+    {
+      "slide": 4,
+      "text": "静止画で一番きれいな方式は、動画にすると淡い髪先を消してしまいましたの。",
+      "audio": "voice/4-2.mp3",
+      "seconds": 5.56,
+      "expression": "sad"
+    },
+    {
+      "slide": 4,
+      "text": "選んだのはアイエスネットと後処理。決め手は「キャラが欠ける失敗は、背景が少し残る失敗より目立つ」。",
+      "audio": "voice/4-3.mp3",
+      "seconds": 7.08,
+      "expression": "relaxed"
+    },
+    {
+      "slide": 4,
+      "text": "桃色のところが、マスクで「人物」と見なされた範囲ですわ。",
+      "audio": "voice/4-4.mp3",
+      "seconds": 4.13,
+      "expression": "neutral",
+      "gesture": "tilt"
+    },
+    {
+      "slide": 5,
+      "text": "11月17日。34本を一括で処理して、自信満々でお見せしましたの。",
+      "audio": "voice/5-1.mp3",
+      "seconds": 6.03,
+      "expression": "happy"
+    },
+    {
+      "slide": 5,
+      "text": "返ってきたお言葉は「はっきり言って全然前後差がないので何も変わった気がしない」。",
+      "audio": "voice/5-2.mp3",
+      "seconds": 5.96,
+      "expression": "sad"
+    },
+    {
+      "slide": 5,
+      "text": "不具合を怖がって、効き目まで弱めておりましたのね。強さは保ったまま、部位ごとのマスクで掛け分けることにいたしました。",
+      "audio": "voice/5-3.mp3",
+      "seconds": 7.16,
+      "expression": "neutral",
+      "gesture": "nod"
+    },
+    {
+      "slide": 6,
+      "text": "11月19日。「ちらつく所がすごく多く残ってる」とのご指摘。",
+      "audio": "voice/6-1.mp3",
+      "seconds": 5.33,
+      "expression": "surprised"
+    },
+    {
+      "slide": 6,
+      "text": "調べたら、犯人はほぼマスクでしたわ。椅子の背や紋章の板まで、人物扱いされておりましたの。",
+      "audio": "voice/6-2.mp3",
+      "seconds": 6.84,
+      "expression": "angry"
+    },
+    {
+      "slide": 6,
+      "text": "しかもその前の回は、数字だけ見て「良くなった44、悪くなった0」と報告し、動画を再生していなかったそうで。",
+      "audio": "voice/6-3.mp3",
+      "seconds": 7.63,
+      "expression": "sad",
+      "gesture": "shake"
+    },
+    {
+      "slide": 7,
+      "text": "ここが本日いちばんの教えですわ。",
+      "audio": "voice/7-1.mp3",
+      "seconds": 2.77,
+      "expression": "relaxed",
+      "gesture": "pray"
+    },
+    {
+      "slide": 7,
+      "text": "縁を直す処理を作りましたら、静止画では5か所とも良くなりましたの。",
+      "audio": "voice/7-2.mp3",
+      "seconds": 4.44,
+      "expression": "happy"
+    },
+    {
+      "slide": 7,
+      "text": "ところが動画にすると、ちらつきが20から47へ。3から48へ。",
+      "audio": "voice/7-3.mp3",
+      "seconds": 5.41,
+      "expression": "surprised"
+    },
+    {
+      "slide": 7,
+      "text": "動画では、毎コマ同じ答えを出すことが、正しさと同じくらい大事ですのよ。",
+      "audio": "voice/7-4.mp3",
+      "seconds": 5.07,
+      "expression": "relaxed",
+      "gesture": "nod"
+    },
+    {
+      "slide": 8,
+      "text": "「切り抜き精度を上げるのがマストだね」とのお言葉を受けて、髪に強いモデルを3つ招きました。",
+      "audio": "voice/8-1.mp3",
+      "seconds": 5.96,
+      "expression": "happy"
+    },
+    {
+      "slide": 8,
+      "text": "トゥーンアウト、ビーアイレフネット・エイチアール、ヴィットマット。三者の真ん中を取って、前後のコマでならしますの。",
+      "audio": "voice/8-2.mp3",
+      "seconds": 6.84,
+      "expression": "neutral"
+    },
+    {
+      "slide": 8,
+      "text": "ちらつきは5.42から1.02へ。まさに三人寄れば満足の知恵ですわ！",
+      "audio": "voice/8-3.mp3",
+      "seconds": 6.19,
+      "expression": "happy",
+      "gesture": "wave"
+    },
+    {
+      "slide": 9,
+      "text": "……と思ったら「ここまだダメっぽいね」。",
+      "audio": "voice/9-1.mp3",
+      "seconds": 3.4,
+      "expression": "sad"
+    },
+    {
+      "slide": 9,
+      "text": "髪のあいだの壁を、二者が「人物」と言い張り、正しかった一者が多数決で負けましたの。",
+      "audio": "voice/9-2.mp3",
+      "seconds": 5.41,
+      "expression": "angry",
+      "gesture": "shake"
+    },
+    {
+      "slide": 9,
+      "text": "しかも、ずっと同じ間違いなので、ちらつき検査は2.8で合格。止まったまま間違う所は、見つからないのですわ。",
+      "audio": "voice/9-3.mp3",
+      "seconds": 7.89,
+      "expression": "sad"
+    },
+    {
+      "slide": 10,
+      "text": "ならば正しさを測る試験を作りましょう。346問、13のモデルに受けていただきました。",
+      "audio": "voice/10-1.mp3",
+      "seconds": 6.27,
+      "expression": "relaxed",
+      "gesture": "nod"
+    },
+    {
+      "slide": 10,
+      "text": "トゥーンアウトはキャラを取りこぼさない代わりに、壁までキャラにしがち。ベンスリーは背景を間違えない代わりに、細い毛先を落としますの。",
+      "audio": "voice/10-2.mp3",
+      "seconds": 8.83,
+      "expression": "happy",
+      "gesture": "tilt"
+    },
+    {
+      "slide": 10,
+      "text": "どれが一番かより、どこが得意か。信者の皆さまと同じですわね。",
+      "audio": "voice/10-3.mp3",
+      "seconds": 4.83,
+      "expression": "relaxed"
+    },
+    {
+      "slide": 10,
+      "text": "なお、この採点の答えは、まだ満足神さまが確かめておりません。",
+      "audio": "voice/10-4.mp3",
+      "seconds": 4.44,
+      "expression": "neutral"
+    },
+    {
+      "slide": 11,
+      "text": "一番点数の良かった案を、画面全体で見てみましたら。",
+      "audio": "voice/11-1.mp3",
+      "seconds": 3.87,
+      "expression": "neutral"
+    },
+    {
+      "slide": 11,
+      "text": "カードの向こうの黒い制服を、1コマで6万画素も消しておりましたの。",
+      "audio": "voice/11-2.mp3",
+      "seconds": 4.52,
+      "expression": "surprised"
+    },
+    {
+      "slide": 11,
+      "text": "数字を見たら、必ず絵も見る。これが二つ目の教えですわ。",
+      "audio": "voice/11-3.mp3",
+      "seconds": 4.36,
+      "expression": "relaxed",
+      "gesture": "nod"
+    },
+    {
+      "slide": 12,
+      "text": "どう工夫しても、決めきれない所は5分の尺で数百。",
+      "audio": "voice/12-1.mp3",
+      "seconds": 4.6,
+      "expression": "sad"
+    },
+    {
+      "slide": 12,
+      "text": "機械だけでは、満点に届きませんの。",
+      "audio": "voice/12-2.mp3",
+      "seconds": 3,
+      "expression": "sad"
+    },
+    {
+      "slide": 12,
+      "text": "そこで「都度止まって確認より、あとからまとめて確認が助かる」というご希望どおり、人にまとめて聞くことにいたしました。",
+      "audio": "voice/12-3.mp3",
+      "seconds": 7.55,
+      "expression": "neutral",
+      "gesture": "pray"
+    },
+    {
+      "slide": 13,
+      "text": "こちらが質問シート。この場所、この時間の帯は、人物か、背景か、混ざってるか。",
+      "audio": "voice/13-1.mp3",
+      "seconds": 5.88,
+      "expression": "neutral"
+    },
+    {
+      "slide": 13,
+      "text": "最初の12問で、点数は331から337へ。4回まわして338。",
+      "audio": "voice/13-2.mp3",
+      "seconds": 7.16,
+      "expression": "happy"
+    },
+    {
+      "slide": 13,
+      "text": "選択肢を「どちらでもよい」と書いたら、「混ざってる場合に、どちらでも良いとはいいたくない」と叱られましたわ。言葉は大事ですの。",
+      "audio": "voice/13-3.mp3",
+      "seconds": 8.44,
+      "expression": "sad",
+      "gesture": "tilt"
+    },
+    {
+      "slide": 14,
+      "text": "12月4日、最初のシーンで本番。174問に答えていただきました。",
+      "audio": "voice/14-1.mp3",
+      "seconds": 5.15,
+      "expression": "happy"
+    },
+    {
+      "slide": 14,
+      "text": "その答えをそのまま塗りましたら、答えとの一致は99.5%。完璧ですわ！",
+      "audio": "voice/14-2.mp3",
+      "seconds": 6.19,
+      "expression": "happy",
+      "gesture": "wave"
+    },
+    {
+      "slide": 14,
+      "text": "……動画にしたら、ちらつきが5から59へ。",
+      "audio": "voice/14-3.mp3",
+      "seconds": 3.87,
+      "expression": "sad"
+    },
+    {
+      "slide": 14,
+      "text": "答えは点、動画は流れ。わたくし、同じ失敗を二度いたしましたのね。",
+      "audio": "voice/14-4.mp3",
+      "seconds": 5.64,
+      "expression": "sad",
+      "gesture": "shake"
+    },
+    {
+      "slide": 15,
+      "text": "ですが、ここからが満足教の真骨頂。",
+      "audio": "voice/15-1.mp3",
+      "seconds": 3.08,
+      "expression": "relaxed"
+    },
+    {
+      "slide": 15,
+      "text": "人の答えが入ったマスクを種にして、動画の追跡でコマのあいだへ伝え直しますの。",
+      "audio": "voice/15-2.mp3",
+      "seconds": 5.49,
+      "expression": "neutral"
+    },
+    {
+      "slide": 15,
+      "text": "人は「どこが人物か」を決め、追跡は「つなぐ」。ちらつきの合計は576から360へ下がりましたわ。",
+      "audio": "voice/15-3.mp3",
+      "seconds": 7.55,
+      "expression": "happy",
+      "gesture": "nod"
+    },
+    {
+      "slide": 16,
+      "text": "ご覧くださいまし。上が生成されたまま、下が撮影処理の後ですわ。",
+      "audio": "voice/16-1.mp3",
+      "seconds": 5.07,
+      "expression": "happy"
+    },
+    {
+      "slide": 16,
+      "text": "速く揺れるツインテール、黒い服と黒い垂れ幕。まだ手ごわい所もございます。",
+      "audio": "voice/16-2.mp3",
+      "seconds": 5.25,
+      "expression": "neutral",
+      "gesture": "tilt"
+    },
+    {
+      "slide": 16,
+      "text": "そしてこの版は、まだ満足神さまの評価待ち。どきどきですわ。",
+      "audio": "voice/16-3.mp3",
+      "seconds": 5.15,
+      "expression": "surprised"
+    },
+    {
+      "slide": 17,
+      "text": "時間のお話も。今のやり方は34本で約5.7時間。",
+      "audio": "voice/17-1.mp3",
+      "seconds": 5.07,
+      "expression": "neutral"
+    },
+    {
+      "slide": 17,
+      "text": "動画の追跡は、元々そのために作られているから速いはず、と期待いたしましたけれど。",
+      "audio": "voice/17-2.mp3",
+      "seconds": 5.72,
+      "expression": "happy"
+    },
+    {
+      "slide": 17,
+      "text": "測ってみたら、ほかのモデルと同じくらいでしたの。測ってから決める。これも教えですわ。",
+      "audio": "voice/17-3.mp3",
+      "seconds": 5.8,
+      "expression": "relaxed",
+      "gesture": "shake"
+    },
+    {
+      "slide": 18,
+      "text": "本日の教えを、まとめますわ。",
+      "audio": "voice/18-1.mp3",
+      "seconds": 2.51,
+      "expression": "relaxed",
+      "gesture": "pray"
+    },
+    {
+      "slide": 18,
+      "text": "一つ、静止画で良いと動画で良いは別物。二つ、測る道具は二つ以上。三つ、失敗の向きを選ぶ。",
+      "audio": "voice/18-2.mp3",
+      "seconds": 8.2,
+      "expression": "neutral"
+    },
+    {
+      "slide": 18,
+      "text": "四つ、どれが一番より、どこが得意か。五つ、人は判断、機械はつなぐ。",
+      "audio": "voice/18-3.mp3",
+      "seconds": 6.43,
+      "expression": "neutral",
+      "gesture": "nod"
+    },
+    {
+      "slide": 19,
+      "text": "宿題はまだ山積みですわ。残りの33本も待っておりますもの。",
+      "audio": "voice/19-1.mp3",
+      "seconds": 5.33,
+      "expression": "sad"
+    },
+    {
+      "slide": 19,
+      "text": "生成AIの1枚の絵から、あとで「層」を取り戻す修行は、まだまだ続きます。",
+      "audio": "voice/19-2.mp3",
+      "seconds": 5.56,
+      "expression": "relaxed"
+    },
+    {
+      "slide": 19,
+      "text": "本日の説法はここまで。皆さま、満足してお帰りくださいませ。",
+      "audio": "voice/19-3.mp3",
+      "seconds": 4.6,
+      "expression": "happy",
+      "gesture": "wave"
+    }
+  ]
+}
