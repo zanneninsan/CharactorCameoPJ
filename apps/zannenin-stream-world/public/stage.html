@@ -125,7 +125,14 @@
     <input id="vol-slider" type="range" min="0" max="1" step="0.05" value="1" aria-label="音量">
   </div>
 
+  <button id="demo-menu-return" type="button" hidden>デモ選択へ戻る</button>
   <div id="loading"><img src="assets/emblem.png" alt=""><div id="loading-text">懺悔室の扉をひらいています…</div><div class="bar"><i id="loading-bar"></i></div>
+    <form id="demo-menu" hidden>
+      <label for="public-demo">見るデモ</label>
+      <select id="public-demo" autofocus></select>
+      <button class="enter" type="submit" value="sound">懺悔室へ入る</button>
+      <button class="silent" type="submit" value="silent">音なしで見る</button>
+    </form>
     <div id="sound-gate" hidden><button class="enter">懺悔室へ入る</button><button class="silent">音なしで見る</button><p>BGM・効果音・声が流れます</p></div>
   </div>
   </div>
@@ -146,7 +153,7 @@
       setTimeout(function () {
         var loading = document.getElementById('loading');
         var gate = document.getElementById('sound-gate');
-        if (loading && !loading.classList.contains('done') && !loading.classList.contains('error') && gate && gate.hidden) {
+        if (loading && !loading.classList.contains('done') && !loading.classList.contains('error') && gate && gate.hidden && document.getElementById('demo-menu')?.hidden) {
           // 回線が遅いだけなら、このあと読み込みが終われば自動で始まる
           show('止まっている段階: ' + document.getElementById('loading-text').textContent + ' / ' + document.getElementById('loading-bar').style.width, 'まだ始まりません。回線が遅い場合はもう少しお待ちください。長く変わらなければ、この画面を添えてお知らせください。');
         }

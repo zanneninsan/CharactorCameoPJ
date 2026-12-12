@@ -4,6 +4,7 @@ import { cp, mkdir, readFile, readdir, writeFile, rm } from 'node:fs/promises';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PUBLIC_DEMOS } from '../public/js/public-demos.js';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(appDir, '../..');
@@ -95,6 +96,12 @@ export async function buildStreamWorld(outDir, { pageUrl, imageUrl } = {}) {
   await cp(path.join(pub, 'assets/emblem.png'), path.join(outDir, 'assets/emblem.png'));
   // デモ台本のセリフを事前生成した声（tools/generate-demo-voice.mjs）。ファイル名が文から決まるので版は不要
   await cp(path.join(pub, 'voice'), path.join(outDir, 'voice'), { recursive: true });
+  for (const key of Object.keys(PUBLIC_DEMOS)) {
+    if (key === 'standard') continue;
+    const folder = path.join('demos', key);
+    await readFile(path.join(pub, folder, 'lecture.json'));
+    await cp(path.join(pub, folder), path.join(outDir, folder), { recursive: true });
+  }
   await cp(path.join(appDir, 'static/og.png'), path.join(outDir, 'og.png'));
   // three の追加モジュール同士の相対 import（./Pass.js、../shaders/… など）にも版を付けて書き出す
   for (const rel of vendorFiles) {

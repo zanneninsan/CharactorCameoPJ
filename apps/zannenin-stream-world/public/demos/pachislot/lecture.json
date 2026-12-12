@@ -1,0 +1,341 @@
+{
+  "slides": [
+    {
+      "image": "slide-1.png"
+    },
+    {
+      "image": "slide-2.png"
+    },
+    {
+      "image": "slide-3.png"
+    },
+    {
+      "image": "slide-4.png"
+    },
+    {
+      "image": "slide-5.png"
+    },
+    {
+      "image": "slide-6.png"
+    },
+    {
+      "image": "slide-7.png"
+    },
+    {
+      "image": "slide-8.png"
+    },
+    {
+      "image": "slide-9.png"
+    },
+    {
+      "image": "slide-10.png"
+    },
+    {
+      "image": "slide-11.png"
+    },
+    {
+      "image": "slide-12.png"
+    },
+    {
+      "image": "slide-13.png"
+    },
+    {
+      "image": "slide-14.png"
+    },
+    {
+      "image": "slide-15.png"
+    },
+    {
+      "image": "slide-16.png"
+    },
+    {
+      "image": "slide-17.png"
+    },
+    {
+      "image": "slide-18.png"
+    },
+    {
+      "image": "slide-19.png"
+    },
+    {
+      "title": "本編映像"
+    }
+  ],
+  "lines": [
+    {
+      "slide": 1,
+      "text": "こん念院。満足教教祖、残念院ですわ。",
+      "audio": "voice/01.mp3",
+      "seconds": 4.29,
+      "gesture": "wave",
+      "expression": "happy"
+    },
+    {
+      "slide": 1,
+      "text": "本日の説法は、わたくしをパチスロ演出にした者の、懺悔を聞いていただきますの。",
+      "audio": "voice/02.mp3",
+      "seconds": 5.73
+    },
+    {
+      "slide": 2,
+      "text": "今年の流行語、ドパガキ。時代はドパ、ですわ。",
+      "audio": "voice/03.mp3",
+      "seconds": 4.45
+    },
+    {
+      "slide": 2,
+      "text": "そしてドパと言えば、パチスロ演出。と、その者は考えましたの。",
+      "audio": "voice/04.mp3",
+      "seconds": 5.33
+    },
+    {
+      "slide": 3,
+      "text": "ドパ動画を作って、PVを稼ぐ。流行りに乗って、ギラギラさせれば、伸びる。",
+      "audio": "voice/05.mp3",
+      "seconds": 5.8
+    },
+    {
+      "slide": 3,
+      "text": "浅はかですわね。続きをご覧あそばせ。",
+      "audio": "voice/06.mp3",
+      "seconds": 3.4,
+      "expression": "happy"
+    },
+    {
+      "slide": 4,
+      "text": "できあがったのが、37秒のタッチ待機演出。",
+      "audio": "voice/07.mp3",
+      "seconds": 3.87
+    },
+    {
+      "slide": 4,
+      "text": "画面に触れられたわたくしが、だんだん照れていって、最後は満足確定。何をさせられているのかしら。",
+      "audio": "voice/08.mp3",
+      "seconds": 7.16,
+      "gesture": "tilt"
+    },
+    {
+      "slide": 5,
+      "text": "映像はSeedance、文字と光はSeedream、声と効果音はElevenLabs。",
+      "audio": "voice/09.mp3",
+      "seconds": 6.27
+    },
+    {
+      "slide": 5,
+      "text": "それらを束ねて切り貼りしたのは、Claude Codeという、お喋りな書記ですわ。",
+      "audio": "voice/10.mp3",
+      "seconds": 5.07
+    },
+    {
+      "slide": 6,
+      "text": "最初の映像は、一度で出ましたの。表情も四段階、きちんと。",
+      "audio": "voice/11.mp3",
+      "seconds": 5.26
+    },
+    {
+      "slide": 6,
+      "text": "けれど、これだけでは、ただのアニメ。パチスロには見えませんわ。",
+      "audio": "voice/12.mp3",
+      "seconds": 4.52
+    },
+    {
+      "slide": 7,
+      "text": "最初の壁。文字が、ダサい。",
+      "audio": "voice/13.mp3",
+      "seconds": 3.4
+    },
+    {
+      "slide": 7,
+      "text": "直しても「前よりダサくなった」と言われ、また直す。これを四周。わたくしなら三周目で帰りますわ。",
+      "audio": "voice/14.mp3",
+      "seconds": 7.63,
+      "gesture": "shake"
+    },
+    {
+      "slide": 8,
+      "text": "次の壁。ドパ感が足りない。",
+      "audio": "voice/15.mp3",
+      "seconds": 2.77
+    },
+    {
+      "slide": 8,
+      "text": "光らせて、揺らして、虹色にして、数字を回して。盛っても盛っても、もう一段、ですの。",
+      "audio": "voice/16.mp3",
+      "seconds": 6.93
+    },
+    {
+      "slide": 9,
+      "text": "演出には、文法がありますの。",
+      "audio": "voice/17.mp3",
+      "seconds": 2.43
+    },
+    {
+      "slide": 9,
+      "text": "もう触っているのに「画面をタッチ」と出るのは、おかしい。盛る前に、順番と意味。良い懺悔ですわ。",
+      "audio": "voice/18.mp3",
+      "seconds": 7.24,
+      "gesture": "nod"
+    },
+    {
+      "slide": 10,
+      "text": "声を録り直したら、口と合わなくなりましたの。",
+      "audio": "voice/19.mp3",
+      "seconds": 3.24
+    },
+    {
+      "slide": 10,
+      "text": "声を伸ばすと音が悪くなる。ですから、絵のほうを詰めた。わたくしが口を閉じている時間が、0.4秒、削られましたわ。",
+      "audio": "voice/20.mp3",
+      "seconds": 8.91
+    },
+    {
+      "slide": 11,
+      "text": "背景の水玉も、ダサいと言われましたの。",
+      "audio": "voice/21.mp3",
+      "seconds": 3.09
+    },
+    {
+      "slide": 11,
+      "text": "673枚、わたくしを一枚ずつ切り抜いて、金色の光の中へ。少しは教祖らしくなりましたわね。",
+      "audio": "voice/22.mp3",
+      "seconds": 8.52,
+      "expression": "happy"
+    },
+    {
+      "slide": 12,
+      "text": "転機は、パチスロに詳しい友人の一声。",
+      "audio": "voice/23.mp3",
+      "seconds": 3.4
+    },
+    {
+      "slide": 12,
+      "text": "心音をどんどん速くして、プチュン、と真っ暗に。一瞬の静寂のあと、サイレンとともに復帰。詳しい者の知恵は、尊いですわ。",
+      "audio": "voice/24.mp3",
+      "seconds": 9.64,
+      "gesture": "pray"
+    },
+    {
+      "slide": 13,
+      "text": "音が鳴っているのに、画面が動かない。これは気持ちが悪い。",
+      "audio": "voice/25.mp3",
+      "seconds": 4.68
+    },
+    {
+      "slide": 13,
+      "text": "音に合わせて、数字を上げる。音と絵は、揃えるものですの。",
+      "audio": "voice/26.mp3",
+      "seconds": 4.68
+    },
+    {
+      "slide": 14,
+      "text": "そして、あの書記。実は、動画を通して見ても、聞いてもおりませんの。",
+      "audio": "voice/27.mp3",
+      "seconds": 5.41
+    },
+    {
+      "slide": 14,
+      "text": "コマを抜いて眺め、波形を調べて、「再生はしていません」と毎回白状する。正直なのは、よろしいことですわ。",
+      "audio": "voice/28.mp3",
+      "seconds": 8.36,
+      "gesture": "nod"
+    },
+    {
+      "slide": 15,
+      "text": "寄り道もいたしました。丸ごと2Kに拡大。After Effectsの試作。動画生成での文字演出。",
+      "audio": "voice/29.mp3",
+      "seconds": 7.55
+    },
+    {
+      "slide": 15,
+      "text": "8分のはずが、39分。寄り道とは、そういうものですわ。",
+      "audio": "voice/30.mp3",
+      "seconds": 4.92
+    },
+    {
+      "slide": 16,
+      "text": "わかったこと。生成は、ほんの入口。残りはすべて、合成と手直し。",
+      "audio": "voice/31.mp3",
+      "seconds": 5.96
+    },
+    {
+      "slide": 16,
+      "text": "そして「ダサい」の一言が、いちばん効きますの。",
+      "audio": "voice/32.mp3",
+      "seconds": 3.71
+    },
+    {
+      "slide": 17,
+      "text": "37秒に、36バージョン。",
+      "audio": "voice/33.mp3",
+      "seconds": 2.93
+    },
+    {
+      "slide": 17,
+      "text": "満足、なさいましたか。",
+      "audio": "voice/34.mp3",
+      "seconds": 1.96,
+      "expression": "happy"
+    },
+    {
+      "slide": 17,
+      "text": "ではここで、その映像を、ご一緒に見届けましょう。",
+      "audio": "voice/intro.mp3",
+      "seconds": 3.64,
+      "expression": "happy"
+    },
+    {
+      "slide": 20,
+      "video": "v36.mp4"
+    },
+    {
+      "slide": 20,
+      "text": "ええ。わたくしは、満足いたしましたわ。",
+      "audio": "voice/react.mp3",
+      "seconds": 3.17,
+      "expression": "happy"
+    },
+    {
+      "slide": 18,
+      "text": "で、結果は。",
+      "audio": "voice/35.mp3",
+      "seconds": 1.49
+    },
+    {
+      "slide": 18,
+      "text": "……900PV。",
+      "audio": "voice/36.mp3",
+      "seconds": 1.96,
+      "expression": "sad"
+    },
+    {
+      "slide": 18,
+      "text": "爆死、ですわ。",
+      "audio": "voice/37.mp3",
+      "seconds": 2.04,
+      "expression": "sad"
+    },
+    {
+      "slide": 19,
+      "text": "映像は、割とよくできましたの。けれど、オリジナルIPは、やはり難しい。",
+      "audio": "voice/38.mp3",
+      "seconds": 5.88
+    },
+    {
+      "slide": 19,
+      "text": "つまり、わたくしの知名度が足りない、ということですわね。精進いたします。",
+      "audio": "voice/39.mp3",
+      "seconds": 5.26
+    },
+    {
+      "studio": true
+    },
+    {
+      "slide": 19,
+      "text": "本日の説法は、ここまで。皆さまも、良き満足を。おつ念院。",
+      "audio": "voice/close.mp3",
+      "seconds": 5.26,
+      "gesture": "bow",
+      "expression": "happy"
+    }
+  ]
+}
