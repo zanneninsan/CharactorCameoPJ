@@ -457,7 +457,12 @@ body.obs #hole canvas, body.obs #hole .hole-label { display: none; }
 #loading.done { opacity: 0; pointer-events: none; }
 #sound-gate, #demo-menu { display: grid; justify-items: center; gap: 12px; margin-top: 10px; }
 #sound-gate[hidden], #demo-menu[hidden] { display: none; }
+#demo-picker:not([hidden]) { display: grid; width: 100%; gap: 12px; }
 #demo-menu label { color: var(--pale); font: 600 16px var(--sans); }
+#selected-demo-title {
+  margin: 0 0 8px; color: var(--gold-hi); font: 800 clamp(28px, 8vw, 56px)/1.25 var(--serif);
+  max-width: min(760px, 90vw); overflow-wrap: anywhere;
+}
 #demo-menu select, #demo-menu-return {
   min-height: 44px; padding: 8px 14px; border: 1px solid var(--gold-hi); border-radius: 8px;
   background: var(--ink); color: var(--pale); font: 600 16px var(--sans); cursor: pointer;

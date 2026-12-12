@@ -241,7 +241,16 @@ async function choosePublicDemo() {
   const menu = document.getElementById('demo-menu');
   if (!staticMode || !menu || params.has('obs') || params.has('preview')) return null;
   const select = menu.querySelector('select');
-  for (const [id, title] of Object.entries(PUBLIC_DEMOS)) select.add(new Option(title, id));
+  const requested = params.get('demo');
+  const title = document.getElementById('selected-demo-title');
+  const directDemo = title && Object.hasOwn(PUBLIC_DEMOS, requested) ? requested : null;
+  if (directDemo) {
+    document.getElementById('demo-picker').hidden = true;
+    title.textContent = PUBLIC_DEMOS[directDemo];
+    title.hidden = false;
+  } else {
+    for (const [id, label] of Object.entries(PUBLIC_DEMOS)) select.add(new Option(label, id));
+  }
   const loading = document.getElementById('loading');
   document.getElementById('loading-text').textContent = '満足教大聖堂・懺悔室';
   loading.classList.remove('error');
@@ -250,7 +259,7 @@ async function choosePublicDemo() {
   const choice = await new Promise((resolve) => {
     menu.addEventListener('submit', async (event) => {
       event.preventDefault();
-      const id = select.value;
+      const id = directDemo ?? select.value;
       enteredSilently = event.submitter?.value === 'silent';
       menu.hidden = true;
       applyVolume(false);
@@ -260,7 +269,12 @@ async function choosePublicDemo() {
   });
   const back = document.getElementById('demo-menu-return');
   back.hidden = false;
-  back.addEventListener('click', () => location.reload());
+  const entrance = new URL(location.href);
+  entrance.searchParams.delete('demo');
+  back.addEventListener('click', () => {
+    if (params.has('demo')) location.assign(entrance);
+    else location.reload();
+  });
   return choice;
 }
 

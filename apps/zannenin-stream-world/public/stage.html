@@ -128,8 +128,11 @@
   <button id="demo-menu-return" type="button" hidden>デモ選択へ戻る</button>
   <div id="loading"><img src="assets/emblem.png" alt=""><div id="loading-text">懺悔室の扉をひらいています…</div><div class="bar"><i id="loading-bar"></i></div>
     <form id="demo-menu" hidden>
-      <label for="public-demo">見るデモ</label>
-      <select id="public-demo" autofocus></select>
+      <h1 id="selected-demo-title" hidden></h1>
+      <div id="demo-picker">
+        <label for="public-demo">見るデモ</label>
+        <select id="public-demo"></select>
+      </div>
       <button class="enter" type="submit" value="sound">懺悔室へ入る</button>
       <button class="silent" type="submit" value="silent">音なしで見る</button>
     </form>
