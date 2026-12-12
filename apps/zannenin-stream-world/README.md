@@ -105,6 +105,8 @@ X投稿用などにデモを録画するときの設定です。録画が終わ�
 `npm run build`（リポジトリのルート）で `dist/zannenin/stream-world/` に公開版を書き出し、GitHub Pagesの `https://zanneninsan.github.io/CharactorCameoPJ/zannenin/stream-world/` で公開する。
 
 - サーバーなしで動く閲覧用ページ。デモ台本を事前生成の声つきでループ再生する。操作パネル・顔トラッキング・TTS生成・WebSocketは含まない。
+- 入口で「通常版」または「パチスロ演出 LT」を選び、音あり・音なしで開始できる。「デモ選択へ戻る」で再生を終了して入口へ戻る。通常版はループし、LTは最後の挨拶で終了する。
+- 公開するLTを増やすときは、`public/demos/<ID>/` に既存LTと同形式の `lecture.json` と参照素材を置き、`public/js/public-demos.js` の `PUBLIC_DEMOS` にIDと表示名を追加する。同じ一覧を入口と公開ビルドが使う。台本の `slide` は1始まりで、音声の `seconds` は録音の尺を秒で指定する。 `video` の行では本編の終了を待ち、`studio` の行で懺悔室のアップに戻る。
 - モデルは公開用に軽量化したVRM `content/characters/zannenin/assets/models/zannenin-stream-world.vrm`（約12MB）。VRM形式のまま、表情・口パク・髪揺れは使える。原本（約33MB）はリポジトリに入れない。閲覧者はこのVRMを保存できる状態になる。
 - three / three-vrm は、CIで app の `npm install` をしないため、必要なファイルだけを `static-vendor/` に入れてコミットしている。
 - GitHub Pages はファイルを約10分キャッシュさせるので、書き出し時に CSS・JS・three（追加モジュールと、その中の相対読み込みも含む）への参照へ、中身から作った版（`?v=...`）を付ける。版は `public/` と `static-vendor/` の中身から作るので、three を更新しても版が変わる。公開を更新した直後に新旧のファイルが混ざらないようにするため。
