@@ -328,6 +328,13 @@ body.obs #hole canvas, body.obs #hole .hole-label { display: none; }
 .slide-body h2 { margin: 0 0 36px; font: 800 52px var(--serif); letter-spacing: .06em; }
 .slide-body h2 small { margin-left: 22px; font: 700 24px var(--sans); color: #6b5a3c; letter-spacing: 0; }
 .slide-body img.full, .lecture-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+#stage[data-mode="sermon"] .lecture-video { pointer-events: auto; }
+#stage[data-mode="sermon"] .lecture-play {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  pointer-events: auto; cursor: pointer; white-space: nowrap;
+  padding: 44px 60px; border: 4px solid var(--gold-hi); border-radius: 30px;
+  background: var(--crimson); color: var(--pale); font: 800 76px var(--sans);
+}
 .slide-body:has(.lecture-comparison) { background: #000; }
 .lecture-comparison { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); height: 100%; aspect-ratio: 16 / 9; max-width: 100%; }
 .lecture-comparison video { position: absolute; object-fit: contain; background: #0c0d12; border-radius: 0.83%; }

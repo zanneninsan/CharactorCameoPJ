@@ -84,14 +84,25 @@ async function playVideo(src, { audio, setVideoVolume }) {
   });
   const { bgm } = audio.levels;
   audio.set({ bgm: 0 });
-  document.getElementById('slide-body').replaceChildren(video);
+  const body = document.getElementById('slide-body');
+  const playButton = document.createElement('button');
+  playButton.className = 'lecture-play';
+  playButton.type = 'button';
+  playButton.textContent = '本編を再生';
+  playButton.hidden = true;
+  body.replaceChildren(video, playButton);
   video.src = src;
-  // 自動再生が制限されたときは、動画の再生ボタンで続きを始められる。
-  video.play().catch(() => {});
+  // 自動再生が制限されたときは、スマホでも押せる位置に再生ボタンを出す。
+  video.addEventListener('playing', () => { playButton.hidden = true; }, { once: true });
+  playButton.addEventListener('click', () => {
+    video.play().catch(() => { playButton.textContent = 'もう一度再生'; });
+  });
+  video.play().catch(() => { playButton.hidden = false; });
   try {
     if (!await finished) throw new Error('本編の映像を読み込めませんでした');
   } finally {
     video.remove();
+    playButton.remove();
     audio.set({ bgm });
   }
 }
