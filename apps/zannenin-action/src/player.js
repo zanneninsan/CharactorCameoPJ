@@ -1,0 +1,387 @@
+// 自機（残念院さん）。技は「技表」のデータで動く（あとで格闘ゲームへ広げるときも同じ表を使える形）。
+// 技名・数値はすべて仮。
+import { drawFrame, assets } from './assets.js';
+import { save } from './save.js';
+import { TILE } from './level.js';
+import { BODY } from './fonts.js';
+
+const RUN = 380, ACC_G = 4200, ACC_A = 2600, GRAV = 2700, JUMP = 930, DJUMP = 820, MAXFALL = 1300;
+export const GAUGE_MAX = 300;
+// 走りの1周期（2歩）で進む距離(px)と、走り始めに入るコマ番号。
+let RUN_CYCLE = 200, RUN_START = 1;
+export function setRunAnim(cycle, start) { if (cycle) RUN_CYCLE = cycle; if (start != null) RUN_START = start; }
+
+// 見た目の大きさ。立ち姿（p-move の 0 コマ目）の高さを STAND_H に合わせ、ほかのシートは頭の大きさが合う比率を掛ける。
+const STAND_H = 208;
+const SHEET_REL = { 'p-move': 1, 'p-attack': 0.98, 'p-attack2': 0.98, 'p-run': 0.88, 'p-special': 0.88 };
+export function playerScale(sheet) {
+  const base = assets.sheet('p-move');
+  const s0 = base && base.bbox && base.bbox[0] ? STAND_H / base.bbox[0].h : 0.45;
+  return s0 * (SHEET_REL[sheet] || 1);
+}
+export function setSheetRel(rel) { Object.assign(SHEET_REL, rel); }
+
+// 技表。seq: [開始秒, コマ番号, シート名（省略時は技の sheet）]。構え → 当たり → 振り抜いた後、の順に絵が替わる。
+// hits: 当たり判定（box は [前方へのずれ, 足もとからの上端, 幅, 高さ]）。
+// kb は吹き飛ばし（前方向, 上方向が負）。cancel 秒以降は次の技・ジャンプへつなげる。
+const MOVES = {
+  a1: { sheet: 'p-attack', seq: [[0, 0], [0.05, 1], [0.17, 0, 'p-attack2']], dur: 0.3, cancel: 0.13, next: 'a2', lunge: 250, sfx: 'swing1',
+    hits: [{ t0: 0.05, t1: 0.15, box: [-10, -160, 170, 130], dmg: 9, kb: [150, -90], stun: 0.4 }],
+    fxAt: 0.05, fx: (p, fx) => fx.slash(p.x + p.facing * 36, p.y - 100, p.facing, { a0: -1.3, a1: 1.1, r: 112 }) },
+  a2: { sheet: 'p-attack', seq: [[0, 1, 'p-attack2'], [0.05, 2], [0.18, 2, 'p-attack2']], dur: 0.3, cancel: 0.14, next: 'a3', lunge: 230, sfx: 'swing2',
+    hits: [{ t0: 0.05, t1: 0.15, box: [-10, -210, 170, 190], dmg: 10, kb: [110, -260], stun: 0.45 }],
+    fxAt: 0.05, fx: (p, fx) => fx.slash(p.x + p.facing * 30, p.y - 110, p.facing, { a0: 1.3, a1: -1.5, r: 122, squash: 0.9 }) },
+  a3: { sheet: 'p-attack', seq: [[0, 3, 'p-attack2'], [0.05, 7], [0.2, 4, 'p-attack2']], dur: 0.36, cancel: 0.18, next: 'a4', needNext: 'combo4', lunge: 300, sfx: 'swing3',
+    hits: [{ t0: 0.05, t1: 0.18, box: [0, -150, 190, 100], dmg: 14, kb: [460, -200], stun: 0.5 }],
+    fxAt: 0.05, fx: (p, fx) => fx.slash(p.x + p.facing * 40, p.y - 100, p.facing, { a0: -0.9, a1: 0.7, r: 140, width: 34, squash: 0.4 }) },
+  a4: { sheet: 'p-attack', seq: [[0, 5, 'p-attack2'], [0.09, 3]], dur: 0.5, cancel: 0.36, lungeAt: 0.09, lunge: 420, sfx: 'swing3',
+    hits: [{ t0: 0.1, t1: 0.22, box: [10, -160, 210, 130], dmg: 26, kb: [860, -280], stun: 0.7, heavy: true }],
+    fxAt: 0.1, fx: (p, fx) => { fx.ring(p.x + p.facing * 120, p.y - 100, { r1: 170, width: 16 }); fx.kanji(p.x + p.facing * 150, p.y - 110, '喝', { size: 120, life: 0.45 }); fx.shake(8, 0.2); } },
+  up: { sheet: 'p-attack', seq: [[0, 6, 'p-attack2'], [0.04, 4]], dur: 0.36, cancel: 0.12, sfx: 'swing2', need: 'launcher',
+    hits: [{ t0: 0.04, t1: 0.16, box: [-30, -260, 150, 260], dmg: 11, kb: [20, -980], stun: 0.9, launcher: true }],
+    fxAt: 0.04, fx: (p, fx) => fx.slash(p.x + p.facing * 20, p.y - 110, p.facing, { a0: 1.5, a1: -1.6, r: 135, squash: 1.2, width: 30 }) },
+  air: { sheet: 'p-attack', seq: [[0, 7, 'p-attack2'], [0.04, 5]], dur: 0.28, cancel: 0.15, next: 'air', sfx: 'swing1', air: true,
+    hits: [{ t0: 0.04, t1: 0.15, box: [-20, -170, 170, 200], dmg: 9, kb: [150, -330], stun: 0.5, hop: true }],
+    fxAt: 0.04, fx: (p, fx) => fx.slash(p.x + p.facing * 30, p.y - 80, p.facing, { a0: -1.5, a1: 1.4, r: 115, squash: 0.95 }) },
+  dive: { sheet: 'p-attack', seq: [[0, 6]], dur: 9, air: true, sfx: 'swing3', need: 'dive',
+    hits: [{ t0: 0.03, t1: 9, box: [-20, -70, 120, 100], dmg: 16, kb: [260, 500], stun: 0.6, heavy: true, bounce: true }] },
+  shot: { sheet: 'p-special', seq: [[0, 0]], dur: 0.26, cancel: 0.2, fireAt: 0.05, fire: 'nen' },
+  tshot: { sheet: 'p-special', seq: [[0, 1]], dur: 0.26, cancel: 0.2, fireAt: 0.05, fire: 'tarako' },
+};
+
+export function createPlayer(world, x, y) {
+  const p = {
+    x, y, vx: 0, vy: 0, w: 42, h: 146, facing: 1, onGround: false, dropT: 0,
+    state: 'idle', st: 0, animT: 0,
+    hp: save.maxHp(), maxHp: save.maxHp(), gauge: 0, ammo: 0, inv: 0,
+    move: null, moveId: '', moveT: 0, hitSets: null, fired: false, fxDone: false, lunged: false, hitConfirm: false,
+    bufJump: 0, bufAtk: 0, coyote: 0, jumps: 0, airDashUsed: false, dashCd: 0, dashT: 0, shotCd: 0, airAtk: 0,
+    spec: null, specT: 0, specTick: 0,
+    sheet: 'p-move', frame: 0, squash: 1,
+    dead: false,
+  };
+
+  function setState(s) { p.state = s; p.st = 0; }
+  function startMove(id) {
+    const m = MOVES[id];
+    p.move = m; p.moveId = id; p.moveT = 0; p.state = 'attack'; p.st = 0;
+    p.hitSets = m.hits ? m.hits.map(() => new Set()) : [];
+    p.fired = false; p.fxDone = false; p.lunged = false; p.hitConfirm = false;
+    if (m.sfx) world.app.audio.sfx(m.sfx);
+    if (m.lunge && !m.lungeAt && p.onGround) { p.vx = p.facing * m.lunge; p.lunged = true; }
+    if (id === 'dive') { p.vx = p.facing * 560; p.vy = 1250; }
+  }
+  function endMove() { p.move = null; p.moveId = ''; setState(p.onGround ? 'idle' : 'fall'); }
+
+  p.heal = (n) => { p.hp = Math.min(p.maxHp, p.hp + n); };
+  p.addGauge = (n) => {
+    const before = p.gauge;
+    p.gauge = Math.min(GAUGE_MAX, p.gauge + n * save.gaugeRate());
+    if (before < GAUGE_MAX && p.gauge >= GAUGE_MAX) { world.app.audio.sfx('gauge_full'); world.fx.text(p.x, p.y - 200, 'ゲージ満タン！', { color: '#ffd84a', size: 24 }); }
+  };
+  p.locked = () => p.state === 'hurt' || p.state === 'down' || p.state === 'special' || p.state === 'win' || p.state === 'tea';
+
+  p.damage = (dmg, fromX) => {
+    if (p.inv > 0 || p.dead || p.state === 'win' || p.state === 'special' || p.state === 'tea') return false;
+    p.hp -= dmg;
+    p.inv = 1.1;
+    p.move = null; p.moveId = '';
+    world.comboBreak();
+    world.app.audio.sfx('hurt');
+    world.fx.shake(7, 0.2); world.fx.flash('#ff3b3b', 0.18, 0.2);
+    world.fx.text(p.x, p.y - 150, `-${Math.round(dmg)}`, { color: '#ff6b6b', size: 28 });
+    const dir = fromX != null ? Math.sign(p.x - fromX) || -p.facing : -p.facing;
+    p.vx = dir * 320; p.vy = -420; p.onGround = false;
+    if (p.hp <= 0) { p.hp = 0; p.dead = true; setState('down'); world.app.audio.sfx('gameover'); world.say('dead', 6); } else { setState('hurt'); world.say(p.hp / p.maxHp < 0.3 ? 'low' : 'hurt', 2); }
+    return true;
+  };
+
+  // 必殺技の開始。kind: 'beam' | 'pillar' | 'tea' | 'ultimate'
+  function startSpecial(kind) {
+    p.move = null; p.moveId = '';
+    p.spec = kind; p.specT = 0; p.specTick = 0; p.specPhase = 0;
+    setState(kind === 'tea' ? 'tea' : 'special');
+    p.inv = Math.max(p.inv, 3);
+    p.vx = 0; if (kind !== 'tea') p.vy = Math.min(p.vy, 0);
+    const a = world.app.audio;
+    world.say(kind === 'beam' ? 'special' : kind, kind === 'ultimate' ? 9 : 4);
+    if (kind === 'ultimate') world.shout('大満足！！！');
+    if (kind === 'beam') { a.sfx('special_start'); world.cutin.play({ kind: 'band', image: 'cutin-special', title: '満足波', videoKey: 'special' }); }
+    if (kind === 'pillar') { a.sfx('special_start'); world.cutin.play({ kind: 'band', image: 'cutin-pillar', alt: 'cutin-special', title: '昇天十字', videoKey: 'pillar' }); }
+    if (kind === 'ultimate') { a.sfx('ultimate'); world.cutin.play({ kind: 'full', image: 'cutin-ultimate', title: '大満足', sub: '― 満足教 奥義 ―', videoKey: 'ultimate' }); }
+    if (kind === 'tea') { a.sfx('heal'); world.cutin.play({ kind: 'band', image: 'cutin-tea', bandY: 0.32, title: 'お茶の時間', videoKey: 'tea', dur: 0.8 }); }
+  }
+
+  function updateSpecial(dt) {
+    const fx = world.fx, a = world.app.audio;
+    p.specT += dt;
+    const t = p.specT;
+    p.vx = 0;
+    if (p.spec === 'tea') {
+      p.sheet = 'p-special'; p.frame = 6;
+      p.heal(p.maxHp * 0.45 * dt / 1.0);
+      if (Math.random() < 0.5) fx.mote(p.x + (Math.random() - 0.5) * 80, p.y - Math.random() * 150, '#9dffb0');
+      if (t >= 1.0) { p.spec = null; p.inv = 0.4; setState('idle'); }
+      return;
+    }
+    p.vy = 0; // 空中で止まる
+    if (p.spec === 'beam') {
+      p.sheet = 'p-special';
+      if (t < 0.18) { p.frame = 2; return; }
+      p.frame = 0;
+      if (p.specPhase === 0) {
+        p.specPhase = 1; a.sfx('special_hit');
+        fx.beam(p.x + p.facing * 70, p.y - 118, p.facing, { life: 0.75 });
+        fx.shake(10, 0.7); fx.flash('#fff3c4', 0.5, 0.25);
+      }
+      p.specTick -= dt;
+      if (p.specTick <= 0 && t < 0.85) {
+        p.specTick = 0.07;
+        const bx = p.facing > 0 ? p.x + 40 : p.x - 40 - 1400;
+        world.hitEnemies({ x: bx, y: p.y - 190, w: 1400, h: 150 }, { dmg: 8, kb: [220, -60], stun: 0.4, special: true, heavy: true, dir: p.facing }, null);
+        world.clearEnemyShots({ x: bx, y: p.y - 190, w: 1400, h: 150 });
+        world.breakTiles({ x: bx, y: p.y - 180, w: 900, h: 120 });
+        const ch = '満足'[Math.floor(t / 0.07) % 2];
+        fx.add({ kind: 'kanji', x: p.x + p.facing * (120 + Math.random() * 300), y: p.y - 118 + (Math.random() - 0.5) * 50, vx: p.facing * 1500, vy: 0, ch, life: 0.4, size: 70, color: '#ffd84a', grow: 0.2 });
+      }
+      if (t >= 0.95) { p.spec = null; p.inv = 0.3; setState(p.onGround ? 'idle' : 'fall'); }
+      return;
+    }
+    if (p.spec === 'pillar') {
+      p.sheet = 'p-special'; p.frame = 4;
+      if (p.specPhase === 0 && t >= 0.12) {
+        p.specPhase = 1; a.sfx('special_hit'); fx.shake(12, 0.5); fx.flash('#fff3c4', 0.45, 0.25);
+        const targets = world.enemies.filter((e) => !e.dead && Math.abs(e.x - p.x) < 760 && Math.abs(e.y - p.y) < 420)
+          .sort((u, v) => Math.abs(u.x - p.x) - Math.abs(v.x - p.x)).slice(0, 8);
+        const xs = targets.map((e) => e.x);
+        for (const off of [-240, -120, 120, 240]) if (xs.length < 5) xs.push(p.x + off);
+        for (const x of xs) {
+          fx.pillar(x, p.y + 40);
+          world.hitEnemies({ x: x - 70, y: p.y - 600, w: 140, h: 700 }, { dmg: 42, kb: [0, -1050], stun: 1.1, special: true, heavy: true, launcher: true, dir: p.facing }, null);
+        }
+      }
+      if (t >= 0.7) { p.spec = null; p.inv = 0.3; setState(p.onGround ? 'idle' : 'fall'); }
+      return;
+    }
+    if (p.spec === 'ultimate') {
+      p.sheet = 'p-special';
+      if (t < 0.4) { p.frame = 5; if (p.specPhase === 0) { p.specPhase = 1; a.sfx('ui_ok'); fx.ring(p.x + p.facing * 20, p.y - 150, { r1: 60, life: 0.2, color: '#fff' }); } return; }
+      p.frame = 3;
+      if (p.specPhase === 1) {
+        p.specPhase = 2; a.sfx('explode'); a.sfx('special_hit');
+        fx.flash('#ffffff', 1, 0.6); fx.shake(22, 1.0);
+        const cx = world.camX + world.viewW / 2, cy = world.camY + world.viewH * 0.46;
+        fx.word(640, 330, '大満足', { h: 250, life: 1.5 });
+        for (let i = 0; i < 6; i += 1) fx.ring(cx + (Math.random() - 0.5) * world.viewW * 0.7, cy + (Math.random() - 0.5) * world.viewH * 0.55, { r1: 260, life: 0.5 + Math.random() * 0.4, width: 18 });
+        world.hitEnemies({ x: world.camX - 120, y: world.camY - 200, w: 1520, h: 1200 }, { dmg: 160, kb: [300, -900], stun: 1.5, special: true, heavy: true, launcher: true, dir: p.facing, ultimate: true }, null);
+        world.clearEnemyShots(null);
+        world.breakTiles({ x: world.camX, y: world.camY, w: 1280, h: 720 });
+      }
+      if (Math.random() < 0.6) fx.mote(world.camX + Math.random() * world.viewW, world.camY + Math.random() * world.viewH);
+      if (t >= 1.5) { p.spec = null; p.inv = 0.6; setState(p.onGround ? 'idle' : 'fall'); }
+    }
+  }
+
+  p.update = (dt, input) => {
+    const fx = world.fx, audio = world.app.audio;
+    p.st += dt; p.animT += dt;
+    if (p.inv > 0) p.inv -= dt;
+    if (p.dashCd > 0) p.dashCd -= dt;
+    if (p.shotCd > 0) p.shotCd -= dt;
+    if (p.dropT > 0) p.dropT -= dt;
+    p.bufJump -= dt; p.bufAtk -= dt;
+    p.squash += (1 - p.squash) * Math.min(1, dt * 14);
+
+    // --- 操作できない状態 ---
+    if (p.state === 'special' || p.state === 'tea') {
+      updateSpecial(dt);
+      if (p.state === 'tea') { p.vy = Math.min(MAXFALL, p.vy + GRAV * dt); world.moveBody(p, dt); }
+      return;
+    }
+    if (p.state === 'win') {
+      p.vx *= 0.85; p.vy = Math.min(MAXFALL, p.vy + GRAV * dt); world.moveBody(p, dt);
+      p.sheet = 'p-special'; p.frame = 7;
+      return;
+    }
+    if (p.state === 'hurt' || p.state === 'down') {
+      p.vy = Math.min(MAXFALL, p.vy + GRAV * dt);
+      if (p.onGround) p.vx *= 0.86;
+      world.moveBody(p, dt);
+      p.sheet = 'p-move'; p.frame = p.state === 'down' && p.onGround ? 7 : 6;
+      if (p.state === 'hurt' && p.st > 0.32) setState(p.onGround ? 'idle' : 'fall');
+      return;
+    }
+
+    const ax = input.axisX();
+    if (input.pressed('jump')) p.bufJump = 0.12;
+    if (input.pressed('attack')) p.bufAtk = 0.16;
+    const wasGround = p.onGround;
+    if (p.onGround) { p.coyote = 0.09; p.jumps = 0; p.airDashUsed = false; p.airAtk = 0; } else p.coyote -= dt;
+
+    // --- 必殺技 ---
+    if (input.pressed('ultimate') && p.state !== 'dash') {
+      if (p.gauge >= GAUGE_MAX) { p.gauge = 0; startSpecial('ultimate'); return; }
+      audio.sfx('ui_cancel'); fx.text(p.x, p.y - 200, 'ゲージが足りない', { size: 18, color: '#bbb' });
+    }
+    if (input.pressed('special') && p.state !== 'dash') {
+      let kind = 'beam';
+      if (input.down('up') && save.skill('pillar')) kind = 'pillar';
+      else if (input.down('down') && save.skill('tea') && p.onGround) kind = 'tea';
+      if (p.gauge >= 100) { p.gauge -= 100; startSpecial(kind); return; }
+      audio.sfx('ui_cancel'); fx.text(p.x, p.y - 200, 'ゲージが足りない', { size: 18, color: '#bbb' });
+    }
+
+    // --- ダッシュ ---
+    if (input.pressed('dash') && p.dashCd <= 0 && p.state !== 'dash' && (p.onGround || (save.skill('airDash') && !p.airDashUsed))) {
+      if (ax) p.facing = ax;
+      if (!p.onGround) p.airDashUsed = true;
+      p.move = null; p.moveId = '';
+      setState('dash'); p.dashT = 0.2; p.dashCd = 0.42; p.inv = Math.max(p.inv, 0.24);
+      p.vx = p.facing * 900; p.vy = 0;
+      audio.sfx('dash');
+    }
+    if (p.state === 'dash') {
+      p.dashT -= dt; p.vy = 0; p.vx = p.facing * 900;
+      if (Math.floor(p.st * 60) % 2 === 0) fx.ghost('p-move', 5, p.x, p.y, playerScale('p-move'), p.facing < 0);
+      world.moveBody(p, dt);
+      p.sheet = 'p-move'; p.frame = 5;
+      // ダッシュは攻撃・ジャンプで中断できる
+      if (p.dashT <= 0 || (p.bufAtk > 0 && p.st > 0.08) || (p.bufJump > 0 && p.st > 0.06)) { p.vx = p.facing * RUN; setState(p.onGround ? 'idle' : 'fall'); }
+      else return;
+    }
+
+    // --- 攻撃の入力 ---
+    const m = p.move;
+    if (p.bufAtk > 0) {
+      if (m && m.next && p.moveT >= m.cancel && (!m.needNext || save.skill(m.needNext)) && !(m.air && (p.onGround || p.airAtk >= 3))) {
+        if (ax) p.facing = ax;
+        if (m.air) p.airAtk += 1;
+        startMove(m.next); p.bufAtk = 0;
+      } else if (!m) {
+        if (ax) p.facing = ax;
+        if (p.onGround) startMove(input.down('up') && save.skill('launcher') ? 'up' : 'a1');
+        else if (input.down('down') && save.skill('dive')) startMove('dive');
+        else if (p.airAtk < 3) { p.airAtk += 1; startMove('air'); }
+        p.bufAtk = 0;
+      }
+    }
+    // --- 飛び道具 ---
+    if (input.pressed('shot') && p.shotCd <= 0 && (!p.move || p.moveT >= p.move.cancel)) {
+      if (ax) p.facing = ax;
+      startMove(p.ammo > 0 ? 'tshot' : 'shot');
+      p.shotCd = 0.3;
+    }
+
+    // --- 横移動 ---
+    if (p.move && !p.move.air && p.onGround && !p.move.fire) {
+      p.vx *= 0.86; // 地上の攻撃中は踏み込みの勢いだけ
+    } else if (p.moveId !== 'dive') {
+      const acc = p.onGround ? ACC_G : ACC_A;
+      const target = ax * RUN * (p.move && p.move.fire && p.onGround ? 0.35 : 1);
+      if (p.vx < target) p.vx = Math.min(target, p.vx + acc * dt); else if (p.vx > target) p.vx = Math.max(target, p.vx - acc * dt);
+      if (ax && !p.move) p.facing = ax;
+    }
+
+    // --- ジャンプ ---
+    const canCancel = !p.move || p.moveT >= p.move.cancel || (p.hitConfirm && p.moveId === 'up');
+    if (p.bufJump > 0 && canCancel && p.moveId !== 'dive') {
+      if (input.down('down') && p.onGround && world.onOneWay(p)) { p.dropT = 0.22; p.bufJump = 0; p.onGround = false; }
+      else if (p.onGround || p.coyote > 0) {
+        p.vy = -JUMP; p.onGround = false; p.coyote = 0; p.bufJump = 0; p.squash = 1.18;
+        if (p.move) { p.move = null; p.moveId = ''; }
+        setState('jump'); audio.sfx('jump');
+      } else if (save.skill('doubleJump') && p.jumps < 1) {
+        p.jumps += 1; p.vy = -DJUMP; p.bufJump = 0; p.squash = 1.15;
+        if (p.move) { p.move = null; p.moveId = ''; }
+        setState('jump'); audio.sfx('doublejump'); fx.ring(p.x, p.y, { r1: 70, life: 0.25, width: 6 });
+      }
+    }
+    if (input.released('jump') && p.vy < -340 && p.moveId !== 'dive') p.vy = -340;
+
+    // --- 重力と移動 ---
+    if (p.moveId !== 'dive') p.vy = Math.min(MAXFALL, p.vy + GRAV * dt);
+    world.moveBody(p, dt);
+    if (!wasGround && p.onGround) {
+      p.squash = 0.84;
+      if (p.moveId === 'dive') {
+        audio.sfx('hit_heavy'); fx.ring(p.x, p.y, { r1: 190, width: 14 }); fx.shake(10, 0.25); fx.debris(p.x, p.y, '#d4a72c', 8);
+        world.hitEnemies({ x: p.x - 170, y: p.y - 90, w: 340, h: 110 }, { dmg: 14, kb: [240, -560], stun: 0.7, heavy: true, launcher: true, radial: p.x }, new Set());
+        world.breakTiles({ x: p.x - 60, y: p.y - 10, w: 120, h: 40 });
+        p.move = null; p.moveId = ''; setState('idle');
+      } else { audio.sfx('land'); if (p.move && p.move.air) { p.move = null; p.moveId = ''; } }
+    }
+
+    // --- 技の進行 ---
+    if (p.move) {
+      const mv = p.move;
+      p.moveT += dt;
+      if (mv.lungeAt != null && !p.lunged && p.moveT >= mv.lungeAt) { p.lunged = true; if (p.onGround) p.vx = p.facing * mv.lunge; }
+      if (mv.fx && !p.fxDone && p.moveT >= (mv.fxAt || 0)) { p.fxDone = true; mv.fx(p, fx); }
+      if (mv.fire && !p.fired && p.moveT >= mv.fireAt) {
+        p.fired = true;
+        if (mv.fire === 'tarako') { if (Math.random() < 0.25) world.say('tarako', 1); p.ammo -= 1; world.firePlayerShot('tarako', p.x + p.facing * 60, p.y - 104, p.facing); audio.sfx('tarako'); }
+        else { world.firePlayerShot('nen', p.x + p.facing * 70, p.y - 124, p.facing); audio.sfx('shot'); }
+      }
+      if (mv.hits) {
+        mv.hits.forEach((h, i) => {
+          if (p.moveT < h.t0 || p.moveT > h.t1) return;
+          const bx = p.facing > 0 ? p.x + h.box[0] : p.x - h.box[0] - h.box[2];
+          const rect = { x: bx, y: p.y + h.box[1], w: h.box[2], h: h.box[3] };
+          const n = world.hitEnemies(rect, { ...h, dir: p.facing }, p.hitSets[i]);
+          world.hitShots(rect);
+          world.breakTiles(rect);
+          if (n > 0) {
+            p.hitConfirm = true;
+            if (h.hop && p.vy > -260) p.vy = -260;
+            if (h.bounce) { p.vy = -620; p.vx = -p.facing * 120; p.move = null; p.moveId = ''; setState('jump'); p.airAtk = 0; p.jumps = 0; }
+          }
+        });
+      }
+      if (p.move && p.moveT >= mv.dur) endMove();
+    }
+
+    // --- 見た目のコマ ---
+    if (p.move) {
+      let f = p.move.seq[0];
+      for (const s of p.move.seq) if (p.moveT >= s[0]) f = s;
+      p.frame = f[1]; p.sheet = f[2] || p.move.sheet;
+    } else if (!p.onGround) {
+      p.state = p.vy < 0 ? 'jump' : 'fall';
+      p.sheet = 'p-move'; p.frame = p.vy < 80 ? 2 : 3;
+    } else if (Math.abs(p.vx) > 40) {
+      // 走りのコマは、時間でなく進んだ距離で送る（速さとコマ送りが合い、足がすべって見えない）。
+      // 走り始めは蹴り出しのコマから入る。
+      const rs = assets.sheet('p-run'), rn = rs ? rs.n : 6;
+      if (p.state !== 'run') p.runD = RUN_CYCLE * (RUN_START / rn);
+      p.runD = (p.runD || 0) + Math.abs(p.vx) * dt;
+      p.state = 'run'; p.sheet = 'p-run'; p.frame = Math.floor(p.runD / RUN_CYCLE * rn) % rn;
+    } else {
+      p.state = 'idle'; p.sheet = 'p-move'; p.frame = p.st < 0.09 && p.squash < 0.95 ? 4 : Math.floor(p.animT * 1.6) % 2;
+    }
+  };
+
+  p.draw = (g) => {
+    if (p.inv > 0 && p.state !== 'special' && p.state !== 'tea' && p.state !== 'dash' && Math.floor(p.inv * 24) % 2 === 0 && !p.dead) return;
+    const sc = playerScale(p.sheet);
+    g.save();
+    g.translate(p.x, p.y); g.scale(1 / p.squash, p.squash); g.translate(-p.x, -p.y);
+    const ok = drawFrame(g, p.sheet, p.frame, p.x, p.y + 2, sc, p.facing < 0);
+    g.restore();
+    if (!ok) {
+      // 画像が無いときの仮の姿
+      g.fillStyle = '#151217'; g.fillRect(p.x - 20, p.y - 150, 40, 150);
+      g.fillStyle = '#e8e8f0'; g.fillRect(p.x - 18, p.y - 186, 36, 40);
+      g.fillStyle = '#d4a72c'; g.fillRect(p.x - 4 + p.facing * 8, p.y - 130, 8, 30);
+      g.fillStyle = '#fff'; g.font = `700 12px ${BODY}`; g.textAlign = 'center'; g.fillText(p.moveId || p.state, p.x, p.y - 196);
+    }
+  };
+
+  p.setWin = () => { p.move = null; p.moveId = ''; p.spec = null; setState('win'); p.inv = 99; };
+  p.respawn = (x, y) => {
+    p.x = x; p.y = y; p.vx = 0; p.vy = 0; p.hp = p.maxHp; p.dead = false; p.inv = 2; p.move = null; p.moveId = ''; p.spec = null;
+    setState('idle');
+  };
+  return p;
+}
+
+export { TILE };

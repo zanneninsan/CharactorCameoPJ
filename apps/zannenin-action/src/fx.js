@@ -1,0 +1,281 @@
+// 演出（斬撃の光、火花、数字、漢字、残像、画面の揺れ・光）。斬撃の弧・打撃の閃光・金の輪は絵（fx-anime）があれば絵で、無ければプログラムで描く。
+import { drawFrame, assets } from './assets.js';
+import { DISP, POP, HIT, drawGlow, hasGlow, drawWord, wordSize } from './fonts.js';
+
+// 絵で持っているエフェクト（assets/ui/fx-anime。黒地の絵を光として足す）。無ければ null（線で描く）。
+// rad は絵の中の半径（外接矩形の半分）、cx・cy は絵の中心。slash はコマの中心が円の中心。
+function fxCell(name) {
+  const img = assets.img('fx-anime'); const m = assets.data('fx-anime');
+  const r = img && m && m[name];
+  if (!r) return null;
+  const slash = name === 'slash' || name === 'slash2';
+  return {
+    img, x: r.x, y: r.y, w: r.w, h: r.h,
+    cx: slash ? r.w / 2 : r.bx + r.bw / 2, cy: slash ? r.h / 2 : r.by + r.bh / 2,
+    rad: slash ? r.bh / 2 : Math.max(r.bw, r.bh) / 2,
+  };
+}
+
+const GOLD = '#ffd84a';
+const MINCHO = DISP; // 見出しの書体（以前の名前のまま使っている所がある）
+
+export function createFx() {
+  const list = [];
+  const fx = {
+    list,
+    shakeT: 0, shakeMag: 0, flashT: 0, flashDur: 0, flashColor: '#fff', flashAlpha: 0,
+    punch: 0, dim: 0, dimTarget: 0,
+    shake(mag, dur = 0.2) { if (mag >= this.shakeMag || this.shakeT <= 0) { this.shakeMag = mag; this.shakeT = dur; } },
+    flash(color = '#fff', alpha = 0.6, dur = 0.2) { this.flashColor = color; this.flashAlpha = alpha; this.flashT = dur; this.flashDur = dur; },
+    add(e) { e.t = 0; list.push(e); return e; },
+    clear() { list.length = 0; this.shakeT = 0; this.flashT = 0; },
+
+    // 火花：放射状の短い線。
+    spark(x, y, color = GOLD, n = 8, speed = 420) {
+      for (let i = 0; i < n; i += 1) {
+        const a = Math.random() * Math.PI * 2;
+        const v = speed * (0.4 + Math.random() * 0.8);
+        this.add({ kind: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.18 + Math.random() * 0.18, color, size: 2 + Math.random() * 3 });
+      }
+    },
+    // 粒（重力つき）：破片、しずく。
+    debris(x, y, color, n = 8, speed = 360) {
+      for (let i = 0; i < n; i += 1) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
+        const v = speed * (0.4 + Math.random() * 0.9);
+        this.add({ kind: 'debris', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.5 + Math.random() * 0.4, color, size: 4 + Math.random() * 6, rot: Math.random() * 6 });
+      }
+    },
+    // 光の粒（ゆっくり上へ）。
+    mote(x, y, color = GOLD) {
+      this.add({ kind: 'mote', x, y, vx: (Math.random() - 0.5) * 60, vy: -40 - Math.random() * 80, life: 0.6 + Math.random() * 0.6, color, size: 2 + Math.random() * 3 });
+    },
+    // 斬撃の弧。dir は向き（1 / -1）。a0→a1 の角度（ラジアン、右向き基準）を振り抜く。
+    slash(x, y, dir, opt = {}) {
+      this.add({ kind: 'slash', x, y, dir, r: opt.r || 110, a0: opt.a0 ?? -1.1, a1: opt.a1 ?? 1.0, life: opt.life || 0.16, color: opt.color || GOLD, width: opt.width || 26, squash: opt.squash || 0.55 });
+    },
+    // 広がる輪。
+    ring(x, y, opt = {}) {
+      this.add({ kind: 'ring', x, y, r0: opt.r0 || 10, r1: opt.r1 || 140, life: opt.life || 0.3, color: opt.color || GOLD, width: opt.width || 10 });
+    },
+    // 当たりの閃光（十字の光）。
+    hit(x, y, big = false) {
+      this.add({ kind: 'hit', x, y, life: big ? 0.2 : 0.13, size: big ? 120 : 70, rot: Math.random() * Math.PI });
+      this.spark(x, y, big ? '#fff3c4' : GOLD, big ? 14 : 7, big ? 620 : 420);
+    },
+    // 数字や短い文字が浮かんで消える。
+    text(x, y, str, opt = {}) {
+      this.add({ kind: 'text', x, y, str: String(str), vy: opt.vy ?? -90, life: opt.life || 0.7, color: opt.color || '#fff', size: opt.size || 26, font: opt.font || 'bold', outline: opt.outline || '#151217' });
+    },
+    // 大きな漢字が広がって消える（概念兵器）。
+    word(x, y, name, opt = {}) {
+      this.add({ kind: 'word', screen: true, x, y, name, h: opt.h || 200, life: opt.life || 1.4, grow: opt.grow });
+    },
+    kanji(x, y, ch, opt = {}) {
+      this.add({ kind: 'kanji', x, y, ch, life: opt.life || 0.6, size: opt.size || 160, color: opt.color || GOLD, grow: opt.grow ?? 0.6, screen: !!opt.screen });
+    },
+    // 残像（自機のダッシュなど）。
+    ghost(sheet, frame, x, y, scale, flip, color = 'rgba(255,216,74,0.55)') {
+      this.add({ kind: 'ghost', sheet, frame, x, y, scale, flip, life: 0.22, color });
+    },
+    // 金の十字の柱（昇天十字）。
+    pillar(x, y, opt = {}) {
+      this.add({ kind: 'pillar', x, y, life: opt.life || 0.7, w: opt.w || 90, h: opt.h || 620 });
+    },
+    // 横に走る光の帯（満足波）。
+    beam(x, y, dir, opt = {}) {
+      this.add({ kind: 'beam', x, y, dir, life: opt.life || 0.7, len: opt.len || 1400, h: opt.h || 130 });
+    },
+
+    update(dt) {
+      for (let i = list.length - 1; i >= 0; i -= 1) {
+        const e = list[i];
+        e.t += dt;
+        if (e.vx != null) { e.x += e.vx * dt; e.y += e.vy * dt; }
+        if (e.kind === 'debris') e.vy += 1500 * dt;
+        if (e.kind === 'spark') { e.vx *= 0.9; e.vy *= 0.9; }
+        if (e.t >= e.life) list.splice(i, 1);
+      }
+      if (this.shakeT > 0) { this.shakeT -= dt; if (this.shakeT <= 0) this.shakeMag = 0; }
+      if (this.flashT > 0) this.flashT -= dt;
+      this.punch *= Math.pow(0.0005, dt);
+      this.dim += (this.dimTarget - this.dim) * Math.min(1, dt * 10);
+    },
+    shakeOffset() {
+      if (this.shakeT <= 0) return [0, 0];
+      const m = this.shakeMag * Math.min(1, this.shakeT * 8);
+      return [(Math.random() * 2 - 1) * m, (Math.random() * 2 - 1) * m];
+    },
+
+    // ワールド座標の演出を描く（カメラ移動後に呼ぶ）。
+    drawWorld(g) {
+      for (const e of list) {
+        if (e.screen) continue;
+        const k = e.t / e.life;
+        g.save();
+        switch (e.kind) {
+          case 'spark': {
+            g.globalCompositeOperation = 'lighter';
+            g.strokeStyle = e.color; g.lineWidth = e.size * (1 - k); g.lineCap = 'round';
+            g.beginPath(); g.moveTo(e.x, e.y); g.lineTo(e.x - e.vx * 0.04, e.y - e.vy * 0.04); g.stroke();
+            break;
+          }
+          case 'debris': {
+            g.globalAlpha = 1 - k * k;
+            g.translate(e.x, e.y); g.rotate(e.rot + e.t * 8);
+            g.fillStyle = e.color; g.fillRect(-e.size / 2, -e.size / 2, e.size, e.size);
+            break;
+          }
+          case 'mote': {
+            g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - k;
+            g.fillStyle = e.color; g.beginPath(); g.arc(e.x, e.y, e.size, 0, Math.PI * 2); g.fill();
+            break;
+          }
+          case 'slash': {
+            g.globalCompositeOperation = 'lighter';
+            g.translate(e.x, e.y); g.scale(e.dir, e.squash);
+            const sm = fxCell(e.width >= 30 ? 'slash2' : 'slash');
+            if (sm) {
+              // 絵の弧（コマの中心が円の中心、右へふくらむ三日月）を、振る向きへ少し回しながら出して消す
+              const sgn = e.a1 >= e.a0 ? 1 : -1;
+              const pp = Math.min(1, k * 1.6);
+              g.rotate((e.a0 + e.a1) / 2 + sgn * (pp - 0.6) * 0.7);
+              if (sgn < 0) g.scale(1, -1);
+              const sc = (e.r * 1.12) / sm.rad * (0.9 + pp * 0.15);
+              g.globalAlpha = Math.min(1, k * 8) * (1 - k * k);
+              g.drawImage(sm.img, sm.x, sm.y, sm.w, sm.h, -sm.w / 2 * sc, -sm.h / 2 * sc, sm.w * sc, sm.h * sc);
+              break;
+            }
+            const p = Math.min(1, k * 1.8); // 振り抜きの進み
+            const head = e.a0 + (e.a1 - e.a0) * p;
+            const tail = e.a0 + (e.a1 - e.a0) * Math.max(0, p - 0.75 + k * 0.6);
+            const lo = Math.min(head, tail), hi = Math.max(head, tail);
+            const fade = 1 - k;
+            for (let j = 0; j < 3; j += 1) {
+              g.strokeStyle = j === 2 ? `rgba(255,255,255,${fade})` : e.color;
+              g.globalAlpha = j === 2 ? 1 : fade * (j === 0 ? 0.35 : 0.8);
+              g.lineWidth = e.width * [1.6, 1, 0.35][j] * (0.4 + fade * 0.6);
+              g.lineCap = 'round';
+              g.beginPath(); g.arc(0, 0, e.r, lo, hi); g.stroke();
+            }
+            break;
+          }
+          case 'ring': {
+            g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - k;
+            const rm = e.color === GOLD ? fxCell('ring') : null;
+            if (rm) {
+              const rr = e.r0 + (e.r1 - e.r0) * (1 - (1 - k) * (1 - k));
+              const sc = rr / rm.rad;
+              g.translate(e.x, e.y); g.rotate(e.x * 0.37 + k * 0.8);
+              g.drawImage(rm.img, rm.x, rm.y, rm.w, rm.h, -rm.cx * sc, -rm.cy * sc, rm.w * sc, rm.h * sc);
+              break;
+            }
+            g.strokeStyle = e.color; g.lineWidth = e.width * (1 - k) + 1;
+            g.beginPath(); g.arc(e.x, e.y, e.r0 + (e.r1 - e.r0) * (1 - (1 - k) * (1 - k)), 0, Math.PI * 2); g.stroke();
+            break;
+          }
+          case 'hit': {
+            g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - k;
+            g.translate(e.x, e.y); g.rotate(e.rot);
+            const hm = fxCell('hit');
+            if (hm) {
+              const sc = (e.size * (0.75 + k * 0.9)) / hm.rad;
+              g.drawImage(hm.img, hm.x, hm.y, hm.w, hm.h, -hm.cx * sc, -hm.cy * sc, hm.w * sc, hm.h * sc);
+              break;
+            }
+            const s = e.size * (0.5 + k * 0.8);
+            g.fillStyle = '#fff';
+            for (let j = 0; j < 2; j += 1) {
+              g.rotate(Math.PI / 2 * j);
+              g.beginPath(); g.moveTo(-s, 0); g.lineTo(0, -s * 0.12); g.lineTo(s, 0); g.lineTo(0, s * 0.12); g.fill();
+            }
+            g.fillStyle = GOLD; g.beginPath(); g.arc(0, 0, s * 0.28 * (1 - k), 0, Math.PI * 2); g.fill();
+            break;
+          }
+          case 'text': {
+            g.globalAlpha = Math.min(1, (1 - k) * 2.5);
+            const pop = 1 + Math.max(0, 0.25 - e.t) * 2;
+            // 数字は前のめりの数字の書体、言葉は描き文字の書体
+            const isNum = /^[-+×\d]/.test(e.str);
+            g.font = `400 ${Math.round(e.size * pop * (isNum ? 1.25 : 1.1))}px ${isNum ? HIT : POP}`; g.textAlign = 'center'; g.lineJoin = 'round';
+            g.lineWidth = Math.max(5, e.size * 0.22); g.strokeStyle = e.outline; g.strokeText(e.str, e.x, e.y);
+            g.fillStyle = e.color; g.fillText(e.str, e.x, e.y);
+            break;
+          }
+          case 'kanji': drawKanji(g, e, k); break;
+          case 'ghost': {
+            g.globalCompositeOperation = 'lighter';
+            drawFrame(g, e.sheet, e.frame, e.x, e.y, e.scale, e.flip, (1 - k) * 0.45);
+            break;
+          }
+          case 'pillar': {
+            g.globalCompositeOperation = 'lighter';
+            const a = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
+            const w = e.w * (0.6 + 0.4 * a);
+            const grad = g.createLinearGradient(e.x - w, 0, e.x + w, 0);
+            grad.addColorStop(0, 'rgba(255,216,74,0)'); grad.addColorStop(0.5, `rgba(255,243,196,${a})`); grad.addColorStop(1, 'rgba(255,216,74,0)');
+            g.fillStyle = grad; g.fillRect(e.x - w, e.y - e.h, w * 2, e.h);
+            // 十字
+            g.globalAlpha = a; g.fillStyle = '#fff3c4';
+            const cy = e.y - 150 - k * 160;
+            g.fillRect(e.x - 9, cy - 80, 18, 190); g.fillRect(e.x - 46, cy - 22, 92, 18);
+            break;
+          }
+          case 'beam': {
+            g.globalCompositeOperation = 'lighter';
+            const a = k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9;
+            const hh = e.h * (0.5 + a * 0.5) * (1 + Math.sin(e.t * 60) * 0.06);
+            const x0 = e.dir > 0 ? e.x : e.x - e.len;
+            const grad = g.createLinearGradient(0, e.y - hh / 2, 0, e.y + hh / 2);
+            grad.addColorStop(0, 'rgba(255,216,74,0)'); grad.addColorStop(0.3, `rgba(255,216,74,${a * 0.8})`);
+            grad.addColorStop(0.5, `rgba(255,255,255,${a})`); grad.addColorStop(0.7, `rgba(255,216,74,${a * 0.8})`); grad.addColorStop(1, 'rgba(255,216,74,0)');
+            g.fillStyle = grad; g.fillRect(x0, e.y - hh / 2, e.len, hh);
+            g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.arc(e.x, e.y, hh * 0.3, 0, Math.PI * 2); g.fill();
+            break;
+          }
+          default: break;
+        }
+        g.restore();
+      }
+    },
+    // 画面座標の演出（HUD の上）。
+    drawScreen(g, W, H) {
+      for (const e of list) {
+        if (!e.screen) continue;
+        g.save();
+        if (e.kind === 'kanji') drawKanji(g, e, e.t / e.life);
+        if (e.kind === 'word') {
+          // 画像で持っている筆文字を、どんと出して少しずつ広げ、最後に消す
+          const k = e.t / e.life;
+          const pop = k < 0.1 ? 1.5 - (k / 0.1) * 0.5 : 1 + (k - 0.1) * (e.grow ?? 0.12);
+          const a = k < 0.06 ? k / 0.06 : k > 0.75 ? Math.max(0, 1 - (k - 0.75) / 0.25) : 1;
+          const sz = wordSize(e.name, e.h * pop);
+          if (sz) drawWord(g, e.name, e.x - sz.w / 2, e.y + sz.h / 2, sz.h, 'left', a);
+        }
+        g.restore();
+      }
+      if (this.flashT > 0) {
+        g.save();
+        g.globalAlpha = this.flashAlpha * Math.max(0, this.flashT / this.flashDur);
+        g.fillStyle = this.flashColor; g.fillRect(0, 0, W, H);
+        g.restore();
+      }
+    },
+  };
+  return fx;
+}
+
+function drawKanji(g, e, k) {
+  g.globalCompositeOperation = 'lighter';
+  const a = k < 0.12 ? k / 0.12 : 1 - (k - 0.12) / 0.88;
+  const s = e.size * (1 + k * e.grow);
+  if (hasGlow(e.ch)) { drawGlow(g, e.ch, e.x, e.y, s, Math.max(0, a)); return; }
+  g.globalAlpha = Math.max(0, a);
+  g.font = `900 ${Math.round(s)}px ${MINCHO}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = e.color; g.shadowBlur = 30;
+  g.fillStyle = e.color; g.fillText(e.ch, e.x, e.y);
+  g.shadowBlur = 0; g.globalAlpha = Math.max(0, a) * 0.9;
+  g.fillStyle = '#fff'; g.font = `900 ${Math.round(s * 0.985)}px ${MINCHO}`; g.fillText(e.ch, e.x, e.y);
+}
+
+export { GOLD, MINCHO };

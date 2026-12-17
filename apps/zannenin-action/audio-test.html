@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>音の確認（audio.js）</title>
+<style>
+  body { font-family: sans-serif; background: #1b1b22; color: #eee; margin: 16px; }
+  h2 { font-size: 15px; margin: 18px 0 6px; }
+  button { margin: 3px; padding: 6px 10px; background: #333a4a; color: #eee; border: 1px solid #556; border-radius: 4px; cursor: pointer; }
+  button:hover { background: #445069; }
+  label { display: inline-block; margin-right: 16px; }
+  #note { color: #aab; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1 style="font-size:18px">音の確認ページ</h1>
+<p id="note">最初にどこかをクリックすると音が出せるようになります（unlock）。</p>
+
+<h2>音量</h2>
+<div id="vols"></div>
+
+<h2>効果音（SFX）</h2>
+<div>rate <input id="rate" type="range" min="0.5" max="2" step="0.05" value="1"> <span id="rateV">1</span></div>
+<div id="sfx"></div>
+
+<h2>BGM</h2>
+<div id="bgm"></div>
+<div>
+  <button id="stop">停止</button>
+  <button id="duck">duck（1.5秒下げる）</button>
+</div>
+
+<script type="module">
+import { audio } from './src/audio.js';
+
+window.addEventListener('pointerdown', () => audio.unlock());
+window.addEventListener('keydown', () => audio.unlock());
+
+const rate = document.getElementById('rate');
+rate.addEventListener('input', () => { document.getElementById('rateV').textContent = rate.value; });
+
+const sfxBox = document.getElementById('sfx');
+for (const name of audio.sfxNames) {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.addEventListener('click', () => { audio.unlock(); audio.sfx(name, { rate: Number(rate.value) }); });
+  sfxBox.appendChild(b);
+}
+
+const bgmBox = document.getElementById('bgm');
+for (const name of audio.bgmNames) {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.addEventListener('click', () => { audio.unlock(); audio.bgm(name); });
+  bgmBox.appendChild(b);
+}
+document.getElementById('stop').addEventListener('click', () => audio.stopBgm());
+document.getElementById('duck').addEventListener('click', () => { audio.unlock(); audio.duck(); });
+
+const vols = document.getElementById('vols');
+for (const kind of ['master', 'bgm', 'sfx']) {
+  const l = document.createElement('label');
+  const r = document.createElement('input');
+  r.type = 'range'; r.min = '0'; r.max = '1'; r.step = '0.01';
+  r.value = String(audio.getVolume(kind));
+  r.addEventListener('input', () => audio.setVolume(kind, Number(r.value)));
+  l.append(kind + ' ', r);
+  vols.appendChild(l);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+{
+ "sfx": {
+  "boss_roar": "assets/audio/sfx-trim/boss_roar.mp3",
+  "break_block": "assets/audio/sfx-trim/break_block.mp3",
+  "checkpoint": "assets/audio/sfx-trim/checkpoint.mp3",
+  "enemy_die": "assets/audio/sfx-trim/enemy_die.mp3",
+  "explode": "assets/audio/sfx-trim/explode.mp3",
+  "gameover": "assets/audio/sfx-trim/gameover.mp3",
+  "gauge_full": "assets/audio/sfx-trim/gauge_full.mp3",
+  "goal": "assets/audio/sfx-trim/goal.mp3",
+  "guard": "assets/audio/sfx-trim/guard.mp3",
+  "heal": "assets/audio/sfx-trim/heal.mp3",
+  "hit1": "assets/audio/sfx-trim/hit1.mp3",
+  "hit2": "assets/audio/sfx-trim/hit2.mp3",
+  "hit_heavy": "assets/audio/sfx-trim/hit_heavy.mp3",
+  "ink": "assets/audio/sfx-trim/ink.mp3",
+  "levelup": "assets/audio/sfx-trim/levelup.mp3",
+  "shot": "assets/audio/sfx-trim/shot.mp3",
+  "slime": "assets/audio/sfx-trim/slime.mp3",
+  "special_hit": "assets/audio/sfx-trim/special_hit.mp3",
+  "special_start": "assets/audio/sfx-trim/special_start.mp3",
+  "swing1": "assets/audio/sfx-trim/swing1.mp3",
+  "swing2": "assets/audio/sfx-trim/swing2.mp3",
+  "swing3": "assets/audio/sfx-trim/swing3.mp3",
+  "tarako": "assets/audio/sfx-trim/tarako.mp3",
+  "ultimate": "assets/audio/sfx-trim/ultimate.mp3"
+ },
+ "bgm": {
+  "boss": "assets/audio/bgm-norm/boss.mp3",
+  "cathedral": "assets/audio/bgm-norm/cathedral.mp3",
+  "editor": "assets/audio/bgm-norm/editor.mp3",
+  "neosaitama": "assets/audio/bgm-norm/neosaitama.mp3",
+  "result": "assets/audio/bgm-norm/result.mp3",
+  "shimokita": "assets/audio/bgm-norm/shimokita.mp3",
+  "shop": "assets/audio/bgm-norm/shop.mp3",
+  "title": "assets/audio/bgm-norm/title.mp3"
+ }
+}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>フォント見本（選ぶための確認用。ゲーム本体からは読まない）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Antique&family=Shippori+Mincho+B1:wght@800&family=Yuji+Boku&family=Kaisei+Tokumin:wght@800&family=Reggae+One&family=RocknRoll+One&family=Zen+Old+Mincho:wght@900&family=Noto+Serif+JP:wght@900&family=Potta+One&family=Zen+Kaku+Gothic+New:wght@700;900&family=M+PLUS+Rounded+1c:wght@800&family=Zen+Maru+Gothic:wght@700;900&family=BIZ+UDPGothic:wght@700&family=M+PLUS+1p:wght@800&family=Cinzel:wght@700;900&family=Bebas+Neue&family=Anton&family=Russo+One&family=Oswald:wght@700&family=Teko:wght@600&family=Racing+Sans+One&family=Barlow+Condensed:ital,wght@1,800&family=Saira+Condensed:wght@800&display=block" rel="stylesheet" />
+<style>
+  body { background: #151217; color: #fff3c4; margin: 0; padding: 10px 16px; font-family: sans-serif; }
+  .row { display: flex; align-items: baseline; gap: 18px; border-bottom: 1px solid #3a3340; padding: 2px 0; white-space: nowrap; overflow: hidden; }
+  .n { width: 150px; font: 12px sans-serif; color: #9a8f80; flex: none; }
+  .big { font-size: 40px; color: #ffd84a; }
+  .mid { font-size: 22px; }
+  .num { font-size: 40px; color: #ffd84a; }
+  h3 { margin: 8px 0 2px; font: bold 14px sans-serif; color: #d4a72c; }
+</style>
+</head>
+<body>
+<h3 id="h-d">見出し・技名の候補</h3><div id="d"></div>
+<h3 id="h-u">メニュー・説明の候補</h3><div id="u"></div>
+<h3 id="h-n">数字の候補</h3><div id="n"></div>
+<script>
+const D = [['Dela Gothic One', 400], ['Zen Antique', 400], ['Shippori Mincho B1', 800], ['Yuji Boku', 400], ['Kaisei Tokumin', 800], ['Reggae One', 400], ['RocknRoll One', 400], ['Zen Old Mincho', 900], ['Noto Serif JP', 900], ['Potta One', 400]];
+const U = [['Zen Kaku Gothic New', 700], ['Zen Kaku Gothic New', 900], ['M PLUS Rounded 1c', 800], ['Zen Maru Gothic', 700], ['Zen Maru Gothic', 900], ['BIZ UDPGothic', 700], ['M PLUS 1p', 800]];
+const N = [['Cinzel', 900, ''], ['Bebas Neue', 400, ''], ['Anton', 400, ''], ['Russo One', 400, ''], ['Oswald', 700, ''], ['Teko', 600, ''], ['Racing Sans One', 400, ''], ['Barlow Condensed', 800, 'italic'], ['Saira Condensed', 800, '']];
+const mk = (host, list, html) => { for (const [f, w, st] of list) { const r = document.createElement('div'); r.className = 'row'; r.style.fontFamily = `"${f}"`; r.style.fontWeight = w; if (st) r.style.fontStyle = st; r.innerHTML = `<span class="n">${f} ${w}</span>` + html; document.getElementById(host).appendChild(r); } };
+mk('d', D, '<span class="big">ものがたり　布教所　満足波　昇天十字　第一話　警告　ひとやすみ</span>');
+mk('u', U, '<span class="mid">移動 ←→ / AD　ジャンプ Z・スペース　攻撃 X（連打でコンボ）　金貨 1280　敵を倒して集めた金貨で、技と力を授かる。レベル 8</span>');
+mk('n', N, '<span class="num">0123456789　128 HIT　LV 8　1:23　+50 EXP　×12</span>');
+</script>
+</body>
+</html>

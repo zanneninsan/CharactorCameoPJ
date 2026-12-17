@@ -1,0 +1,6 @@
+# 生成の原本・記録・確認用の出力は入れない（大きいので手元とDriveに置く）
+_demo/
+_site/
+imagegen/
+logs/
+levels/

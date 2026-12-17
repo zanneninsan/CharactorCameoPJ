@@ -1,0 +1,195 @@
+/* ステージエディタの DOM 部分。app.ui（1280×720 の論理座標の箱）の中に置く。
+   色は黒地に金：#151217 / #d4a72c / #fff3c4 */
+
+.ze-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: "Zen Kaku Gothic New", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  color: #fff3c4;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ze-root * { box-sizing: border-box; }
+.ze-root [hidden] { display: none !important; }
+
+/* ---- ボタン共通 ---- */
+.ze-btn {
+  pointer-events: auto;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #6b5418;
+  border-radius: 6px;
+  background: #221c25;
+  color: #fff3c4;
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ze-btn:hover { background: #2f2733; border-color: #d4a72c; }
+.ze-btn:active { background: #3a2f12; }
+.ze-btn:disabled { opacity: 0.35; cursor: default; background: #221c25; border-color: #6b5418; }
+.ze-btn.ze-on { background: #d4a72c; color: #151217; border-color: #fff3c4; }
+.ze-primary { background: #3a2f12; border-color: #d4a72c; font-weight: bold; }
+.ze-primary:hover { background: #4d3e16; }
+.ze-danger { border-color: #7a2c22; color: #ffb3a6; }
+.ze-danger:hover { background: #3a1814; border-color: #e0503a; }
+.ze-quiet { color: #c9b98a; }
+.ze-icon { width: 38px; padding: 0; font-size: 20px; line-height: 1; }
+.ze-mini { width: 28px; padding: 0; font-size: 16px; }
+.ze-dirty { border-color: #ffd84a; }
+
+/* ---- 上の帯 ---- */
+.ze-bar {
+  pointer-events: auto;
+  position: absolute;
+  left: 0; top: 0;
+  width: 1280px; height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  background: #151217;
+  border-bottom: 2px solid #d4a72c;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+.ze-name, .ze-select, .ze-num, .ze-text, .ze-code {
+  pointer-events: auto;
+  font: inherit;
+  color: #fff3c4;
+  background: #0d0b0f;
+  border: 1px solid #6b5418;
+  border-radius: 6px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ze-name:focus, .ze-select:focus, .ze-num:focus, .ze-text:focus, .ze-code:focus { outline: none; border-color: #d4a72c; }
+.ze-name { width: 168px; height: 36px; padding: 0 8px; }
+.ze-select { width: 136px; height: 36px; padding: 0 4px; }
+.ze-select option { background: #151217; color: #fff3c4; }
+.ze-size { display: flex; align-items: center; gap: 2px; }
+.ze-size-label { font-size: 12px; color: #c9b98a; margin-right: 2px; }
+.ze-num { width: 46px; height: 36px; padding: 0 2px; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+.ze-num::-webkit-outer-spin-button, .ze-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* ---- 左のパレット ---- */
+.ze-palette {
+  pointer-events: auto;
+  position: absolute;
+  left: 0; top: 52px;
+  width: 200px; height: 668px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 8px 16px;
+  background: rgba(21, 18, 23, 0.96);
+  border-right: 2px solid #d4a72c;
+  scrollbar-width: thin;
+  scrollbar-color: #6b5418 #151217;
+}
+.ze-tools { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+.ze-tool {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 46px; padding: 2px; font-size: 11px; gap: 1px;
+}
+.ze-tool-icon { font-size: 18px; line-height: 1; }
+.ze-sec {
+  margin: 12px 0 6px;
+  padding-bottom: 3px;
+  font-size: 13px;
+  font-weight: bold;
+  color: #d4a72c;
+  border-bottom: 1px solid #3a2f12;
+}
+.ze-items { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.ze-item {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  min-height: 74px; padding: 4px 2px; gap: 2px;
+  white-space: normal;
+}
+.ze-item-cv { width: 44px; height: 44px; image-rendering: auto; }
+.ze-item-name { font-size: 10.5px; line-height: 1.2; text-align: center; word-break: break-all; }
+.ze-item.ze-on .ze-item-name { color: #151217; font-weight: bold; }
+.ze-item.ze-sub { border-color: #d4a72c; border-style: dashed; }
+.ze-help { margin-top: 14px; font-size: 11px; line-height: 1.5; color: #9a8c66; }
+
+/* ---- 選んだ配置物の設定欄 ---- */
+.ze-props {
+  pointer-events: auto;
+  position: absolute;
+  right: 12px; bottom: 40px;
+  width: 300px;
+  padding: 10px;
+  display: flex; flex-direction: column; gap: 6px;
+  background: rgba(21, 18, 23, 0.95);
+  border: 2px solid #d4a72c;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+}
+.ze-props-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ze-props-pos { font-size: 12px; color: #c9b98a; }
+.ze-props-label { font-size: 12px; color: #c9b98a; }
+.ze-text { width: 100%; padding: 6px 8px; resize: vertical; min-height: 36px; }
+.ze-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* ---- お知らせ ---- */
+.ze-toast {
+  position: absolute;
+  left: 740px; top: 64px;
+  transform: translateX(-50%);
+  max-width: 900px;
+  padding: 8px 16px;
+  background: rgba(21, 18, 23, 0.95);
+  border: 1px solid #d4a72c;
+  border-radius: 8px;
+  color: #fff3c4;
+  font-size: 15px;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+.ze-toast.ze-warn { border-color: #ff9d5c; color: #ffd27a; }
+
+/* ---- 窓（開く・共有） ---- */
+.ze-overlay {
+  pointer-events: auto;
+  position: absolute;
+  inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(5, 3, 8, 0.6);
+}
+.ze-modal {
+  width: 680px;
+  max-height: 600px;
+  display: flex; flex-direction: column;
+  background: #151217;
+  border: 2px solid #d4a72c;
+  border-radius: 10px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.7);
+}
+.ze-modal-head {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid #3a2f12;
+  font-size: 17px;
+  color: #d4a72c;
+}
+.ze-modal-body { padding: 12px 16px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.ze-modal-body .ze-sec { margin-top: 4px; }
+.ze-list { display: flex; flex-direction: column; gap: 6px; }
+.ze-list-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px;
+  background: #1d181f;
+  border: 1px solid #3a2f12;
+  border-radius: 6px;
+}
+.ze-list-row.ze-cur { border-color: #d4a72c; }
+.ze-list-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ze-list-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ze-list-main span { font-size: 12px; color: #c9b98a; }
+.ze-empty { color: #c9b98a; text-align: center; padding: 24px 0; }
+.ze-note { font-size: 12px; color: #c9b98a; }
+.ze-code { width: 100%; padding: 6px 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; resize: none; word-break: break-all; }
