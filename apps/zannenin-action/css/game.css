@@ -28,10 +28,14 @@ html, body {
 }
 #touch button.on { background: rgba(212,167,44,0.6); }
 #touch .pad { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(var(--tb) + env(safe-area-inset-bottom, 0px)); width: 200px; height: 200px; transform: scale(var(--ts)); transform-origin: left bottom; }
-#touch .pad [data-act=left] { left: 0; top: 68px; }
-#touch .pad [data-act=right] { left: 136px; top: 68px; }
-#touch .pad [data-act=up] { left: 68px; top: 0; }
-#touch .pad [data-act=down] { left: 68px; top: 136px; }
+/* 移動スティック。指を置ける範囲は .pad の箱いっぱい（200×200）、見える土台はその内側の円（直径150）。
+   つまみの位置は src/input.js が transform で動かす。数値（土台の半径75）は input.js の STICK_R と合わせる。 */
+#touch .stick { position: absolute; inset: 0; pointer-events: auto; touch-action: none; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+#touch .stick::before { content: ""; position: absolute; inset: 25px; border-radius: 50%; border: 2px solid rgba(212,167,44,0.8); background: rgba(21,18,23,0.45); }
+#touch .stick .knob { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 50%; border: 2px solid rgba(212,167,44,0.9); background: rgba(212,167,44,0.32); pointer-events: none; }
+#touch .stick.on .knob { background: rgba(212,167,44,0.7); }
+#touch.portrait .stick::before { background: rgba(36,29,20,0.92); }
+#touch:not(.portrait) .stick::before { background: rgba(21,18,23,0.26); border-color: rgba(212,167,44,0.55); }
 #touch .btns { position: absolute; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(var(--tb) + env(safe-area-inset-bottom, 0px)); width: 220px; height: 220px; transform: scale(var(--ts)); transform-origin: right bottom; }
 #touch .b-jump { right: 0; bottom: 0; width: 80px; height: 80px; }
 #touch .b-atk { right: 88px; bottom: 16px; width: 76px; height: 76px; }
