@@ -32,7 +32,9 @@ const LINES = {
   tarako: ['たらこ！？', 'たらこ撃つなｗ', 'もったいない', 'たらこ弾は草'],
 };
 const COLORS = ['#ffe14a', '#ff8fc8', '#8fe8ff', '#9dffb0', '#ffb070'];
-const LANE_TOP = 122, LANE_H = 38, LANES = 9, FLOW_SEC = 5.2;
+// 流す段は画面の上のほうだけ（体力表示の下〜自機の頭の上あたり）。自機や敵の上は横切らせない。
+const LANE_TOP = 122, LANE_H = 38, LANES = 5, FLOW_SEC = 5.2;
+const PENDING_MAX = 14; // 段が空くのを待つコメントの上限（あふれた分は流さない）
 
 export function createDanmaku(W) {
   const flows = [];    // 流れているコメント
@@ -55,12 +57,14 @@ export function createDanmaku(W) {
     const size = opt.size || (big ? 40 : 28 + Math.floor(Math.random() * 3) * 2);
     const estW = text.length * size * 0.95;
     const speed = (W + estW) / FLOW_SEC;
-    // 末尾が空いている段のうち、上から順に選ぶ（空きが無ければ適当な段）
-    let lane = -1;
-    const order = [...Array(LANES).keys()].sort(() => Math.random() - 0.5).sort((a, b) => (laneFree[a] <= time ? 0 : 1) - (laneFree[b] <= time ? 0 : 1));
-    lane = order[0];
+    // 末尾が空いている段から選ぶ。どの段も空いていなければ流さず、呼び出し側が少し待って出し直す
+    // （同じ段に重ねて流すと、字どうしが重なって読めない）。
+    const free = [...Array(LANES).keys()].filter((i) => laneFree[i] <= time);
+    if (!free.length) return false;
+    const lane = free[Math.floor(Math.random() * free.length)];
     laneFree[lane] = time + (estW + 60) / speed;
     flows.push({ text, x: W + 10, y: LANE_TOP + lane * LANE_H + (big ? 4 : 0), size, speed, estW, color: opt.color || (Math.random() < 0.16 ? COLORS[Math.floor(Math.random() * COLORS.length)] : '#ffffff') });
+    return true;
   }
 
   return {
@@ -80,8 +84,12 @@ export function createDanmaku(W) {
       idleT -= dt;
       if (idleT <= 0) { idleT = 2.2 + Math.random() * 3.2; pending.push({ at: time, type: mood }); }
       for (let i = pending.length - 1; i >= 0; i -= 1) {
-        if (pending[i].at <= time) { spawn(pick(pending[i].type)); pending.splice(i, 1); }
+        if (pending[i].at > time) continue;
+        if (!pending[i].text) pending[i].text = pick(pending[i].type);
+        if (spawn(pending[i].text)) pending.splice(i, 1);
+        else pending[i].at = time + 0.2 + Math.random() * 0.3; // 段が空くまで待つ
       }
+      if (pending.length > PENDING_MAX) pending.splice(0, pending.length - PENDING_MAX);
       for (const c of flows) c.x -= c.speed * dt;
       for (let i = flows.length - 1; i >= 0; i -= 1) if (flows[i].x < -flows[i].estW - 80) flows.splice(i, 1);
       for (const c of fixed) c.t += dt;
