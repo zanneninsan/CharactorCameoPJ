@@ -129,6 +129,7 @@ python tools/slice-sheet.py imagegen/p-attack-b/image.png p-attack --cols 4 --ro
 - 自機・カットイン・題字の絵は、残念院さんの設定画（`content/characters/zannenin/assets/outfit-reference.png`）だけを参照に渡している。胸元の拡大図は渡していない。
 - 切り出しは機械的な処理（緑の背景を抜く、コマを等間隔に切る、縮める）だけ。絵そのものには手を入れていない。
 - 生成の原本は `imagegen/<名前>-a/image.png` に残してある。
+- 自機をもう1体増やすときに要る絵の一覧と決まり（ほかの人に絵を頼むときの発注書）は [docs/new-character-art-guide.md](docs/new-character-art-guide.md)。
 
 ### 文字（書体とロゴ）
 
