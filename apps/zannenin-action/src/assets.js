@@ -4,7 +4,7 @@
 //   コマ i は (i%cols*cw, floor(i/cols)*ch, cw, ch)。各コマの基準点（足もと中央）は (ax, ay)。
 
 const SHEETS = [
-  'p-run', 'p-move', 'p-attack', 'p-attack2', 'p-special',
+  'p-run', 'p-move', 'p-attack', 'p-attack2', 'p-attack3', 'p-special',
   'e-slime', 'e-octo', 'e-squid', 'e-snail', 'e-jelly', 'boss-kraken', 'boss-squid', 'items',
   'tiles-shimokita', 'tiles-neosaitama', 'tiles-cathedral',
 ];
