@@ -197,7 +197,7 @@ export function createPlayScene(app) {
         case 'start': start = { x: cx, y: fy }; break;
         case 'goal': w.props.push({ t: 'goal', x: cx, y: fy }); break;
         case 'checkpoint': w.props.push({ t: 'checkpoint', x: cx, y: fy, on: false }); break;
-        case 'sign': w.props.push({ t: 'sign', x: cx, y: fy, text: e.text || '' }); break;
+        case 'sign': w.props.push({ t: 'sign', x: cx, y: fy, text: TOUCH_UI && p.from === 'story' ? touchSignText(e.text || '') : (e.text || '') }); break;
         case 'chest': w.props.push({ t: 'chest', x: cx, y: fy, open: false }); break;
         case 'slime': case 'octo': case 'squid': case 'snail': case 'jelly': case 'bigslime': case 'bigocto': case 'bigsnail': spawnFromEnt(e); break;
         case 'boss': case 'boss2': w.spawnEnemy(e.t, (e.x + 2) * T, fy); break;
@@ -718,9 +718,18 @@ export function createPlayScene(app) {
 }
 
 // 操作説明（ポーズ画面とタイトルで使う）。キーは「キーの形」で見せる。(x, y) は1行目の左端・行の中央。
+// タッチ端末では、キーの代わりに画面のボタンの字（丸い形）で見せる。
+const TOUCH_UI = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+// 物語ステージの立て札に書いたキー名を、画面のボタンの字に読み替える（自作ステージの文は変えない）。
+const TOUCH_KEYS = { Shift: '「避」', Z: '「跳」', X: '「攻」', C: '「弾」', V: '「必」', B: '「超」' };
+function touchSignText(s) {
+  return s.replace(/\b(Shift|Z|X|C|V|B)\b/g, (m) => TOUCH_KEYS[m]).replace(/←→/g, '◀▶').replace(/↑/g, '▲').replace(/↓/g, '▼');
+}
 export function drawControls(g, x, y) {
   g.save();
-  const items = [['移動', ['←', '→']], ['ジャンプ', ['Z']], ['攻撃', ['X']], ['弾', ['C']], ['ダッシュ', ['Shift']], ['必殺', ['V']], ['奥義', ['B']], ['ポーズ', ['Enter']]];
+  const items = TOUCH_UI
+    ? [['移動', ['◀', '▶']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['弾']], ['ダッシュ', ['避']], ['必殺', ['必']], ['奥義', ['超']], ['ポーズ', ['Ⅱ']]]
+    : [['移動', ['←', '→']], ['ジャンプ', ['Z']], ['攻撃', ['X']], ['弾', ['C']], ['ダッシュ', ['Shift']], ['必殺', ['V']], ['奥義', ['B']], ['ポーズ', ['Enter']]];
   let cx = x;
   g.textBaseline = 'middle';
   for (const [label, keys] of items) {
@@ -729,15 +738,17 @@ export function drawControls(g, x, y) {
     for (const k of keys) {
       g.font = `900 14px ${BODY}`;
       const kw = Math.max(28, g.measureText(k).width + 16);
-      g.fillStyle = '#241d14'; g.beginPath(); g.roundRect(cx, y - 14, kw, 28, 6); g.fill();
+      g.fillStyle = '#241d14'; g.beginPath(); g.roundRect(cx, y - 14, kw, 28, TOUCH_UI ? 14 : 6); g.fill();
       g.strokeStyle = '#d4a72c'; g.lineWidth = 1.5; g.stroke();
-      g.fillStyle = 'rgba(212,167,44,0.35)'; g.fillRect(cx + 3, y + 10, kw - 6, 2);
+      if (!TOUCH_UI) { g.fillStyle = 'rgba(212,167,44,0.35)'; g.fillRect(cx + 3, y + 10, kw - 6, 2); }
       g.fillStyle = '#ffd84a'; g.textAlign = 'center'; g.fillText(k, cx + kw / 2, y);
       cx += kw + 4;
     }
     cx += 16;
   }
   g.font = `700 14px ${BODY}`; g.textAlign = 'left'; g.fillStyle = 'rgba(255,243,196,0.72)';
-  g.fillText('X 連打で連撃　／　覚えた技：↑＋X 打ち上げ・空中で ↓＋X 急降下・↑＋V 昇天十字・↓＋V お茶の時間　／　ゲームパッドでも遊べる', x, y + 36);
+  g.fillText(TOUCH_UI
+    ? '攻 連打で連撃　／　覚えた技：▲＋攻 打ち上げ・空中で ▼＋攻 急降下・▲＋必 昇天十字・▼＋必 お茶の時間'
+    : 'X 連打で連撃　／　覚えた技：↑＋X 打ち上げ・空中で ↓＋X 急降下・↑＋V 昇天十字・↓＋V お茶の時間　／　ゲームパッドでも遊べる', x, y + 36);
   g.restore();
 }
