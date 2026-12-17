@@ -95,8 +95,8 @@ export function createTitleScene(app) {
       }
       g.restore();
       menu.draw(g);
-      g.fillStyle = 'rgba(21,18,23,0.7)'; g.fillRect(0, H - 100, W, 100);
-      drawControls(g, 60, H - 66);
+      g.fillStyle = 'rgba(21,18,23,0.7)'; g.fillRect(0, H - 108, W, 108);
+      drawControls(g, 60, H - 82);
     },
   };
 }

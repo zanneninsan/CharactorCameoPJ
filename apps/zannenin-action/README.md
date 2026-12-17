@@ -27,7 +27,7 @@ node apps/zannenin-action/tools/serve.mjs
 | --- | --- | --- |
 | 移動 | ←→ / A D | |
 | ジャンプ | Z / Space / K | 「二段跳び」を覚えると空中でもう一度 |
-| 攻撃 | X / J | 連打でつながる。↑＋攻撃で打ち上げ、空中で↓＋攻撃で急降下蹴り |
+| 攻撃 | X / J | 連打でつながる。↑＋←→＋攻撃でななめ上への突き上げ（空中でも出る）、空中で↓＋←→＋攻撃でななめ下への飛び蹴り。覚えた技：↑だけ＋攻撃で打ち上げ、空中で↓だけ＋攻撃で急降下蹴り |
 | 念（飛び道具） | C / L | たらこを持っているときは3方向のたらこ弾。↑を入れながら撃つと真上、↑＋←→でななめ上。空中では↓で真下・ななめ下にも撃てる |
 | ダッシュ | Shift / U | 出している間は攻撃をすり抜ける |
 | 必殺技 | V / I | ゲージ1本。そのまま＝満足波、↑＋＝昇天十字、↓＋＝お茶の時間（回復） |
@@ -119,6 +119,7 @@ python tools/slice-sheet.py imagegen/p-attack-b/image.png p-attack --cols 4 --ro
 ```
 
 - 2回目に作った絵（攻撃の追加コマ、敵とボスの描き直し、顔アイコン、地形ブロック、2体目のボス、ロゴ）の指示文は `tools/build-prompts-v2.mjs`、`tools/build-prompts-tiles.mjs` と `prompts/` にある。描き直す前の敵の絵は `imagegen/_sprites-v1/` に控えてある。
+- ななめ攻撃（`p-attack3`：地上の突き上げ3コマ、飛び蹴りの着地、空中の突き上げ2コマ、飛び蹴り2コマ）の指示文は `prompts/p-attack3.md`（手書き）。元は `imagegen/p-attack3-a/image.png`、切り出しは `python tools/slice-sheet.py imagegen/p-attack3-a/image.png p-attack3 --cols 4 --rows 2 --despill-all`。1回で出た絵をそのまま使っている。
 - 絵そのものが薄い緑に寄って出たコマは、`slice-sheet.py` の `--despill-all`（緑だけを下げる色合いの調整）をつけて切り出している。
 - 走り（`p-run`）は `--keep-air --anchor-face --despill-all` をつけて切り出す（元は `imagegen/p-run-c/image.png`、3列×2段）。
   - `--keep-air`：各段でいちばん低いコマを地面とみなし、宙に浮いたコマの高さを残す。つけないと全コマが足元でそろい、体が浮く瞬間に頭が沈んで見える。

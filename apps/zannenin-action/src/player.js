@@ -13,7 +13,7 @@ export function setRunAnim(cycle, start) { if (cycle) RUN_CYCLE = cycle; if (sta
 
 // 見た目の大きさ。立ち姿（p-move の 0 コマ目）の高さを STAND_H に合わせ、ほかのシートは頭の大きさが合う比率を掛ける。
 const STAND_H = 208;
-const SHEET_REL = { 'p-move': 1, 'p-attack': 0.98, 'p-attack2': 0.98, 'p-run': 0.88, 'p-special': 0.88 };
+const SHEET_REL = { 'p-move': 1, 'p-attack': 0.98, 'p-attack2': 0.98, 'p-attack3': 0.96, 'p-run': 0.88, 'p-special': 0.88 };
 export function playerScale(sheet) {
   const base = assets.sheet('p-move');
   const s0 = base && base.bbox && base.bbox[0] ? STAND_H / base.bbox[0].h : 0.45;
@@ -43,7 +43,20 @@ const MOVES = {
   air: { sheet: 'p-attack', seq: [[0, 7, 'p-attack2'], [0.04, 5]], dur: 0.28, cancel: 0.15, next: 'air', sfx: 'swing1', air: true,
     hits: [{ t0: 0.04, t1: 0.15, box: [-20, -170, 170, 200], dmg: 9, kb: [150, -330], stun: 0.5, hop: true }],
     fxAt: 0.04, fx: (p, fx) => fx.slash(p.x + p.facing * 30, p.y - 80, p.facing, { a0: -1.5, a1: 1.4, r: 115, squash: 0.95 }) },
-  dive: { sheet: 'p-attack', seq: [[0, 6]], dur: 9, air: true, sfx: 'swing3', need: 'dive',
+  // ななめ上への突き上げ（地上）。上＋左右＋攻撃。飛んでいる相手に届く。当ててからジャンプで追える。
+  dup: { sheet: 'p-attack3', seq: [[0, 0], [0.06, 1], [0.2, 2]], dur: 0.36, cancel: 0.16, lunge: 280, sfx: 'swing2',
+    hits: [{ t0: 0.06, t1: 0.18, box: [10, -310, 200, 230], dmg: 12, kb: [300, -520], stun: 0.55 }],
+    fxAt: 0.06, fx: (p, fx) => { fx.slash(p.x + p.facing * 50, p.y - 150, p.facing, { a0: 0.5, a1: -1.5, r: 130, width: 28, squash: 0.7 }); fx.ring(p.x + p.facing * 130, p.y - 250, { r1: 80, life: 0.18, width: 8 }); } },
+  // ななめ上への突き上げ（空中）。
+  adup: { sheet: 'p-attack3', seq: [[0, 4], [0.05, 5]], dur: 0.3, cancel: 0.16, next: 'air', sfx: 'swing2', air: true,
+    hits: [{ t0: 0.05, t1: 0.17, box: [0, -300, 200, 240], dmg: 11, kb: [260, -480], stun: 0.5, hop: true }],
+    fxAt: 0.05, fx: (p, fx) => fx.ring(p.x + p.facing * 120, p.y - 240, { r1: 80, life: 0.18, width: 8 }) },
+  // ななめ下への飛び蹴り（空中）。下＋左右＋攻撃。着地するか当たるまで、決まった向きへ進む（fixed）。
+  akick: { sheet: 'p-attack3', seq: [[0, 6], [0.07, 7]], dur: 9, air: true, fixed: true, sfx: 'swing3',
+    hits: [{ t0: 0.07, t1: 9, box: [0, -100, 150, 120], dmg: 13, kb: [420, -180], stun: 0.5, bounce: true }] },
+  // 飛び蹴りの着地（すぐ次の動作へ移れる）
+  kland: { sheet: 'p-attack3', seq: [[0, 3]], dur: 0.2, cancel: 0.07 },
+  dive: { sheet: 'p-attack', seq: [[0, 6]], dur: 9, air: true, fixed: true, sfx: 'swing3', need: 'dive',
     hits: [{ t0: 0.03, t1: 9, box: [-20, -70, 120, 100], dmg: 16, kb: [260, 500], stun: 0.6, heavy: true, bounce: true }] },
   shot: { sheet: 'p-special', seq: [[0, 0]], dur: 0.26, cancel: 0.2, fireAt: 0.05, fire: 'nen' },
   tshot: { sheet: 'p-special', seq: [[0, 1]], dur: 0.26, cancel: 0.2, fireAt: 0.05, fire: 'tarako' },
@@ -70,6 +83,21 @@ export function createPlayer(world, x, y) {
     if (m.sfx) world.app.audio.sfx(m.sfx);
     if (m.lunge && !m.lungeAt && p.onGround) { p.vx = p.facing * m.lunge; p.lunged = true; }
     if (id === 'dive') { p.vx = p.facing * 560; p.vy = 1250; }
+    if (id === 'akick') { p.vx = p.facing * 720; p.vy = 500; }
+  }
+  // 向きを入れた攻撃。ななめ上＝突き上げ、空中のななめ下＝飛び蹴り（どちらも最初から出せる）。
+  // 真上・真下（左右を入れない）は、覚えた技の打ち上げ・急降下。
+  function directional(input, ax) {
+    const up = input.down('up'), down = input.down('down');
+    if (p.onGround) {
+      if (up && ax) return 'dup';
+      if (up && save.skill('launcher')) return 'up';
+      return null;
+    }
+    if (down && ax) return 'akick';
+    if (down && save.skill('dive')) return 'dive';
+    if (up && ax) return 'adup';
+    return null;
   }
   function endMove() { p.move = null; p.moveId = ''; setState(p.onGround ? 'idle' : 'fall'); }
 
@@ -253,15 +281,17 @@ export function createPlayer(world, x, y) {
     // --- 攻撃の入力 ---
     const m = p.move;
     if (p.bufAtk > 0) {
-      if (m && m.next && p.moveT >= m.cancel && (!m.needNext || save.skill(m.needNext)) && !(m.air && (p.onGround || p.airAtk >= 3))) {
+      const dir = directional(input, ax);
+      const diag = dir === 'dup' || dir === 'adup' || dir === 'akick'; // 連撃の途中からでも出せるのは、ななめの技だけ
+      if (m && m.next && p.moveT >= m.cancel && (diag || !m.needNext || save.skill(m.needNext)) && !(m.air && (p.onGround || (p.airAtk >= 3 && dir !== 'akick')))) {
         if (ax) p.facing = ax;
-        if (m.air) p.airAtk += 1;
-        startMove(m.next); p.bufAtk = 0;
+        if (m.air && dir !== 'akick') p.airAtk += 1;
+        startMove(diag ? dir : m.next); p.bufAtk = 0;
       } else if (!m) {
         if (ax) p.facing = ax;
-        if (p.onGround) startMove(input.down('up') && save.skill('launcher') ? 'up' : 'a1');
-        else if (input.down('down') && save.skill('dive')) startMove('dive');
-        else if (p.airAtk < 3) { p.airAtk += 1; startMove('air'); }
+        if (p.onGround) startMove(dir || 'a1');
+        else if (dir === 'akick' || dir === 'dive') startMove(dir);
+        else if (p.airAtk < 3) { p.airAtk += 1; startMove(dir || 'air'); }
         p.bufAtk = 0;
       }
     }
@@ -279,7 +309,7 @@ export function createPlayer(world, x, y) {
     // --- 横移動 ---
     if (p.move && !p.move.air && p.onGround && !p.move.fire) {
       p.vx *= 0.86; // 地上の攻撃中は踏み込みの勢いだけ
-    } else if (p.moveId !== 'dive') {
+    } else if (!(p.move && p.move.fixed)) {
       const acc = p.onGround ? ACC_G : ACC_A;
       const target = ax * RUN * (p.move && p.move.fire && p.onGround ? 0.35 : 1);
       if (p.vx < target) p.vx = Math.min(target, p.vx + acc * dt); else if (p.vx > target) p.vx = Math.max(target, p.vx - acc * dt);
@@ -288,7 +318,7 @@ export function createPlayer(world, x, y) {
 
     // --- ジャンプ ---
     const canCancel = !p.move || p.moveT >= p.move.cancel || (p.hitConfirm && p.moveId === 'up');
-    if (p.bufJump > 0 && canCancel && p.moveId !== 'dive') {
+    if (p.bufJump > 0 && canCancel && !(p.move && p.move.fixed)) {
       if (input.down('down') && p.onGround && world.onOneWay(p)) { p.dropT = 0.22; p.bufJump = 0; p.onGround = false; }
       else if (p.onGround || p.coyote > 0) {
         p.vy = -JUMP; p.onGround = false; p.coyote = 0; p.bufJump = 0; p.squash = 1.18;
@@ -300,10 +330,10 @@ export function createPlayer(world, x, y) {
         setState('jump'); audio.sfx('doublejump'); fx.ring(p.x, p.y, { r1: 70, life: 0.25, width: 6 });
       }
     }
-    if (input.released('jump') && p.vy < -340 && p.moveId !== 'dive') p.vy = -340;
+    if (input.released('jump') && p.vy < -340 && !(p.move && p.move.fixed)) p.vy = -340;
 
     // --- 重力と移動 ---
-    if (p.moveId !== 'dive') p.vy = Math.min(MAXFALL, p.vy + GRAV * dt);
+    if (!(p.move && p.move.fixed)) p.vy = Math.min(MAXFALL, p.vy + GRAV * dt);
     world.moveBody(p, dt);
     if (!wasGround && p.onGround) {
       p.squash = 0.84;
@@ -312,6 +342,9 @@ export function createPlayer(world, x, y) {
         world.hitEnemies({ x: p.x - 170, y: p.y - 90, w: 340, h: 110 }, { dmg: 14, kb: [240, -560], stun: 0.7, heavy: true, launcher: true, radial: p.x }, new Set());
         world.breakTiles({ x: p.x - 60, y: p.y - 10, w: 120, h: 40 });
         p.move = null; p.moveId = ''; setState('idle');
+      } else if (p.moveId === 'akick') {
+        audio.sfx('land'); fx.debris(p.x + p.facing * 30, p.y, '#c9b28a', 5);
+        startMove('kland');
       } else { audio.sfx('land'); if (p.move && p.move.air) { p.move = null; p.moveId = ''; } }
     }
 
