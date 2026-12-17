@@ -31,6 +31,7 @@ const app = {
     input.step(); input.step(); // 押しっぱなしのキーが次の画面で「押した瞬間」にならないようにする
     this.pointer.clicked = false;
     this.scene = next; this.sceneName = name;
+    input.setTouchVisible(name !== 'editor');
     next.enter(params);
   },
 };

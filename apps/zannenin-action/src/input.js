@@ -41,6 +41,7 @@ export const input = {
     const touch = document.getElementById('touch');
     if (touch) {
       const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      this._touchEl = touch; this._coarse = !!coarse;
       if (coarse) touch.hidden = false;
       for (const b of touch.querySelectorAll('button[data-act]')) {
         const act = b.dataset.act;
@@ -53,6 +54,18 @@ export const input = {
       }
     }
     window.addEventListener('pointerdown', () => { this._any = true; });
+  },
+  // プレイ用のタッチボタンを出す・隠す（ステージエディタでは、編集の操作を奪わないよう隠す）。
+  // タッチ端末でないときは、もともと出していないので何もしない。
+  setTouchVisible(v) {
+    const el = this._touchEl;
+    if (!el || !this._coarse) return;
+    el.hidden = !v;
+    if (!v) {
+      // 押したまま隠れると「離した」が届かないので、ここで全部離す
+      this._touch.clear(); this._touchLatch.clear();
+      for (const b of el.querySelectorAll('button.on')) b.classList.remove('on');
+    }
   },
   // 論理1ステップごとに呼ぶ。
   step() {
