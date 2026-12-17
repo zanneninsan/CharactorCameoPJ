@@ -9,6 +9,7 @@ import sharp from "sharp";
 import { buildAnimeTeaserCute } from "./build-anime-teaser-cute.mjs";
 import { buildManzokukyoPreview } from "./build-manzokukyo-preview.mjs";
 import { buildStreamWorld } from "../apps/zannenin-stream-world/tools/build-static.mjs";
+import { buildActionSite } from "../apps/zannenin-action/tools/make-site.mjs";
 import { teaserFaviconLinks } from "./build-teaser-favicons.mjs";
 import { resolveCharacterPageOverride } from "./page-overrides/index.mjs";
 
@@ -127,6 +128,8 @@ async function build() {
             pageUrl: absoluteUrl(`${character.id}/stream-world/`),
             imageUrl: absoluteUrl(`${character.id}/stream-world/og.png`)
           });
+          // 横スクロールアクション（試作）。遊ぶのに必要なファイルだけを写す。
+          buildActionSite(path.join(characterDir, "action"));
         }
         for (const page of hiddenPages(character)) {
           await writeFile(path.join(characterDir, `${page.slug}.html`), renderHiddenPage(character, page), "utf8");

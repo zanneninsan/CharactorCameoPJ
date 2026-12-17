@@ -1,0 +1,56 @@
+/* 書体（すべて SIL Open Font License。ライセンス文は assets/fonts/OFL-*.txt） */
+@font-face { font-family: "Kaisei Tokumin"; src: url("../assets/fonts/KaiseiTokumin-ExtraBold.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Reggae One"; src: url("../assets/fonts/ReggaeOne-Regular.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Zen Kaku Gothic New"; src: url("../assets/fonts/ZenKakuGothicNew-Bold.woff2") format("woff2"); font-weight: 100 799; font-display: block; }
+@font-face { font-family: "Zen Kaku Gothic New"; src: url("../assets/fonts/ZenKakuGothicNew-Black.woff2") format("woff2"); font-weight: 800 900; font-display: block; }
+@font-face { font-family: "Cinzel"; src: url("../assets/fonts/Cinzel-Black.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Racing Sans One"; src: url("../assets/fonts/RacingSansOne-Regular.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+
+html, body {
+  margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden;
+  font-family: "Zen Kaku Gothic New", "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", sans-serif; font-weight: 700;
+  -webkit-user-select: none; user-select: none; touch-action: none;
+}
+#stage { position: fixed; left: 0; top: 0; }
+#game { position: absolute; left: 0; top: 0; display: block; background: #151217; image-rendering: auto; }
+#ui { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; pointer-events: none; overflow: hidden; }
+#ui > * { pointer-events: auto; }
+
+/* タッチ操作のボタン（タッチ端末だけ表示） */
+#touch { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+#touch[hidden] { display: none; }
+#touch button {
+  pointer-events: auto; position: absolute; border: 2px solid rgba(212,167,44,0.8); background: rgba(21,18,23,0.45);
+  color: #fff3c4; font-size: 22px; font-family: "Kaisei Tokumin", serif; border-radius: 50%; width: 64px; height: 64px; padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+#touch button.on { background: rgba(212,167,44,0.6); }
+#touch .pad { position: absolute; left: 12px; bottom: 12px; width: 200px; height: 200px; }
+#touch .pad [data-act=left] { left: 0; top: 68px; }
+#touch .pad [data-act=right] { left: 136px; top: 68px; }
+#touch .pad [data-act=up] { left: 68px; top: 0; }
+#touch .pad [data-act=down] { left: 68px; top: 136px; }
+#touch .btns { position: absolute; right: 12px; bottom: 12px; width: 220px; height: 220px; }
+#touch .b-jump { right: 0; bottom: 0; width: 80px; height: 80px; }
+#touch .b-atk { right: 88px; bottom: 16px; width: 76px; height: 76px; }
+#touch .b-dash { right: 4px; bottom: 90px; }
+#touch .b-shot { right: 76px; bottom: 100px; }
+#touch .b-sp { right: 150px; bottom: 84px; }
+#touch .b-ult { right: 140px; bottom: 156px; width: 56px; height: 56px; }
+#touch .b-pause { right: 10px; top: 10px; width: 44px; height: 44px; font-size: 16px; }
+
+/* メニューなど DOM で出す部品の共通の見た目 */
+.zui-panel {
+  position: absolute; background: rgba(21,18,23,0.94); border: 2px solid #d4a72c; color: #fff3c4; border-radius: 6px;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.6); padding: 16px 20px; box-sizing: border-box;
+}
+.zui-panel h2 { margin: 0 0 10px; font-size: 22px; color: #d4a72c; font-family: "Kaisei Tokumin", "Yu Mincho", "Hiragino Mincho ProN", serif; letter-spacing: 0.06em; }
+.zui-btn {
+  background: #241d14; color: #fff3c4; border: 1px solid #d4a72c; border-radius: 4px; min-height: 38px; padding: 6px 14px;
+  font-size: 16px; cursor: pointer; font-family: inherit;
+}
+.zui-btn:hover, .zui-btn:focus { background: #d4a72c; color: #151217; outline: none; }
+.zui-btn[disabled] { opacity: 0.4; cursor: default; }
+.zui-row { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+.zui-list { max-height: 420px; overflow-y: auto; }
+.zui-input { background: #0d0b0f; color: #fff3c4; border: 1px solid #756b5e; border-radius: 4px; min-height: 34px; padding: 4px 8px; font-size: 15px; font-family: inherit; }

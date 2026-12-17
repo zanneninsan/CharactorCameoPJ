@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ステージエディタ（単体確認）</title>
+<link rel="stylesheet" href="css/editor.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #050308; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; }
+  #game { display: block; width: 100%; height: 100%; background: #000; }
+  #ui { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; pointer-events: none; overflow: hidden; }
+  .dev-panel { pointer-events: auto; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    min-width: 520px; padding: 24px 32px; background: #151217; border: 2px solid #d4a72c; border-radius: 10px;
+    color: #fff3c4; font: 18px/1.6 sans-serif; text-align: center; }
+  .dev-panel button { margin-top: 16px; min-height: 40px; padding: 0 20px; font: inherit; color: #151217; background: #d4a72c; border: 0; border-radius: 6px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+  <div id="ui"></div>
+</div>
+<script type="module">
+// エディタ単体の確認用。本体の app を仮に作り、editor の画面だけを回す。
+import { assets } from './src/assets.js';
+import { createEditorScene } from './src/editor.js';
+
+const canvas = document.getElementById('game');
+const ui = document.getElementById('ui');
+const stage = document.getElementById('stage');
+const g = canvas.getContext('2d');
+
+// ウィンドウに合わせて拡縮（縦横比はそのまま、中央寄せ）
+function fit() {
+  const s = Math.min(innerWidth / 1280, innerHeight / 720);
+  const w = Math.round(1280 * s), h = Math.round(720 * s);
+  stage.style.width = w + 'px'; stage.style.height = h + 'px';
+  stage.style.left = Math.round((innerWidth - w) / 2) + 'px';
+  stage.style.top = Math.round((innerHeight - h) / 2) + 'px';
+  ui.style.transform = `scale(${w / 1280})`;
+}
+addEventListener('resize', fit);
+fit();
+
+// 仮の画面：プレイ（受け取った内容を表示するだけ）とタイトル
+function panelScene(html, buttonLabel, onButton) {
+  let box = null;
+  return {
+    enter() {
+      box = document.createElement('div');
+      box.className = 'dev-panel';
+      box.innerHTML = html;
+      const b = document.createElement('button');
+      b.textContent = buttonLabel;
+      b.onclick = onButton;
+      box.append(b);
+      ui.append(box);
+    },
+    exit() { if (box) box.remove(); box = null; },
+    update() {},
+    draw(gg) { gg.fillStyle = '#0d0b0f'; gg.fillRect(0, 0, 1280, 720); },
+  };
+}
+
+let scene = null;
+const app = {
+  canvas, ui,
+  toLogical(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * 1280 / r.width, y: (e.clientY - r.top) * 720 / r.height };
+  },
+  go(name, params = {}) {
+    if (scene) scene.exit();
+    window.__lastGo = { name, params };
+    if (name === 'editor') scene = createEditorScene(app); // 毎回作り直して、resume で内容が保たれるかも確かめる
+    else if (name === 'play') {
+      const lv = params.level || {};
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      scene = panelScene(
+        `<b>テストプレイ（仮）</b><br>名前：${esc(lv.name)}<br>大きさ：${lv.w} × ${lv.h}<br>配置物：${(lv.ents || []).length} 個<br>` +
+        `開始位置：${params.startAt ? `${params.startAt.x}, ${params.startAt.y}` : 'スタート地点'}`,
+        'エディタへ戻る', () => params.onExit && params.onExit());
+    } else {
+      scene = panelScene('<b>タイトル（仮）</b>', 'エディタを開く', () => app.go('editor'));
+    }
+    scene.enter(params);
+  },
+  audio: {
+    sfx(name) { console.debug('[sfx]', name); },
+    bgm(name) { console.debug('[bgm]', name); },
+  },
+};
+window.__app = app;
+
+g.fillStyle = '#d4a72c'; g.font = '24px sans-serif'; g.fillText('読み込み中…', 560, 360);
+await assets.loadAll();
+const m = /#lv=([^&]+)/.exec(location.hash);
+app.go('editor', m ? { shareCode: m[1] } : {});
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (scene) { scene.update(dt); scene.draw(g); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

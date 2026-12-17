@@ -1,0 +1,111 @@
+// 弾幕コメント。見ている人たちの声が、画面を右から左へ流れる（動画サイト風）。
+// 遊びの出来事（連撃、必殺技、被弾、ボス、クリアなど）に合わせて流す。文言はすべて仮。
+import { BODY } from './fonts.js';
+
+const KEY = 'zanact.danmaku';
+export const danmakuOpt = {
+  get on() { try { return localStorage.getItem(KEY) !== '0'; } catch { return true; } },
+  set on(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch { /* 保存できなくても動かす */ } },
+};
+
+const LINES = {
+  start: ['わこつ', 'きたああ', '待ってた', '教祖さま〜！', '初見です', 'はじまった', 'こんばんは', '今日も尊い', 'ｗｋｔｋ', '正座待機'],
+  idle: ['かわいい', 'ツインテ揺れてる', 'おでこ', '尊い', 'ｗ', '満足', '歩き方すき', 'BGMいいな', 'のんびりいこう', 'ここ好き', '銀髪たすかる', 'たらこ食べたい', 'ラーメンどこ', '今北', 'ぬるぬるしてきた', '背景きれい', '教祖服いいよね'],
+  combo: ['うおおおお', 'つよい', 'すご', 'はっや', '8888', 'コンボえぐい', 'きもちいい', 'ないすぅ', 'これはうまい', 'ｗｗｗｗ', '爽快'],
+  combobig: ['88888888888', '神', '止まらねえ', 'やばすぎ', '教祖さまつよすぎ', '入信します', 'ｗｗｗｗｗｗｗｗ', 'まだ続くの！？'],
+  special: ['きたあああ', '満足波！', '出た', 'かっこいい', 'ｷﾀ━━━━', 'まぶしい', '浄化される', 'ありがたや'],
+  pillar: ['昇天', '十字きた', '打ち上げたｗ', '天に召されろ', 'きれい', 'ありがたや'],
+  tea: ['お茶たすかる', 'ティータイム', '優雅', 'ずずー', '余裕で草', 'いま飲むの？ｗ'],
+  ultimate: ['大満足', 'うおおおおおおお', '画面まっしろ', '全部消えたｗ', '888888888888', 'これが奥義', '満足した', 'ありがとうございます', '大満足！！！'],
+  hurt: ['あっ', 'いたい', 'あぶない', 'どんまい', 'ぬるっ', '大丈夫？', 'ああ〜'],
+  low: ['回復して', 'お茶のんで', 'やばい', 'にげて', 'がんばれ', 'ラーメンさがして'],
+  dead: ['ああああ', 'どんまい', 'おつ…', 'もう一回', 'ざんねん…', 'ｗｗｗ', 'まだいける'],
+  boss: ['でっか', 'ボスきた', 'ぬるぬるで草', 'つよそう', 'たこ焼きにしよう', '王冠かわいい', 'がんばれ教祖さま', '曲かわった'],
+  boss2: ['でっか', 'ボスきた', '浮いてる', 'つよそう', 'イカ焼きにしよう', '弾幕きた', 'がんばれ教祖さま', '曲かわった', 'よけて！'],
+  bosskill2: ['滅', 'うおおおおおお', '8888888888', 'たおした！', 'イカ焼き確定', 'つよすぎ', 'GG', '神回', '全クリおめ'],
+  bosskill: ['滅', 'うおおおおおお', '8888888888', 'たおした！', 'たこ焼き確定', 'つよすぎ', 'GG', '神回'],
+  clear: ['満足。', '満足', '8888888888', 'おつ', '乙', 'クリアおめ', 'いい満足だった', 'つぎも見る', '88888'],
+  levelup: ['レベルアップおめ', 'つよくなった', 'おめ', '成長してる'],
+  chest: ['宝箱！', 'なにが出るかな', '金貨じゃらじゃら'],
+  ramen: ['ラーメン！', 'うまそう', '飯テロ'],
+  kill: ['ないす', 'ぬるっ', 'たおした', '浄化', 'ばいばい', '成仏'],
+  tarako: ['たらこ！？', 'たらこ撃つなｗ', 'もったいない', 'たらこ弾は草'],
+};
+const COLORS = ['#ffe14a', '#ff8fc8', '#8fe8ff', '#9dffb0', '#ffb070'];
+const LANE_TOP = 122, LANE_H = 38, LANES = 9, FLOW_SEC = 5.2;
+
+export function createDanmaku(W) {
+  const flows = [];    // 流れているコメント
+  const fixed = [];    // 上に固定で出るコメント
+  const pending = [];  // これから出すコメント
+  const recent = [];
+  const laneFree = new Array(LANES).fill(0); // その段の末尾が空く時刻
+  let time = 0, idleT = 2.5;
+
+  function pick(type) {
+    const list = LINES[type] || LINES.idle;
+    for (let i = 0; i < 6; i += 1) {
+      const s = list[Math.floor(Math.random() * list.length)];
+      if (!recent.includes(s)) { recent.push(s); if (recent.length > 7) recent.shift(); return s; }
+    }
+    return list[Math.floor(Math.random() * list.length)];
+  }
+  function spawn(text, opt = {}) {
+    const big = opt.big ?? Math.random() < 0.14;
+    const size = opt.size || (big ? 40 : 28 + Math.floor(Math.random() * 3) * 2);
+    const estW = text.length * size * 0.95;
+    const speed = (W + estW) / FLOW_SEC;
+    // 末尾が空いている段のうち、上から順に選ぶ（空きが無ければ適当な段）
+    let lane = -1;
+    const order = [...Array(LANES).keys()].sort(() => Math.random() - 0.5).sort((a, b) => (laneFree[a] <= time ? 0 : 1) - (laneFree[b] <= time ? 0 : 1));
+    lane = order[0];
+    laneFree[lane] = time + (estW + 60) / speed;
+    flows.push({ text, x: W + 10, y: LANE_TOP + lane * LANE_H + (big ? 4 : 0), size, speed, estW, color: opt.color || (Math.random() < 0.16 ? COLORS[Math.floor(Math.random() * COLORS.length)] : '#ffffff') });
+  }
+
+  return {
+    // 出来事に合わせてコメントを流す。n は人数ぶん（少しずつ遅れて出る）
+    emit(type, n = 3, spread = 1.4) {
+      if (!danmakuOpt.on) return;
+      for (let i = 0; i < n; i += 1) pending.push({ at: time + 0.15 + Math.random() * spread, type });
+    },
+    // 画面の上に固定で出す大きなコメント
+    shout(text, color = '#ff5a5a') {
+      if (!danmakuOpt.on) return;
+      fixed.push({ text, t: 0, life: 2.6, color, row: fixed.length % 2 });
+    },
+    update(dt, mood = 'idle') {
+      time += dt;
+      if (!danmakuOpt.on) { flows.length = 0; fixed.length = 0; pending.length = 0; return; }
+      idleT -= dt;
+      if (idleT <= 0) { idleT = 2.2 + Math.random() * 3.2; pending.push({ at: time, type: mood }); }
+      for (let i = pending.length - 1; i >= 0; i -= 1) {
+        if (pending[i].at <= time) { spawn(pick(pending[i].type)); pending.splice(i, 1); }
+      }
+      for (const c of flows) c.x -= c.speed * dt;
+      for (let i = flows.length - 1; i >= 0; i -= 1) if (flows[i].x < -flows[i].estW - 80) flows.splice(i, 1);
+      for (const c of fixed) c.t += dt;
+      for (let i = fixed.length - 1; i >= 0; i -= 1) if (fixed[i].t > fixed[i].life) fixed.splice(i, 1);
+      if (flows.length > 60) flows.splice(0, flows.length - 60);
+    },
+    draw(g) {
+      if (!danmakuOpt.on || (!flows.length && !fixed.length)) return;
+      g.save();
+      g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      g.globalAlpha = 0.9;
+      for (const c of flows) {
+        g.font = `900 ${c.size}px ${BODY}`;
+        g.lineWidth = Math.max(4, c.size * 0.16); g.strokeStyle = 'rgba(0,0,0,0.82)'; g.strokeText(c.text, c.x, c.y);
+        g.fillStyle = c.color; g.fillText(c.text, c.x, c.y);
+      }
+      g.textAlign = 'center';
+      for (const c of fixed) {
+        g.globalAlpha = Math.min(1, c.t / 0.08, (c.life - c.t) / 0.3) * 0.95;
+        g.font = `900 46px ${BODY}`;
+        g.lineWidth = 7; g.strokeStyle = 'rgba(0,0,0,0.85)'; g.strokeText(c.text, W / 2, 132 + c.row * 54);
+        g.fillStyle = c.color; g.fillText(c.text, W / 2, 132 + c.row * 54);
+      }
+      g.restore();
+    },
+  };
+}
