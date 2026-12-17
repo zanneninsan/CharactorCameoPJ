@@ -37,14 +37,36 @@ const app = {
 };
 window.__app = app; // 動作確認用
 
+// タッチボタンの大きさ（縮小前）。css/game.css の .pad / .btns の幅・高さと合わせる。
+const PAD_W = 200, BTNS_W = 220, BTNS_H = 220;
 function resize() {
-  const k = Math.min(window.innerWidth / W, window.innerHeight / H);
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  const k = Math.min(vw / W, vh / H);
   const cw = Math.floor(W * k), ch = Math.floor(H * k);
-  stage.style.left = `${Math.floor((window.innerWidth - cw) / 2)}px`;
-  stage.style.top = `${Math.floor((window.innerHeight - ch) / 2)}px`;
+  // タッチ端末の縦持ち：ゲーム画面を上に寄せ、下の空きをボタンの場所にする（携帯ゲーム機の並び）。
+  // 下の空きがボタンに足りないとき（横持ちなど）は、中央に置いてボタンを画面の上へ重ねる。
+  const below = vh - ch;
+  const portrait = coarse && below >= 230;
+  const top = portrait ? 0 : Math.floor(below / 2);
+  stage.style.left = `${Math.floor((vw - cw) / 2)}px`;
+  stage.style.top = `${top}px`;
   canvas.style.width = `${cw}px`; canvas.style.height = `${ch}px`;
+  const touchEl = document.getElementById('touch');
+  if (touchEl) {
+    // 十字キーとボタンが左右に並んで重ならない倍率にする。縦持ちは幅、横持ちは高さで決める。
+    const byWidth = (vw - 36) / (PAD_W + BTNS_W);
+    const ts = portrait
+      ? Math.max(0.6, Math.min(1.3, byWidth, (below - 70) / BTNS_H))
+      : Math.max(0.6, Math.min(0.85, byWidth, (vh - 70) / BTNS_H)); // 横持ちはゲーム画面に重なるので小さめ
+    const tb = portrait ? Math.max(12, Math.round((below - 60 - BTNS_H * ts) * 0.4)) : 12;
+    touchEl.classList.toggle('portrait', portrait);
+    touchEl.style.setProperty('--ts', ts.toFixed(3));
+    touchEl.style.setProperty('--tb', `${tb}px`);
+    touchEl.style.setProperty('--gb', `${top + ch}px`);
+  }
   // 画面に映る大きさに合わせて、描く細かさを上げる（字と絵がぼやけないように）。上限は2倍、タッチ端末は1.5倍。
-  const cap = window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2;
+  const cap = coarse ? 1.5 : 2;
   const rs = Math.max(1, Math.min(cap, (cw * (window.devicePixelRatio || 1)) / W));
   const bw = Math.round(W * rs), bh = Math.round(H * rs);
   if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }

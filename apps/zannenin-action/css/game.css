@@ -17,7 +17,9 @@ html, body {
 #ui > * { pointer-events: auto; }
 
 /* タッチ操作のボタン（タッチ端末だけ表示） */
-#touch { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+/* --ts（倍率）・--tb（下からの位置）・--gb（ゲーム画面の下端）は src/main.js の resize() が入れる。
+   縦持ち（.portrait）ではゲーム画面を上に寄せ、その下の黒い所にボタンを並べる。 */
+#touch { position: fixed; inset: 0; pointer-events: none; z-index: 20; --ts: 1; --tb: 12px; --gb: 0px; }
 #touch[hidden] { display: none; }
 #touch button {
   pointer-events: auto; position: absolute; border: 2px solid rgba(212,167,44,0.8); background: rgba(21,18,23,0.45);
@@ -25,12 +27,12 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 #touch button.on { background: rgba(212,167,44,0.6); }
-#touch .pad { position: absolute; left: 12px; bottom: 12px; width: 200px; height: 200px; }
+#touch .pad { position: absolute; left: 12px; bottom: calc(var(--tb) + env(safe-area-inset-bottom, 0px)); width: 200px; height: 200px; transform: scale(var(--ts)); transform-origin: left bottom; }
 #touch .pad [data-act=left] { left: 0; top: 68px; }
 #touch .pad [data-act=right] { left: 136px; top: 68px; }
 #touch .pad [data-act=up] { left: 68px; top: 0; }
 #touch .pad [data-act=down] { left: 68px; top: 136px; }
-#touch .btns { position: absolute; right: 12px; bottom: 12px; width: 220px; height: 220px; }
+#touch .btns { position: absolute; right: 12px; bottom: calc(var(--tb) + env(safe-area-inset-bottom, 0px)); width: 220px; height: 220px; transform: scale(var(--ts)); transform-origin: right bottom; }
 #touch .b-jump { right: 0; bottom: 0; width: 80px; height: 80px; }
 #touch .b-atk { right: 88px; bottom: 16px; width: 76px; height: 76px; }
 #touch .b-dash { right: 4px; bottom: 90px; }
@@ -38,6 +40,13 @@ html, body {
 #touch .b-sp { right: 150px; bottom: 84px; }
 #touch .b-ult { right: 140px; bottom: 156px; width: 56px; height: 56px; }
 #touch .b-pause { right: 10px; top: 10px; width: 44px; height: 44px; font-size: 16px; }
+#touch.portrait .b-pause { top: calc(var(--gb) + 10px); }
+#touch.portrait button { background: rgba(36,29,20,0.92); }
+#touch .hint { display: none; }
+#touch.portrait .hint {
+  display: block; position: absolute; left: 12px; right: 64px; top: calc(var(--gb) + 22px);
+  color: rgba(255,243,196,0.5); font-size: 12px; font-weight: 700; letter-spacing: 0.06em;
+}
 
 /* メニューなど DOM で出す部品の共通の見た目 */
 .zui-panel {
