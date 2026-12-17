@@ -12,6 +12,9 @@
   user-select: none;
   -webkit-user-select: none;
 }
+/* game.css の「#ui > * { pointer-events: auto; }」のほうが強いので、同じ強さ以上で上書きする。
+   これが無いと、画面いっぱいの透明な枠が地図（canvas）へのクリック・ドラッグ・ホイールを全部受け止めてしまう。 */
+#ui > .ze-root { pointer-events: none; }
 .ze-root * { box-sizing: border-box; }
 .ze-root [hidden] { display: none !important; }
 
