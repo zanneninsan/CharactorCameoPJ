@@ -33,7 +33,7 @@ export function createPlayScene(app) {
       app, level, fx, cutin: createCutin(app), player: null,
       enemies: [], shots: [], eshots: [], items: [], props: [],
       time: 0, hitstop: 0, camX: 0, camY: 0, combo: 0, comboT: 0, maxCombo: 0, kills: 0, coinsGot: 0, deaths: 0, dmgTaken: 0,
-      atk: save.atk(), boss: null, cleared: false, clearT: 0, introT: 2.4, deadT: 0, paused: false,
+      atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, introT: 2.4, deadT: 0, paused: false,
       checkpoint: null, lastSafe: null, safeT: 0, bossBanner: 0, msg: null, carry: {},
       viewW: VW, viewH: VH, lvToast: 0, danmaku: createDanmaku(W),
     };
@@ -149,7 +149,7 @@ export function createPlayScene(app) {
       }
     };
     w.fireEnemyShot = (o) => { w.eshots.push({ life: 4, t: 0, ...o }); };
-    w.spawnEnemy = (type, x, y) => { const e = createEnemy(w, type, x, y); if (e) { w.enemies.push(e); if (e.isBoss) w.boss = e; } return e; };
+    w.spawnEnemy = (type, x, y) => { const e = createEnemy(w, type, x, y); if (e) { w.enemies.push(e); if (e.isBoss) { w.bosses.push(e); if (!w.boss) w.boss = e; } } return e; };
     w.spawnItem = (type, x, y, vx = 0, vy = 0, placed = false) => { w.items.push({ type, x, y, vx, vy, placed, t: Math.random() * 6, age: 0 }); };
     w.comboBreak = () => { w.combo = 0; w.comboT = 0; };
     w.bossIntro = (e) => { w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; app.audio.bgm('boss'); w.say(e && e.variant === 'boss2' ? 'boss2' : 'boss', 7); };
@@ -274,7 +274,13 @@ export function createPlayScene(app) {
 
     for (const e of w.enemies) e.update(dt);
     w.enemies = w.enemies.filter((e) => !e.remove);
-    if (w.boss && w.boss.remove) { w.bossDead = true; w.boss = null; }
+    // ボスは複数置ける（自作ステージでは2種を1体ずつ）。全員いなくなって初めて「ボスを倒した」とする。
+    // w.boss は画面に出す相手：目を覚まして生きているボス → まだ生きているボス → 倒れる途中のボス、の順に選ぶ。
+    if (w.bosses.length) {
+      w.bosses = w.bosses.filter((b) => !b.remove);
+      if (!w.bosses.length) { w.bossDead = true; w.boss = null; }
+      else w.boss = w.bosses.find((b) => b.awake && !b.dead) || w.bosses.find((b) => !b.dead) || w.bosses[0];
+    }
     // 修行場：ゲージが自然にたまり、敵が全滅したら湧き直す
     if (w.training) {
       p.addGauge(dt * 45);

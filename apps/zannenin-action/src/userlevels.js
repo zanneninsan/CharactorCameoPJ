@@ -9,9 +9,12 @@ const FILE_MAX_BYTES = 5 * 1024 * 1024;
 
 // ---- localStorage の安全な読み書き ----
 const memory = new Map(); // localStorage が使えないときの控え
+const unsaved = new Set(); // 最後の書き込み・削除が localStorage に届かなかったキー（控えのほうが新しい）
 let storageOk = true;
 
 function readRaw(key) {
+  // 書き込みに失敗したあとは、localStorage に残っている古い値でなく、控えの新しい値を返す。
+  if (unsaved.has(key)) return memory.has(key) ? memory.get(key) : null;
   try {
     const v = window.localStorage.getItem(key);
     if (v != null) return v;
@@ -20,11 +23,11 @@ function readRaw(key) {
 }
 function writeRaw(key, value) {
   memory.set(key, value);
-  try { window.localStorage.setItem(key, value); return true; } catch { storageOk = false; return false; }
+  try { window.localStorage.setItem(key, value); unsaved.delete(key); return true; } catch { storageOk = false; unsaved.add(key); return false; }
 }
 function removeRaw(key) {
   memory.delete(key);
-  try { window.localStorage.removeItem(key); } catch { storageOk = false; }
+  try { window.localStorage.removeItem(key); unsaved.delete(key); } catch { storageOk = false; unsaved.add(key); }
 }
 // 直近の読み書きで localStorage が使えたか（エディタが注意を出すため）。
 export function storageAvailable() { return storageOk; }

@@ -140,7 +140,7 @@ export function createPlayer(world, x, y) {
         const bx = p.facing > 0 ? p.x + 40 : p.x - 40 - 1400;
         world.hitEnemies({ x: bx, y: p.y - 190, w: 1400, h: 150 }, { dmg: 8, kb: [220, -60], stun: 0.4, special: true, heavy: true, dir: p.facing }, null);
         world.clearEnemyShots({ x: bx, y: p.y - 190, w: 1400, h: 150 });
-        world.breakTiles({ x: bx, y: p.y - 180, w: 900, h: 120 });
+        world.breakTiles({ x: p.facing > 0 ? p.x + 40 : p.x - 40 - 900, y: p.y - 180, w: 900, h: 120 });
         const ch = '満足'[Math.floor(t / 0.07) % 2];
         fx.add({ kind: 'kanji', x: p.x + p.facing * (120 + Math.random() * 300), y: p.y - 118 + (Math.random() - 0.5) * 50, vx: p.facing * 1500, vy: 0, ch, life: 0.4, size: 70, color: '#ffd84a', grow: 0.2 });
       }
