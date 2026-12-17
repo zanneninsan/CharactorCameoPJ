@@ -426,11 +426,15 @@ export function createPlayScene(app) {
     const w = world, p = w.player, level = w.level, fx = w.fx;
     const [sx, sy] = fx.shakeOffset();
     const camX = Math.round((w.camX + sx / Z) * Z) / Z, camY = Math.round((w.camY + sy / Z) * Z) / Z;
+    // ステージの中の座標で描くための変換（拡大・強い一撃のときの寄り・カメラの位置）
+    const applyCam = () => {
+      g.scale(Z, Z);
+      if (fx.punch > 0.002) { const z = 1 + fx.punch; const fxp = p.x - camX, fyp = p.y - 90 - camY; g.translate(fxp, fyp); g.scale(z, z); g.translate(-fxp, -fyp); }
+      g.translate(-camX, -camY);
+    };
     drawBackground(g, level.theme, w.camX * Z, w.camY, level.h * T - VH + H);
     g.save();
-    g.scale(Z, Z);
-    if (fx.punch > 0.002) { const z = 1 + fx.punch; const fxp = p.x - camX, fyp = p.y - 90 - camY; g.translate(fxp, fyp); g.scale(z, z); g.translate(-fxp, -fyp); }
-    g.translate(-camX, -camY);
+    applyCam();
     // タイル
     const tx0 = Math.max(0, Math.floor(camX / T)), tx1 = Math.min(level.w - 1, Math.floor((camX + VW) / T));
     const ty0 = Math.max(0, Math.floor(camY / T)), ty1 = Math.min(level.h - 1, Math.floor((camY + VH) / T));
@@ -499,6 +503,10 @@ export function createPlayScene(app) {
     g.restore();
 
     w.danmaku.draw(g);
+    // 立て札の吹き出しは、弾幕コメントより手前に描く（説明がコメントで読めなくならないように）
+    g.save(); applyCam();
+    for (const pr of w.props) if (pr.t === 'sign') drawSignBubble(g, pr, w);
+    g.restore();
     drawHud(g);
     fx.drawScreen(g, W, H);
     w.cutin.draw(g);
@@ -538,6 +546,12 @@ export function createPlayScene(app) {
       g.fillStyle = '#6b4a2a'; g.fillRect(pr.x - 4, pr.y - 50, 8, 50);
       g.fillStyle = '#c9a36a'; g.fillRect(pr.x - 30, pr.y - 76, 60, 34);
       g.fillStyle = '#6b4a2a'; g.fillRect(pr.x - 22, pr.y - 66, 44, 4); g.fillRect(pr.x - 22, pr.y - 56, 30, 4);
+    }
+  }
+
+  // 立て札の吹き出し（近づくと出る）。弾幕コメントの後に描くので、drawProp とは別にしてある。
+  function drawSignBubble(g, pr, w) {
+    {
       const p = w.player;
       if (Math.abs(p.x - pr.x) < 130 && Math.abs(p.y - pr.y) < 160 && pr.text) {
         g.font = `700 20px ${BODY}`;

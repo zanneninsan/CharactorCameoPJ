@@ -50,6 +50,9 @@ html, body {
 #touch.fs .b-fs .fs-in { display: none; }
 #touch.fs .b-fs .fs-out { display: inline; }
 #touch.portrait button { background: rgba(36,29,20,0.92); }
+/* 横持ちはゲーム画面の上に重なるので、下の絵（自機や敵）が透けて見える薄さにする。押している間は濃くなる。 */
+#touch:not(.portrait) button { background: rgba(21,18,23,0.26); border-color: rgba(212,167,44,0.55); color: rgba(255,243,196,0.85); }
+#touch:not(.portrait) button.on { background: rgba(212,167,44,0.55); }
 #touch .hint { display: none; }
 #touch.portrait .hint {
   display: block; position: absolute; left: 12px; right: 116px; top: calc(var(--gb) + 16px); line-height: 1.5;
