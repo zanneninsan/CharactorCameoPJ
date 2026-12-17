@@ -84,6 +84,38 @@ window.addEventListener('pointerdown', unlock);
 window.addEventListener('keydown', unlock);
 
 input.init();
+
+// 全画面ボタン（タッチ端末）。全画面にしたあと、できる端末では横向きに固定する。
+// 全画面にできない端末（iPhone の Safari など）ではボタンを出さない。
+{
+  const touchEl = document.getElementById('touch');
+  const fsBtn = touchEl && touchEl.querySelector('.b-fs');
+  const hint = touchEl && touchEl.querySelector('.hint');
+  const root = document.documentElement;
+  const request = root.requestFullscreen || root.webkitRequestFullscreen;
+  const exit = document.exitFullscreen || document.webkitExitFullscreen;
+  const current = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  if (fsBtn && (!request || !exit)) fsBtn.hidden = true;
+  else if (fsBtn) {
+    const sync = () => {
+      const on = !!current();
+      touchEl.classList.toggle('fs', on);
+      fsBtn.setAttribute('aria-label', on ? '全画面をやめる' : '全画面');
+      if (hint) hint.textContent = on ? '横向きにすると画面が大きくなります' : '右のボタンで全画面（横向き）にできます';
+      resize();
+    };
+    fsBtn.addEventListener('click', async () => {
+      try {
+        if (current()) { await exit.call(document); return; }
+        await request.call(root, { navigationUI: 'hide' });
+        try { if (window.screen.orientation && window.screen.orientation.lock) await window.screen.orientation.lock('landscape'); } catch { /* 向きを固定できない端末は、そのままの向きで全画面にする */ }
+      } catch (e) { console.warn('全画面にできません:', e); }
+    });
+    document.addEventListener('fullscreenchange', sync);
+    document.addEventListener('webkitfullscreenchange', sync);
+    sync();
+  }
+}
 save.load();
 
 app.scenes.title = createTitleScene(app);
