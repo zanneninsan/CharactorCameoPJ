@@ -139,12 +139,15 @@ export function createPlayScene(app) {
       }
       return false;
     };
-    w.firePlayerShot = (kind, x, y, dir) => {
+    // aim：ねらい（{ y: -1 上 / 1 下, diag: ななめか }）。無ければ真横。
+    w.firePlayerShot = (kind, x, y, dir, aim) => {
+      // 進む向きの角度（右向きを基準に、上がマイナス）。左向きは最後に横だけ裏返す。
+      const base = !aim ? 0 : aim.y * (aim.diag ? Math.PI / 4 : Math.PI / 2);
       if (kind === 'tarako') {
-        for (const a of [-0.13, 0, 0.13]) w.shots.push({ kind, x, y, vx: dir * 840 * Math.cos(a), vy: 840 * Math.sin(a), dmg: 13, pierce: 2, life: 0.8, r: 14, dir, set: new Set(), rot: 0 });
+        for (const a of [-0.13, 0, 0.13]) w.shots.push({ kind, x, y, vx: dir * 840 * Math.cos(base + a), vy: 840 * Math.sin(base + a), dmg: 13, pierce: 2, life: 0.8, r: 14, dir, set: new Set(), rot: 0 });
         fx.spark(x, y, '#ff8fb0', 6, 260);
       } else {
-        w.shots.push({ kind, x, y, vx: dir * 980, vy: 0, dmg: 7, pierce: 0, life: 0.65, r: 16, dir, set: new Set(), rot: 0 });
+        w.shots.push({ kind, x, y, vx: dir * 980 * Math.cos(base), vy: 980 * Math.sin(base), dmg: 7, pierce: 0, life: 0.65, r: 16, dir, set: new Set(), rot: 0 });
         fx.ring(x, y, { r1: 44, life: 0.15, width: 5 });
       }
     };
@@ -481,7 +484,8 @@ export function createPlayScene(app) {
         const grad = g.createRadialGradient(0, 0, 2, 0, 0, 30);
         grad.addColorStop(0, '#fff'); grad.addColorStop(0.4, 'rgba(255,216,74,0.9)'); grad.addColorStop(1, 'rgba(255,216,74,0)');
         g.fillStyle = grad; g.beginPath(); g.arc(0, 0, 30, 0, Math.PI * 2); g.fill();
-        g.fillStyle = 'rgba(255,216,74,0.5)'; g.fillRect(-s.dir * 60, -4, s.dir * 50, 8);
+        // 尾は進む向きの後ろへ引く
+        g.save(); g.rotate(Math.atan2(s.vy, s.vx)); g.fillStyle = 'rgba(255,216,74,0.5)'; g.fillRect(-60, -4, 50, 8); g.restore();
         g.globalCompositeOperation = 'source-over';
         if (!drawGlow(g, '念', 0, 0, 34)) { g.fillStyle = '#5a3d00'; g.font = `800 22px ${DISP}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('念', 0, 1); }
       }
@@ -737,12 +741,12 @@ const TOUCH_UI = typeof window !== 'undefined' && !!(window.matchMedia && window
 // 物語ステージの立て札に書いたキー名を、画面のボタンの字に読み替える（自作ステージの文は変えない）。
 const TOUCH_KEYS = { Shift: '「避」', Z: '「跳」', X: '「攻」', C: '「弾」', V: '「必」', B: '「超」' };
 function touchSignText(s) {
-  return s.replace(/\b(Shift|Z|X|C|V|B)\b/g, (m) => TOUCH_KEYS[m]).replace(/←→/g, '◀▶').replace(/↑/g, '▲').replace(/↓/g, '▼');
+  return s.replace(/\b(Shift|Z|X|C|V|B)\b/g, (m) => TOUCH_KEYS[m]).replace(/←→/g, 'スティック').replace(/↑/g, 'スティック上').replace(/↓/g, 'スティック下');
 }
 export function drawControls(g, x, y) {
   g.save();
   const items = TOUCH_UI
-    ? [['移動', ['◀', '▶']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['弾']], ['ダッシュ', ['避']], ['必殺', ['必']], ['奥義', ['超']], ['ポーズ', ['Ⅱ']]]
+    ? [['移動', ['スティック']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['弾']], ['ダッシュ', ['避']], ['必殺', ['必']], ['奥義', ['超']], ['ポーズ', ['Ⅱ']]]
     : [['移動', ['←', '→']], ['ジャンプ', ['Z']], ['攻撃', ['X']], ['弾', ['C']], ['ダッシュ', ['Shift']], ['必殺', ['V']], ['奥義', ['B']], ['ポーズ', ['Enter']]];
   let cx = x;
   g.textBaseline = 'middle';
@@ -762,7 +766,7 @@ export function drawControls(g, x, y) {
   }
   g.font = `700 14px ${BODY}`; g.textAlign = 'left'; g.fillStyle = 'rgba(255,243,196,0.72)';
   g.fillText(TOUCH_UI
-    ? '攻 連打で連撃　／　覚えた技：▲＋攻 打ち上げ・空中で ▼＋攻 急降下・▲＋必 昇天十字・▼＋必 お茶の時間'
-    : 'X 連打で連撃　／　覚えた技：↑＋X 打ち上げ・空中で ↓＋X 急降下・↑＋V 昇天十字・↓＋V お茶の時間　／　ゲームパッドでも遊べる', x, y + 36);
+    ? '攻 連打で連撃　／　弾は ↑↓ を入れるとななめ・真上へ　／　覚えた技：↑＋攻 打ち上げ・空中で ↓＋攻 急降下・↑＋必 昇天十字・↓＋必 お茶の時間'
+    : 'X 連打で連撃　／　弾は ↑↓ を入れるとななめ・真上へ　／　覚えた技：↑＋X 打ち上げ・空中で ↓＋X 急降下・↑＋V 昇天十字・↓＋V お茶の時間　／　ゲームパッド可', x, y + 36);
   g.restore();
 }

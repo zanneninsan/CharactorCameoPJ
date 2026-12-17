@@ -54,7 +54,7 @@ function resize() {
   canvas.style.width = `${cw}px`; canvas.style.height = `${ch}px`;
   const touchEl = document.getElementById('touch');
   if (touchEl) {
-    // 十字キーとボタンが左右に並んで重ならない倍率にする。縦持ちは幅、横持ちは高さで決める。
+    // 移動スティックとボタンが左右に並んで重ならない倍率にする。縦持ちは幅、横持ちは高さで決める。
     const byWidth = (vw - 36) / (PAD_W + BTNS_W);
     const ts = portrait
       ? Math.max(0.6, Math.min(1.3, byWidth, (below - 70) / BTNS_H))

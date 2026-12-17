@@ -18,11 +18,16 @@ const MENU_CANCEL = new Set(['Escape', 'Backspace', 'KeyC']);
 
 const PAD_BUTTONS = { 0: 'jump', 2: 'attack', 1: 'shot', 3: 'special', 5: 'dash', 7: 'dash', 4: 'ultimate', 6: 'ultimate', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 
+// 移動スティックの寸法（拡大前の px）。css/game.css の .stick と合わせる。
+const STICK_R = 75;      // 見える土台の半径
+const STICK_DEAD = 0.24; // 中心からこの割合までは「倒していない」
+const STICK_TRAVEL = 52; // つまみが動く最大の距離
+
 const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'shot', 'dash', 'special', 'ultimate', 'pause', 'ok', 'cancel'];
 
 export const input = {
   now: {}, prev: {},
-  _keys: new Set(), _latch: new Set(), _touch: new Set(), _touchLatch: new Set(), _pad: {},
+  _keys: new Set(), _latch: new Set(), _touch: new Set(), _touchLatch: new Set(), _stick: new Set(), _pad: {},
   anyPressed: false,
   init() {
     for (const a of ACTIONS) { this.now[a] = false; this.prev[a] = false; }
@@ -36,7 +41,7 @@ export const input = {
       this._any = true;
     });
     window.addEventListener('keyup', (e) => { this._keys.delete(e.code); });
-    window.addEventListener('blur', () => { this._keys.clear(); this._touch.clear(); });
+    window.addEventListener('blur', () => { this._keys.clear(); this._touch.clear(); if (this._stickRelease) this._stickRelease(); });
     // タッチ
     const touch = document.getElementById('touch');
     if (touch) {
@@ -52,8 +57,61 @@ export const input = {
         b.addEventListener('pointercancel', off);
         b.addEventListener('pointerleave', off);
       }
+      const stick = touch.querySelector('.stick');
+      if (stick) this._initStick(stick);
     }
     window.addEventListener('pointerdown', () => { this._any = true; });
+  },
+  // 移動スティック。指の向きを 8 方向（左右・上下・ななめ）に読み替えて left/right/up/down にする。
+  // 倒した量は見ない（移動は全速だけなので）。向きは角度で決める：
+  //   横から 30°以内＝左右だけ、30°〜約68°＝ななめ、それより立てる＝上下だけ。
+  // 走っている最中に指が少し上下へずれても「上」「下」が入らないよう、左右の幅を広く取ってある。
+  _initStick(el) {
+    const knob = el.querySelector('.knob');
+    let pid = null;
+    const release = () => {
+      if (pid != null && el.hasPointerCapture && el.hasPointerCapture(pid)) el.releasePointerCapture(pid);
+      pid = null;
+      this._stick = new Set();
+      el.classList.remove('on');
+      if (knob) knob.style.transform = '';
+    };
+    const aim = (e) => {
+      const rect = el.getBoundingClientRect();
+      const k = rect.width / (el.offsetWidth || rect.width || 1); // 画面上の拡大率（.pad の scale）
+      const dx = (e.clientX - (rect.left + rect.width / 2)) / k, dy = (e.clientY - (rect.top + rect.height / 2)) / k; // 拡大前の px
+      const m = Math.hypot(dx, dy);
+      const held = new Set();
+      if (m > STICK_R * STICK_DEAD) {
+        const ux = dx / m, uy = dy / m;
+        if (ux < -0.38) held.add('left');
+        if (ux > 0.38) held.add('right');
+        if (uy < -0.5) held.add('up');
+        if (uy > 0.5) held.add('down');
+      }
+      // 1フレームより短い倒し込み（メニューで軽くはじく操作）も拾う
+      for (const d of held) if (!this._stick.has(d)) this._touchLatch.add(d);
+      this._stick = held;
+      if (knob) {
+        const c = m > STICK_TRAVEL ? STICK_TRAVEL / m : 1;
+        knob.style.transform = `translate(${(dx * c).toFixed(1)}px, ${(dy * c).toFixed(1)}px)`;
+      }
+    };
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (pid != null) return; // 2本目の指は見ない
+      pid = e.pointerId;
+      try { el.setPointerCapture(pid); } catch { /* 取れなくても、土台の上にいる間は動く */ }
+      el.classList.add('on');
+      this._any = true;
+      aim(e);
+    });
+    el.addEventListener('pointermove', (e) => { if (e.pointerId === pid) { e.preventDefault(); aim(e); } });
+    const up = (e) => { if (e.pointerId === pid) { e.preventDefault(); release(); } };
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+    this._stickRelease = release;
   },
   // プレイ用のタッチボタンを出す・隠す（ステージエディタでは、編集の操作を奪わないよう隠す）。
   // タッチ端末でないときは、もともと出していないので何もしない。
@@ -64,6 +122,7 @@ export const input = {
     if (!v) {
       // 押したまま隠れると「離した」が届かないので、ここで全部離す
       this._touch.clear(); this._touchLatch.clear();
+      if (this._stickRelease) this._stickRelease();
       for (const b of el.querySelectorAll('button.on')) b.classList.remove('on');
     }
   },
@@ -80,7 +139,7 @@ export const input = {
       if (MENU_OK.has(code)) n.ok = true;
       if (MENU_CANCEL.has(code)) n.cancel = true;
     }
-    const touches = new Set([...this._touch, ...this._touchLatch]);
+    const touches = new Set([...this._touch, ...this._touchLatch, ...this._stick]);
     this._touchLatch.clear();
     for (const a of touches) { n[a] = true; if (a === 'jump' || a === 'attack') n.ok = true; if (a === 'pause') n.cancel = true; }
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];

@@ -54,7 +54,7 @@ export function createPlayer(world, x, y) {
     x, y, vx: 0, vy: 0, w: 42, h: 146, facing: 1, onGround: false, dropT: 0,
     state: 'idle', st: 0, animT: 0,
     hp: save.maxHp(), maxHp: save.maxHp(), gauge: 0, ammo: 0, inv: 0,
-    move: null, moveId: '', moveT: 0, hitSets: null, fired: false, fxDone: false, lunged: false, hitConfirm: false,
+    move: null, moveId: '', moveT: 0, hitSets: null, fired: false, shotAim: null, fxDone: false, lunged: false, hitConfirm: false,
     bufJump: 0, bufAtk: 0, coyote: 0, jumps: 0, airDashUsed: false, dashCd: 0, dashT: 0, shotCd: 0, airAtk: 0,
     spec: null, specT: 0, specTick: 0,
     sheet: 'p-move', frame: 0, squash: 1,
@@ -269,6 +269,10 @@ export function createPlayer(world, x, y) {
     if (input.pressed('shot') && p.shotCd <= 0 && (!p.move || p.moveT >= p.move.cancel)) {
       if (ax) p.facing = ax;
       startMove(p.ammo > 0 ? 'tshot' : 'shot');
+      // 上下を入れながら撃つと、その向きへ飛ぶ（左右も入っていればななめ、上下だけなら真上・真下）。
+      // 地上での「下」は床に当たるだけなので、ねらいには使わない。
+      const aimY = input.down('up') ? -1 : (input.down('down') && !p.onGround ? 1 : 0);
+      p.shotAim = aimY ? { y: aimY, diag: !!ax } : null;
       p.shotCd = 0.3;
     }
 
@@ -319,8 +323,11 @@ export function createPlayer(world, x, y) {
       if (mv.fx && !p.fxDone && p.moveT >= (mv.fxAt || 0)) { p.fxDone = true; mv.fx(p, fx); }
       if (mv.fire && !p.fired && p.moveT >= mv.fireAt) {
         p.fired = true;
-        if (mv.fire === 'tarako') { if (Math.random() < 0.25) world.say('tarako', 1); p.ammo -= 1; world.firePlayerShot('tarako', p.x + p.facing * 60, p.y - 104, p.facing); audio.sfx('tarako'); }
-        else { world.firePlayerShot('nen', p.x + p.facing * 70, p.y - 124, p.facing); audio.sfx('shot'); }
+        // ねらいに合わせて、弾の出る位置を体の前から頭の上（または足もと）へ寄せる
+        const am = p.shotAim;
+        const sx = !am ? 1 : am.diag ? 0.8 : 0.25, sy = !am ? 0 : am.y * (am.diag ? 44 : 78);
+        if (mv.fire === 'tarako') { if (Math.random() < 0.25) world.say('tarako', 1); p.ammo -= 1; world.firePlayerShot('tarako', p.x + p.facing * 60 * sx, p.y - 104 + sy, p.facing, p.shotAim); audio.sfx('tarako'); }
+        else { world.firePlayerShot('nen', p.x + p.facing * 70 * sx, p.y - 124 + sy, p.facing, p.shotAim); audio.sfx('shot'); }
       }
       if (mv.hits) {
         mv.hits.forEach((h, i) => {
