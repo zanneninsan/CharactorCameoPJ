@@ -124,15 +124,17 @@ export const assets = {
       })());
     }
     st.promise = Promise.all(jobs).then(() => {
-      st.done = true;
-      // 立ち姿が読めなかったら失敗（回線が切れたときなど）。次に選んだときにもう一度試せるようにする。
-      const ok = !!this.sheets[`${key}p-move`];
-      if (!ok) delete this.charState[key];
+      // 動きの絵が1枚でも読めなかったら失敗（回線が切れたときなど）。そのキャラは選べないままにして、
+      // 次に選択画面を開いたときにもう一度読みにいけるようにする。
+      const ok = CHAR_SHEETS.every((n) => !!this.sheets[key + n]);
+      st.done = ok;
+      if (!ok && this.charState[key] === st) delete this.charState[key];
       return ok;
     });
     return st.promise;
   },
-  charReady(key) { return !key || !!(this.charState[key] && this.charState[key].done && this.sheets[`${key}p-move`]); },
+  // 動きの絵が全部そろっているときだけ、そのキャラを使える
+  charReady(key) { return !key || !!(this.charState[key] && this.charState[key].done); },
   img(name) { return this.images[name] || null; },
   data(name) { return this.datas[name] || null; },
   sheet(name) { return this.sheets[name] || null; },
