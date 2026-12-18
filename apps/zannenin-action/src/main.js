@@ -6,7 +6,8 @@ import { audio } from './audio.js';
 import { save } from './save.js';
 import { loadCutinVideos } from './cutin.js';
 import { createPlayScene } from './play.js';
-import { createTitleScene, createSelectScene, createShopScene, createUserLevelsScene, createResultScene } from './menus.js';
+import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene } from './menus.js';
+import { charById } from './characters.js';
 import { createEditorScene } from './editor.js';
 import { decodeShare } from './userlevels.js';
 import { loadFonts, DISP } from './fonts.js';
@@ -120,6 +121,7 @@ save.load();
 
 app.scenes.title = createTitleScene(app);
 app.scenes.select = createSelectScene(app);
+app.scenes.chars = createCharsScene(app);
 app.scenes.shop = createShopScene(app);
 app.scenes.userlevels = createUserLevelsScene(app);
 app.scenes.result = createResultScene(app);
@@ -182,7 +184,8 @@ window.__tick = (n = 1) => {
 
 (async () => {
   requestAnimationFrame(frame);
-  await Promise.all([assets.loadAll((k) => { loadK = k; }), loadCutinVideos(), loadAudioFiles(), loadFonts().then(() => { fontsReady = true; })]);
+  // 前に選んだキャラが追加キャラなら、その絵も最初に読む（読めなければ残念院さんで始まる）
+  await Promise.all([assets.loadAll((k) => { loadK = k; }), assets.loadChar(charById(save.data.char).key), loadCutinVideos(), loadAudioFiles(), loadFonts().then(() => { fontsReady = true; })]);
   // 共有コードつきの URL（#lv=…）なら、そのステージを直接遊ぶ
   const m = /[#&]lv=([^&]+)/.exec(location.hash);
   if (m) {

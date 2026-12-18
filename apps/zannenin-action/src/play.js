@@ -1,7 +1,7 @@
 // プレイ画面。ステージの読み込み、当たり判定、アイテム、カメラ、HUD。
 import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawBackground } from './level.js';
 import { assets, drawFrame } from './assets.js';
-import { createFx, MINCHO } from './fx.js';
+import { createFx, MINCHO, drawNote } from './fx.js';
 import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
 import { createEnemy } from './enemies.js';
@@ -9,6 +9,7 @@ import { save } from './save.js';
 import { createMenu } from './ui.js';
 import { DISP, POP, BODY, NUM, HIT, tracking, outlined, drawWord, wordSize, drawGlow } from './fonts.js';
 import { createDanmaku, danmakuOpt } from './danmaku.js';
+import { currentChar, charText } from './characters.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
 const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
@@ -17,7 +18,7 @@ const T = TILE;
 // 世界は ZOOM 倍に拡大して映す。一度に見える範囲（世界の座標）は VW × VH。
 const Z = ZOOM, VW = W / Z, VH = H / Z;
 const ITEM_FRAME = { ramen: 0, drink: 1, tea: 2, tarako: 3, coin: 4, kiku: 5 };
-const COMBO_WORDS = [[50, '大満足'], [30, '満足'], [20, '尊い'], [10, 'すてき'], [5, 'いいね']];
+// 連撃の合いの手・弾の見た目・クリアの字・顔アイコンは、キャラごと（src/characters.js）。
 
 export function createPlayScene(app) {
   let world = null;
@@ -35,7 +36,7 @@ export function createPlayScene(app) {
       time: 0, hitstop: 0, camX: 0, camY: 0, combo: 0, comboT: 0, maxCombo: 0, kills: 0, coinsGot: 0, deaths: 0, dmgTaken: 0,
       atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, introT: 2.4, deadT: 0, paused: false,
       checkpoint: null, lastSafe: null, safeT: 0, bossBanner: 0, msg: null, carry: {},
-      viewW: VW, viewH: VH, lvToast: 0, danmaku: createDanmaku(W),
+      viewW: VW, viewH: VH, lvToast: 0, danmaku: createDanmaku(W, currentChar(assets).danmaku),
     };
     // 弾幕コメント（見ている人たちの声）
     w.say = (type, n = 3) => w.danmaku.emit(type, n);
@@ -106,7 +107,7 @@ export function createPlayScene(app) {
         if (e.takeHit(spec, spec.dir || 1)) {
           n += 1;
           w.combo += 1; w.comboT = 2.4; w.maxCombo = Math.max(w.maxCombo, w.combo);
-          for (const [c, word] of COMBO_WORDS) if (w.combo === c) { fx.text(w.player.x, w.player.y - 230, word + '！', { size: 40, color: '#ffd84a', life: 1.0 }); app.audio.sfx('levelup', { vol: 0.5 }); w.say(c >= 20 ? 'combobig' : 'combo', c >= 20 ? 7 : 4); break; }
+          for (const [c, word] of w.player.char.fx.comboWords) if (w.combo === c) { fx.text(w.player.x, w.player.y - 230 * w.player.k, word + '！', { size: 40, color: '#ffd84a', life: 1.0 }); app.audio.sfx('levelup', { vol: 0.5 }); w.say(c >= 20 ? 'combobig' : 'combo', c >= 20 ? 7 : 4); break; }
           if (!spec.special) w.player.addGauge(5);
         }
       }
@@ -145,10 +146,10 @@ export function createPlayScene(app) {
       const base = !aim ? 0 : aim.y * (aim.diag ? Math.PI / 4 : Math.PI / 2);
       if (kind === 'tarako') {
         for (const a of [-0.13, 0, 0.13]) w.shots.push({ kind, x, y, vx: dir * 840 * Math.cos(base + a), vy: 840 * Math.sin(base + a), dmg: 13, pierce: 2, life: 0.8, r: 14, dir, set: new Set(), rot: 0 });
-        fx.spark(x, y, '#ff8fb0', 6, 260);
+        fx.spark(x, y, w.player.char.fx.shot2Color, 6, 260);
       } else {
         w.shots.push({ kind, x, y, vx: dir * 980 * Math.cos(base), vy: 980 * Math.sin(base), dmg: 7, pierce: 0, life: 0.65, r: 16, dir, set: new Set(), rot: 0 });
-        fx.ring(x, y, { r1: 44, life: 0.15, width: 5 });
+        fx.ring(x, y, { r1: 44, life: 0.15, width: 5, ...(w.player.char.color ? { color: w.player.char.color } : {}) });
       }
     };
     w.fireEnemyShot = (o) => { w.eshots.push({ life: 4, t: 0, ...o }); };
@@ -158,7 +159,7 @@ export function createPlayScene(app) {
     w.bossIntro = (e) => { w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; app.audio.bgm('boss'); w.say(e && e.variant === 'boss2' ? 'boss2' : 'boss', 7); };
     w.onEnemyKilled = (e) => {
       w.kills += 1;
-      if (e.isBoss) { w.say(e.variant === 'boss2' ? 'bosskill2' : 'bosskill', 10); w.shout('滅', '#ffd84a'); } else if (Math.random() < 0.3) w.say('kill', 1);
+      if (e.isBoss) { w.say(e.variant === 'boss2' ? 'bosskill2' : 'bosskill', 10); if (w.player.char.fx.bossKill) w.shout(w.player.char.fx.bossKill, '#ffd84a'); } else if (Math.random() < 0.3) w.say('kill', 1);
       w.player.addGauge(12);
       gainExp(e.def.exp, e.x, e.y - e.h);
       const [c0, c1] = e.def.coins;
@@ -200,7 +201,7 @@ export function createPlayScene(app) {
         case 'start': start = { x: cx, y: fy }; break;
         case 'goal': w.props.push({ t: 'goal', x: cx, y: fy }); break;
         case 'checkpoint': w.props.push({ t: 'checkpoint', x: cx, y: fy, on: false }); break;
-        case 'sign': w.props.push({ t: 'sign', x: cx, y: fy, text: TOUCH_UI && p.from === 'story' ? touchSignText(e.text || '') : (e.text || '') }); break;
+        case 'sign': w.props.push({ t: 'sign', x: cx, y: fy, text: charText(currentChar(assets), TOUCH_UI && p.from === 'story' ? touchSignText(e.text || '') : (e.text || '')) }); break;
         case 'chest': w.props.push({ t: 'chest', x: cx, y: fy, open: false }); break;
         case 'slime': case 'octo': case 'squid': case 'snail': case 'jelly': case 'bigslime': case 'bigocto': case 'bigsnail': spawnFromEnt(e); break;
         case 'boss': case 'boss2': w.spawnEnemy(e.t, (e.x + 2) * T, fy); break;
@@ -304,7 +305,7 @@ export function createPlayScene(app) {
       s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.rot += dt * 10;
       if (s.life <= 0) s.dead = true;
       const c = tileAt(level, Math.floor(s.x / T), Math.floor(s.y / T));
-      if (isSolid(c)) { s.dead = true; fx.spark(s.x, s.y, s.kind === 'tarako' ? '#ff8fb0' : '#ffd84a', 5); w.breakTiles({ x: s.x - 4, y: s.y - 4, w: 8, h: 8 }); }
+      if (isSolid(c)) { s.dead = true; fx.spark(s.x, s.y, s.kind === 'tarako' ? w.player.char.fx.shot2Color : w.player.char.fx.shot1Color, 5); w.breakTiles({ x: s.x - 4, y: s.y - 4, w: 8, h: 8 }); }
       if (!s.dead) {
         const n = w.hitEnemies({ x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 }, { dmg: s.dmg, kb: [130, -120], stun: 0.3, dir: s.dir }, s.set);
         if (n > 0) { if (s.pierce > 0) s.pierce -= 1; else s.dead = true; }
@@ -395,7 +396,7 @@ export function createPlayScene(app) {
     w.player.setWin();
     app.audio.sfx('goal'); app.audio.bgm('clear');
     w.fx.flash('#fff3c4', 0.6, 0.5);
-    w.fx.kanji(640, 280, '満足', { screen: true, size: 220, life: 2.2, grow: 0.15 });
+    if (w.player.char.fx.clear) w.fx.kanji(640, 280, w.player.char.fx.clear, { screen: true, size: 220, life: 2.2, grow: 0.15 });
     w.say('clear', 12);
     w.eshots.length = 0;
   }
@@ -474,7 +475,18 @@ export function createPlayScene(app) {
     // 弾
     for (const s of w.shots) {
       g.save(); g.translate(s.x, s.y);
-      if (s.kind === 'tarako') {
+      // 弾の見た目はキャラごと（中身＝威力・貫通は kind で決まり、全キャラ共通）
+      const skin = s.kind === 'tarako' ? p.char.fx.shot2 : p.char.fx.shot1;
+      if (skin === 'note' || skin === 'chord') {
+        const col = s.kind === 'tarako' ? p.char.fx.shot2Color : p.char.fx.shot1Color;
+        g.globalCompositeOperation = 'lighter';
+        const grad = g.createRadialGradient(0, 0, 2, 0, 0, 30);
+        grad.addColorStop(0, 'rgba(255,255,255,0.9)'); grad.addColorStop(0.45, `${col}aa`); grad.addColorStop(1, `${col}00`);
+        g.fillStyle = grad; g.beginPath(); g.arc(0, 0, 30, 0, Math.PI * 2); g.fill();
+        g.save(); g.rotate(Math.atan2(s.vy, s.vx)); g.fillStyle = `${col}66`; g.fillRect(-56, -3, 46, 6); g.restore();
+        g.globalCompositeOperation = 'source-over';
+        drawNote(g, 0, 0, skin === 'chord' ? 40 : 46, col, skin === 'chord' ? 1 : 0, Math.sin(s.rot) * 0.25);
+      } else if (s.kind === 'tarako') {
         g.rotate(Math.atan2(s.vy, s.vx));
         g.fillStyle = '#ff8fb0'; g.beginPath(); g.ellipse(0, 0, 20, 11, 0, 0, Math.PI * 2); g.fill();
         g.fillStyle = '#ffc2d4'; g.beginPath(); g.ellipse(4, -3, 9, 4, 0, 0, Math.PI * 2); g.fill();
@@ -585,8 +597,8 @@ export function createPlayScene(app) {
     const w = world, p = w.player;
     g.save();
     // 顔
-    const faces = assets.img('hud-face');
-    const face = faces ? null : assets.img('cutin-special');
+    const faces = assets.img(`${p.char.key}hud-face`);
+    const face = faces ? null : assets.img(`${p.char.key}cutin-special`);
     g.fillStyle = '#151217'; g.beginPath(); g.arc(62, 62, 46, 0, Math.PI * 2); g.fill();
     if (faces) {
       // 顔アイコン（4つの表情：ふだん／攻めている／痛い／あぶない）
@@ -769,8 +781,12 @@ export function drawControls(g, x, y) {
   g.fillText(TOUCH_UI
     ? '攻 連打で連撃　／　ななめ上＋攻 突き上げ　／　空中でななめ下＋攻 飛び蹴り　／　弾は上下・ななめにも撃てる'
     : 'X 連打で連撃　／　↑＋←→＋X 突き上げ　／　空中で ↓＋←→＋X 飛び蹴り　／　C の弾は ↑↓ を入れるとその向きへ　／　ゲームパッドでも遊べる', x, y + 34);
+  // 技の呼び名はキャラごと（呼び名を持たないキャラは、共通の言い方）
+  const C = currentChar(assets);
+  const nm = (id, base) => (C.skillNames && C.skillNames[id]) || base;
+  const up = nm('launcher', '打ち上げ'), dn = nm('dive', '急降下'), pl = C.cutin.pillar.title, te = C.cutin.tea.title;
   g.fillText(TOUCH_UI
-    ? '覚えた技：真上＋攻 打ち上げ・空中で真下＋攻 急降下・上＋必 昇天十字・下＋必 お茶の時間'
-    : '覚えた技：↑＋X 打ち上げ・空中で ↓＋X 急降下（左右は入れない）・↑＋V 昇天十字・↓＋V お茶の時間', x, y + 56);
+    ? `覚えた技：真上＋攻 ${up}・空中で真下＋攻 ${dn}・上＋必 ${pl}・下＋必 ${te}`
+    : `覚えた技：↑＋X ${up}・空中で ↓＋X ${dn}（左右は入れない）・↑＋V ${pl}・↓＋V ${te}`, x, y + 56);
   g.restore();
 }

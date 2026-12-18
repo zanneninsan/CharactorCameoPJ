@@ -37,7 +37,7 @@ def estimate_bg(rgb):
     return np.median(green, axis=0)
 
 
-def key_green(rgb_u8):
+def key_green(rgb_u8, keep_cyan=False):
     rgb = rgb_u8.astype(np.float32)
     bg = estimate_bg(rgb)
     bg_d = float(bg[1] - max(bg[0], bg[2]))
@@ -71,9 +71,17 @@ def key_green(rgb_u8):
     r_, b_ = out[..., 0], out[..., 2]
     mx = np.where(r_ >= b_, r_, (r_ + b_) * 0.5)
     g = out[..., 1]
+    if keep_cyan:
+        # 水色・青緑を使う絵（髪、光の刃など）。青が赤よりはっきり強い画素は、もともと緑も強い色なので、
+        # 緑を削ると青い縁になる。青の強さに応じて元の緑を残す（白銀など青みの弱い色は今までどおり削る）。
+        # 背景と混ざった縁は、上の「混色の逆算」で緑を引いてあるので、逆算できた画素（alpha >= 0.15）と
+        # 不透明な画素だけを対象にする。逆算していないごく薄い縁は、今までどおり削る。
+        t = np.clip((b_ - r_ - 40.0) / 60.0, 0.0, 1.0)
+        t = np.where(alpha >= 0.15, t, 0.0)
+        mx = mx + (np.maximum(g, mx) - mx) * t
     out[..., 1] = np.where(band & (g > mx), mx, g)
 
-    rgba = np.dstack([np.clip(out, 0, 255), alpha * 255.0]).round().astype(np.uint8)
+    rgba =np.dstack([np.clip(out, 0, 255), alpha * 255.0]).round().astype(np.uint8)
     rgba[alpha == 0] = 0
     return rgba
 
@@ -260,10 +268,13 @@ def main():
     ap.add_argument('--keep-air', action='store_true', help='各段でいちばん低いコマを地面とみなし、ほかのコマは元画像での浮きを残す（走り・跳びの宙に浮くコマ用）')
     ap.add_argument('--anchor-face', action='store_true', help='横の位置を、重心でなく顔の前面でそろえる（右向きの走り用）')
     ap.add_argument('--despill-all', action='store_true', help='絵の全体で、緑がかった色の緑みを抑える（緑を使わない絵に、緑かぶりが残ったとき用）')
+    ap.add_argument('--keep-cyan', action='store_true', help='水色・青緑を使う絵用。縁の水色を青く削らずに残す（--despill-all とは一緒に使わない）')
     args = ap.parse_args()
 
     rgb = np.array(Image.open(args.input).convert('RGB'))
-    rgba = key_green(rgb)
+    if args.keep_cyan and args.despill_all:
+        sys.exit('--keep-cyan と --despill-all は一緒に使えません（--despill-all は水色の緑みも下げて青くします）')
+    rgba = key_green(rgb, keep_cyan=args.keep_cyan)
     if args.despill_all:
         rgba = despill_all(rgba)
     frames, dropped, bottoms = group_frames(rgba, args.cols, args.rows)

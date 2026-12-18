@@ -69,22 +69,30 @@ export function createFx() {
     },
     // 大きな漢字が広がって消える（概念兵器）。
     word(x, y, name, opt = {}) {
-      this.add({ kind: 'word', screen: true, x, y, name, h: opt.h || 200, life: opt.life || 1.4, grow: opt.grow });
+      this.add({ kind: 'word', screen: true, x, y, name, h: opt.h || 200, life: opt.life || 1.4, grow: opt.grow, color: opt.color || GOLD });
     },
     kanji(x, y, ch, opt = {}) {
       this.add({ kind: 'kanji', x, y, ch, life: opt.life || 0.6, size: opt.size || 160, color: opt.color || GOLD, grow: opt.grow ?? 0.6, screen: !!opt.screen });
     },
     // 残像（自機のダッシュなど）。
+    // 音符を散らす（字の代わりの飾り）。dir は前の向き。
+    notes(x, y, n = 5, color = GOLD, dir = 1, color2 = '#ff9fd6') {
+      for (let i = 0; i < n; i += 1) {
+        const a = -0.9 + (i / Math.max(1, n - 1)) * 1.8 + (Math.random() - 0.5) * 0.3;
+        const v = 260 + Math.random() * 220;
+        this.add({ kind: 'note', x, y, vx: dir * Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.45 + Math.random() * 0.2, size: 34 + Math.random() * 16, color: i % 2 ? color2 : (color || GOLD), variant: i % 3, rot: (Math.random() - 0.5) * 0.6 });
+      }
+    },
     ghost(sheet, frame, x, y, scale, flip, color = 'rgba(255,216,74,0.55)') {
       this.add({ kind: 'ghost', sheet, frame, x, y, scale, flip, life: 0.22, color });
     },
-    // 金の十字の柱（昇天十字）。
+    // 光の柱。色（rgb・core は "r,g,b"）と、十字を出すかどうか（cross）はキャラごと。既定は金の十字の柱（昇天十字）。
     pillar(x, y, opt = {}) {
-      this.add({ kind: 'pillar', x, y, life: opt.life || 0.7, w: opt.w || 90, h: opt.h || 620 });
+      this.add({ kind: 'pillar', x, y, life: opt.life || 0.7, w: opt.w || 90, h: opt.h || 620, rgb: opt.rgb || '255,216,74', core: opt.core || '255,243,196', cross: opt.cross !== false });
     },
-    // 横に走る光の帯（満足波）。
+    // 横に走る光の帯。色（rgb）はキャラごと。既定は金（満足波）。
     beam(x, y, dir, opt = {}) {
-      this.add({ kind: 'beam', x, y, dir, life: opt.life || 0.7, len: opt.len || 1400, h: opt.h || 130 });
+      this.add({ kind: 'beam', x, y, dir, life: opt.life || 0.7, len: opt.len || 1400, h: opt.h || 130, rgb: opt.rgb || '255,216,74' });
     },
 
     update(dt) {
@@ -134,7 +142,7 @@ export function createFx() {
           case 'slash': {
             g.globalCompositeOperation = 'lighter';
             g.translate(e.x, e.y); g.scale(e.dir, e.squash);
-            const sm = fxCell(e.width >= 30 ? 'slash2' : 'slash');
+            const sm = e.color === GOLD ? fxCell(e.width >= 30 ? 'slash2' : 'slash') : null;
             if (sm) {
               // 絵の弧（コマの中心が円の中心、右へふくらむ三日月）を、振る向きへ少し回しながら出して消す
               const sgn = e.a1 >= e.a0 ? 1 : -1;
@@ -203,6 +211,7 @@ export function createFx() {
             break;
           }
           case 'kanji': drawKanji(g, e, k); break;
+          case 'note': drawNote(g, e.x, e.y, e.size * (1 + k * 0.25), e.color, e.variant, e.rot, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9); break;
           case 'ghost': {
             g.globalCompositeOperation = 'lighter';
             drawFrame(g, e.sheet, e.frame, e.x, e.y, e.scale, e.flip, (1 - k) * 0.45);
@@ -213,12 +222,18 @@ export function createFx() {
             const a = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
             const w = e.w * (0.6 + 0.4 * a);
             const grad = g.createLinearGradient(e.x - w, 0, e.x + w, 0);
-            grad.addColorStop(0, 'rgba(255,216,74,0)'); grad.addColorStop(0.5, `rgba(255,243,196,${a})`); grad.addColorStop(1, 'rgba(255,216,74,0)');
+            grad.addColorStop(0, `rgba(${e.rgb},0)`); grad.addColorStop(0.5, `rgba(${e.core},${a})`); grad.addColorStop(1, `rgba(${e.rgb},0)`);
             g.fillStyle = grad; g.fillRect(e.x - w, e.y - e.h, w * 2, e.h);
-            // 十字
-            g.globalAlpha = a; g.fillStyle = '#fff3c4';
-            const cy = e.y - 150 - k * 160;
-            g.fillRect(e.x - 9, cy - 80, 18, 190); g.fillRect(e.x - 46, cy - 22, 92, 18);
+            if (e.cross) {
+              // 十字
+              g.globalAlpha = a; g.fillStyle = '#fff3c4';
+              const cy = e.y - 150 - k * 160;
+              g.fillRect(e.x - 9, cy - 80, 18, 190); g.fillRect(e.x - 46, cy - 22, 92, 18);
+            } else {
+              // 十字を持たないキャラは、足もとに光の輪（スポットライトの当たる床）
+              g.globalAlpha = a * 0.8; g.strokeStyle = `rgba(${e.core},1)`; g.lineWidth = 5;
+              g.beginPath(); g.ellipse(e.x, e.y - 44, w * (1.1 + k * 0.5), 14 + k * 6, 0, 0, Math.PI * 2); g.stroke();
+            }
             break;
           }
           case 'beam': {
@@ -227,8 +242,8 @@ export function createFx() {
             const hh = e.h * (0.5 + a * 0.5) * (1 + Math.sin(e.t * 60) * 0.06);
             const x0 = e.dir > 0 ? e.x : e.x - e.len;
             const grad = g.createLinearGradient(0, e.y - hh / 2, 0, e.y + hh / 2);
-            grad.addColorStop(0, 'rgba(255,216,74,0)'); grad.addColorStop(0.3, `rgba(255,216,74,${a * 0.8})`);
-            grad.addColorStop(0.5, `rgba(255,255,255,${a})`); grad.addColorStop(0.7, `rgba(255,216,74,${a * 0.8})`); grad.addColorStop(1, 'rgba(255,216,74,0)');
+            grad.addColorStop(0, `rgba(${e.rgb},0)`); grad.addColorStop(0.3, `rgba(${e.rgb},${a * 0.8})`);
+            grad.addColorStop(0.5, `rgba(255,255,255,${a})`); grad.addColorStop(0.7, `rgba(${e.rgb},${a * 0.8})`); grad.addColorStop(1, `rgba(${e.rgb},0)`);
             g.fillStyle = grad; g.fillRect(x0, e.y - hh / 2, e.len, hh);
             g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.arc(e.x, e.y, hh * 0.3, 0, Math.PI * 2); g.fill();
             break;
@@ -251,6 +266,17 @@ export function createFx() {
           const a = k < 0.06 ? k / 0.06 : k > 0.75 ? Math.max(0, 1 - (k - 0.75) / 0.25) : 1;
           const sz = wordSize(e.name, e.h * pop);
           if (sz) drawWord(g, e.name, e.x - sz.w / 2, e.y + sz.h / 2, sz.h, 'left', a);
+          else {
+            // 絵で持っていない言葉は、掛け声の書体で描く。長い言葉は画面の幅に収まる大きさまで縮める。
+            g.globalAlpha = a; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+            let px = e.h * 0.62 * pop;
+            g.font = `400 ${Math.round(px)}px ${POP}`;
+            const tw = g.measureText(e.name).width;
+            if (tw > W * 0.9) { px *= (W * 0.9) / tw; g.font = `400 ${Math.round(px)}px ${POP}`; }
+            g.lineWidth = px * 0.16; g.strokeStyle = '#151217'; g.strokeText(e.name, e.x, e.y);
+            g.shadowColor = e.color; g.shadowBlur = 26; g.fillStyle = e.color; g.fillText(e.name, e.x, e.y);
+            g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillText(e.name, e.x, e.y - px * 0.03);
+          }
         }
         g.restore();
       }
@@ -276,6 +302,41 @@ function drawKanji(g, e, k) {
   g.fillStyle = e.color; g.fillText(e.ch, e.x, e.y);
   g.shadowBlur = 0; g.globalAlpha = Math.max(0, a) * 0.9;
   g.fillStyle = '#fff'; g.font = `900 ${Math.round(s * 0.985)}px ${MINCHO}`; g.fillText(e.ch, e.x, e.y);
+}
+
+// 音符（絵を持たず、図形で描く）。(x, y) は音符の中心、size は全体の高さ。
+// variant: 0 八分音符（旗つき） / 1 連桁でつないだ2つ / 2 四分音符
+function notePath(g, variant, u) {
+  const head = (cx, cy) => { g.moveTo(cx + 2.4 * u, cy); g.ellipse(cx, cy, 2.4 * u, 1.75 * u, -0.38, 0, Math.PI * 2); };
+  const stem = (x, y0, y1) => { g.rect(x, y0, 0.95 * u, y1 - y0); };
+  g.beginPath();
+  if (variant === 1) {
+    head(-3.3 * u, 3.6 * u); head(2.4 * u, 2.7 * u);
+    stem(-1.75 * u, -4.2 * u, 3.4 * u); stem(3.95 * u, -5.1 * u, 2.5 * u);
+    g.moveTo(-1.75 * u, -4.2 * u); g.lineTo(4.9 * u, -5.25 * u); g.lineTo(4.9 * u, -3.55 * u); g.lineTo(-1.75 * u, -2.5 * u); g.closePath();
+    return;
+  }
+  head(-1.4 * u, 3.5 * u);
+  stem(0.15 * u, -4.6 * u, 3.3 * u);
+  if (variant === 0) {
+    g.moveTo(1.1 * u, -4.6 * u); g.quadraticCurveTo(4.9 * u, -3.5 * u, 3.7 * u, -0.3 * u);
+    g.quadraticCurveTo(3.5 * u, -2.3 * u, 1.1 * u, -2.6 * u); g.closePath();
+  }
+}
+export function drawNote(g, x, y, size, color, variant = 0, rot = 0, alpha = 1) {
+  const u = size / 10;
+  g.save();
+  g.translate(x, y); g.rotate(rot); g.globalAlpha *= Math.max(0, Math.min(1, alpha));
+  g.lineJoin = 'round';
+  notePath(g, variant, u);
+  g.lineWidth = u * 1.5; g.strokeStyle = '#151217'; g.stroke();
+  g.shadowColor = color; g.shadowBlur = size * 0.35;
+  g.fillStyle = color; g.fill();
+  g.shadowBlur = 0;
+  // 上半分に白い照り
+  g.globalAlpha *= 0.55; g.fillStyle = '#fff';
+  g.save(); g.clip(); g.fillRect(-6 * u, -6 * u, 12 * u, 6.5 * u); g.restore();
+  g.restore();
 }
 
 export { GOLD, MINCHO };

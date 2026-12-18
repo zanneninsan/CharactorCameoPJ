@@ -153,10 +153,14 @@ function drawTitle(g, o, inK, outK, full) {
     g.restore();
     return;
   }
-  g.font = `900 ${size}px ${MINCHO}`; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
+  // 絵で持っていない技名は書体で描く。長い技名は、画面の幅に収まる大きさまで縮める。
+  let px = size;
+  g.font = `900 ${px}px ${MINCHO}`; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
+  const tw = g.measureText(o.title).width;
+  if (tw > W - 150) { px = Math.floor(size * (W - 150) / tw); g.font = `900 ${px}px ${MINCHO}`; }
   g.lineJoin = 'round';
-  g.lineWidth = 14; g.strokeStyle = '#151217'; g.strokeText(o.title, x, y);
-  const grad = g.createLinearGradient(0, y - size, 0, y);
+  g.lineWidth = Math.max(8, 14 * px / size); g.strokeStyle = '#151217'; g.strokeText(o.title, x, y);
+  const grad = g.createLinearGradient(0, y - px, 0, y);
   grad.addColorStop(0, '#fff3c4'); grad.addColorStop(0.55, '#ffd84a'); grad.addColorStop(1, '#b8860b');
   g.fillStyle = grad; g.fillText(o.title, x, y);
   if (o.sub) {
