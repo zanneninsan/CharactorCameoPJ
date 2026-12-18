@@ -42,7 +42,7 @@ function stage1() {
   b.ent('slime', 2).ent('slime', 6).ground(10);
   b.ent('sign', 0, 0, { text: 'C で「念」を飛ばす。\nShift でダッシュ。ダッシュ中は攻撃をすり抜ける。' }).ground(4);
   b.up(1).ground(5).coins(-4, 1, 3).up(1).ent('octo', 2).ground(7).down(2);
-  b.plat(1, 3, 3).coins(1, 4, 3).ground(6).ent('slime', -3);
+  b.plat(1, 3, 3).coins(1, 4, 3).ent('sign', 1, 0, { text: '↓ でしゃがむ。\nしゃがんで C を押すと、弾が低く飛ぶ。' }).ground(6).ent('slime', -3);
   b.gap(3).plat(-3, 0, 3, '=').ground(4).ent('checkpoint', -2);
   b.ent('sign', 1, 0, { text: '木箱は攻撃でこわせる。宝箱もたたくと開く。' }).ground(4);
   b.box(0, 1, 1, 3).box(1, 1, 1, 3).ground(3).ent('chest', 1).ground(5);
