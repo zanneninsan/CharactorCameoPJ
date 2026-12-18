@@ -199,6 +199,8 @@ node tools/make-site.mjs        # 遊ぶのに必要なファイルだけを _si
 
 サイト全体のビルド（`scripts/build.mjs`）が、同じ写し方（`buildActionSite`）で `dist/zannenin/action/` へ出す。`main` へ入ると GitHub Pages に自動で反映される。キャラクターページからのリンクは張っていない（題名も内容も仮のため）。
 
+URLを共有したときに出る題名・説明・絵（OGP）は、`index.html` の `<meta>` に書いてある（説明の文は仮）。絵は `assets/ui/ogp.jpg`（1200×630）で、題名の絵にロゴを載せたもの。題名の絵かロゴを差し替えたら `python tools/make-ogp.py` で作り直す。URLは公開先の絶対URLを直に書いているので、公開先を変えるときは `index.html` も直す。
+
 リポジトリには、生成の原本（`imagegen/`）、生成の記録（`logs/`）、デモ動画（`_demo/`）、`_site/` を入れていない（`.gitignore`）。原本とデモ動画は手元と Google Drive にある。
 
 ## 確かめたこと・確かめていないこと（2026-12-17 時点）
