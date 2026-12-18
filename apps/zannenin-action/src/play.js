@@ -781,8 +781,12 @@ export function drawControls(g, x, y) {
   g.fillText(TOUCH_UI
     ? '攻 連打で連撃　／　ななめ上＋攻 突き上げ　／　空中でななめ下＋攻 飛び蹴り　／　弾は上下・ななめにも撃てる'
     : 'X 連打で連撃　／　↑＋←→＋X 突き上げ　／　空中で ↓＋←→＋X 飛び蹴り　／　C の弾は ↑↓ を入れるとその向きへ　／　ゲームパッドでも遊べる', x, y + 34);
-  g.fillText(charText(currentChar(assets), TOUCH_UI
-    ? '覚えた技：真上＋攻 打ち上げ・空中で真下＋攻 急降下・上＋必 昇天十字・下＋必 お茶の時間'
-    : '覚えた技：↑＋X 打ち上げ・空中で ↓＋X 急降下（左右は入れない）・↑＋V 昇天十字・↓＋V お茶の時間'), x, y + 56);
+  // 技の呼び名はキャラごと（呼び名を持たないキャラは、共通の言い方）
+  const C = currentChar(assets);
+  const nm = (id, base) => (C.skillNames && C.skillNames[id]) || base;
+  const up = nm('launcher', '打ち上げ'), dn = nm('dive', '急降下'), pl = C.cutin.pillar.title, te = C.cutin.tea.title;
+  g.fillText(TOUCH_UI
+    ? `覚えた技：真上＋攻 ${up}・空中で真下＋攻 ${dn}・上＋必 ${pl}・下＋必 ${te}`
+    : `覚えた技：↑＋X ${up}・空中で ↓＋X ${dn}（左右は入れない）・↑＋V ${pl}・↓＋V ${te}`, x, y + 56);
   g.restore();
 }
