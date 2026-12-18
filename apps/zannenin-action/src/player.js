@@ -70,15 +70,23 @@ const MOVES = {
     hits: [{ t0: 0.03, t1: 9, box: [-20, -70, 120, 100], dmg: 16, kb: [260, 500], stun: 0.6, heavy: true, bounce: true }] },
   shot: { sheet: 'p-special', seq: [[0, 0]], dur: 0.26, cancel: 0.2, fireAt: 0.05, fire: 'nen' },
   tshot: { sheet: 'p-special', seq: [[0, 1]], dur: 0.26, cancel: 0.2, fireAt: 0.05, fire: 'tarako' },
+  // しゃがみ撃ち。しゃがんだ姿のまま、低い所から撃つ（背の低い相手に届く）。crouch: 出している間はしゃがみ扱い。
+  cshot: { sheet: 'p-move', seq: [[0, 4]], dur: 0.26, cancel: 0.2, fireAt: 0.05, fire: 'nen', crouch: true },
+  ctshot: { sheet: 'p-move', seq: [[0, 4]], dur: 0.26, cancel: 0.2, fireAt: 0.05, fire: 'tarako', crouch: true },
 };
 
 export function createPlayer(world, x, y) {
   // 使うキャラは、作った時点で決める（途中で選び直しても、このステージの間は変わらない）
   const C = currentChar(assets);
   const K = C.standH / BASE_STAND_H;
+  // しゃがんだときの、攻撃を受ける範囲の高さ。絵の「しゃがんだ姿 ÷ 立ち姿」の比から出す（キャラごとの絵に合う）。
+  const mvSheet = assets.sheet(`${C.key}p-move`), bb = mvSheet && mvSheet.bbox;
+  const crouchRatio = bb && bb[0] && bb[4] ? Math.min(0.8, Math.max(0.5, bb[4].h / bb[0].h)) : 0.66;
   const p = {
     char: C, k: K,
     x, y, vx: 0, vy: 0, w: C.body.w, h: C.body.h, facing: 1, onGround: false, dropT: 0,
+    // crouch: しゃがんでいるか。地形との当たり（h）は立ちのまま変えず、攻撃を受ける高さだけ crouchH に下げる。
+    crouch: false, crouchH: Math.round(C.body.h * crouchRatio),
     state: 'idle', st: 0, animT: 0,
     hp: save.maxHp(), maxHp: save.maxHp(), gauge: 0, ammo: 0, inv: 0,
     move: null, moveId: '', moveT: 0, hitSets: null, fired: false, shotAim: null, fxDone: false, lunged: false, hitConfirm: false,
@@ -240,6 +248,8 @@ export function createPlayer(world, x, y) {
     if (p.dropT > 0) p.dropT -= dt;
     p.bufJump -= dt; p.bufAtk -= dt;
     p.squash += (1 - p.squash) * Math.min(1, dt * 14);
+    const wasCrouch = p.crouch;
+    p.crouch = false; // しゃがみは、下の「しゃがみ」の段まで進んだコマでだけ立てる（やられ・必殺技・ダッシュの間は立ち扱い）
 
     // --- 操作できない状態 ---
     if (p.state === 'special' || p.state === 'tea') {
@@ -262,6 +272,8 @@ export function createPlayer(world, x, y) {
     }
 
     const ax = input.axisX();
+    // しゃがみの入力：下だけ（左右も上も入れていない）。ななめ下は走る。
+    const downOnly = input.down('down') && !input.down('up') && !ax;
     if (input.pressed('jump')) p.bufJump = 0.12;
     if (input.pressed('attack')) p.bufAtk = 0.16;
     const wasGround = p.onGround;
@@ -319,7 +331,9 @@ export function createPlayer(world, x, y) {
     // --- 飛び道具 ---
     if (input.pressed('shot') && p.shotCd <= 0 && (!p.move || p.moveT >= p.move.cancel)) {
       if (ax) p.facing = ax;
-      startMove(p.ammo > 0 ? 'tshot' : 'shot');
+      // 地上で下だけを入れていれば、しゃがみ撃ち
+      const low = p.onGround && downOnly;
+      startMove(low ? (p.ammo > 0 ? 'ctshot' : 'cshot') : (p.ammo > 0 ? 'tshot' : 'shot'));
       // 上下を入れながら撃つと、その向きへ飛ぶ（左右も入っていればななめ、上下だけなら真上・真下）。
       // 地上での「下」は床に当たるだけなので、ねらいには使わない。
       const aimY = input.down('up') ? -1 : (input.down('down') && !p.onGround ? 1 : 0);
@@ -332,7 +346,7 @@ export function createPlayer(world, x, y) {
       p.vx *= 0.86; // 地上の攻撃中は踏み込みの勢いだけ
     } else if (!(p.move && p.move.fixed)) {
       const acc = p.onGround ? ACC_G : ACC_A;
-      const target = ax * RUN * (p.move && p.move.fire && p.onGround ? 0.35 : 1);
+      const target = ax * RUN * (p.move && p.move.crouch ? 0 : p.move && p.move.fire && p.onGround ? 0.35 : 1);
       if (p.vx < target) p.vx = Math.min(target, p.vx + acc * dt); else if (p.vx > target) p.vx = Math.max(target, p.vx - acc * dt);
       if (ax && !p.move) p.facing = ax;
     }
@@ -380,8 +394,10 @@ export function createPlayer(world, x, y) {
         // ねらいに合わせて、弾の出る位置を体の前から頭の上（または足もと）へ寄せる
         const am = p.shotAim;
         const sx = (!am ? 1 : am.diag ? 0.8 : 0.25) * K, sy = (!am ? 0 : am.y * (am.diag ? 44 : 78)) * K;
-        if (mv.fire === 'tarako') { if (Math.random() < 0.25 && C.fx.shot2 === 'tarako') world.say('tarako', 1); p.ammo -= 1; world.firePlayerShot('tarako', p.x + p.facing * 60 * sx, p.y - 104 * K + sy, p.facing, p.shotAim); audio.sfx('tarako'); }
-        else { world.firePlayerShot('nen', p.x + p.facing * 70 * sx, p.y - 124 * K + sy, p.facing, p.shotAim); audio.sfx('shot'); }
+        // 弾の出る高さ（足もとから）。しゃがみ撃ちは、ひざのあたり。
+        const hT = (mv.crouch ? 50 : 104) * K, hN = (mv.crouch ? 54 : 124) * K;
+        if (mv.fire === 'tarako') { if (Math.random() < 0.25 && C.fx.shot2 === 'tarako') world.say('tarako', 1); p.ammo -= 1; world.firePlayerShot('tarako', p.x + p.facing * 60 * sx, p.y - hT + sy, p.facing, p.shotAim); audio.sfx('tarako'); }
+        else { world.firePlayerShot('nen', p.x + p.facing * 70 * sx, p.y - hN + sy, p.facing, p.shotAim); audio.sfx('shot'); }
       }
       if (mv.hits) {
         mv.hits.forEach((h, i) => {
@@ -403,6 +419,12 @@ export function createPlayer(world, x, y) {
       if (p.move && p.moveT >= mv.dur) endMove();
     }
 
+    // --- しゃがみ ---
+    // 地上で下だけ（左右なし）を入れている間。ななめ下は走る。技の最中は、しゃがみ撃ちの間だけ。
+    // ジャンプ・攻撃・ダッシュ・左右のどれかを入れると、そのまま立って動く。
+    p.crouch = p.onGround && (p.move ? !!p.move.crouch : downOnly);
+    if (p.crouch && !wasCrouch) p.squash = Math.min(p.squash, 0.93);
+
     // --- 見た目のコマ ---
     if (p.move) {
       let f = p.move.seq[0];
@@ -411,6 +433,8 @@ export function createPlayer(world, x, y) {
     } else if (!p.onGround) {
       p.state = p.vy < 0 ? 'jump' : 'fall';
       p.sheet = 'p-move'; p.frame = p.vy < 80 ? 2 : 3;
+    } else if (p.crouch) {
+      p.state = 'crouch'; p.sheet = 'p-move'; p.frame = 4; // 着地と同じ、深くしゃがんだコマ
     } else if (Math.abs(p.vx) > 40) {
       // 走りのコマは、時間でなく進んだ距離で送る（速さとコマ送りが合い、足がすべって見えない）。
       // 走り始めは蹴り出しのコマから入る。

@@ -135,7 +135,8 @@ export function createPlayScene(app) {
     w.hitPlayer = (rect, dmg, fromX) => {
       const p = w.player;
       if (p.dead || p.inv > 0) return false;
-      if (rect.x < p.x + p.w / 2 && rect.x + rect.w > p.x - p.w / 2 && rect.y < p.y && rect.y + rect.h > p.y - p.h) {
+      const ph = p.crouch ? p.crouchH : p.h; // しゃがんでいる間は、受ける範囲が低い
+      if (rect.x < p.x + p.w / 2 && rect.x + rect.w > p.x - p.w / 2 && rect.y < p.y && rect.y + rect.h > p.y - ph) {
         if (p.damage(dmg, fromX)) { w.dmgTaken += dmg; return true; }
       }
       return false;
@@ -758,8 +759,8 @@ function touchSignText(s) {
 export function drawControls(g, x, y) {
   g.save();
   const items = TOUCH_UI
-    ? [['移動', ['スティック']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['弾']], ['ダッシュ', ['避']], ['必殺', ['必']], ['奥義', ['超']], ['ポーズ', ['Ⅱ']]]
-    : [['移動', ['←', '→']], ['ジャンプ', ['Z']], ['攻撃', ['X']], ['弾', ['C']], ['ダッシュ', ['Shift']], ['必殺', ['V']], ['奥義', ['B']], ['ポーズ', ['Enter']]];
+    ? [['移動', ['スティック']], ['しゃがみ', ['真下']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['弾']], ['ダッシュ', ['避']], ['必殺', ['必']], ['奥義', ['超']], ['ポーズ', ['Ⅱ']]]
+    : [['移動', ['←', '→']], ['しゃがみ', ['↓']], ['ジャンプ', ['Z']], ['攻撃', ['X']], ['弾', ['C']], ['ダッシュ', ['Shift']], ['必殺', ['V']], ['奥義', ['B']], ['ポーズ', ['Enter']]];
   let cx = x;
   g.textBaseline = 'middle';
   for (const [label, keys] of items) {
@@ -779,8 +780,8 @@ export function drawControls(g, x, y) {
   g.font = `700 14px ${BODY}`; g.textAlign = 'left'; g.fillStyle = 'rgba(255,243,196,0.72)';
   // 1行目：最初から出せる動作。2行目：布教所で覚える技。
   g.fillText(TOUCH_UI
-    ? '攻 連打で連撃　／　ななめ上＋攻 突き上げ　／　空中でななめ下＋攻 飛び蹴り　／　弾は上下・ななめにも撃てる'
-    : 'X 連打で連撃　／　↑＋←→＋X 突き上げ　／　空中で ↓＋←→＋X 飛び蹴り　／　C の弾は ↑↓ を入れるとその向きへ　／　ゲームパッドでも遊べる', x, y + 34);
+    ? '攻 連打で連撃　／　ななめ上＋攻 突き上げ　／　空中でななめ下＋攻 飛び蹴り　／　弾は上下・ななめにも撃てる、しゃがむと低く出る'
+    : 'X 連打で連撃　／　↑＋←→＋X 突き上げ　／　空中で ↓＋←→＋X 飛び蹴り　／　C の弾は ↑↓ でその向きへ、しゃがむと低く出る　／　ゲームパッドでも遊べる', x, y + 34);
   // 技の呼び名はキャラごと（呼び名を持たないキャラは、共通の言い方）
   const C = currentChar(assets);
   const nm = (id, base) => (C.skillNames && C.skillNames[id]) || base;
