@@ -1,6 +1,7 @@
 // ステージのデータ形式、タイルと配置物の定義、タイルと背景の描画。
 // ゲーム本体とステージエディタの両方がここを使う。
 import { assets, drawFrame } from './assets.js';
+import { currentChar } from './characters.js';
 
 export const W = 1280;
 export const H = 720;
@@ -258,8 +259,9 @@ export function drawEntIcon(g, type, px, py, size = TILE) {
     }
   }
   if (type === 'start') {
-    const s = assets.sheet('p-move');
-    if (s) { const bb = s.bbox[0]; drawFrame(g, 'p-move', 0, px, py, (size * 2.6) / bb.h, false); return; }
+    const key = currentChar(assets).key; // 開始位置の印は、いま選んでいるキャラの立ち姿
+    const s = assets.sheet(`${key}p-move`);
+    if (s) { const bb = s.bbox[0]; drawFrame(g, `${key}p-move`, 0, px, py, (size * 2.6) / bb.h, false); return; }
   }
   g.save();
   g.fillStyle = def.color; g.globalAlpha = 0.85;

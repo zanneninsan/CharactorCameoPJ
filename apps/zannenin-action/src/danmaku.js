@@ -36,7 +36,8 @@ const COLORS = ['#ffe14a', '#ff8fc8', '#8fe8ff', '#9dffb0', '#ffb070'];
 const LANE_TOP = 122, LANE_H = 38, LANES = 5, FLOW_SEC = 5.2;
 const PENDING_MAX = 14; // 段が空くのを待つコメントの上限（あふれた分は流さない）
 
-export function createDanmaku(W) {
+// own: キャラごとの差し替え（種類 → 文言の並び）。書いてある種類だけ、上の表の代わりに使う。
+export function createDanmaku(W, own = null) {
   const flows = [];    // 流れているコメント
   const fixed = [];    // 上に固定で出るコメント
   const pending = [];  // これから出すコメント
@@ -45,7 +46,7 @@ export function createDanmaku(W) {
   let time = 0, idleT = 2.5;
 
   function pick(type) {
-    const list = LINES[type] || LINES.idle;
+    const list = (own && own[type]) || LINES[type] || LINES.idle;
     for (let i = 0; i < 6; i += 1) {
       const s = list[Math.floor(Math.random() * list.length)];
       if (!recent.includes(s)) { recent.push(s); if (recent.length > 7) recent.shift(); return s; }

@@ -31,8 +31,12 @@ const DATA = {
   'fx-anime': 'assets/ui/fx-anime.json',
 };
 
+// 自機1体ぶんの絵の名前（どのキャラも同じ名前・同じコマの並びで持つ）
+const CHAR_SHEETS = ['p-run', 'p-move', 'p-attack', 'p-attack2', 'p-attack3', 'p-special'];
+const CHAR_IMAGES = ['hud-face', 'cutin-special', 'cutin-pillar', 'cutin-tea', 'cutin-ultimate', 'result-clear'];
+
 // 絵を差し替えたら、この文字を変える（ブラウザに古い絵が残らないようにするため）
-const ASSET_VER = '20261217h';
+const ASSET_VER = '20261218a';
 
 function loadImageOnce(url) {
   return new Promise((resolve) => {
@@ -95,6 +99,40 @@ export const assets = {
     await Promise.all(jobs);
     this.ready = true;
   },
+  // 追加の自機（残念院さん以外）の絵。key は '<ID>/' のようなフォルダ名つきの接頭辞で、
+  // スプライトは assets/sprites/<key>p-*.png、顔・カットイン・クリア絵は assets/ui/<key>*.jpg に置く。
+  // 選ばれたときに読み込む（使わないキャラの絵で、最初の読み込みを重くしない）。
+  charState: {},
+  loadChar(key) {
+    if (!key) return Promise.resolve(true);
+    if (this.charState[key]) return this.charState[key].promise;
+    const v = `?v=${ASSET_VER}`;
+    const st = { done: false, promise: null };
+    this.charState[key] = st;
+    const jobs = [];
+    for (const n of CHAR_SHEETS) {
+      jobs.push((async () => {
+        const meta = await loadJson(`assets/sprites/${key}${n}.json${v}`);
+        const img = meta ? await loadImage(`assets/sprites/${key}${n}.png${v}`) : null;
+        if (img) this.sheets[key + n] = { img, ...meta };
+      })());
+    }
+    for (const n of CHAR_IMAGES) {
+      jobs.push((async () => {
+        const img = await loadImage(`assets/ui/${key}${n}.jpg${v}`);
+        if (img) this.images[key + n] = img;
+      })());
+    }
+    st.promise = Promise.all(jobs).then(() => {
+      st.done = true;
+      // 立ち姿が読めなかったら失敗（回線が切れたときなど）。次に選んだときにもう一度試せるようにする。
+      const ok = !!this.sheets[`${key}p-move`];
+      if (!ok) delete this.charState[key];
+      return ok;
+    });
+    return st.promise;
+  },
+  charReady(key) { return !key || !!(this.charState[key] && this.charState[key].done && this.sheets[`${key}p-move`]); },
   img(name) { return this.images[name] || null; },
   data(name) { return this.datas[name] || null; },
   sheet(name) { return this.sheets[name] || null; },

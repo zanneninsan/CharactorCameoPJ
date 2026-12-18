@@ -16,7 +16,7 @@ export const SKILLS = [
 ];
 
 function fresh() {
-  return { lv: 1, exp: 0, coins: 0, skills: {}, cleared: {}, best: {} };
+  return { lv: 1, exp: 0, coins: 0, skills: {}, cleared: {}, best: {}, char: '' };
 }
 
 export const save = {
@@ -33,6 +33,8 @@ export const save = {
           const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
           d.lv = Math.min(999, num(src.lv, 1, 1)); d.exp = num(src.exp, 0, 0); d.coins = num(src.coins, 0, 0);
           d.skills = obj(src.skills); d.cleared = obj(src.cleared); d.best = obj(src.best);
+          // 使うキャラ（'' は残念院さん）。知らない名前は characters.js が残念院さんとして扱う。
+          d.char = typeof src.char === 'string' ? src.char.slice(0, 32) : '';
           for (const k of Object.keys(d.skills)) d.skills[k] = num(d.skills[k], 0, 0);
           for (const k of Object.keys(d.best)) if (!d.best[k] || typeof d.best[k] !== 'object' || !Number.isFinite(d.best[k].time)) delete d.best[k];
         }
@@ -44,7 +46,7 @@ export const save = {
   store() {
     try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* 保存できない環境では何もしない */ }
   },
-  reset() { this.data = fresh(); this.store(); },
+  reset() { const ch = this.data.char; this.data = fresh(); this.data.char = ch; this.store(); },
   skill(id) { return this.data.skills[id] || 0; },
   maxHp() { return 100 + (this.data.lv - 1) * 12 + this.skill('hpUp') * 20; },
   atk() { return 1 + (this.data.lv - 1) * 0.08 + this.skill('atkUp') * 0.15; },

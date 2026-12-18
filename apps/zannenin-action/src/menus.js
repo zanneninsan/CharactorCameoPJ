@@ -10,6 +10,7 @@ import { STAGES, stageLevel, trainingLevel } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { drawControls } from './play.js';
 import { playerScale } from './player.js';
+import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName } from './characters.js';
 
 export const GAME_TITLE = '残念院さんアクション';
 
@@ -43,6 +44,8 @@ export function createTitleScene(app) {
   function build() {
     const items = [
       { label: 'ものがたり', onPick: () => app.go('select') },
+      // 自機が2体以上いるときだけ出す
+      ...(CHARACTERS.length > 1 ? [{ label: 'キャラクター', sub: currentChar(assets).name, onPick: () => app.go('chars') }] : []),
       { label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop') },
       { label: 'ステージをつくる', onPick: () => app.go('editor') },
       { label: '自作ステージであそぶ', onPick: () => app.go('userlevels') },
@@ -54,7 +57,7 @@ export function createTitleScene(app) {
       } },
       { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
     ];
-    menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: 49 });
+    menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: items.length > 6 ? 43 : 49 });
   }
   return {
     enter() { t = 0; build(); app.audio.bgm('title'); },
@@ -126,8 +129,8 @@ export function createSelectScene(app) {
       backdrop(g);
       heading(g, 'ものがたり', `レベル ${save.data.lv}　金貨 ${save.data.coins}`);
       menu.draw(g);
-      const s = assets.sheet('p-special');
-      if (s) drawFrame(g, 'p-special', 7, 1040, 660, playerScale('p-special') * 2.4);
+      const C = currentChar(assets);
+      drawFrame(g, `${C.key}p-special`, 7, 1040, 660, playerScale('p-special', C) * 2.4 * menuFit(C));
     },
   };
 }
@@ -139,7 +142,7 @@ export function createShopScene(app) {
       const have = save.skill(sk.id);
       const full = have >= sk.max;
       return {
-        label: sk.name + (sk.max > 1 ? `　${have}/${sk.max}` : ''),
+        label: skillName(currentChar(assets), sk) + (sk.max > 1 ? `　${have}/${sk.max}` : ''),
         sub: full ? '習得済み' : `金貨 ${sk.price}`,
         sk,
         disabled: false,
@@ -147,7 +150,7 @@ export function createShopScene(app) {
           if (full) { note = 'もう覚えている。'; app.audio.sfx('ui_cancel'); return; }
           if (save.data.coins < sk.price) { note = '金貨が足りない。'; app.audio.sfx('ui_cancel'); return; }
           save.data.coins -= sk.price; save.data.skills[sk.id] = have + 1; save.store();
-          app.audio.sfx('levelup'); note = `「${sk.name}」を授かった。`;
+          app.audio.sfx('levelup'); note = `「${skillName(currentChar(assets), sk)}」を授かった。`;
           build(menu.index);
         },
       };
@@ -176,15 +179,69 @@ export function createShopScene(app) {
       g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(770, 130, 450, 200);
       g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(770, 130, 450, 200);
       g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; g.textAlign = 'left'; tracking(g, 3);
-      g.fillText(it && it.sk ? it.sk.name : '', 794, 176); tracking(g, 0);
+      g.fillText(it && it.sk ? skillName(currentChar(assets), it.sk) : '', 794, 176); tracking(g, 0);
       g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`;
       g.fillText(it && it.sk ? it.sk.desc : '', 794, 214);
       g.fillStyle = '#9dffb0'; g.fillText(note, 794, 300);
-      const s = assets.sheet('p-special');
-      if (s) drawFrame(g, 'p-special', 6, 1000, 690, playerScale('p-special') * 1.9);
+      const C = currentChar(assets);
+      drawFrame(g, `${C.key}p-special`, 6, 1000, 690, playerScale('p-special', C) * 1.9 * menuFit(C));
     },
   };
 }
+
+// キャラクターを選ぶ画面。左で名前を選ぶと、右に立ち姿と紹介が出る。決めると題名へ戻る。
+// 追加キャラの絵は、この画面を開いたときに読み込む（読めるまで「読み込み中」と出し、決められない）。
+export function createCharsScene(app) {
+  let menu = null, t = 0, note = '';
+  function build() {
+    const cur = currentChar(assets);
+    const items = CHARACTERS.map((c) => ({
+      label: c.name,
+      sub: c.id === cur.id ? 'えらんでいる' : '',
+      c,
+      onPick: () => {
+        if (!assets.charReady(c.key)) { note = 'まだ絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
+        setChar(c.id); app.go('title');
+      },
+    }));
+    items.push({ label: 'もどる', onPick: () => app.go('title') });
+    menu = createMenu(app, items, { x: 90, y: 150, w: 470, lineH: 58, onCancel: () => app.go('title') });
+    menu.index = Math.max(0, CHARACTERS.findIndex((c) => c.id === cur.id));
+  }
+  return {
+    enter() {
+      t = 0; note = ''; build(); app.audio.bgm('title');
+      for (const c of CHARACTERS) assets.loadChar(c.key).then((ok) => { if (!ok && app.sceneName === 'chars') note = `${c.name}の絵を読み込めなかった。通信を確かめて、もう一度この画面を開いてください。`; });
+    },
+    exit() {},
+    update(dt) { t += dt; menu.update(app.input); },
+    draw(g) {
+      backdrop(g);
+      heading(g, 'キャラクター');
+      menu.draw(g);
+      const it = menu.items[menu.index];
+      const c = it && it.c;
+      if (c) {
+        // 立ち姿（ゲームの中と同じ背丈の比で見せる）
+        const ready = assets.charReady(c.key);
+        const fy = 660, zoom = 2.1;
+        g.fillStyle = 'rgba(21,18,23,0.6)'; g.beginPath(); g.ellipse(960, fy + 4, 150, 16, 0, 0, Math.PI * 2); g.fill();
+        if (ready) drawFrame(g, `${c.key}p-move`, Math.floor(t * 1.6) % 2, 960, fy, playerScale('p-move', c) * zoom);
+        else { g.fillStyle = '#fff3c4'; g.font = `700 20px ${BODY}`; g.textAlign = 'center'; g.fillText('読み込み中…', 960, 420); }
+        g.textAlign = 'left';
+        g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(90, 440, 560, 120);
+        g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(90, 440, 560, 120);
+        g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, 114, 486); tracking(g, 0);
+        g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`; g.fillText(c.blurb, 114, 526);
+      }
+      g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 610);
+      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベル・金貨・覚えた技は、どのキャラでも共通。', 90, 680);
+    },
+  };
+}
+
+// メニューに大きく出す立ち絵の倍率。背の高いキャラが見出しにかからないよう、少しだけ詰める。
+function menuFit(c) { return Math.sqrt(BASE_STAND_H / c.standH); }
 
 export function createUserLevelsScene(app) {
   let menu = null, note = '';
@@ -251,13 +308,17 @@ export function createResultScene(app) {
     },
     draw(g) {
       g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
-      cover(g, assets.img('result-clear') || assets.img('cutin-ultimate'), 0.95, assets.img('result-clear') ? 0 : 180, !!assets.img('result-clear'));
+      const C = currentChar(assets);
+      const rimg = assets.img(`${C.key}result-clear`);
+      cover(g, rimg || assets.img(`${C.key}cutin-ultimate`), 0.95, rimg ? 0 : 180, !!rimg);
       const grad = g.createLinearGradient(0, 0, W * 0.75, 0);
       grad.addColorStop(0, 'rgba(21,18,23,0.95)'); grad.addColorStop(0.7, 'rgba(21,18,23,0.6)'); grad.addColorStop(1, 'rgba(21,18,23,0)');
       g.fillStyle = grad; g.fillRect(0, 0, W, H);
       g.textAlign = 'left';
-      if (wordSize('満足。', 120)) { const pk = Math.min(1, t / 0.25); drawWord(g, '満足。', 74, 136 + (1 - pk) * -20, 120 * (1.3 - 0.3 * pk), 'left', pk); }
-      else { g.fillStyle = '#ffd84a'; g.font = `800 72px ${DISP}`; g.fillText('満足。', 86, 120); }
+      // 見出しの言葉はキャラごと。絵で持っている言葉（満足。）は絵で、無い言葉は書体で描く。
+      const rw = C.fx.resultWord;
+      if (wordSize(rw, 120)) { const pk = Math.min(1, t / 0.25); drawWord(g, rw, 74, 136 + (1 - pk) * -20, 120 * (1.3 - 0.3 * pk), 'left', pk); }
+      else { g.font = `800 ${rw.length > 4 ? 56 : 72}px ${DISP}`; tracking(g, 3); outlined(g, rw, 86, 120, '#ffd84a', 8); tracking(g, 0); }
       g.fillStyle = '#fff3c4'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(p.stats.name, 92, 180); tracking(g, 0);
       const s = p.stats;
       const rows = [['時間', fmtTime(s.time)], ['倒した数', s.kills], ['最大連撃', s.maxCombo], ['金貨', s.coins], ['やられた回数', s.deaths]];
