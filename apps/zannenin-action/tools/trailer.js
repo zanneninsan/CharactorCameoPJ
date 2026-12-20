@@ -5,7 +5,7 @@
 // 撮っている間は、記録（レベル・金貨・図鑑など）を控えておき、終わったら元へ戻す。
 const REC = 'http://127.0.0.1:4899';
 const KEY = 'zanact.save.v1';
-const BAK = '__trailerBackup';
+const BAK = '__trailerBackup2';
 const kd = (c) => window.dispatchEvent(new KeyboardEvent('keydown', { code: c, bubbles: true }));
 const ku = (c) => window.dispatchEvent(new KeyboardEvent('keyup', { code: c, bubbles: true }));
 const world = () => window.__app.scene && window.__app.scene.world;
@@ -130,9 +130,19 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   const AS = (await import('/src/assets.js')).assets;
   const st = window.__trailer = { state: 'running', frames: 0, clip: 0, of: plan.length, log: [] };
   // 記録の控え。前の撮影が途中で止められていたら、そのとき控えたものを使う（ページを読み直しても残るよう sessionStorage に置く）。
+  // 控えるのは2つ。ブラウザに保存された記録（raw。無ければ null）と、メモリ上の記録（mem）。
+  // 保存の無いブラウザでは、読み直しても（save.load）メモリ上の中身は変わらないので、メモリ上の中身もそのまま戻す必要がある。
   const left = sessionStorage.getItem(BAK);
-  const backup = left != null ? JSON.parse(left) : localStorage.getItem(KEY);
-  sessionStorage.setItem(BAK, JSON.stringify(backup));
+  const bak = left != null ? JSON.parse(left) : { raw: localStorage.getItem(KEY), mem: JSON.parse(JSON.stringify(SV.data)) };
+  sessionStorage.setItem(BAK, JSON.stringify(bak));
+  // 記録を、撮る前へ戻す。場面を出るとき（play の exit）にメモリ上の記録が保存されるので、
+  // 先にメモリ上の中身を戻してから題名へ戻り、そのあとでブラウザの保存を撮る前のとおりにする。
+  const restore = () => {
+    SV.data = JSON.parse(JSON.stringify(bak.mem));
+    app.go('title');
+    if (bak.raw != null) localStorage.setItem(KEY, bak.raw); else localStorage.removeItem(KEY);
+    sessionStorage.removeItem(BAK);
+  };
   post('/end'); // 前の撮りかけが開いたままなら閉じる（無ければ何も起きない）
   const fps = opt.fps || 30, every = Math.round(60 / fps), scale = opt.scale || 1.5;
   // 使うキャラの絵を、先に読んでおく（撮っている間は待てないので）
@@ -140,7 +150,7 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   for (const ch of chars) await AS.loadChar(ch.key);
   // 先に受け口へ知らせる。断られたら（同じ名前がある・動いていない）、何も変えずに返す。
   const r0 = post(`/start?name=${encodeURIComponent(name)}&fps=${fps}`);
-  if (!r0.ok) { st.state = 'error'; st.error = JSON.stringify(r0.body); if (left != null) { if (backup != null) localStorage.setItem(KEY, backup); else localStorage.removeItem(KEY); SV.load(); } sessionStorage.removeItem(BAK); return st; }
+  if (!r0.ok) { st.state = 'error'; st.error = JSON.stringify(r0.body); if (left != null) restore(); else sessionStorage.removeItem(BAK); return st; }
   const freeze0 = window.__freeze;
   window.__freeze = true;
   canvas.width = Math.round(1280 * scale); canvas.height = Math.round(720 * scale); app.renderScale = canvas.width / 1280;
@@ -188,10 +198,7 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   }
   const finish = () => {
     // 記録を元へ戻し、画面の細かさも戻す
-    if (backup != null) localStorage.setItem(KEY, backup); else localStorage.removeItem(KEY);
-    sessionStorage.removeItem(BAK);
-    SV.load();
-    app.go('title');
+    restore();
     window.dispatchEvent(new Event('resize'));
     window.__tick(1);
     window.__freeze = freeze0; // 止めていた進行を、撮る前の状態へ戻す
