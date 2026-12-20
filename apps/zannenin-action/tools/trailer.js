@@ -138,7 +138,6 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   // 保存の無いブラウザでは、読み直しても（save.load）メモリ上の中身は変わらないので、メモリ上の中身もそのまま戻す必要がある。
   const left = sessionStorage.getItem(BAK);
   const bak = left != null ? JSON.parse(left) : { raw: localStorage.getItem(KEY), mem: JSON.parse(JSON.stringify(SV.data)) };
-  sessionStorage.setItem(BAK, JSON.stringify(bak));
   // 記録を、撮る前へ戻す。場面を出るとき（play の exit）にメモリ上の記録が保存されるので、
   // 先にメモリ上の中身を戻してから題名へ戻り、そのあとでブラウザの保存を撮る前のとおりにする。
   const restore = () => {
@@ -154,24 +153,34 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   for (const ch of chars) await AS.loadChar(ch.key);
   // 先に受け口へ知らせる。断られたら（同じ名前がある・動いていない）、何も変えずに返す。
   const r0 = post(`/start?name=${encodeURIComponent(name)}&fps=${fps}`);
-  if (!r0.ok) { st.state = 'error'; st.error = JSON.stringify(r0.body); if (left != null) restore(); else sessionStorage.removeItem(BAK); return st; }
+  if (!r0.ok) { st.state = 'error'; st.error = JSON.stringify(r0.body); if (left != null) restore(); return st; }
+  // ここから先は記録が変わる。控えを sessionStorage に置く（ページを読み直しても、次の trailerStart で戻せる）。
+  sessionStorage.setItem(BAK, JSON.stringify(bak));
   const freeze0 = window.__freeze;
   window.__freeze = true;
   canvas.width = Math.round(1280 * scale); canvas.height = Math.round(720 * scale); app.renderScale = canvas.width / 1280;
   st.file = r0.body.file;
+  // いま動かしている自動操作。押したままのキーを、失敗して終わるときにも離せるように覚えておく。
+  let curBot = null;
   function* run(sec, bot, cap) {
     const n = Math.round(sec * 60);
-    for (let i = 0; i < n; i += 1) {
-      if (bot) bot.step();
-      window.__tick(1);
-      if (i % every === every - 1) {
-        // 見出しは、はじめの0.3秒で出て、2.4秒から消える
-        if (cap && i < 168) caption(canvas, cap, Math.min(i / 18, (168 - i) / 24), !!bot);
-        shot(canvas); st.frames += 1;
+    curBot = bot;
+    try {
+      for (let i = 0; i < n; i += 1) {
+        if (bot) bot.step();
+        window.__tick(1);
+        if (i % every === every - 1) {
+          // 見出しは、はじめの0.3秒で出て、2.4秒から消える
+          if (cap && i < 168) caption(canvas, cap, Math.min(i / 18, (168 - i) / 24), !!bot);
+          shot(canvas); st.frames += 1;
+        }
+        yield;
       }
-      yield;
+    } finally {
+      // コマの送信に失敗して抜けるときも、押したままのキーを離す
+      if (bot) bot.release();
+      curBot = null;
     }
-    if (bot) bot.release();
     window.__tick(1);
   }
   function* script() {
@@ -201,7 +210,8 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
     }
   }
   const finish = () => {
-    // 記録を元へ戻し、画面の細かさも戻す
+    // 押したままのキーが残っていれば離す（途中で止まったとき）。記録を元へ戻し、画面の細かさも戻す
+    if (curBot) { curBot.release(); curBot = null; }
     restore();
     window.dispatchEvent(new Event('resize'));
     window.__tick(1);
