@@ -159,7 +159,7 @@ function stage7() {
   b.ent('sign', 1, 0, { text: 'ひびの入った床は、乗るとすぐ崩れる。\n止まらずに渡ろう。' }).ground(4);
   b.gap(6).plat(-6, 0, 6, 'C').coins(-5, 2, 4);
   b.ground(8).ent('checkpoint', -7).ent('crab', -4).ent('slime', -1);
-  b.ent('sign', 1, 0, { text: '動く床は、上からだけ乗れる。\n↓ を入れて Z で、下へ降りる。' }).ground(4);
+  b.ent('sign', 1, 0, { text: '動く床は、上からだけ乗れる。\n↓ と Z で、下へ降りる。' }).ground(4);
   b.gap(8).lift(-8, 0, 5).coins(-6, 2, 4);
   b.ground(9).ent('sign', -8, 0, { text: 'つぼウツボは、近づくとかみついてくる。\nしゃがめば、頭の上を通る。\n伸びきった所が、ねらい目。' }).ent('eel', -4);
   // ばねで上の足場へ（宝箱）
@@ -214,7 +214,7 @@ function stage9() {
   b.ground(5).ent('switch', -3).ent('checkpoint', -4).box(-1, 1, 1, 9, 'G');
   b.ground(12).ent('turret', -3).ent('puffer', -8, 1).coins(-10, 1, 3);
   // 高い所のスイッチ：ばねで跳ぶか、上へ撃つ（↑＋C）
-  b.ent('sign', 1, 0, { text: '高い所のスイッチは、ばねで跳んでたたく。\n↑ を入れながら C で、上へ撃ってもいい。' }).ground(7).ent('spring', -4).plat(-3, 5, 2).ent('switch', -2, 5);
+  b.ent('sign', 1, 0, { text: '高い所のスイッチは、ばねで跳んでたたく。\n↑ と C で、上へ撃てる。' }).ground(7).ent('spring', -4).plat(-3, 5, 2).ent('switch', -2, 5);
   // 長い門の橋（スイッチは上）
   b.gap(6).plat(-6, 0, 6, 'G');
   b.ground(6).ent('crab', -3).ent('drink', -1, 1);
