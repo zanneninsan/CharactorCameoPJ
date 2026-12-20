@@ -4,9 +4,10 @@ import { assets, drawFrame } from './assets.js';
 import { MINCHO } from './fx.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
 import { danmakuOpt } from './danmaku.js';
+import { ambientOpt } from './ambient.js';
 import { createMenu } from './ui.js';
 import { save, SKILLS, DIFFS } from './save.js';
-import { MEDALS, RANK_COLOR, medalCount, checkMedals, DEX, dexCount, sealsOf, sealCount, SEAL_TOTAL } from './records.js';
+import { MEDALS, RANK_COLOR, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL } from './records.js';
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
@@ -68,6 +69,8 @@ export function createTitleScene(app) {
         it.label = volLabel();
       } },
       { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
+      // 舞台ごとの飾り（ほこり・雨・かもめ・泡）。遊びには関わらない
+      { label: `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { ambientOpt.on = !ambientOpt.on; it.label = `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`; } },
       // 難しさ：敵から受ける傷と、敵の体力が変わる（save.js の DIFFS）
       { label: diffLabel(), sub: DIFF_NOTE[save.diff().id], onPick: (it) => {
         const i = DIFFS.findIndex((x) => x.id === save.diff().id);
@@ -78,7 +81,7 @@ export function createTitleScene(app) {
       ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.on = !mouseOpt.on; it.label = mouseLabel(); } }] : []),
       { label: 'もどる', onPick: back },
     ];
-    menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: 49, onCancel: back });
+    menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: items.length > 6 ? 43 : 49, onCancel: back });
   }
   function build() {
     const items = [
@@ -477,40 +480,114 @@ function dexFigure(g, e, cx, by, maxW, maxH, known) {
   // 絵の見えている部分の下の辺のまん中を、(cx, by) に合わせる
   const px = (x0) => x0 + (s.ax - (bb.x + bb.w / 2)) * sc, py = (y0) => y0 + (s.ay - (bb.y + bb.h)) * sc;
   if (known) { drawFrame(g, e.sheet, e.frame, px(cx), py(by), sc); return; }
-  let cv = shadeCache.get(e.id);
+  const key = `${e.id}:${maxW}x${maxH}`;
+  let cv = shadeCache.get(key);
   if (!cv) {
     cv = document.createElement('canvas'); cv.width = Math.ceil(maxW) + 8; cv.height = Math.ceil(maxH) + 8;
     const c = cv.getContext('2d');
     drawFrame(c, e.sheet, e.frame, px(cv.width / 2), py(cv.height - 4), sc);
     c.globalCompositeOperation = 'source-in'; c.fillStyle = '#0c0a10'; c.fillRect(0, 0, cv.width, cv.height);
-    shadeCache.set(e.id, cv);
+    shadeCache.set(key, cv);
   }
   g.drawImage(cv, cx - cv.width / 2, by - cv.height + 4);
 }
+// 文を、幅 maxW に収まるように折り返す（日本語なので1字ずつ見る。行の頭に句読点が来ないようにする）。
+function wrapText(g, text, maxW) {
+  const lines = []; let cur = '';
+  for (const ch of text) {
+    if (cur && g.measureText(cur + ch).width > maxW && !'、。）'.includes(ch)) { lines.push(cur); cur = ch; } else cur += ch;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+// 話の番号の並びを短く書く。3つ以上つづく所は「1〜6」にまとめる（例：1〜6・9・10・13）。
+function runs(nums) {
+  const out = [];
+  for (let i = 0; i < nums.length; i += 1) {
+    let j = i;
+    while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j += 1;
+    if (j - i >= 2) { out.push(`${nums[i]}〜${nums[j]}`); i = j; } else out.push(String(nums[i]));
+  }
+  return out.join('・');
+}
+// 図鑑。左にますの一覧、右に選んだ敵の詳しい表示。
+// 矢印（WASD）でますを選ぶ。いちばん下の段からさらに下で、右下のメニューへ移る（メニューのいちばん上からさらに上で、ますへ戻る）。
 export function createDexScene(app) {
-  let menu = null;
+  let menu = null, sel = 0, onMenu = false;
+  const COLS = 7, CW = 122, CH = 150, X0 = 52, Y0 = 112, ROWS = Math.ceil(DEX.length / COLS);
+  const PX = 922, PY = 112, PW = 306, PH = 498;
+  const MX = 960, MY = 634, MW = 260, MLH = 42;
+  const back = () => app.go('title');
+  const toMenu = () => { onMenu = true; menu.index = 0; app.audio.sfx('ui_move'); };
+  const toGrid = () => { onMenu = false; menu.index = -1; app.audio.sfx('ui_move'); };
   return {
     enter() {
-      menu = createMenu(app, [{ label: '称号を見る', sub: `${medalCount()}/${MEDALS.length}`, onPick: () => app.go('medals') }, { label: 'もどる', onPick: () => app.go('title') }], { x: 960, y: 634, w: 260, lineH: 42, onCancel: () => app.go('title') });
+      menu = createMenu(app, [{ label: '称号を見る', sub: `${medalCount()}/${MEDALS.length}`, onPick: () => app.go('medals') }, { label: 'もどる', onPick: back }], { x: MX, y: MY, w: MW, lineH: MLH, onCancel: back });
+      sel = Math.min(sel, DEX.length - 1); onMenu = false; menu.index = -1;
       app.audio.bgm('title');
     },
     exit() {},
-    update() { menu.update(app.input); },
+    update() {
+      const input = app.input, p = app.pointer;
+      // マウス・タッチ：ますに乗せる（押す）と、その敵を選ぶ。メニューに乗せると、メニューへ移る。
+      if (p.moved || p.clicked) {
+        const cx = Math.floor((p.x - X0) / CW), cy = Math.floor((p.y - Y0) / CH), i = cy * COLS + cx;
+        if (cx >= 0 && cx < COLS && cy >= 0 && cy < ROWS && i < DEX.length && p.x - X0 - cx * CW <= CW - 8 && p.y - Y0 - cy * CH <= CH - 8) {
+          if (onMenu || sel !== i) { sel = i; onMenu = false; menu.index = -1; app.audio.sfx('ui_move'); }
+          p.clicked = false;
+        } else if (!onMenu && p.x >= MX && p.x <= MX + MW && p.y >= MY && p.y <= MY + MLH * 2) { onMenu = true; menu.index = 0; }
+      }
+      if (onMenu) {
+        if (input.pressed('up') && menu.index === 0) { toGrid(); return; }
+        if (input.pressed('down') && menu.index === menu.items.length - 1) return; // いちばん下で止める（上へ回りこまない）
+        menu.update(input);
+        return;
+      }
+      const move = (d) => { const n = sel + d; if (n >= 0 && n < DEX.length) { sel = n; app.audio.sfx('ui_move'); } };
+      if (input.pressed('left') && sel % COLS > 0) move(-1);
+      if (input.pressed('right') && sel % COLS < COLS - 1) move(1);
+      if (input.pressed('up') && sel >= COLS) move(-COLS);
+      if (input.pressed('down')) { if (sel + COLS < DEX.length) move(COLS); else toMenu(); }
+      if (input.pressed('cancel')) { app.audio.sfx('ui_cancel'); back(); }
+    },
     draw(g) {
       backdrop(g);
       heading(g, '図鑑', `${dexCount()} / ${DEX.length}`);
-      const cols = 7, cw = 166, chh = 168, x0 = 59, y0 = 116;
       DEX.forEach((e, i) => {
-        const x = x0 + (i % cols) * cw, y = y0 + Math.floor(i / cols) * chh, n = save.data.dex[e.id] || 0, known = n > 0;
-        g.fillStyle = known ? 'rgba(212,167,44,0.14)' : 'rgba(21,18,23,0.6)'; g.fillRect(x, y, cw - 8, chh - 8);
-        g.strokeStyle = known ? 'rgba(212,167,44,0.7)' : 'rgba(255,243,196,0.18)'; g.lineWidth = 1.5; g.strokeRect(x, y, cw - 8, chh - 8);
-        dexFigure(g, e, x + (cw - 8) / 2, y + 108, 132, 96, known);
+        const x = X0 + (i % COLS) * CW, y = Y0 + Math.floor(i / COLS) * CH, w = CW - 8, h = CH - 8, known = (save.data.dex[e.id] || 0) > 0, on = !onMenu && i === sel;
+        g.fillStyle = on ? 'rgba(212,167,44,0.32)' : (known ? 'rgba(212,167,44,0.14)' : 'rgba(21,18,23,0.6)'); g.fillRect(x, y, w, h);
+        g.strokeStyle = on ? '#ffd84a' : (known ? 'rgba(212,167,44,0.7)' : 'rgba(255,243,196,0.18)'); g.lineWidth = on ? 3 : 1.5; g.strokeRect(x, y, w, h);
+        dexFigure(g, e, x + w / 2, y + 104, 100, 88, known);
         g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-        g.font = `800 17px ${DISP}`; g.fillStyle = known ? '#ffd84a' : 'rgba(255,243,196,0.5)'; g.fillText(known ? e.name : '？？？', x + (cw - 8) / 2, y + 132);
-        g.font = `700 14px ${BODY}`; g.fillStyle = known ? '#fff3c4' : 'rgba(255,243,196,0.4)'; g.fillText(known ? `倒した数 ${n}` : 'まだ倒していない', x + (cw - 8) / 2, y + 151);
+        g.font = `800 15px ${DISP}`; g.fillStyle = known ? '#ffd84a' : 'rgba(255,243,196,0.5)'; g.fillText(known ? e.name : '？？？', x + w / 2, y + 130, w - 8);
       });
-      g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'left';
-      g.fillText('倒したことのある敵が載る。修行場や自作ステージで倒しても数える。', 64, 672);
+      // 右：選んだ敵の詳しい表示
+      const e = DEX[sel], n = save.data.dex[e.id] || 0, known = n > 0, cx = PX + PW / 2;
+      g.fillStyle = 'rgba(21,18,23,0.78)'; g.fillRect(PX, PY, PW, PH);
+      g.strokeStyle = 'rgba(212,167,44,0.7)'; g.lineWidth = 1.5; g.strokeRect(PX, PY, PW, PH);
+      dexFigure(g, e, cx, PY + 178, 262, 156, known);
+      g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      g.font = `800 25px ${DISP}`; g.fillStyle = known ? '#ffd84a' : 'rgba(255,243,196,0.6)'; g.fillText(known ? e.name : '？？？', cx, PY + 218, PW - 24);
+      g.font = `700 15px ${BODY}`; g.fillStyle = known ? '#fff3c4' : 'rgba(255,243,196,0.55)'; g.fillText(known ? `倒した数 ${n}` : 'まだ倒していない', cx, PY + 242);
+      g.fillStyle = 'rgba(212,167,44,0.5)'; g.fillRect(PX + 18, PY + 256, PW - 36, 1);
+      // 出る話は、まだ倒していない敵でも見せる（さがす手がかり）
+      const st = dexStagesOf(e.id);
+      let y = PY + 282;
+      const block = (label, text) => {
+        g.textAlign = 'left';
+        g.font = `800 14px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText(label, PX + 20, y);
+        g.font = `700 15px ${BODY}`; g.fillStyle = '#fff3c4';
+        for (const ln of wrapText(g, text, PW - 40)) { y += 22; g.fillText(ln, PX + 20, y); }
+        y += 30;
+      };
+      block('出る話', st.length ? `第${runs(st)}話` : 'ものがたりには出ない');
+      const note = DEX_NOTE[e.id];
+      if (known && note) { block('動き', note[0]); block('対処', note[1]); }
+      else if (!known) { g.textAlign = 'left'; g.font = `700 15px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.55)'; g.fillText('倒すと、動きと対処が載る。', PX + 20, y); }
+      g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'left';
+      g.fillText('倒したことのある敵が載る。修行場や自作ステージで倒しても数える。', 56, 660);
+      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 14px ${BODY}`;
+      g.fillText('矢印でえらぶ。いちばん下の段から、さらに下で「称号を見る」へ。', 56, 686);
       menu.draw(g);
     },
   };

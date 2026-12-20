@@ -1,0 +1,230 @@
+// 紹介動画の撮影（ブラウザのコンソールから import して使う）。ゲーム本体からは読み込まない。
+// 自動操作で遊んだ画面を1コマずつ PNG にして、tools/frame-receiver.mjs（127.0.0.1:4899）へ送る。音は入らない（あとで ffmpeg で曲を付ける）。
+// 例: await import('/tools/trailer.js'); await trailerStart('trailer-a'); そのあと trailerStep() を、done が true になるまで繰り返す。
+// 画面の取り出しと送信は、待ちの入らない形（toDataURL と同期の送信）にしてある。タブが裏にあると、待ちの入る処理は1コマに1秒以上かかるため。
+// 撮っている間は、記録（レベル・金貨・図鑑など）を控えておき、終わったら元へ戻す。
+const REC = 'http://127.0.0.1:4899';
+const KEY = 'zanact.save.v1';
+const BAK = '__trailerBackup';
+const kd = (c) => window.dispatchEvent(new KeyboardEvent('keydown', { code: c, bubbles: true }));
+const ku = (c) => window.dispatchEvent(new KeyboardEvent('keyup', { code: c, bubbles: true }));
+const world = () => window.__app.scene && window.__app.scene.world;
+const DISP = '"Kaisei Tokumin", "Yu Mincho", serif';
+
+// 見出しを描く（a は濃さ 0〜1）。low：左下（遊びの画面。地面の上に出すので、上の表示やコメントと重ならない）。そうでなければ右上。
+function caption(canvas, text, a, low) {
+  const g = canvas.getContext('2d'), k = canvas.width / 1280;
+  g.save(); g.setTransform(k, 0, 0, k, 0, 0); g.globalAlpha = Math.max(0, Math.min(1, a));
+  g.font = `800 34px ${DISP}`; g.textBaseline = 'middle';
+  const w = g.measureText(text).width;
+  let x, y;
+  if (low) {
+    g.textAlign = 'left'; x = 56; y = 662;
+    const grad = g.createLinearGradient(0, 0, x + w + 140, 0);
+    grad.addColorStop(0, 'rgba(10,6,20,0.92)'); grad.addColorStop(0.75, 'rgba(10,6,20,0.92)'); grad.addColorStop(1, 'rgba(10,6,20,0)');
+    g.fillStyle = grad; g.fillRect(0, y - 30, x + w + 140, 60);
+    g.fillStyle = '#d4a72c'; g.fillRect(x - 16, y + 26, w + 60, 2);
+  } else {
+    g.textAlign = 'right'; x = 1280 - 48; y = 176;
+    const grad = g.createLinearGradient(x - w - 120, 0, x + 48, 0);
+    grad.addColorStop(0, 'rgba(10,6,20,0)'); grad.addColorStop(0.25, 'rgba(10,6,20,0.92)'); grad.addColorStop(1, 'rgba(10,6,20,0.92)');
+    g.fillStyle = grad; g.fillRect(x - w - 120, y - 30, w + 168, 60);
+    g.fillStyle = '#d4a72c'; g.fillRect(x - w - 40, y + 26, w + 88, 2);
+  }
+  g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = '#1a0f2a'; g.strokeText(text, x, y);
+  g.fillStyle = '#ffd84a'; g.fillText(text, x, y);
+  g.restore();
+}
+
+// 自動で遊ぶ。mode 'run'：右へ進みながら戦う。'fight'：いちばん近い敵へ寄って戦う（ボス・生き残り戦）。
+// o.sp：必殺技を出す時刻（秒。1回だけ）、o.spUp：↑を入れて出す（別の技になる）、o.ult：奥義を出す時刻（秒）。指定が無ければ出さない。
+function makeBot(mode = 'run', o = {}) {
+  const spAt = o.sp != null ? Math.round(o.sp * 60) : -1, ultAt = o.ult != null ? Math.round(o.ult * 60) : -1;
+  let spG = null, spDone = false;
+  const down = new Set();
+  const set = (k, v) => { if (v && !down.has(k)) { kd(k); down.add(k); } else if (!v && down.has(k)) { ku(k); down.delete(k); } };
+  let i = 0, wallT = 0;
+  return {
+    step() {
+      const w = world();
+      if (!w || window.__app.sceneName !== 'play') { for (const k of [...down]) set(k, false); return; }
+      const p = w.player;
+      let near = null, nd = 1e9;
+      for (const e of w.enemies) { if (e.dead) continue; const d = Math.abs(e.x - p.x) + (mode === 'fight' ? Math.abs(e.y - p.y) * 0.5 : 0); if (d < nd && (mode === 'fight' || Math.abs(e.y - p.y) < 260)) { nd = d; near = e; } }
+      const dx = near ? near.x - p.x : 0;
+      const reach = 190 + (near && near.isBoss ? 160 : 0);
+      const fight = !!near && Math.abs(dx) < reach;
+      const dir = mode === 'fight' ? (near ? Math.sign(dx) || 1 : 0) : (fight ? Math.sign(dx) || 1 : 1);
+      const close = fight && Math.abs(dx) < 90;
+      set('ArrowRight', dir > 0 && !close); set('ArrowLeft', dir < 0 && !close);
+      // 壁（木箱など）で止まったら、たたいて壊す
+      wallT = p.hitWall !== 0 ? wallT + 1 : 0;
+      set('KeyX', (fight || wallT > 12) && i % 9 < 3);
+      set('KeyC', !fight && !!near && Math.abs(dx) < 600 && i % 30 < 3);
+      // 必殺技は1回だけ：ゲージが減ったら「出た」と見る
+      if (spG != null && p.gauge < spG - 50) spDone = true;
+      const sp = spAt >= 0 && i >= spAt && !spDone && !!near && Math.abs(dx) < 500 && p.gauge >= 100;
+      if (sp && spG == null) spG = p.gauge;
+      set('ArrowUp', sp && !!o.spUp);
+      set('KeyV', sp && i % 12 < 3);
+      set('KeyB', ultAt >= 0 && i >= ultAt && !!near && p.gauge >= 300 && i % 20 < 3);
+      const tx = Math.floor((p.x + p.facing * 50) / 64), ty = Math.floor((p.y + 10) / 64);
+      const hole = mode === 'run' && !w.solidOrPlat(tx, ty) && !w.solidOrPlat(tx, ty + 1) && !w.solidOrPlat(tx, ty + 2);
+      const above = !!near && near.y < p.y - 90 && Math.abs(dx) < 280;
+      set('KeyZ', (hole || (mode === 'run' && p.hitWall !== 0 && wallT <= 12) || (!p.onGround && p.vy < 0) || above) && i % 40 < 30);
+      set('ShiftLeft', mode === 'run' && !fight && i % 97 === 0);
+      i += 1;
+    },
+    release() { for (const k of [...down]) ku(k); down.clear(); },
+  };
+}
+
+// 撮る中身。sec は秒。stage：ものがたりの話。boss：ボスの手前から始める。survival：生き残り戦。char：使うキャラ。cap：はじめの2秒あまり出す見出し。
+// sp / spUp / ult：必殺技・奥義を出す時刻（makeBot を参照）。カットインが続くと見づらいので、出すクリップをしぼってある。
+const PLAN = [
+  { title: true, sec: 3 },
+  { stage: 's1', sec: 7, sp: 4.2 },
+  { stage: 's2', sec: 5 },
+  { stage: 's3', boss: true, sec: 8, ult: 2.8 },
+  { stage: 's8', sec: 5 },
+  { stage: 's10', sec: 5 },
+  { stage: 's12', boss: true, sec: 8, sp: 2.6, spUp: true },
+  { stage: 's13', sec: 6 },
+  { stage: 's15', boss: true, sec: 8, ult: 2.8 },
+  { survival: true, sec: 6, ult: 2.6, cap: 'うでだめし　生き残り戦' },
+  { stage: 's5', char: 'erise', sec: 6, ult: 2.4, cap: 'キャラクター　エリセ' },
+  { title: true, sec: 3, cap: 'ブラウザで遊べます（開発中）' },
+];
+
+// 画面1枚を PNG にして送る（待ちの入らない形）。
+function shot(canvas) {
+  const url = canvas.toDataURL('image/png');
+  const bin = atob(url.slice(url.indexOf(',') + 1));
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) u8[i] = bin.charCodeAt(i);
+  const x = new XMLHttpRequest();
+  x.open('POST', `${REC}/frame`, false);
+  x.setRequestHeader('Content-Type', 'image/png');
+  x.send(u8);
+  if (x.status !== 200) throw new Error(`frame: ${x.status} ${x.responseText}`);
+}
+function post(path) {
+  const x = new XMLHttpRequest();
+  x.open('POST', `${REC}${path}`, false);
+  // 受け口が動いていないと、送信が例外になる
+  try { x.send(); } catch (e) { return { ok: false, status: 0, body: { error: `受け口（${REC}）へつながらない。tools/frame-receiver.mjs を起動する。` } }; }
+  let body = null;
+  try { body = JSON.parse(x.responseText); } catch { body = { raw: x.responseText }; }
+  return { ok: x.status === 200, status: x.status, body };
+}
+
+let rec = null; // 撮っている間の状態
+
+// 撮り始める。name：できあがるファイルの名前（英数字）。plan：撮る中身。opt.fps（既定30）、opt.scale（1280×720 の何倍で描くか。既定1.5）。
+window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
+  if (rec) throw new Error('すでに撮っている');
+  const app = window.__app, canvas = document.getElementById('game');
+  const L = await import('/src/levels.js');
+  const SV = (await import('/src/save.js')).save;
+  const CH = await import('/src/characters.js');
+  const AS = (await import('/src/assets.js')).assets;
+  const st = window.__trailer = { state: 'running', frames: 0, clip: 0, of: plan.length, log: [] };
+  // 記録の控え。前の撮影が途中で止められていたら、そのとき控えたものを使う（ページを読み直しても残るよう sessionStorage に置く）。
+  const left = sessionStorage.getItem(BAK);
+  const backup = left != null ? JSON.parse(left) : localStorage.getItem(KEY);
+  sessionStorage.setItem(BAK, JSON.stringify(backup));
+  post('/end'); // 前の撮りかけが開いたままなら閉じる（無ければ何も起きない）
+  const fps = opt.fps || 30, every = Math.round(60 / fps), scale = opt.scale || 1.5;
+  // 使うキャラの絵を、先に読んでおく（撮っている間は待てないので）
+  const chars = [...new Set(plan.map((c) => c.char || 'zannenin'))].map((id) => CH.CHARACTERS.find((x) => x.id === id) || CH.CHARACTERS[0]);
+  for (const ch of chars) await AS.loadChar(ch.key);
+  // 先に受け口へ知らせる。断られたら（同じ名前がある・動いていない）、何も変えずに返す。
+  const r0 = post(`/start?name=${encodeURIComponent(name)}&fps=${fps}`);
+  if (!r0.ok) { st.state = 'error'; st.error = JSON.stringify(r0.body); if (left != null) { if (backup != null) localStorage.setItem(KEY, backup); else localStorage.removeItem(KEY); SV.load(); } sessionStorage.removeItem(BAK); return st; }
+  const freeze0 = window.__freeze;
+  window.__freeze = true;
+  canvas.width = Math.round(1280 * scale); canvas.height = Math.round(720 * scale); app.renderScale = canvas.width / 1280;
+  st.file = r0.body.file;
+  function* run(sec, bot, cap) {
+    const n = Math.round(sec * 60);
+    for (let i = 0; i < n; i += 1) {
+      if (bot) bot.step();
+      window.__tick(1);
+      if (i % every === every - 1) {
+        // 見出しは、はじめの0.3秒で出て、2.4秒から消える
+        if (cap && i < 168) caption(canvas, cap, Math.min(i / 18, (168 - i) / 24), !!bot);
+        shot(canvas); st.frames += 1;
+      }
+      yield;
+    }
+    if (bot) bot.release();
+    window.__tick(1);
+  }
+  function* script() {
+    for (const c of plan) {
+      st.clip += 1;
+      const ch = CH.CHARACTERS.find((x) => x.id === (c.char || 'zannenin')) || CH.CHARACTERS[0];
+      if (CH.currentChar(AS).id !== ch.id) CH.setChar(ch.id);
+      if (c.title) { app.go('title'); yield* run(c.sec, null, c.cap); continue; }
+      const back = () => app.go('title');
+      if (c.survival) {
+        app.go('play', { level: L.survivalLevel(), from: 'survival', bgm: 'survival', onExit: back });
+        window.__tick(2);
+        const w = world(); w.survival.wave = 6; w.survival.wait = 0.4; w.player.gauge = c.ult != null ? 300 : 200;
+        yield* run(c.sec, makeBot('fight', c), c.cap);
+        st.log.push(['survival', app.sceneName, Math.round(world() ? world().player.hp : -1)]);
+        continue;
+      }
+      app.go('play', { level: c.daily ? L.dailyLevel() : L.stageLevel(c.stage), from: c.daily ? 'challenge' : 'story', stageId: c.daily ? null : c.stage, onExit: back });
+      window.__tick(2);
+      const w = world(), p = w.player;
+      if (c.at != null) { p.x = c.at * 64 + 32; p.vx = 0; p.vy = 0; const s = w.safeSpot ? w.safeSpot(p.x, p.y) : null; if (s) { p.x = s.x; p.y = s.y; } w.camX = Math.max(0, p.x - 400); }
+      if (c.boss && w.boss) { p.x = w.boss.x - 640; p.y = w.boss.y; p.vx = 0; p.vy = 0; w.camX = Math.max(0, p.x - 400); window.__tick(1); }
+      p.gauge = c.gauge != null ? c.gauge : (c.ult != null ? 300 : 200);
+      if (c.skip) window.__tick(Math.round(c.skip * 60));
+      yield* run(c.sec, makeBot(c.boss ? 'fight' : 'run', c), c.cap);
+      st.log.push([c.stage || 'daily', app.sceneName, Math.round(p.hp)]);
+    }
+  }
+  const finish = () => {
+    // 記録を元へ戻し、画面の細かさも戻す
+    if (backup != null) localStorage.setItem(KEY, backup); else localStorage.removeItem(KEY);
+    sessionStorage.removeItem(BAK);
+    SV.load();
+    app.go('title');
+    window.dispatchEvent(new Event('resize'));
+    window.__tick(1);
+    window.__freeze = freeze0; // 止めていた進行を、撮る前の状態へ戻す
+    rec = null;
+  };
+  rec = { it: script(), st, finish };
+  return st;
+};
+
+// 続きを撮る。budgetMs ミリ秒ぶん進めて、進み具合を返す。done が true になるまで、1回ずつ順に呼ぶ。
+// 1回が30秒を超えると、呼び出した道具の側で打ち切られて撮影が壊れるので、既定は24秒。
+window.trailerStep = (budgetMs = 24000) => {
+  if (!rec) return JSON.stringify({ done: true, st: window.__trailer || null });
+  const { it, st, finish } = rec;
+  // 送信の待ちの間に、次の呼び出しが割り込むことがある。重なったら何もしないで返す。
+  if (rec.busy) return JSON.stringify({ done: false, busy: true, frames: st.frames });
+  rec.busy = true;
+  const t0 = performance.now();
+  try {
+    while (performance.now() - t0 < budgetMs) {
+      if (it.next().done) {
+        const r1 = post('/end');
+        st.result = r1.body; st.state = r1.ok ? 'done' : 'error';
+        finish();
+        return JSON.stringify({ done: true, st });
+      }
+    }
+  } catch (e) {
+    st.state = 'error'; st.error = String((e && e.stack) || e);
+    try { post('/end'); } catch { /* 受け側が止まっているときは何もしない */ }
+    finish();
+    return JSON.stringify({ done: true, st });
+  }
+  rec.busy = false;
+  return JSON.stringify({ done: false, frames: st.frames, clip: st.clip, of: st.of, ms: Math.round(performance.now() - t0) });
+};

@@ -8,6 +8,7 @@ import { createEnemy } from './enemies.js';
 import { save } from './save.js';
 import { parTime, recordClear, recordSurvival } from './records.js';
 import { sealSpots, drawSeal, drawSealPip } from './seals.js';
+import { drawAmbient } from './ambient.js';
 import { createMenu } from './ui.js';
 import { DISP, POP, BODY, NUM, HIT, tracking, outlined, drawWord, wordSize, drawGlow } from './fonts.js';
 import { createDanmaku, danmakuOpt } from './danmaku.js';
@@ -738,6 +739,7 @@ export function createPlayScene(app) {
       g.translate(-camX, -camY);
     };
     drawBackground(g, level.theme, w.camX * Z, w.camY, level.h * T - VH + H);
+    drawAmbient(g, level.theme, w.time, w.camX * Z, w.camY, false);
     g.save();
     applyCam();
     // タイル
@@ -859,6 +861,7 @@ export function createPlayScene(app) {
     }
     fx.drawWorld(g);
     g.restore();
+    drawAmbient(g, level.theme, w.time, w.camX * Z, w.camY, true);
     drawDark(g, w);
 
     w.danmaku.draw(g);
