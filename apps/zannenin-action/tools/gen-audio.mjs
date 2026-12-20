@@ -44,7 +44,7 @@ const SFX = [
   ['snip', 0.5, 'big crab claw snapping shut, sharp hard clack, single'],
   ['puff', 0.6, 'cartoon pufferfish inflating fast with a rubbery stretch and pop'],
   ['bite', 0.5, 'quick wet chomp bite of a small sea creature, single'],
-  ['cannon', 0.6, 'small muffled cannon pop firing a wet blob, comical, single'],
+  ['cannon', 0.7, 'loud cartoon cannon shot, punchy thump with a wet splat, single shot'],
   ['zip', 0.5, 'very fast sharp whoosh of a small fish darting through the air, single'],
   ['bubble', 0.7, 'cluster of soft watery bubbles blub blub, cartoon, short'],
   ['slam', 0.9, 'giant heavy claw slamming the ground, deep boom with cracking stone'],

@@ -8,11 +8,13 @@ const SHEETS = [
   'e-slime', 'e-octo', 'e-squid', 'e-snail', 'e-jelly', 'boss-kraken', 'boss-squid', 'items',
   'e-crab', 'e-puffer', 'e-eel', 'e-flyfish', 'e-turret', 'gimmicks',
   'tiles-shimokita', 'tiles-neosaitama', 'tiles-cathedral',
+  'tiles-harbor', 'e-star', 'e-urchin', 'boss-crab',
 ];
 const IMAGES = {
   'bg-shimokita': 'assets/bg/bg-shimokita.jpg',
   'bg-neosaitama': 'assets/bg/bg-neosaitama.jpg',
   'bg-cathedral': 'assets/bg/bg-cathedral.jpg',
+  'bg-harbor': 'assets/bg/bg-harbor.jpg',
   'cutin-special': 'assets/ui/cutin-special.jpg',
   'cutin-ultimate': 'assets/ui/cutin-ultimate.jpg',
   'cutin-pillar': 'assets/ui/cutin-pillar.jpg',
@@ -37,7 +39,7 @@ const CHAR_SHEETS = ['p-run', 'p-move', 'p-attack', 'p-attack2', 'p-attack3', 'p
 const CHAR_IMAGES = ['hud-face', 'cutin-special', 'cutin-pillar', 'cutin-tea', 'cutin-ultimate', 'result-clear'];
 
 // 絵を差し替えたら、この文字を変える（ブラウザに古い絵が残らないようにするため）
-const ASSET_VER = '20261221a';
+const ASSET_VER = '20261221b';
 
 function loadImageOnce(url) {
   return new Promise((resolve) => {
