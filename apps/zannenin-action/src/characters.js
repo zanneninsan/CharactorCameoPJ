@@ -1,5 +1,6 @@
-// 自機ごとの設定。絵の場所、背丈、当たりの大きさ、技名、カットイン、文字や弾の演出を、ここ1か所で持つ。
-// 技の中身（技表）は全キャラ共通で、src/player.js の MOVES。絵のコマの並びも全キャラ共通（docs/new-character-art-guide.md）。
+// 自機ごとの設定。絵の場所、背丈、当たりの大きさ、性能、技名、カットイン、文字や弾の演出を、ここ1か所で持つ。
+// 技の中身（技表）のもとは全キャラ共通で、src/player.js の MOVES。キャラごとの差は、ここの stats（全体の性能）と moves（技ごとの上書き）で付ける。
+// 絵のコマの並びは全キャラ共通（docs/new-character-art-guide.md）。
 // 名前・数値・文言はすべて仮。
 import { save } from './save.js';
 // 残念院さん以外の自機（src/characters-guest.js）。公開の了承が取れているキャラだけをリポジトリへ入れる。
@@ -7,6 +8,32 @@ import GUESTS from './characters-guest.js';
 
 // 基準の背丈（残念院さんの立ち姿の高さ）。技表の当たり判定・演出の位置は、この背丈で作ってある。
 export const BASE_STAND_H = 208;
+
+// 性能の基準。キャラの stats に書いた項目だけが、これを上書きする（書かなければ基準のまま）。数値はすべて仮。
+export const BASE_STATS = {
+  run: 1,      // 走る速さ（倍率）
+  jump: 1,     // ジャンプの勢い（倍率）
+  airAtk: 3,   // 空中で続けて出せる攻撃の回数
+  melee: 1,    // 打撃の威力（倍率）
+  reach: 1,    // 打撃の届く距離（倍率。当たりの箱と斬撃の演出が、横へ伸びる。背丈の比とは別に掛かる）
+  tempo: 1,    // 打撃の速さ（倍率。大きいほど、技が短く、次の技へ早くつながる）
+  gauge: 1,    // ゲージのたまりやすさ（倍率）
+  // 弾1：dmg 威力、speed 速さ、life 飛ぶ秒数、r 当たりの半径、cd 次に撃てるまでの秒数、pierce 貫く数
+  nen: { dmg: 7, speed: 980, life: 0.65, r: 16, cd: 0.3, pierce: 0 },
+  // 弾2（たらこを拾っている間）：3つに広がる
+  tarako: { dmg: 13, speed: 840, life: 0.8, r: 14, cd: 0.3, pierce: 2 },
+  // 必殺技1（光線）：dmg 1回ぶんの威力（0.07秒ごとに当たる）、h 当たりの高さ
+  beam: { dmg: 8, h: 150 },
+  // 必殺技2（光の柱）：dmg 威力、reach ねらう相手までの横の距離、max 柱を立てる相手の数
+  pillar: { dmg: 42, reach: 760, max: 8 },
+};
+// そのキャラの性能（基準に、キャラの stats を重ねたもの）
+export function charStats(c) {
+  const s = (c && c.stats) || {};
+  const out = { ...BASE_STATS, ...s };
+  for (const k of ['nen', 'tarako', 'beam', 'pillar']) out[k] = { ...BASE_STATS[k], ...(s[k] || {}) };
+  return out;
+}
 
 export const CHARACTERS = [
   {
@@ -16,6 +43,16 @@ export const CHARACTERS = [
     blurb: '満足教の教祖。開いた手と蹴りで戦う。',
     standH: 208,                   // 立ち姿の高さ（世界の座標）
     body: { w: 42, h: 146 },       // 地形・敵の攻撃との当たり
+    // 性能（BASE_STATS への上書き）。小柄で当たりにくく、一撃が重い型。
+    stats: {
+      nen: { dmg: 8, r: 18 },      // 念の弾は、重くて大きい
+    },
+    // 技ごとの上書き（技表 MOVES へ重ねる。hits は並びの順に重ねる）。連撃のしめ（喝）が重い。
+    moves: {
+      a4: { hits: [{ dmg: 30, kb: [960, -300] }] },
+    },
+    // キャラを選ぶ画面に出す特長
+    traits: ['小柄で、当たりにくい', '一撃が重い（連撃のしめ・弾）', '光の柱が強い'],
     // シートごとの倍率（頭の大きさが p-move と合う比率）
     rel: { 'p-move': 1, 'p-attack': 0.98, 'p-attack2': 0.98, 'p-attack3': 0.96, 'p-run': 0.88, 'p-special': 0.88 },
     color: null,                   // 斬撃・輪の色。null は金（絵のエフェクトを使う）

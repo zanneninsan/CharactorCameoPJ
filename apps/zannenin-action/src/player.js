@@ -4,7 +4,7 @@ import { drawFrame, assets } from './assets.js';
 import { save } from './save.js';
 import { TILE } from './level.js';
 import { BODY } from './fonts.js';
-import { currentChar, BASE_STAND_H } from './characters.js';
+import { currentChar, charStats, BASE_STAND_H } from './characters.js';
 
 const RUN = 380, ACC_G = 4200, ACC_A = 2600, ACC_SLIP = 640, GRAV = 2700, JUMP = 930, DJUMP = 820, MAXFALL = 1300;
 export const GAUGE_MAX = 300;
@@ -28,39 +28,40 @@ const tint = (p, o = {}) => (p.char.color ? { ...o, color: p.char.color } : o);
 // hits: 当たり判定（box は [前方へのずれ, 足もとからの上端, 幅, 高さ]）。
 // kb は吹き飛ばし（前方向, 上方向が負）。cancel 秒以降は次の技・ジャンプへつなげる。
 // box と演出の位置は、基準の背丈（残念院さん）での値。背の違うキャラでは p.k（背丈の比）を掛けて使う。
+// 横の届く距離は、さらにキャラの reach を掛ける（p.fk ＝ 背丈の比 × reach。箱の横と、斬撃の演出の横・半径に使う）。
 const MOVES = {
   a1: { sheet: 'p-attack', seq: [[0, 0], [0.05, 1], [0.17, 0, 'p-attack2']], dur: 0.3, cancel: 0.13, next: 'a2', lunge: 250, sfx: 'swing1',
     hits: [{ t0: 0.05, t1: 0.15, box: [-10, -160, 170, 130], dmg: 9, kb: [150, -90], stun: 0.4 }],
-    fxAt: 0.05, fx: (p, fx) => fx.slash(p.x + p.facing * 36 * p.k, p.y - 100 * p.k, p.facing, tint(p, { a0: -1.3, a1: 1.1, r: 112 * p.k })) },
+    fxAt: 0.05, fx: (p, fx) => fx.slash(p.x + p.facing * 36 * p.fk, p.y - 100 * p.k, p.facing, tint(p, { a0: -1.3, a1: 1.1, r: 112 * p.fk })) },
   a2: { sheet: 'p-attack', seq: [[0, 1, 'p-attack2'], [0.05, 2], [0.18, 2, 'p-attack2']], dur: 0.3, cancel: 0.14, next: 'a3', lunge: 230, sfx: 'swing2',
     hits: [{ t0: 0.05, t1: 0.15, box: [-10, -210, 170, 190], dmg: 10, kb: [110, -260], stun: 0.45 }],
-    fxAt: 0.05, fx: (p, fx) => fx.slash(p.x + p.facing * 30 * p.k, p.y - 110 * p.k, p.facing, tint(p, { a0: 1.3, a1: -1.5, r: 122 * p.k, squash: 0.9 })) },
+    fxAt: 0.05, fx: (p, fx) => fx.slash(p.x + p.facing * 30 * p.fk, p.y - 110 * p.k, p.facing, tint(p, { a0: 1.3, a1: -1.5, r: 122 * p.fk, squash: 0.9 })) },
   a3: { sheet: 'p-attack', seq: [[0, 3, 'p-attack2'], [0.05, 7], [0.2, 4, 'p-attack2']], dur: 0.36, cancel: 0.18, next: 'a4', needNext: 'combo4', lunge: 300, sfx: 'swing3',
     hits: [{ t0: 0.05, t1: 0.18, box: [0, -150, 190, 100], dmg: 14, kb: [460, -200], stun: 0.5 }],
-    fxAt: 0.05, fx: (p, fx) => fx.slash(p.x + p.facing * 40 * p.k, p.y - 100 * p.k, p.facing, tint(p, { a0: -0.9, a1: 0.7, r: 140 * p.k, width: 34, squash: 0.4 })) },
+    fxAt: 0.05, fx: (p, fx) => fx.slash(p.x + p.facing * 40 * p.fk, p.y - 100 * p.k, p.facing, tint(p, { a0: -0.9, a1: 0.7, r: 140 * p.fk, width: 34, squash: 0.4 })) },
   a4: { sheet: 'p-attack', seq: [[0, 5, 'p-attack2'], [0.09, 3]], dur: 0.5, cancel: 0.36, lungeAt: 0.09, lunge: 420, sfx: 'swing3',
     hits: [{ t0: 0.1, t1: 0.22, box: [10, -160, 210, 130], dmg: 26, kb: [860, -280], stun: 0.7, heavy: true }],
     fxAt: 0.1, fx: (p, fx) => {
-      fx.ring(p.x + p.facing * 120 * p.k, p.y - 100 * p.k, tint(p, { r1: 170 * p.k, width: 16 }));
+      fx.ring(p.x + p.facing * 120 * p.fk, p.y - 100 * p.k, tint(p, { r1: 170 * p.fk, width: 16 }));
       // 強い一撃の飾り。字を持つキャラは字、持たないキャラは音符を散らす。
-      if (p.char.fx.heavy) fx.kanji(p.x + p.facing * 150 * p.k, p.y - 110 * p.k, p.char.fx.heavy, { size: 120, life: 0.45 });
-      else fx.notes(p.x + p.facing * 150 * p.k, p.y - 110 * p.k, 6, p.char.color, p.facing);
+      if (p.char.fx.heavy) fx.kanji(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, p.char.fx.heavy, { size: 120, life: 0.45 });
+      else fx.notes(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 6, p.char.color, p.facing);
       fx.shake(8, 0.2);
     } },
   up: { sheet: 'p-attack', seq: [[0, 6, 'p-attack2'], [0.04, 4]], dur: 0.36, cancel: 0.12, sfx: 'swing2', need: 'launcher',
     hits: [{ t0: 0.04, t1: 0.16, box: [-30, -260, 150, 260], dmg: 11, kb: [20, -980], stun: 0.9, launcher: true }],
-    fxAt: 0.04, fx: (p, fx) => fx.slash(p.x + p.facing * 20 * p.k, p.y - 110 * p.k, p.facing, tint(p, { a0: 1.5, a1: -1.6, r: 135 * p.k, squash: 1.2, width: 30 })) },
+    fxAt: 0.04, fx: (p, fx) => fx.slash(p.x + p.facing * 20 * p.fk, p.y - 110 * p.k, p.facing, tint(p, { a0: 1.5, a1: -1.6, r: 135 * p.fk, squash: 1.2, width: 30 })) },
   air: { sheet: 'p-attack', seq: [[0, 7, 'p-attack2'], [0.04, 5]], dur: 0.28, cancel: 0.15, next: 'air', sfx: 'swing1', air: true,
     hits: [{ t0: 0.04, t1: 0.15, box: [-20, -170, 170, 200], dmg: 9, kb: [150, -330], stun: 0.5, hop: true }],
-    fxAt: 0.04, fx: (p, fx) => fx.slash(p.x + p.facing * 30 * p.k, p.y - 80 * p.k, p.facing, tint(p, { a0: -1.5, a1: 1.4, r: 115 * p.k, squash: 0.95 })) },
+    fxAt: 0.04, fx: (p, fx) => fx.slash(p.x + p.facing * 30 * p.fk, p.y - 80 * p.k, p.facing, tint(p, { a0: -1.5, a1: 1.4, r: 115 * p.fk, squash: 0.95 })) },
   // ななめ上への突き上げ（地上）。上＋左右＋攻撃。飛んでいる相手に届く。当ててからジャンプで追える。
   dup: { sheet: 'p-attack3', seq: [[0, 0], [0.06, 1], [0.2, 2]], dur: 0.36, cancel: 0.16, lunge: 280, sfx: 'swing2',
     hits: [{ t0: 0.06, t1: 0.18, box: [10, -310, 200, 230], dmg: 12, kb: [300, -520], stun: 0.55 }],
-    fxAt: 0.06, fx: (p, fx) => { fx.slash(p.x + p.facing * 50 * p.k, p.y - 150 * p.k, p.facing, tint(p, { a0: 0.5, a1: -1.5, r: 130 * p.k, width: 28, squash: 0.7 })); fx.ring(p.x + p.facing * 130 * p.k, p.y - 250 * p.k, tint(p, { r1: 80, life: 0.18, width: 8 })); } },
+    fxAt: 0.06, fx: (p, fx) => { fx.slash(p.x + p.facing * 50 * p.fk, p.y - 150 * p.k, p.facing, tint(p, { a0: 0.5, a1: -1.5, r: 130 * p.fk, width: 28, squash: 0.7 })); fx.ring(p.x + p.facing * 130 * p.fk, p.y - 250 * p.k, tint(p, { r1: 80, life: 0.18, width: 8 })); } },
   // ななめ上への突き上げ（空中）。
   adup: { sheet: 'p-attack3', seq: [[0, 4], [0.05, 5]], dur: 0.3, cancel: 0.16, next: 'air', sfx: 'swing2', air: true,
     hits: [{ t0: 0.05, t1: 0.17, box: [0, -300, 200, 240], dmg: 11, kb: [260, -480], stun: 0.5, hop: true }],
-    fxAt: 0.05, fx: (p, fx) => fx.ring(p.x + p.facing * 120 * p.k, p.y - 240 * p.k, tint(p, { r1: 80, life: 0.18, width: 8 })) },
+    fxAt: 0.05, fx: (p, fx) => fx.ring(p.x + p.facing * 120 * p.fk, p.y - 240 * p.k, tint(p, { r1: 80, life: 0.18, width: 8 })) },
   // ななめ下への飛び蹴り（空中）。下＋左右＋攻撃。着地するか当たるまで、決まった向きへ進む（fixed）。
   akick: { sheet: 'p-attack3', seq: [[0, 6], [0.07, 7]], dur: 9, air: true, fixed: true, sfx: 'swing3',
     hits: [{ t0: 0.07, t1: 9, box: [0, -100, 150, 120], dmg: 13, kb: [420, -180], stun: 0.5, bounce: true }] },
@@ -75,15 +76,43 @@ const MOVES = {
   ctshot: { sheet: 'p-move', seq: [[0, 4]], dur: 0.26, cancel: 0.2, fireAt: 0.05, fire: 'tarako', crouch: true },
 };
 
+// キャラごとの技表を作る。もとの技表（MOVES）に、キャラの moves（技ごとの上書き）、melee（威力）、tempo（速さ）を重ねる。
+// 速さを変えるのは打撃の技だけ（弾を撃つ動作と、着地まで続く技は変えない）。
+export function buildMoves(C, S) {
+  const out = {};
+  for (const [id, m] of Object.entries(MOVES)) {
+    const o = (C.moves && C.moves[id]) || {};
+    const mv = { ...m, ...o };
+    if (m.hits) mv.hits = m.hits.map((h, i) => ({ ...h, ...((o.hits && o.hits[i]) || {}) }));
+    if (mv.hits && !mv.fixed && S.tempo !== 1) {
+      const q = 1 / S.tempo;
+      mv.seq = mv.seq.map(([t, ...rest]) => [t * q, ...rest]);
+      mv.dur *= q; mv.cancel *= q;
+      if (mv.fxAt != null) mv.fxAt *= q;
+      if (mv.lungeAt != null) mv.lungeAt *= q;
+      mv.hits = mv.hits.map((h) => ({ ...h, t0: h.t0 * q, t1: h.t1 * q }));
+    }
+    if (mv.hits && S.melee !== 1) mv.hits = mv.hits.map((h) => ({ ...h, dmg: Math.round(h.dmg * S.melee * 10) / 10 }));
+    out[id] = mv;
+  }
+  return out;
+}
+
 export function createPlayer(world, x, y) {
   // 使うキャラは、作った時点で決める（途中で選び直しても、このステージの間は変わらない）
   const C = currentChar(assets);
   const K = C.standH / BASE_STAND_H;
+  // 性能と技表は、キャラごと（characters.js の stats・moves）
+  const S = charStats(C);
+  const MV = buildMoves(C, S);
+  const RUN_C = RUN * S.run, JUMP_C = JUMP * S.jump, DJUMP_C = DJUMP * S.jump;
   // しゃがんだときの、攻撃を受ける範囲の高さ。絵の「しゃがんだ姿 ÷ 立ち姿」の比から出す（キャラごとの絵に合う）。
   const mvSheet = assets.sheet(`${C.key}p-move`), bb = mvSheet && mvSheet.bbox;
   const crouchRatio = bb && bb[0] && bb[4] ? Math.min(0.8, Math.max(0.5, bb[4].h / bb[0].h)) : 0.66;
   const p = {
-    char: C, k: K,
+    char: C, k: K, fk: K * S.reach, stats: S,
+    // atkRects：このコマに出ていた攻撃の当たり（当たりの表示用）
+    atkRects: [],
     x, y, vx: 0, vy: 0, w: C.body.w, h: C.body.h, facing: 1, onGround: false, dropT: 0,
     // ride: 乗っている動く床（play.js が入れる）。springT: ばねで跳ねた直後（ジャンプを離しても上昇を切らない間）。
     ride: null, springT: 0,
@@ -100,7 +129,7 @@ export function createPlayer(world, x, y) {
 
   function setState(s) { p.state = s; p.st = 0; }
   function startMove(id) {
-    const m = MOVES[id];
+    const m = MV[id];
     p.move = m; p.moveId = id; p.moveT = 0; p.state = 'attack'; p.st = 0;
     p.hitSets = m.hits ? m.hits.map(() => new Set()) : [];
     p.fired = false; p.fxDone = false; p.lunged = false; p.hitConfirm = false;
@@ -128,7 +157,7 @@ export function createPlayer(world, x, y) {
   p.heal = (n) => { p.hp = Math.min(p.maxHp, p.hp + n); };
   p.addGauge = (n) => {
     const before = p.gauge;
-    p.gauge = Math.min(GAUGE_MAX, p.gauge + n * save.gaugeRate());
+    p.gauge = Math.min(GAUGE_MAX, p.gauge + n * save.gaugeRate() * S.gauge);
     if (before < GAUGE_MAX && p.gauge >= GAUGE_MAX) { world.app.audio.sfx('gauge_full'); world.fx.text(p.x, p.y - 200 * K, 'ゲージ満タン！', { color: '#ffd84a', size: 24 }); }
   };
   // ばねで跳ね上がる（v は上向きの速さ）。空中で使える回数（二段ジャンプ・空中ダッシュ・空中攻撃）も戻る。
@@ -194,15 +223,16 @@ export function createPlayer(world, x, y) {
       const by = p.y - 118 * K; // 光線の高さ（胸のあたり）
       if (p.specPhase === 0) {
         p.specPhase = 1; a.sfx('special_hit');
-        fx.beam(p.x + p.facing * 70 * K, by, p.facing, { life: 0.75, rgb: C.rgb });
+        fx.beam(p.x + p.facing * 70 * K, by, p.facing, { life: 0.75, rgb: C.rgb, h: S.beam.h - 20 });
         fx.shake(10, 0.7); fx.flash('#fff3c4', 0.5, 0.25);
       }
       p.specTick -= dt;
       if (p.specTick <= 0 && t < 0.85) {
         p.specTick = 0.07;
         const bx = p.facing > 0 ? p.x + 40 : p.x - 40 - 1400;
-        world.hitEnemies({ x: bx, y: by - 72, w: 1400, h: 150 }, { dmg: 8, kb: [220, -60], stun: 0.4, special: true, heavy: true, dir: p.facing }, null);
-        world.clearEnemyShots({ x: bx, y: by - 72, w: 1400, h: 150 });
+        const bh = S.beam.h; // 当たりの高さはキャラごと
+        world.hitEnemies({ x: bx, y: by - bh * 0.48, w: 1400, h: bh }, { dmg: S.beam.dmg, kb: [220, -60], stun: 0.4, special: true, heavy: true, dir: p.facing }, null);
+        world.clearEnemyShots({ x: bx, y: by - bh * 0.48, w: 1400, h: bh });
         world.breakTiles({ x: p.facing > 0 ? p.x + 40 : p.x - 40 - 900, y: by - 62, w: 900, h: 120 });
         // 光線に乗って流れる飾り。字を持つキャラは字、'notes' のキャラは音符。
         const fxX = p.x + p.facing * (120 + Math.random() * 300), fxY = by + (Math.random() - 0.5) * 50;
@@ -217,13 +247,13 @@ export function createPlayer(world, x, y) {
       p.sheet = 'p-special'; p.frame = 4;
       if (p.specPhase === 0 && t >= 0.12) {
         p.specPhase = 1; a.sfx('special_hit'); fx.shake(12, 0.5); fx.flash('#fff3c4', 0.45, 0.25);
-        const targets = world.enemies.filter((e) => !e.dead && Math.abs(e.x - p.x) < 760 && Math.abs(e.y - p.y) < 420)
-          .sort((u, v) => Math.abs(u.x - p.x) - Math.abs(v.x - p.x)).slice(0, 8);
+        const targets = world.enemies.filter((e) => !e.dead && Math.abs(e.x - p.x) < S.pillar.reach && Math.abs(e.y - p.y) < 420)
+          .sort((u, v) => Math.abs(u.x - p.x) - Math.abs(v.x - p.x)).slice(0, S.pillar.max);
         const xs = targets.map((e) => e.x);
         for (const off of [-240, -120, 120, 240]) if (xs.length < 5) xs.push(p.x + off);
         for (const x of xs) {
           fx.pillar(x, p.y + 40, { rgb: C.rgb, core: C.core, cross: C.fx.pillarCross });
-          world.hitEnemies({ x: x - 70, y: p.y - 600, w: 140, h: 700 }, { dmg: 42, kb: [0, -1050], stun: 1.1, special: true, heavy: true, launcher: true, dir: p.facing }, null);
+          world.hitEnemies({ x: x - 70, y: p.y - 600, w: 140, h: 700 }, { dmg: S.pillar.dmg, kb: [0, -1050], stun: 1.1, special: true, heavy: true, launcher: true, dir: p.facing }, null);
         }
       }
       if (t >= 0.7) { p.spec = null; p.inv = 0.3; setState(p.onGround ? 'idle' : 'fall'); }
@@ -251,6 +281,7 @@ export function createPlayer(world, x, y) {
   p.update = (dt, input) => {
     const fx = world.fx, audio = world.app.audio;
     p.st += dt; p.animT += dt;
+    p.atkRects.length = 0;
     if (p.inv > 0) p.inv -= dt;
     if (p.dashCd > 0) p.dashCd -= dt;
     if (p.shotCd > 0) p.shotCd -= dt;
@@ -317,7 +348,7 @@ export function createPlayer(world, x, y) {
       world.moveBody(p, dt);
       p.sheet = 'p-move'; p.frame = 5;
       // ダッシュは攻撃・ジャンプで中断できる
-      if (p.dashT <= 0 || (p.bufAtk > 0 && p.st > 0.08) || (p.bufJump > 0 && p.st > 0.06)) { p.vx = p.facing * RUN; setState(p.onGround ? 'idle' : 'fall'); }
+      if (p.dashT <= 0 || (p.bufAtk > 0 && p.st > 0.08) || (p.bufJump > 0 && p.st > 0.06)) { p.vx = p.facing * RUN_C; setState(p.onGround ? 'idle' : 'fall'); }
       else return;
     }
 
@@ -330,7 +361,7 @@ export function createPlayer(world, x, y) {
     if (p.bufAtk > 0) {
       const dir = mAtk ? null : directional(input, ax);
       const diag = dir === 'dup' || dir === 'adup' || dir === 'akick'; // 連撃の途中からでも出せるのは、ななめの技だけ
-      if (m && m.next && p.moveT >= m.cancel && (diag || !m.needNext || save.skill(m.needNext)) && !(m.air && (p.onGround || (p.airAtk >= 3 && dir !== 'akick')))) {
+      if (m && m.next && p.moveT >= m.cancel && (diag || !m.needNext || save.skill(m.needNext)) && !(m.air && (p.onGround || (p.airAtk >= S.airAtk && dir !== 'akick')))) {
         if (atkX) p.facing = atkX;
         if (m.air && dir !== 'akick') p.airAtk += 1;
         startMove(diag ? dir : m.next); p.bufAtk = 0;
@@ -338,7 +369,7 @@ export function createPlayer(world, x, y) {
         if (atkX) p.facing = atkX;
         if (p.onGround) startMove(dir || 'a1');
         else if (dir === 'akick' || dir === 'dive') startMove(dir);
-        else if (p.airAtk < 3) { p.airAtk += 1; startMove(dir || 'air'); }
+        else if (p.airAtk < S.airAtk) { p.airAtk += 1; startMove(dir || 'air'); }
         p.bufAtk = 0;
       }
     }
@@ -355,7 +386,7 @@ export function createPlayer(world, x, y) {
       // 地上での「下」は床に当たるだけなので、ねらいには使わない。
       const aimY = mShot ? (mShot.y < 0 ? -1 : (mShot.y > 0 && !p.onGround ? 1 : 0)) : (input.down('up') ? -1 : (input.down('down') && !p.onGround ? 1 : 0));
       p.shotAim = aimY ? { y: aimY, diag: !!shotX } : null;
-      p.shotCd = 0.3;
+      p.shotCd = p.move && p.move.fire === 'tarako' ? S.tarako.cd : S.nen.cd;
     }
 
     // --- 横移動 ---
@@ -365,7 +396,7 @@ export function createPlayer(world, x, y) {
       p.vx *= slip ? 0.985 : 0.86; // 地上の攻撃中は踏み込みの勢いだけ
     } else if (!(p.move && p.move.fixed)) {
       const acc = p.onGround ? (slip ? ACC_SLIP : ACC_G) : ACC_A;
-      const target = ax * RUN * (p.move && p.move.crouch ? 0 : p.move && p.move.fire && p.onGround ? 0.35 : 1);
+      const target = ax * RUN_C * (p.move && p.move.crouch ? 0 : p.move && p.move.fire && p.onGround ? 0.35 : 1);
       if (p.vx < target) p.vx = Math.min(target, p.vx + acc * dt); else if (p.vx > target) p.vx = Math.max(target, p.vx - acc * dt);
       if (ax && !p.move) p.facing = ax;
     }
@@ -375,11 +406,11 @@ export function createPlayer(world, x, y) {
     if (p.bufJump > 0 && canCancel && !(p.move && p.move.fixed)) {
       if (input.down('down') && p.onGround && world.onOneWay(p)) { p.dropT = 0.22; p.bufJump = 0; p.onGround = false; }
       else if (p.onGround || p.coyote > 0) {
-        p.vy = -JUMP; p.onGround = false; p.coyote = 0; p.bufJump = 0; p.squash = 1.18;
+        p.vy = -JUMP_C; p.onGround = false; p.coyote = 0; p.bufJump = 0; p.squash = 1.18;
         if (p.move) { p.move = null; p.moveId = ''; }
         setState('jump'); audio.sfx('jump');
       } else if (save.skill('doubleJump') && p.jumps < 1) {
-        p.jumps += 1; p.vy = -DJUMP; p.bufJump = 0; p.squash = 1.15;
+        p.jumps += 1; p.vy = -DJUMP_C; p.bufJump = 0; p.squash = 1.15;
         if (p.move) { p.move = null; p.moveId = ''; }
         setState('jump'); audio.sfx('doublejump'); fx.ring(p.x, p.y, tint(p, { r1: 70, life: 0.25, width: 6 }));
       }
@@ -421,10 +452,11 @@ export function createPlayer(world, x, y) {
       if (mv.hits) {
         mv.hits.forEach((h, i) => {
           if (p.moveT < h.t0 || p.moveT > h.t1) return;
-          // 当たりの箱は、背丈の比で伸び縮みする（背の高いキャラは届く範囲も広い）
-          const b0 = h.box[0] * K, b1 = h.box[1] * K, b2 = h.box[2] * K, b3 = h.box[3] * K;
+          // 当たりの箱は、背丈の比で伸び縮みする（背の高いキャラは届く範囲も広い）。横は、キャラの届く距離（reach）も掛かる。
+          const b0 = h.box[0] * p.fk, b1 = h.box[1] * K, b2 = h.box[2] * p.fk, b3 = h.box[3] * K;
           const bx = p.facing > 0 ? p.x + b0 : p.x - b0 - b2;
           const rect = { x: bx, y: p.y + b1, w: b2, h: b3 };
+          p.atkRects.push(rect);
           const n = world.hitEnemies(rect, { ...h, dir: p.facing }, p.hitSets[i]);
           world.hitShots(rect);
           world.breakTiles(rect);

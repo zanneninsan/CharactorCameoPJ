@@ -23,6 +23,22 @@ const ITEM_FRAME = { ramen: 0, drink: 1, tea: 2, tarako: 3, coin: 4, kiku: 5 };
 const GEYSER_H = T * 3;
 // スイッチの高さ（当たりの上端）。立ったまま撃った弾（足もとから124の高さ）が当たるよう、胸の高さまである。
 const SWITCH_H = 120;
+// 当たりの表示（調整用）。URL に ?box を付けるか、コンソールで window.__boxes = true。
+// 青＝地形との当たり、緑＝攻撃を受ける範囲、赤＝自機の攻撃と弾、黄＝敵が攻撃を受ける範囲。
+const SHOW_BOXES = typeof location !== 'undefined' && /[?&]box\b/.test(location.search);
+function drawBoxes(g, w) {
+  const p = w.player;
+  g.save(); g.lineWidth = 2;
+  g.strokeStyle = '#4aa8ff'; g.strokeRect(p.x - p.w / 2, p.y - p.h, p.w, p.h);
+  const ph = p.crouch ? p.crouchH : p.h;
+  g.strokeStyle = '#5dff8a'; g.strokeRect(p.x - p.w / 2 + 3, p.y - ph + 3, p.w - 6, ph - 6);
+  g.strokeStyle = '#ff4a4a'; g.fillStyle = 'rgba(255,74,74,0.18)';
+  for (const r of p.atkRects) { g.fillRect(r.x, r.y, r.w, r.h); g.strokeRect(r.x, r.y, r.w, r.h); }
+  for (const s of w.shots) g.strokeRect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
+  g.strokeStyle = '#ffe24a';
+  for (const e of w.enemies) { if (e.dead) continue; const b = e.box(); g.strokeRect(b.x, b.y, b.w, b.h); }
+  g.restore();
+}
 // 連撃の合いの手・弾の見た目・クリアの字・顔アイコンは、キャラごと（src/characters.js）。
 
 export function createPlayScene(app) {
@@ -184,11 +200,13 @@ export function createPlayScene(app) {
     w.firePlayerShot = (kind, x, y, dir, aim) => {
       // 進む向きの角度（右向きを基準に、上がマイナス）。左向きは最後に横だけ裏返す。
       const base = !aim ? 0 : aim.y * (aim.diag ? Math.PI / 4 : Math.PI / 2);
+      // 弾の威力・速さ・大きさはキャラごと（characters.js の stats）
+      const st = w.player.stats[kind === 'tarako' ? 'tarako' : 'nen'];
       if (kind === 'tarako') {
-        for (const a of [-0.13, 0, 0.13]) w.shots.push({ kind, x, y, vx: dir * 840 * Math.cos(base + a), vy: 840 * Math.sin(base + a), dmg: 13, pierce: 2, life: 0.8, r: 14, dir, set: new Set(), rot: 0 });
+        for (const a of [-0.13, 0, 0.13]) w.shots.push({ kind, x, y, vx: dir * st.speed * Math.cos(base + a), vy: st.speed * Math.sin(base + a), dmg: st.dmg, pierce: st.pierce, life: st.life, r: st.r, dir, set: new Set(), rot: 0 });
         fx.spark(x, y, w.player.char.fx.shot2Color, 6, 260);
       } else {
-        w.shots.push({ kind, x, y, vx: dir * 980 * Math.cos(base), vy: 980 * Math.sin(base), dmg: 7, pierce: 0, life: 0.65, r: 16, dir, set: new Set(), rot: 0 });
+        w.shots.push({ kind, x, y, vx: dir * st.speed * Math.cos(base), vy: st.speed * Math.sin(base), dmg: st.dmg, pierce: st.pierce, life: st.life, r: st.r, dir, set: new Set(), rot: 0 });
         fx.ring(x, y, { r1: 44, life: 0.15, width: 5, ...(w.player.char.color ? { color: w.player.char.color } : {}) });
       }
     };
@@ -640,10 +658,11 @@ export function createPlayScene(app) {
     }
     for (const e of w.enemies) e.draw(g);
     p.draw(g);
+    if (SHOW_BOXES || window.__boxes) drawBoxes(g, w);
     // 弾
     for (const s of w.shots) {
       g.save(); g.translate(s.x, s.y);
-      // 弾の見た目はキャラごと（中身＝威力・貫通は kind で決まり、全キャラ共通）
+      // 弾の見た目はキャラごと
       const skin = s.kind === 'tarako' ? p.char.fx.shot2 : p.char.fx.shot1;
       if (skin === 'note' || skin === 'chord') {
         const col = s.kind === 'tarako' ? p.char.fx.shot2Color : p.char.fx.shot1Color;
