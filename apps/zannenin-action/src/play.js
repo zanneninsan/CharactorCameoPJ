@@ -180,7 +180,7 @@ export function createPlayScene(app) {
     };
     w.hitShots = (rect) => {
       for (const s of w.eshots) {
-        if (s.dead || (s.kind !== 'ink' && s.kind !== 'needle' && s.kind !== 'bubble')) continue;
+        if (s.dead || (s.kind !== 'ink' && s.kind !== 'needle' && s.kind !== 'bubble' && s.kind !== 'orb')) continue;
         if (s.x > rect.x - s.r && s.x < rect.x + rect.w + s.r && s.y > rect.y - s.r && s.y < rect.y + rect.h + s.r) { s.dead = true; fx.spark(s.x, s.y, '#8fa8ff', 8); fx.debris(s.x, s.y, '#1a1f4a', 5); w.player.addGauge(3); app.audio.sfx('hit1', { vol: 0.6 }); }
       }
     };
@@ -311,6 +311,9 @@ export function createPlayScene(app) {
     // 生き残り戦：敵を波ごとに出す。wave：いまの波、wait：次の波までの秒、banner：「第N波」を出す残り秒
     w.survival = p.from === 'survival' ? { wave: 0, wait: 2.4, banner: 0, floorY: start.y } : null;
     w.bgmBack = 0;
+    // まっくら（大あんこう）：{ t, dur }。提灯と自機のまわりしか見えない。
+    w.dark = null;
+    w.setDark = (dur) => { w.dark = { t: 0, dur }; };
     w.dmgScale = 1; // 敵から受ける傷の倍率（生き残り戦で、波が進むと上がる）
     w.player = createPlayer(w, start.x, start.y);
     w.player.gauge = 100;
@@ -391,6 +394,12 @@ export function createPlayScene(app) {
         if (sv.wait <= 0) { sv.wave += 1; sv.wait = 2.0; sv.banner = 1.8; spawnWave(sv.wave); }
       }
     }
+    if (w.dark) {
+      w.dark.t += dt;
+      // 明かりを消したボスがいなくなったら、すぐ明るくする
+      if (!w.enemies.some((e) => e.lamp && !e.dead)) w.dark.dur = Math.min(w.dark.dur, w.dark.t + 0.6);
+      if (w.dark.t >= w.dark.dur) w.dark = null;
+    }
     // ボスを倒したあと、まだ先にボスがいるとき（ボス連戦）：少しして、舞台の曲へ戻す
     if (w.bgmBack > 0) { w.bgmBack -= dt; if (w.bgmBack <= 0 && !(w.boss && w.boss.awake && !w.boss.dead)) app.audio.bgm(params.bgm || THEMES[level.theme].bgm); }
     // 修行場：ゲージが自然にたまり、敵が全滅したら湧き直す
@@ -401,7 +410,7 @@ export function createPlayScene(app) {
         if (w.trainT > 1.2) {
           w.trainT = 0;
           for (const e of level.ents) {
-            if (ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy' && e.t !== 'boss' && e.t !== 'boss2' && e.t !== 'boss3') w.spawnFromEnt(e);
+            if (ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy' && !e.t.startsWith('boss')) w.spawnFromEnt(e);
           }
           for (const e of w.enemies) fx.ring(e.x, e.y - e.h / 2, { r1: 120, life: 0.4 });
         }
@@ -433,7 +442,7 @@ export function createPlayScene(app) {
         if (Math.random() < 0.4) fx.debris(s.x, s.y, '#6a4a9a', 1, 200);
       } else {
         // 飛ぶ弾（墨・トゲ・泡）。壁か自機に当たると消える。泡は、ゆらゆら漂う。
-        const col = s.kind === 'needle' ? '#f4f0e0' : (s.kind === 'bubble' ? '#bfe8ff' : '#1a1f4a');
+        const col = s.kind === 'needle' ? '#f4f0e0' : (s.kind === 'bubble' || s.kind === 'jet' ? '#bfe8ff' : (s.kind === 'orb' ? '#ffe9a0' : '#1a1f4a'));
         if (s.kind === 'bubble') s.y += Math.sin(s.t * 4 + (s.ph || 0)) * 46 * dt;
         if (w.shotSolid(Math.floor(s.x / T), Math.floor(s.y / T))) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
         if (!s.dead && w.hitPlayer({ x: s.x - s.r * 0.7, y: s.y - s.r * 0.7, w: s.r * 1.4, h: s.r * 1.4 }, s.dmg, s.x - s.vx)) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
@@ -604,6 +613,7 @@ export function createPlayScene(app) {
     if (n >= 3) pool.push('squid', 'crab', 'star');
     if (n >= 5) pool.push('snail', 'jelly', 'urchin');
     if (n >= 7) pool.push('flyfish', 'puffer');
+    if (n >= 9) pool.push('seahorse', 'clione');
     const list = [];
     const count = Math.min(3 + Math.floor(n * 0.7), 12);
     for (let i = 0; i < count; i += 1) list.push(pool[Math.floor(Math.random() * pool.length)]);
@@ -614,7 +624,7 @@ export function createPlayScene(app) {
     list.forEach((t, i) => {
       let x = x0;
       for (let k = 0; k < 8; k += 1) { x = x0 + Math.random() * (x1 - x0); if (Math.abs(x - p.x) > 260) break; }
-      const flying = t === 'squid' || t === 'jelly' || t === 'flyfish' || t === 'puffer';
+      const flying = t === 'squid' || t === 'jelly' || t === 'flyfish' || t === 'puffer' || t === 'seahorse' || t === 'clione';
       // 飛ぶ敵は、その場に現れる。歩く敵は、画面の上から降ってくる。
       const e = w.spawnEnemy(t, x, flying ? w.survival.floorY : w.camY - 60 - i * 44);
       if (!e) return;
@@ -637,6 +647,31 @@ export function createPlayScene(app) {
     };
     const rec = recordSurvival(stats);
     app.go('result', { stats, rec, from: 'survival', onExit: params.onExit, retry: () => app.go('play', params) });
+  }
+
+  // まっくら：画面を暗くして、提灯・光の玉・自機のまわりだけ、丸く抜く。
+  let darkCv = null;
+  function drawDark(g, w) {
+    const d = w.dark;
+    if (!d) return;
+    const a = Math.max(0, Math.min(1, d.t / 0.5, (d.dur - d.t) / 0.6));
+    if (a <= 0) return;
+    if (!darkCv) { darkCv = document.createElement('canvas'); darkCv.width = W; darkCv.height = H; }
+    const c = darkCv.getContext('2d');
+    c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H);
+    c.fillStyle = 'rgba(3,5,16,0.95)'; c.fillRect(0, 0, W, H);
+    c.globalCompositeOperation = 'destination-out';
+    const hole = (wx, wy, r) => {
+      const x = (wx - w.camX) * Z, y = (wy - w.camY) * Z;
+      const gr = c.createRadialGradient(x, y, r * 0.25, x, y, r);
+      gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = gr; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    };
+    const p = w.player;
+    hole(p.x, p.y - p.h * 0.5, 230);
+    for (const e of w.enemies) if (e.lamp && !e.dead) hole(e.lamp.x, e.lamp.y, 330);
+    for (const s of w.eshots) if (s.kind === 'orb') hole(s.x, s.y, 90);
+    g.save(); g.globalAlpha = a; g.drawImage(darkCv, 0, 0); g.restore();
   }
 
   function finish() {
@@ -768,6 +803,19 @@ export function createPlayScene(app) {
         g.beginPath(); g.arc(0, 0, s.r, 0, Math.PI * 2); g.fill(); g.stroke();
         g.fillStyle = 'rgba(255,255,255,0.88)'; g.beginPath(); g.ellipse(-s.r * 0.36, -s.r * 0.4, s.r * 0.27, s.r * 0.15, -0.6, 0, Math.PI * 2); g.fill();
         g.restore();
+      } else if (s.kind === 'jet') {
+        // 水でっぽう：横に長い水のすじ
+        g.save(); g.translate(s.x, s.y); g.scale(Math.sign(s.vx) || 1, 1);
+        g.fillStyle = 'rgba(150,215,255,0.5)'; g.beginPath(); g.ellipse(-30, 0, 50, s.r * 0.8, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(240,252,255,0.95)'; g.beginPath(); g.ellipse(0, 0, 22, s.r * 0.55, 0, 0, Math.PI * 2); g.fill();
+        g.restore();
+      } else if (s.kind === 'orb') {
+        // 提灯の光の玉
+        g.save(); g.globalCompositeOperation = 'lighter';
+        const gr = g.createRadialGradient(s.x, s.y, 2, s.x, s.y, s.r * 2.4);
+        gr.addColorStop(0, 'rgba(255,250,210,1)'); gr.addColorStop(0.4, 'rgba(255,226,120,0.75)'); gr.addColorStop(1, 'rgba(255,200,80,0)');
+        g.fillStyle = gr; g.beginPath(); g.arc(s.x, s.y, s.r * 2.4, 0, Math.PI * 2); g.fill();
+        g.restore();
       } else if (s.kind === 'ink') {
         const sh = assets.sheet('e-squid');
         if (sh && sh.n >= 7) { g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx) + Math.PI); drawFrame(g, 'e-squid', 6, 0, s.r, (s.r * 2.6) / sh.bbox[6].h); g.restore(); }
@@ -781,6 +829,7 @@ export function createPlayScene(app) {
     }
     fx.drawWorld(g);
     g.restore();
+    drawDark(g, w);
 
     w.danmaku.draw(g);
     // 立て札の吹き出しは、弾幕コメントより手前に描く（説明がコメントで読めなくならないように）
