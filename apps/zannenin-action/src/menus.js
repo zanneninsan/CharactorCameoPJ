@@ -8,7 +8,7 @@ import { createMenu } from './ui.js';
 import { save, SKILLS, DIFFS } from './save.js';
 import { MEDALS, RANK_COLOR, medalCount, checkMedals, DEX, dexCount, sealsOf, sealCount, SEAL_TOTAL } from './records.js';
 import { drawSealPip } from './seals.js';
-import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel } from './levels.js';
+import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { drawControls } from './play.js';
 import { mouseOpt, MOUSE_CAPABLE } from './input.js';
@@ -83,7 +83,7 @@ export function createTitleScene(app) {
   function build() {
     const items = [
       { label: 'ものがたり', onPick: () => app.go('select') },
-      { label: 'うでだめし', sub: 'ボス連戦・生き残り戦', onPick: () => app.go('challenge') },
+      { label: 'うでだめし', sub: '日替わり・ボス連戦 ほか', onPick: () => app.go('challenge') },
       // 自機が2体以上いるときだけ出す
       ...(CHARACTERS.length > 1 ? [{ label: 'キャラクター', sub: currentChar(assets).name, onPick: () => app.go('chars') }] : []),
       { label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop') },
@@ -522,15 +522,22 @@ export function createChallengeScene(app) {
   const NOTES = [
     '4体のボスと、順に戦う。あいだの通路で回復できる。\nランクと最速が残る。',
     'ゴールの無い広場で、敵の波をしのぐ。やられた所で終わり。\n波が進むと、数と種類が増える。進んだ波の数が残る。',
+    'その日だけのステージ。日付が変わると、形も敵も入れ替わる。\nきょうのランクと最速が残る。',
+    '入るたびに形が変わるステージ。記録は残らない。\n「もう一度」なら、同じ形でやり直せる。',
     '',
   ];
   return {
     enter() {
       const br = save.data.best.rush, bs = save.data.best.survival;
+      // 日替わりの道：きょうの種の記録だけを見せる（前の日の記録は、きょう終えたときに入れ替わる）
+      const now = new Date(), seed = dailySeed(now), days = save.data.total.daily || 0;
+      const bd = save.data.best.daily && save.data.best.daily.seed === seed ? save.data.best.daily : null;
       const back = () => app.go('challenge');
       const items = [
         { label: 'ボス連戦', sub: br ? `${br.rank ? `ランク${br.rank}　` : ''}${fmtTime(br.time)}` : 'まだ', onPick: () => app.go('play', { level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: back }) },
         { label: '生き残り戦', sub: bs && bs.wave ? `最高 第${bs.wave}波` : 'まだ', onPick: () => app.go('play', { level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: back }) },
+        { label: '日替わりの道', sub: bd ? `きょう　${bd.rank ? `ランク${bd.rank}　` : ''}${fmtTime(bd.time)}` : `きょうは まだ${days ? `（これまで ${days}日）` : ''}`, onPick: () => app.go('play', { level: dailyLevel(now), from: 'challenge', stageId: 'daily', seed, onExit: back }) },
+        { label: '気まぐれの道', sub: '入るたびに変わる', onPick: () => app.go('play', { level: randomLevel(Math.floor(Math.random() * 2147483647)), from: 'challenge', onExit: back }) },
         { label: 'もどる', onPick: () => app.go('title') },
       ];
       menu = createMenu(app, items, { x: 90, y: 150, w: 720, lineH: 58, onCancel: () => app.go('title') });
@@ -543,7 +550,7 @@ export function createChallengeScene(app) {
       heading(g, 'うでだめし', `難しさ ${save.diff().name}　レベル ${save.data.lv}`);
       menu.draw(g);
       g.fillStyle = '#fff3c4'; g.font = `700 19px ${BODY}`; g.textAlign = 'left';
-      (NOTES[menu.index] || '').split('\n').forEach((ln, i) => g.fillText(ln, 96, 372 + i * 30));
+      (NOTES[menu.index] || '').split('\n').forEach((ln, i) => g.fillText(ln, 96, 488 + i * 30));
       const C = currentChar(assets);
       drawFrame(g, `${C.key}p-special`, 7, 1040, 660, playerScale('p-special', C) * 2.4 * menuFit(C));
     },
