@@ -89,11 +89,17 @@ export function createTitleScene(app) {
   function buildPort(msg = '', at = 0) {
     const back = () => { buildSettings(); menu.index = menu.items.findIndex((i) => i.label === '記録の引っこし'); };
     const ask = (text, value) => { let r = null; try { r = window.prompt(text, value); } catch { r = null; } window.dispatchEvent(new Event('blur')); return r; };
-    // 記録が入れかわったあと：題名の札を数え直し、使うキャラの絵を読んでおく
+    // 記録が入れかわったあと：題名の札を数え直す。使うキャラの絵がまだ無いとき（そのキャラを使ったことのない
+    // ブラウザへ移したとき）は、読み終わるまでこの画面から出さない。絵が無いまま話を始めると、その話のあいだ
+    // 残念院さんに固定されるため（currentChar は、絵がそろっていないキャラを残念院さんとして扱う）。
     const swapped = (m, label) => {
       comp = completion(); goal = nextGoal();
-      assets.loadChar(charById(save.data.char).key);
-      buildPort(m, label);
+      const key = charById(save.data.char).key;
+      if (assets.charReady(key)) { buildPort(m, label); return; }
+      const wait = createMenu(app, [{ label: 'キャラクターの絵を読み込んでいる…', disabled: true }], { x: 90, y: 318, w: 430, lineH: 49 });
+      menu = wait;
+      // 読めなかったとき（回線が切れたなど）は、起動のときと同じく残念院さんで遊べる。キャラクターの画面を開くと、もう一度読みにいく。
+      assets.loadChar(key).then((ok) => { if (menu === wait) buildPort(ok ? m : '絵は読めず', label); });
     };
     const items = [
       { label: '記録を書き出す', sub: 'コピーする', onPick: (it) => {
