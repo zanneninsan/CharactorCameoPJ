@@ -544,17 +544,26 @@ function buildRandom(seed, name) {
       if (tier() >= 1 && r() < 0.6) b.ent(pick(GEN_BIG), -Math.floor(n / 2));
       b.plat(-n + 2, 3, 4).coins(-n + 2, 4, 4).ent(pick(['ramen', 'tarako', 'drink']), -2, 1);
     },
+    // ここから3つは 2026-12-21 に追加（ものがたりで使っている形から。部品を足すと、同じ種でも前とは違う道になる）
+    // 屋根つきの通り：頭の上がふさがっていて、跳びこえにくい。半分は、すべる床
+    arcade() { const n = int(12, 15); b.ground(n, r() < 0.5 ? '~' : '#').plat(-n + 1, 5, n - 2, '#'); foe(-n + 3); b.ent('star', -Math.floor(n / 2)); foe(-3); if (r() < 0.6) b.coins(-n + 4, 1, 3); },
+    // トゲの上を、崩れる足場で渡る
+    spikeBridge() { b.ground(10).spikes(-9, 8).plat(-9, 2, 2, 'C').plat(-6, 3, 2, 'C').plat(-3, 2, 2, 'C').coins(-6, 4, 2); b.ground(4); foe(-2); },
+    // 縦のリフトで高台へ上がり、先で下りる（地面が低い所でだけ使う）
+    ledge() { b.gap(3).lift(-3, 0, 4, true).up(4).ground(int(8, 10)); foe(-5); if (r() < 0.6) b.coins(-7, 1, 3); if (r() < 0.4) b.ent('chest', -3); b.down(4).ground(4); },
   };
   const EASY = ['flat', 'pit', 'stepsUp', 'stepsDown', 'crates', 'tower', 'spikes'];
-  const ALL = [...EASY, 'stones', 'lift', 'spring', 'crumble', 'slick', 'geysers', 'arena'];
+  const ALL = [...EASY, 'stones', 'lift', 'spring', 'crumble', 'slick', 'geysers', 'arena', 'arcade', 'spikeBridge', 'ledge'];
   b.ent('start', 2).ground(8).coins(-4, 1, 3);
   let prev = '';
   for (k = 0; k < N; k += 1) {
     // 中間の鐘：およそ35列ごと
     if (b.cur - lastCp > 34) { b.ground(4).ent('checkpoint', -2); if (r() < 0.5) b.ent('ramen', -1, 1); lastCp = b.cur; }
     let id = k === N - 1 ? 'arena' : pick(k < 2 ? EASY : ALL);
-    for (let t = 0; t < 6 && (id === prev || (id === 'stepsUp' && b.gy <= 9) || (id === 'stepsDown' && b.gy >= 12)); t += 1) id = pick(k < 2 ? EASY : ALL);
-    if ((id === 'stepsUp' && b.gy <= 9) || (id === 'stepsDown' && b.gy >= 12)) id = 'flat';
+    // 使えない所：上がりすぎ・下がりすぎになる段、地面が高い所での高台（4マス上がるので、天井に近くなりすぎる）
+    const unfit = () => (id === 'stepsUp' && b.gy <= 9) || (id === 'stepsDown' && b.gy >= 12) || (id === 'ledge' && b.gy < 11);
+    for (let t = 0; t < 6 && (id === prev || unfit()); t += 1) id = pick(k < 2 ? EASY : ALL);
+    if (unfit()) id = 'flat';
     SEG[id]();
     prev = id;
   }
