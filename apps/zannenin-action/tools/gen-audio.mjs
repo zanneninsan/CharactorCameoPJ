@@ -36,6 +36,23 @@ const SFX = [
   ['tarako', 0.5, 'comical squirt pop, toy squeeze tube shooting a blob'],
   ['shot', 0.5, 'small magical energy bullet firing, light zap with sparkle'],
   ['guard', 0.5, 'metallic clink of an attack bouncing off hard armor'],
+  // 2026-12-21 追加（しかけ・敵・結果画面）
+  ['spring', 0.6, 'cartoon metal spring boing, bouncy launch, single short twang'],
+  ['switch', 0.8, 'heavy stone lever clunk followed by a short iron chain rattle, dungeon gate mechanism'],
+  ['crumble', 0.9, 'stone floor cracking and crumbling into small rocks, short'],
+  ['geyser', 0.9, 'pressurized wet jet burst, thick liquid spraying upward with a hiss, short'],
+  ['snip', 0.5, 'big crab claw snapping shut, sharp hard clack, single'],
+  ['puff', 0.6, 'cartoon pufferfish inflating fast with a rubbery stretch and pop'],
+  ['bite', 0.5, 'quick wet chomp bite of a small sea creature, single'],
+  ['cannon', 0.6, 'small muffled cannon pop firing a wet blob, comical, single'],
+  ['zip', 0.5, 'very fast sharp whoosh of a small fish darting through the air, single'],
+  ['bubble', 0.7, 'cluster of soft watery bubbles blub blub, cartoon, short'],
+  ['slam', 0.9, 'giant heavy claw slamming the ground, deep boom with cracking stone'],
+  ['whirl', 0.7, 'fast spinning whirr of a small object rolling, cartoon, short'],
+  ['prick', 0.5, 'sharp spiky prick sting, quick high metallic ping, single'],
+  ['rank', 0.9, 'big taiko drum hit with a bright shimmering chime, result stamp impact'],
+  ['medal', 1.3, 'short bright reward jingle, small bells and harp gliss, achievement unlocked'],
+  ['wave', 1.2, 'single deep temple gong hit with a short ring, round start'],
 ];
 // [名前, 秒, 指示]
 const BGM = [
@@ -46,6 +63,8 @@ const BGM = [
   ['boss', 96, 'Intense boss battle music for an action game. Fast symphonic metal with pipe organ, choir stabs, double-kick drums and shredding guitar riffs, 170 bpm, minor key, urgent and heroic. Instrumental only, no vocals, seamless loop.'],
   ['shop', 64, 'Relaxed cozy cafe bossa nova for a game shop menu. Nylon guitar, soft harpsichord, brushed drums and upright bass, light and playful, 100 bpm. Instrumental only, no vocals, seamless loop.'],
   ['result', 48, 'Warm triumphant yet calm stage-clear results screen music for an anime action game. Gentle pipe organ chords, harpsichord arpeggios, soft bells and light strings, satisfied and peaceful mood in a major key, 96 bpm. Instrumental only, no vocals, seamless loop.'],
+  ['harbor', 96, 'Breezy energetic morning seaside action game stage music at a small fishing harbor at dawn. Bright ska-flavored jazz fusion: upstroke guitar, punchy brass section, marimba and steel pan melody, walking slap bass, lively drums, 148 bpm, major key with a touch of adventure. Instrumental only, no vocals, seamless loop.'],
+  ['survival', 90, 'Relentless high-energy arena battle music for an endless wave survival mode in an anime action game. Driving taiko drums, fast harpsichord and pipe organ ostinato, electric guitar power chords, rising tension, 160 bpm, minor key. Instrumental only, no vocals, seamless loop.'],
   ['editor', 80,'Calm unobtrusive lo-fi background music for a level editor. Soft electric piano, gentle beat, warm bass, minimal melody, 90 bpm. Instrumental only, no vocals, seamless loop.'],
 ];
 

@@ -41,7 +41,7 @@ export function createEnemy(world, type, x, y) {
   if (!def) return null;
   const e = {
     type: def.base || type, variant: type, def, x, y, vx: 0, vy: 0, w: def.w, h: def.h, facing: -1, onGround: false,
-    hp: def.hp, maxHp: def.hp, state: 'idle', st: 0, animT: Math.random() * 3,
+    hp: Math.round(def.hp * ((world.diff && world.diff.hp) || 1)), maxHp: Math.round(def.hp * ((world.diff && world.diff.hp) || 1)), state: 'idle', st: 0, animT: Math.random() * 3,
     stun: 0, flash: 0, dead: false, deadT: 0, guard: false, frame: 0, t0: Math.random() * 2,
     homeX: x, homeY: y, timer: 0.5 + Math.random(), pattern: 0, dizzy: 0, hitstunAcc: 0,
     isBoss: !!def.boss, fly: !!def.fly, fixed: !!def.fixed, scale: scaleOf(def), squash: 1,

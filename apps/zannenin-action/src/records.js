@@ -1,0 +1,89 @@
+// 評価（ランク）と称号。名前・条件・点の配分はすべて仮。
+import { save, SKILLS } from './save.js';
+import { STAGES } from './levels.js';
+
+export const RANK_ORDER = ['C', 'B', 'A', 'S'];
+export const RANK_COLOR = { S: '#ffd84a', A: '#ff7a6b', B: '#7ecbff', C: '#c9c2b0' };
+export const rankValue = (r) => RANK_ORDER.indexOf(r);
+export const betterRank = (a, b) => (rankValue(a) >= rankValue(b) ? a : b);
+
+// めやすの時間（秒）。ステージの横幅と、ボスの数から決める。
+export function parTime(level, bossCount = 0) {
+  return Math.round(30 + level.w * 0.6 + bossCount * 45);
+}
+
+// 100点満点の内訳：受けた傷 40、やられた回数 20、最大連撃 20、時間 20。
+export function rankOf(stats, maxHp) {
+  const hurt = Math.max(0, Math.min(1, 1 - (stats.dmg / Math.max(1, maxHp)) / 1.2)) * 40;
+  const lives = stats.deaths <= 0 ? 20 : (stats.deaths === 1 ? 8 : 0);
+  const combo = Math.min(1, stats.maxCombo / 25) * 20;
+  const par = Math.max(1, stats.par || 1);
+  const time = Math.max(0, Math.min(1, 1 - (stats.time - par) / (par * 1.2))) * 20;
+  const score = Math.round(hurt + lives + combo + time);
+  const rank = score >= 88 ? 'S' : (score >= 70 ? 'A' : (score >= 50 ? 'B' : 'C'));
+  return { rank, score, parts: { hurt: Math.round(hurt), lives, combo: Math.round(combo), time: Math.round(time) } };
+}
+
+const clearedCount = (d) => STAGES.filter((s) => d.cleared[s.id]).length;
+const allStages = (d, f) => STAGES.every((s) => d.best[s.id] && f(d.best[s.id]));
+
+// 称号。test(d, c)：d は保存の中身、c は今回の結果（{ stats, rank, diff, char }。結果画面以外からは空）。
+export const MEDALS = [
+  { id: 'first', name: 'はじめの説法', desc: '話を1つ終える', test: (d) => clearedCount(d) >= 1 },
+  { id: 'half', name: '道なかば', desc: '話を5つ終える', test: (d) => clearedCount(d) >= 5 },
+  { id: 'all', name: '全話踏破', desc: 'すべての話を終える', test: (d) => clearedCount(d) >= STAGES.length },
+  { id: 'boss', name: 'ぬるぬる鎮め', desc: '「大ぬるぬる」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss')) },
+  { id: 'boss2', name: 'ぬめぬめ鎮め', desc: '「大ぬめぬめ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss2')) },
+  { id: 'rankS', name: '満足の極み', desc: 'どれかの話でランクS', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].rank === 'S') },
+  { id: 'allA', name: 'ゆるぎなき教え', desc: 'すべての話でランクA以上', test: (d) => allStages(d, (b) => rankValue(b.rank) >= rankValue('A')) },
+  { id: 'allS', name: '満足教の開祖', desc: 'すべての話でランクS', test: (d) => allStages(d, (b) => b.rank === 'S') },
+  { id: 'nodamage', name: '無傷の説法', desc: '一度も傷を受けずに話を終える', test: (d, c) => !!(c.stats && c.stageId && c.stats.dmg <= 0 && c.stats.deaths <= 0) },
+  { id: 'speed', name: '韋駄天', desc: 'めやすの時間の6割以内で話を終える', test: (d, c) => !!(c.stats && c.stageId && c.stats.time <= c.stats.par * 0.6) },
+  { id: 'combo30', name: '連撃三十', desc: '連撃を30までつなぐ', test: (d, c) => !!(c.stats && c.stats.maxCombo >= 30) },
+  { id: 'combo60', name: '連撃六十', desc: '連撃を60までつなぐ', test: (d, c) => !!(c.stats && c.stats.maxCombo >= 60) },
+  { id: 'kills100', name: '百体供養', desc: '敵を合わせて100体倒す', test: (d) => d.total.kills >= 100 },
+  { id: 'kills500', name: '五百体供養', desc: '敵を合わせて500体倒す', test: (d) => d.total.kills >= 500 },
+  { id: 'coins500', name: 'お布施あつめ', desc: '金貨を合わせて500枚ひろう', test: (d) => d.total.coins >= 500 },
+  { id: 'skills', name: '免許皆伝', desc: '布教所の技と強化をすべて授かる', test: (d) => SKILLS.every((sk) => (d.skills[sk.id] || 0) >= sk.max) },
+  { id: 'lv10', name: '修行の成果', desc: 'レベル10になる', test: (d) => d.lv >= 10 },
+  { id: 'hard', name: '苦行', desc: '「むずかしい」で話を終える', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].hard) },
+  { id: 'hardAll', name: '大苦行', desc: '「むずかしい」ですべての話を終える', test: (d) => allStages(d, (b) => !!b.hard) },
+];
+
+// いまの記録で取れている称号を数え直し、新しく取れたものを返す。
+export function checkMedals(ctx = {}) {
+  const d = save.data, got = [];
+  for (const m of MEDALS) {
+    if (d.medals[m.id]) continue;
+    let ok = false;
+    try { ok = !!m.test(d, ctx); } catch { ok = false; }
+    if (ok) { d.medals[m.id] = true; got.push(m); }
+  }
+  return got;
+}
+export const medalCount = () => MEDALS.filter((m) => save.data.medals[m.id]).length;
+
+// ステージを終えたときの記録。ランクを決め、最高記録・合計・称号を更新する。結果画面へ渡す中身を返す。
+export function recordClear(stageId, stats) {
+  const d = save.data;
+  const r = rankOf(stats, save.maxHp());
+  const out = { rank: r.rank, score: r.score, parts: r.parts, newBest: false, newRank: false, medals: [] };
+  // 自作ステージなどは、その場のランクだけ出して、記録・合計・称号には数えない
+  if (!stageId) return out;
+  d.total.kills += stats.kills; d.total.coins += stats.coins;
+  {
+    d.cleared[stageId] = true; d.total.clears += 1;
+    const b = d.best[stageId];
+    const hard = stats.diff === 'hard';
+    if (!b) { d.best[stageId] = { time: stats.time, maxCombo: stats.maxCombo, rank: r.rank, ...(hard ? { hard: true } : {}) }; out.newBest = true; out.newRank = true; }
+    else {
+      if (stats.time < b.time) { b.time = stats.time; out.newBest = true; }
+      b.maxCombo = Math.max(b.maxCombo || 0, stats.maxCombo);
+      if (!b.rank || rankValue(r.rank) > rankValue(b.rank)) { b.rank = r.rank; out.newRank = true; }
+      if (hard) b.hard = true;
+    }
+  }
+  out.medals = checkMedals({ stats, stageId, rank: r.rank }).map((m) => ({ id: m.id, name: m.name, desc: m.desc }));
+  save.store();
+  return out;
+}

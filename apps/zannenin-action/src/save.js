@@ -15,8 +15,15 @@ export const SKILLS = [
   { id: 'gaugeUp', name: 'ゲージのたまり＋25%', desc: '', price: 45, max: 3 },
 ];
 
+// 難しさ。dmg：敵から受ける傷の倍率、hp：敵の体力の倍率、gain：経験値と金貨の倍率。数字は仮。
+export const DIFFS = [
+  { id: 'easy', name: 'やさしい', dmg: 0.6, hp: 0.8, gain: 1 },
+  { id: 'normal', name: 'ふつう', dmg: 1, hp: 1, gain: 1 },
+  { id: 'hard', name: 'むずかしい', dmg: 1.5, hp: 1.3, gain: 1.3 },
+];
+
 function fresh() {
-  return { lv: 1, exp: 0, coins: 0, skills: {}, cleared: {}, best: {}, char: '' };
+  return { lv: 1, exp: 0, coins: 0, skills: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0 } };
 }
 
 export const save = {
@@ -36,7 +43,17 @@ export const save = {
           // 使うキャラ（'' は残念院さん）。知らない名前は characters.js が残念院さんとして扱う。
           d.char = typeof src.char === 'string' ? src.char.slice(0, 32) : '';
           for (const k of Object.keys(d.skills)) d.skills[k] = num(d.skills[k], 0, 0);
-          for (const k of Object.keys(d.best)) if (!d.best[k] || typeof d.best[k] !== 'object' || !Number.isFinite(d.best[k].time)) delete d.best[k];
+          for (const k of Object.keys(d.best)) {
+            const b = d.best[k];
+            if (!b || typeof b !== 'object' || !Number.isFinite(b.time)) { delete d.best[k]; continue; }
+            // ランクは S/A/B/C だけ。知らない値は「まだ無い」として扱う。
+            d.best[k] = { time: b.time, maxCombo: num(b.maxCombo, 0, 0), ...(['S', 'A', 'B', 'C'].includes(b.rank) ? { rank: b.rank } : {}), ...(b.hard === true ? { hard: true } : {}), ...(Number.isFinite(b.score) ? { score: Math.max(0, Math.floor(b.score)) } : {}) };
+          }
+          d.diff = DIFFS.some((x) => x.id === src.diff) ? src.diff : 'normal';
+          const md = obj(src.medals);
+          for (const k of Object.keys(md)) if (md[k] === true) d.medals[k.slice(0, 32)] = true;
+          const tt = obj(src.total);
+          d.total = { kills: num(tt.kills, 0, 0), coins: num(tt.coins, 0, 0), clears: num(tt.clears, 0, 0) };
         }
         this.data = d;
       }
@@ -46,7 +63,9 @@ export const save = {
   store() {
     try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* 保存できない環境では何もしない */ }
   },
-  reset() { const ch = this.data.char; this.data = fresh(); this.data.char = ch; this.store(); },
+  // 記録を消す。使うキャラと難しさ（遊び方の設定）は残す。
+  reset() { const ch = this.data.char, df = this.data.diff; this.data = fresh(); this.data.char = ch; this.data.diff = df; this.store(); },
+  diff() { return DIFFS.find((x) => x.id === this.data.diff) || DIFFS[1]; },
   skill(id) { return this.data.skills[id] || 0; },
   maxHp() { return 100 + (this.data.lv - 1) * 12 + this.skill('hpUp') * 20; },
   atk() { return 1 + (this.data.lv - 1) * 0.08 + this.skill('atkUp') * 0.15; },
