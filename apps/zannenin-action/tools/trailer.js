@@ -120,7 +120,7 @@ function post(path) {
 
 let rec = null; // 撮っている間の状態
 
-// 撮り始める。name：できあがるファイルの名前（英数字）。plan：撮る中身。opt.fps（既定30）、opt.scale（1280×720 の何倍で描くか。既定1.5）。
+// 撮り始める。name：できあがるファイルの名前（英数字）。plan：撮る中身。opt.fps（既定30。60 を割り切れる整数だけ）、opt.scale（1280×720 の何倍で描くか。既定1.5）。
 window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   if (rec) throw new Error('すでに撮っている');
   const app = window.__app, canvas = document.getElementById('game');
@@ -129,12 +129,15 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   const CH = await import('/src/characters.js');
   const AS = (await import('/src/assets.js')).assets;
   const st = window.__trailer = { state: 'running', frames: 0, clip: 0, of: plan.length, log: [] };
+  // ゲームは1秒に60回進み、撮るコマは「何回に1枚」でしか選べない。60 を割り切れない数（24・25 など）だと、
+  // 動画の速さと長さが変わってしまうので、何も変えずに断る。
+  const fps = opt.fps == null ? 30 : opt.fps;
+  if (!Number.isInteger(fps) || fps < 1 || 60 % fps !== 0) { st.state = 'error'; st.error = `opt.fps は、60 を割り切れる整数（60・30・20・15 など）にする: ${fps}`; return st; }
   // 記録の控え。前の撮影が途中で止められていたら、そのとき控えたものを使う（ページを読み直しても残るよう sessionStorage に置く）。
   // 控えるのは2つ。ブラウザに保存された記録（raw。無ければ null）と、メモリ上の記録（mem）。
   // 保存の無いブラウザでは、読み直しても（save.load）メモリ上の中身は変わらないので、メモリ上の中身もそのまま戻す必要がある。
   const left = sessionStorage.getItem(BAK);
   const bak = left != null ? JSON.parse(left) : { raw: localStorage.getItem(KEY), mem: JSON.parse(JSON.stringify(SV.data)) };
-  sessionStorage.setItem(BAK, JSON.stringify(bak));
   // 記録を、撮る前へ戻す。場面を出るとき（play の exit）にメモリ上の記録が保存されるので、
   // 先にメモリ上の中身を戻してから題名へ戻り、そのあとでブラウザの保存を撮る前のとおりにする。
   const restore = () => {
@@ -144,30 +147,40 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
     sessionStorage.removeItem(BAK);
   };
   post('/end'); // 前の撮りかけが開いたままなら閉じる（無ければ何も起きない）
-  const fps = opt.fps || 30, every = Math.round(60 / fps), scale = opt.scale || 1.5;
+  const every = 60 / fps, scale = opt.scale || 1.5;
   // 使うキャラの絵を、先に読んでおく（撮っている間は待てないので）
   const chars = [...new Set(plan.map((c) => c.char || 'zannenin'))].map((id) => CH.CHARACTERS.find((x) => x.id === id) || CH.CHARACTERS[0]);
   for (const ch of chars) await AS.loadChar(ch.key);
   // 先に受け口へ知らせる。断られたら（同じ名前がある・動いていない）、何も変えずに返す。
   const r0 = post(`/start?name=${encodeURIComponent(name)}&fps=${fps}`);
-  if (!r0.ok) { st.state = 'error'; st.error = JSON.stringify(r0.body); if (left != null) restore(); else sessionStorage.removeItem(BAK); return st; }
+  if (!r0.ok) { st.state = 'error'; st.error = JSON.stringify(r0.body); if (left != null) restore(); return st; }
+  // ここから先は記録が変わる。控えを sessionStorage に置く（ページを読み直しても、次の trailerStart で戻せる）。
+  sessionStorage.setItem(BAK, JSON.stringify(bak));
   const freeze0 = window.__freeze;
   window.__freeze = true;
   canvas.width = Math.round(1280 * scale); canvas.height = Math.round(720 * scale); app.renderScale = canvas.width / 1280;
   st.file = r0.body.file;
+  // いま動かしている自動操作。押したままのキーを、失敗して終わるときにも離せるように覚えておく。
+  let curBot = null;
   function* run(sec, bot, cap) {
     const n = Math.round(sec * 60);
-    for (let i = 0; i < n; i += 1) {
-      if (bot) bot.step();
-      window.__tick(1);
-      if (i % every === every - 1) {
-        // 見出しは、はじめの0.3秒で出て、2.4秒から消える
-        if (cap && i < 168) caption(canvas, cap, Math.min(i / 18, (168 - i) / 24), !!bot);
-        shot(canvas); st.frames += 1;
+    curBot = bot;
+    try {
+      for (let i = 0; i < n; i += 1) {
+        if (bot) bot.step();
+        window.__tick(1);
+        if (i % every === every - 1) {
+          // 見出しは、はじめの0.3秒で出て、2.4秒から消える
+          if (cap && i < 168) caption(canvas, cap, Math.min(i / 18, (168 - i) / 24), !!bot);
+          shot(canvas); st.frames += 1;
+        }
+        yield;
       }
-      yield;
+    } finally {
+      // コマの送信に失敗して抜けるときも、押したままのキーを離す
+      if (bot) bot.release();
+      curBot = null;
     }
-    if (bot) bot.release();
     window.__tick(1);
   }
   function* script() {
@@ -197,7 +210,8 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
     }
   }
   const finish = () => {
-    // 記録を元へ戻し、画面の細かさも戻す
+    // 押したままのキーが残っていれば離す（途中で止まったとき）。記録を元へ戻し、画面の細かさも戻す
+    if (curBot) { curBot.release(); curBot = null; }
     restore();
     window.dispatchEvent(new Event('resize'));
     window.__tick(1);

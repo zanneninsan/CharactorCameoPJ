@@ -17,7 +17,7 @@ const PORT = Number(process.env.PORT) || 4899;
 const ORIGIN = process.env.TRAILER_ORIGIN || 'http://localhost:4821';
 const MAX_FRAME = 16 * 1024 * 1024;
 
-let job = null; // { ff, file, frames, done }
+let job = null; // { ff, file, frames, err, exited, done }
 
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', ORIGIN);
@@ -53,12 +53,13 @@ const server = http.createServer(async (req, res) => {
       const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'png', '-framerate', String(fps), '-i', '-',
         '-vf', 'scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
         '-c:v', 'libx264', '-preset', 'slow', '-crf', '12', '-movflags', '+faststart', '-n', file], { stdio: ['pipe', 'ignore', 'pipe'] });
-      const j = { ff, file, frames: 0, err: '' };
+      const j = { ff, file, frames: 0, err: '', exited: false };
       ff.stderr.on('data', (d) => { j.err += String(d); });
       j.done = new Promise((resolve) => {
-        ff.on('close', (code) => resolve(code));
+        // 終わったことを覚えておく（終わったあとのコマは、書かずに断る）
+        ff.on('close', (code) => { j.exited = true; resolve(code); });
         // ffmpeg が無い・起動できないとき（close が来ないことがある）
-        ff.on('error', (e) => { j.err += `ffmpeg を起動できない: ${e.message}`; resolve(-1); });
+        ff.on('error', (e) => { j.exited = true; j.err += `ffmpeg を起動できない: ${e.message}`; resolve(-1); });
       });
       ff.stdin.on('error', () => {});
       job = j;
@@ -71,7 +72,19 @@ const server = http.createServer(async (req, res) => {
       // PNG の頭の8バイトを確かめる
       if (buf.length < 8 || buf.readUInt32BE(0) !== 0x89504e47 || buf.readUInt32BE(4) !== 0x0d0a1a0a) { reply(res, 400, { error: 'png ではない' }); return; }
       const j = job;
-      if (!j.ff.stdin.write(buf)) await new Promise((r) => { j.ff.stdin.once('drain', r); j.ff.once('close', r); });
+      // ffmpeg がもう終わっている（起動できなかった・途中で落ちた）なら、書かずに断る。
+      // 終わったあとに書くと、drain も close も来ないので、返事が返らないままになる（送る側は返事を待つので、ゲームの画面ごと止まる）。
+      const dead = () => j.exited || j.ff.stdin.destroyed || !j.ff.stdin.writable;
+      const refuse = () => reply(res, 500, { error: 'ffmpeg が終わっている', frames: j.frames, err: j.err.slice(-400) });
+      if (dead()) { refuse(); return; }
+      // 詰まったら、流れるまで待つ。待っている間に ffmpeg が終わった・流し口が閉じた・失敗したときも、待ちを終える。
+      if (!j.ff.stdin.write(buf)) {
+        await Promise.race([
+          new Promise((r) => { j.ff.stdin.once('drain', r); j.ff.stdin.once('close', r); j.ff.stdin.once('error', r); }),
+          j.done,
+        ]);
+      }
+      if (dead()) { refuse(); return; }
       j.frames += 1;
       reply(res, 200, { ok: true, frames: j.frames });
       return;
