@@ -234,6 +234,75 @@ function stage9() {
   return b.done();
 }
 
+// ---- 第十話〜第十二話：朝の港（2026-12-21 追加。名前・文章・並びはすべて仮） ----
+// 屋根（地面から5マス上の固いタイル）の真下に置いたヒトデは、屋根の裏に張りつく。
+function stage10() {
+  const b = builder('第十話　朝の港', 'harbor');
+  b.ent('start', 2).ent('sign', 5, 0, { text: '朝の港に着いた。\nここの連中は、近づき方にこつがいる。' });
+  b.ground(11).coins(-4, 1, 3).ent('slime', -2);
+  b.ent('sign', 1, 0, { text: 'とげウニは、とげを立てている間、\nじかにたたくと、こちらが痛い。\n弾（C）で撃つか、ひと休みを待とう。' }).ground(11).ent('urchin', -4);
+  b.ground(9).ent('urchin', -6).ent('crab', -2).coins(-8, 2, 3);
+  b.ent('sign', 1, 0, { text: 'はりつきヒトデは、屋根の裏で眠っている。\n真下を通ると落ちてきて、転がって追ってくる。\n目を回した所が、ねらい目。' }).ground(4);
+  b.ground(13).plat(-12, 5, 11, '#').ent('star', -9).ent('star', -4).coins(-10, 1, 4);
+  b.ground(5).ent('checkpoint', -3);
+  // 桟橋（すり抜け床）
+  b.gap(4).plat(-4, 0, 4, '=').ground(4).ent('urchin', -2).gap(4).plat(-4, 0, 4, '=').coins(-4, 2, 4);
+  b.ground(8).ent('chest', -6).ent('octo', -3);
+  // 積み荷の箱を壊して進む。その先に、床で眠るヒトデ
+  b.ground(3).box(-2, 1, 2, 3).ground(9).ent('star', -4).ent('slime', -2);
+  b.up(2).ground(6).ent('urchin', -3).coins(-5, 1, 3).down(2);
+  b.ground(4).ent('checkpoint', -2).ent('ramen', -1, 1);
+  // 倉庫の軒下：ヒトデとウニ
+  b.ground(16).plat(-15, 5, 14, '#').ent('star', -13).ent('urchin', -10).ent('star', -7).ent('crab', -4).ent('tarako', -11, 1);
+  b.gap(3).lift(-3, 0, 3, true).up(3).ground(8).ent('squid', -4, 1).ent('kiku', -3, 1).ent('kiku', -2, 1).down(3);
+  b.ground(14).ent('urchin', -11).ent('urchin', -7).ent('star', -9).ent('octo', -4).plat(-12, 3, 3).coins(-12, 4, 3);
+  b.up(1).ground(4).ent('goal', -2).ground(3);
+  return b.done();
+}
+
+function stage11() {
+  const b = builder('第十一話　桟橋の朝市', 'harbor');
+  b.ent('start', 2).ground(9).coins(-4, 1, 3).ent('crab', -2);
+  // 崩れる桟橋
+  b.gap(7).plat(-7, 0, 7, 'C').coins(-6, 2, 5);
+  b.ground(7).ent('urchin', -4).ent('flyfish', -2, 1);
+  // 軒下のヒトデ、足もとはぬるぬる
+  b.ground(12, '~').plat(-11, 5, 10, '#').ent('star', -8).ent('star', -4).coins(-9, 1, 3);
+  b.ground(4).ent('checkpoint', -2);
+  // 動く床で海を渡る。途中に、はりふぐ
+  b.gap(9).lift(-9, 0, 6).ent('puffer', -4, 2).coins(-7, 2, 4);
+  b.ground(8).ent('urchin', -5).ent('turret', -2);
+  // ばねで、積み荷の上へ
+  b.ground(6).ent('spring', -5).plat(-3, 5, 3).ent('chest', -2, 5).coins(-3, 6, 3);
+  b.ground(10).ent('geyser', -8).ent('geyser', -5).ent('urchin', -3).coins(-8, 4, 2);
+  b.ground(4).ent('checkpoint', -2).ent('drink', -1, 1);
+  // トゲの上を、崩れる足場で渡る
+  b.ground(10).spikes(-9, 8).plat(-9, 2, 2, 'C').plat(-6, 3, 2, 'C').plat(-3, 2, 2, 'C').ent('flyfish', -5, 3);
+  // 倉庫の中：屋根つきの長い通路
+  b.ground(18).plat(-17, 5, 16, '#').ent('star', -15).ent('urchin', -12).ent('star', -9).ent('eel', -6).ent('star', -3).ent('tarako', -13, 1);
+  b.ground(4).ent('checkpoint', -2).ent('ramen', -1, 1);
+  b.gap(3).lift(-3, 0, 4, true).up(4).ground(9).ent('urchin', -6).ent('crab', -3).coins(-8, 1, 3).down(4);
+  b.ground(18).ent('bigslime', -12).ent('urchin', -15).ent('urchin', -5).ent('star', -8).ent('flyfish', -4, 1).ent('puffer', -10, 2).plat(-16, 3, 3).ent('kiku', -15, 4).ent('kiku', -14, 4);
+  b.up(1).ground(4).ent('goal', -2).ground(3);
+  return b.done();
+}
+
+function stage12() {
+  const b = builder('第十二話　大はさみの波止場', 'harbor');
+  b.ent('start', 2).ground(9).coins(-4, 1, 3);
+  b.ground(10).ent('urchin', -6).ent('star', -3);
+  b.ground(12).plat(-11, 5, 10, '#').ent('star', -8).ent('crab', -5).ent('star', -3);
+  b.gap(4).plat(-4, 0, 4, 'C').ground(6).ent('urchin', -3).ent('flyfish', -2, 1);
+  b.ground(5).ent('checkpoint', -3).ent('ramen', -1, 1);
+  b.up(1).ground(8).ent('crab', -5).ent('urchin', -2).down(1);
+  b.ground(4).ent('checkpoint', -2).ent('tea', -1, 1).ent('drink', -3, 1);
+  b.ent('sign', 0, 0, { text: 'この先、波止場の主。\nはさみを振り上げたら、離れるか後ろへ回ろう。\n突進のあとの息切れが、ねらい目。' }).ground(3);
+  // ボスの広間
+  b.ground(32).ent('boss3', -11).plat(-28, 3, 3).plat(-20, 4, 3).plat(-6, 3, 3);
+  b.ground(4).ent('goal', -2).ground(2);
+  return b.done();
+}
+
 // 技を試す場所。敵は倒しても湧き直し、ゲージは自然にたまる（play.js の training）。
 export function trainingLevel() {
   const b = builder('修行場', 'cathedral');
@@ -253,6 +322,9 @@ export const STAGES = [
   { id: 's7', make: stage7 },
   { id: 's8', make: stage8 },
   { id: 's9', make: stage9 },
+  { id: 's10', make: stage10 },
+  { id: 's11', make: stage11 },
+  { id: 's12', make: stage12 },
 ];
 export function stageLevel(id) {
   const s = STAGES.find((x) => x.id === id);

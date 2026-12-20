@@ -34,6 +34,7 @@ export const MEDALS = [
   { id: 'all', name: '全話踏破', desc: 'すべての話を終える', test: (d) => clearedCount(d) >= STAGES.length },
   { id: 'boss', name: 'ぬるぬる鎮め', desc: '「大ぬるぬる」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss')) },
   { id: 'boss2', name: 'ぬめぬめ鎮め', desc: '「大ぬめぬめ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss2')) },
+  { id: 'boss3', name: 'はさみ鎮め', desc: '「大はさみ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss3')) },
   { id: 'rankS', name: '満足の極み', desc: 'どれかの話でランクS', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].rank === 'S') },
   { id: 'allA', name: 'ゆるぎなき教え', desc: 'すべての話でランクA以上', test: (d) => allStages(d, (b) => rankValue(b.rank) >= rankValue('A')) },
   { id: 'allS', name: '満足教の開祖', desc: 'すべての話でランクS', test: (d) => allStages(d, (b) => b.rank === 'S') },

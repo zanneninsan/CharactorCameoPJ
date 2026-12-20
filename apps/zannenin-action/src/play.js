@@ -165,7 +165,7 @@ export function createPlayScene(app) {
           // どのスイッチをたたいても、すべての門がいっしょに切り替わる。続けて当たっても、少しの間は切り替わらない。
           for (const q of w.props) if (q.t === 'switch') q.cd = 0.9;
           w.gateWant = !w.gateWant;
-          app.audio.sfx('checkpoint', { vol: 0.7 }); app.audio.sfx('guard', { vol: 0.5 });
+          app.audio.sfx('switch');
           fx.ring(pr.x, pr.y - SWITCH_H * 0.7, { r1: 110, life: 0.3, color: w.gateWant ? '#6fb7ff' : '#ff6b6b', width: 8 });
           fx.text(pr.x, pr.y - SWITCH_H - 30, w.gateWant ? '門が開いた' : '門が閉じた', { size: 20, color: w.gateWant ? '#bfe9ff' : '#ffb0b0', life: 1.0 });
         }
@@ -180,7 +180,7 @@ export function createPlayScene(app) {
     };
     w.hitShots = (rect) => {
       for (const s of w.eshots) {
-        if (s.dead || (s.kind !== 'ink' && s.kind !== 'needle')) continue;
+        if (s.dead || (s.kind !== 'ink' && s.kind !== 'needle' && s.kind !== 'bubble')) continue;
         if (s.x > rect.x - s.r && s.x < rect.x + rect.w + s.r && s.y > rect.y - s.r && s.y < rect.y + rect.h + s.r) { s.dead = true; fx.spark(s.x, s.y, '#8fa8ff', 8); fx.debris(s.x, s.y, '#1a1f4a', 5); w.player.addGauge(3); app.audio.sfx('hit1', { vol: 0.6 }); }
       }
     };
@@ -214,14 +214,16 @@ export function createPlayScene(app) {
       }
     };
     w.fireEnemyShot = (o) => { w.eshots.push({ life: 4, t: 0, ...o }); };
+    // とげを立てた敵を、じかにたたいたときの痛み
+    w.prick = (dmg, fromX) => { const d = Math.max(1, Math.round(dmg * w.diff.dmg)); if (w.player.damage(d, fromX)) w.dmgTaken += d; };
     w.spawnEnemy = (type, x, y) => { const e = createEnemy(w, type, x, y); if (e) { w.enemies.push(e); if (e.isBoss) { w.bosses.push(e); w.bossCount += 1; if (!w.boss) w.boss = e; } } return e; };
     w.spawnItem = (type, x, y, vx = 0, vy = 0, placed = false) => { w.items.push({ type, x, y, vx, vy, placed, t: Math.random() * 6, age: 0 }); };
     w.comboBreak = () => { w.combo = 0; w.comboT = 0; };
-    w.bossIntro = (e) => { w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; app.audio.bgm('boss'); w.say(e && e.variant === 'boss2' ? 'boss2' : 'boss', 7); };
+    w.bossIntro = (e) => { w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; app.audio.bgm('boss'); w.say(e && e.variant !== 'boss' ? e.variant : 'boss', 7); };
     w.onEnemyKilled = (e) => {
       w.kills += 1;
       if (e.isBoss) w.bossKilled.push(e.variant);
-      if (e.isBoss) { w.say(e.variant === 'boss2' ? 'bosskill2' : 'bosskill', 10); if (w.player.char.fx.bossKill) w.shout(w.player.char.fx.bossKill, '#ffd84a'); } else if (Math.random() < 0.3) w.say('kill', 1);
+      if (e.isBoss) { w.say(e.variant === 'boss' ? 'bosskill' : `bosskill${e.variant.slice(4)}`, 10); if (w.player.char.fx.bossKill) w.shout(w.player.char.fx.bossKill, '#ffd84a'); } else if (Math.random() < 0.3) w.say('kill', 1);
       w.player.addGauge(12);
       gainExp(Math.round(e.def.exp * w.diff.gain), e.x, e.y - e.h);
       const [c0, c1] = e.def.coins;
@@ -381,7 +383,7 @@ export function createPlayScene(app) {
         if (w.trainT > 1.2) {
           w.trainT = 0;
           for (const e of level.ents) {
-            if (ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy' && e.t !== 'boss' && e.t !== 'boss2') w.spawnFromEnt(e);
+            if (ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy' && e.t !== 'boss' && e.t !== 'boss2' && e.t !== 'boss3') w.spawnFromEnt(e);
           }
           for (const e of w.enemies) fx.ring(e.x, e.y - e.h / 2, { r1: 120, life: 0.4 });
         }
@@ -394,7 +396,7 @@ export function createPlayScene(app) {
       if (s.life <= 0) s.dead = true;
       if (w.shotSolid(Math.floor(s.x / T), Math.floor(s.y / T))) { s.dead = true; fx.spark(s.x, s.y, s.kind === 'tarako' ? w.player.char.fx.shot2Color : w.player.char.fx.shot1Color, 5); w.breakTiles({ x: s.x - 4, y: s.y - 4, w: 8, h: 8 }); }
       if (!s.dead) {
-        const n = w.hitEnemies({ x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 }, { dmg: s.dmg, kb: [130, -120], stun: 0.3, dir: s.dir }, s.set);
+        const n = w.hitEnemies({ x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 }, { dmg: s.dmg, kb: [130, -120], stun: 0.3, dir: s.dir, shot: true }, s.set);
         if (n > 0) { if (s.pierce > 0) s.pierce -= 1; else s.dead = true; }
         w.hitShots({ x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 });
       }
@@ -412,8 +414,9 @@ export function createPlayScene(app) {
         w.hitPlayer({ x: s.x - 34, y: s.y - 64, w: 68, h: 64 }, s.dmg, s.x - s.vx);
         if (Math.random() < 0.4) fx.debris(s.x, s.y, '#6a4a9a', 1, 200);
       } else {
-        // 飛ぶ弾（墨・トゲ）。壁か自機に当たると消える。
-        const col = s.kind === 'needle' ? '#f4f0e0' : '#1a1f4a';
+        // 飛ぶ弾（墨・トゲ・泡）。壁か自機に当たると消える。泡は、ゆらゆら漂う。
+        const col = s.kind === 'needle' ? '#f4f0e0' : (s.kind === 'bubble' ? '#bfe8ff' : '#1a1f4a');
+        if (s.kind === 'bubble') s.y += Math.sin(s.t * 4 + (s.ph || 0)) * 46 * dt;
         if (w.shotSolid(Math.floor(s.x / T), Math.floor(s.y / T))) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
         if (!s.dead && w.hitPlayer({ x: s.x - s.r * 0.7, y: s.y - s.r * 0.7, w: s.r * 1.4, h: s.r * 1.4 }, s.dmg, s.x - s.vx)) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
       }
@@ -509,7 +512,7 @@ export function createPlayScene(app) {
       const ty = Math.floor((p.y + 2) / T);
       const tx0 = Math.floor((p.x - p.w / 2) / T), tx1 = Math.floor((p.x + p.w / 2 - 0.01) / T);
       for (let tx = tx0; tx <= tx1; tx += 1) {
-        if (tileAt(level, tx, ty) === 'C' && !w.crumble.has(tx + ty * level.w)) { w.crumble.set(tx + ty * level.w, { shake: 0.55, gone: false, back: 0 }); app.audio.sfx('land', { vol: 0.5 }); }
+        if (tileAt(level, tx, ty) === 'C' && !w.crumble.has(tx + ty * level.w)) { w.crumble.set(tx + ty * level.w, { shake: 0.55, gone: false, back: 0 }); app.audio.sfx('crumble', { vol: 0.8 }); }
       }
     }
     for (const [key, st] of w.crumble) {
@@ -531,7 +534,7 @@ export function createPlayScene(app) {
         if (!p.dead && !p.locked() && p.state !== 'dash' && p.vy >= 0 && Math.abs(p.x - pr.x) < 32 && p.y > pr.y - 44 && p.y <= pr.y + 4) {
           p.spring(1420);
           pr.ext = 0.32;
-          app.audio.sfx('doublejump'); app.audio.sfx('jump', { vol: 0.6 });
+          app.audio.sfx('spring'); app.audio.sfx('jump', { vol: 0.4 });
           fx.ring(pr.x, pr.y - 20, { r1: 90, life: 0.25, width: 8, color: '#ffd84a' });
         }
       } else if (pr.t === 'switch') {
@@ -544,7 +547,7 @@ export function createPlayScene(app) {
         pr.on = c >= 2.1;
         pr.k = pr.on ? Math.min(1, (c - 2.1) / 0.12, (3.2 - c) / 0.15) : 0;
         const near = Math.abs(p.x - pr.x) < 760;
-        if (pr.on && !was && near) app.audio.sfx('ink', { vol: 0.5 });
+        if (pr.on && !was && near) app.audio.sfx('geyser', { vol: 0.55 });
         if (pr.warn && near && Math.random() < 0.35) fx.debris(pr.x + (Math.random() - 0.5) * 20, pr.y - 50, '#3a4ab0', 1, 120);
         if (pr.on && pr.k > 0.6) w.hitPlayer({ x: pr.x - 20, y: pr.y - 50 - GEYSER_H, w: 40, h: GEYSER_H }, 12, pr.x - p.facing * 10);
       }
@@ -698,6 +701,12 @@ export function createPlayScene(app) {
         g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx));
         g.fillStyle = '#3a2f20'; g.beginPath(); g.moveTo(22, 0); g.lineTo(-16, -6); g.lineTo(-16, 6); g.fill();
         g.fillStyle = '#fbf6e6'; g.beginPath(); g.moveTo(18, 0); g.lineTo(-14, -3.6); g.lineTo(-14, 3.6); g.fill();
+        g.restore();
+      } else if (s.kind === 'bubble') {
+        g.save(); g.translate(s.x, s.y);
+        g.fillStyle = 'rgba(170,225,255,0.3)'; g.strokeStyle = 'rgba(240,252,255,0.92)'; g.lineWidth = 3;
+        g.beginPath(); g.arc(0, 0, s.r, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.88)'; g.beginPath(); g.ellipse(-s.r * 0.36, -s.r * 0.4, s.r * 0.27, s.r * 0.15, -0.6, 0, Math.PI * 2); g.fill();
         g.restore();
       } else if (s.kind === 'ink') {
         const sh = assets.sheet('e-squid');
