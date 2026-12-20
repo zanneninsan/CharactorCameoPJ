@@ -380,6 +380,96 @@ function stage15() {
   return b.done();
 }
 
+// ---- 第十六話〜第十八話：帰り道（2026-12-21 追加。名前・並び・立て札の文は仮） ----
+// 新しい舞台・敵は無い。これまでの舞台に、港と水族館の敵と、門・ばね・動く床を組み合わせる。
+function stage16() {
+  const b = builder('第十六話　帰りの高架', 'neosaitama');
+  b.ent('start', 2).ent('sign', 5, 0, { text: '帰り道。\n港と水族館の連中が、街まで出てきている。' });
+  b.ground(11).coins(-4, 1, 3).ent('urchin', -2);
+  b.ground(10).ent('seahorse', -3).ent('crab', -6).coins(-8, 2, 3);
+  // すべる床で、後ろからクリオネ
+  b.ground(12, '~').ent('clione', -10).ent('urchin', -4).coins(-8, 1, 3);
+  b.gap(3).plat(-3, 0, 3, 'C').ground(5).ent('checkpoint', -3);
+  // 看板の下（屋根）：ヒトデ
+  b.ground(14).plat(-13, 5, 12, '#').ent('star', -11).ent('seahorse', -7).ent('star', -4).ent('tarako', -9, 1);
+  // 動く床で、ビルの谷間を渡る
+  b.gap(9).lift(-9, 0, 6).ent('flyfish', -4, 2).coins(-7, 2, 4);
+  b.ground(8).ent('turret', -2).ent('puffer', -5, 1);
+  b.ground(4).ent('checkpoint', -2).ent('ramen', -1, 1);
+  // 墨の噴き出し口の先に、水でっぽう
+  b.ground(12).ent('geyser', -10).ent('geyser', -7).ent('geyser', -4).ent('seahorse', -1).coins(-9, 4, 2);
+  // ばねで、給水塔の上へ
+  b.ground(6).ent('spring', -5).plat(-3, 5, 3).ent('chest', -2, 5).coins(-3, 6, 3);
+  // 崩れる飛び石
+  b.gap(2).plat(-2, 1, 2, 'C').gap(2).plat(-2, 2, 2, 'C').gap(2).plat(-2, 1, 2, 'C').coins(-6, 4, 6);
+  b.ground(6).ent('checkpoint', -4).ent('drink', -2, 1);
+  b.gap(3).lift(-3, 0, 3, true).up(3).ground(10).ent('clione', -8).ent('seahorse', -3).ent('kiku', -6, 1).ent('kiku', -5, 1).down(3);
+  b.ground(18).ent('bigocto', -11).ent('urchin', -15).ent('star', -7).ent('flyfish', -4, 1).ent('clione', -17).plat(-15, 3, 3).coins(-15, 4, 3);
+  b.up(1).ground(4).ent('goal', -2).ground(3);
+  return b.done();
+}
+
+// 門の開け閉めは、第九話と同じ順（開ける → 閉じて橋にする → すき間から撃って開ける → 高い所のスイッチで閉じて橋にする）。
+function stage17() {
+  const b = builder('第十七話　水路の門、ふたたび', 'cathedral', 16, 14);
+  b.ent('start', 2).ground(9).coins(-4, 1, 3).ent('seahorse', -2);
+  b.ground(6).ent('switch', -2);
+  // 門1：開けて通る
+  b.ground(1).box(-1, 1, 1, 9, 'G');
+  b.ground(10).ent('clione', -8).ent('urchin', -3).coins(-8, 1, 3);
+  // 門の橋：閉じている間だけ渡れる。向こう岸から水でっぽう
+  b.ground(5).ent('switch', -2);
+  b.gap(5).plat(-5, 0, 5, 'G');
+  b.ground(6).ent('seahorse', -2).ent('checkpoint', -4);
+  // 天井の低い通路：ヒトデ
+  b.ground(14).plat(-13, 5, 12, '#').ent('star', -11).ent('star', -7).ent('crab', -4).ent('tarako', -9, 1);
+  // 門2：スイッチは門の向こう。すき間から弾で撃つ
+  b.ground(4);
+  b.ground(1).box(-1, 1, 1, 9, 'G').ground(3).ent('switch', -2);
+  b.ground(5).ent('checkpoint', -3).ent('ramen', -1, 1);
+  // 動く床と噴き出し口
+  b.gap(9).lift(-9, 0, 6).plat(-5, -1, 1, '#').ent('geyser', -5, -1);
+  b.ground(9).ent('eel', -6).ent('clione', -3).ent('jelly', -4, 2);
+  // 高い所のスイッチで閉じてから、長い門の橋を渡る
+  b.ground(7).ent('spring', -4).plat(-3, 5, 2).ent('switch', -2, 5);
+  b.gap(6).plat(-6, 0, 6, 'G');
+  b.ground(6).ent('urchin', -3).ent('drink', -1, 1);
+  // 崩れる床の階段で上へ
+  b.gap(2).plat(-2, 1, 2, 'C').gap(2).plat(-2, 2, 2, 'C').up(3).ground(9).ent('seahorse', -6).ent('turret', -3).ent('kiku', -5, 1).ent('kiku', -4, 1).down(3);
+  b.ground(4).ent('checkpoint', -2).ent('tea', -1, 1);
+  b.ground(22).ent('bigsnail', -14).ent('clione', -20).ent('seahorse', -4).ent('urchin', -9).ent('puffer', -11, 1).ent('star', -6).plat(-19, 3, 3).plat(-10, 4, 3).ent('tarako', -9, 5);
+  b.ground(4).ent('goal', -2).ground(2);
+  return b.done();
+}
+
+function stage18() {
+  const b = builder('第十八話　夕暮れ、ふたたび', 'shimokita');
+  b.ent('start', 2).ent('sign', 5, 0, { text: 'ここまでの連中が、そろって待っている。\n中間の鐘を、こまめに鳴らそう。' });
+  b.ground(11).coins(-4, 1, 3).ent('slime', -3).ent('octo', -1);
+  b.ground(10).ent('crab', -6).ent('squid', -2).coins(-8, 2, 3);
+  b.up(1).ground(6).ent('urchin', -3).up(1).ground(6).ent('seahorse', -2).down(2);
+  b.gap(3).plat(-3, 0, 3, 'C').ground(5).ent('checkpoint', -3);
+  // ばねで屋根の上へ
+  b.ground(6).ent('spring', -1);
+  b.up(4).ground(9).ent('clione', -7).ent('eel', -3).coins(-8, 1, 3).down(4);
+  b.ground(12).ent('bigslime', -6).ent('puffer', -9, 1).ent('flyfish', -2, 1).plat(-10, 3, 3).ent('tarako', -9, 4);
+  b.ground(4).ent('checkpoint', -2).ent('ramen', -1, 1);
+  // アーケードの下：ヒトデと、すべる床
+  b.ground(16, '~').plat(-15, 5, 14, '#').ent('star', -13).ent('urchin', -10).ent('star', -7).ent('crab', -4);
+  b.gap(8).lift(-8, 0, 5).coins(-6, 2, 4).ent('jelly', -4, 2);
+  b.ground(8).ent('turret', -2).ent('seahorse', -5);
+  // トゲの上を、崩れる足場で渡る
+  b.ground(10).spikes(-9, 8).plat(-9, 2, 2, 'C').plat(-6, 3, 2, 'C').plat(-3, 2, 2, 'C').ent('flyfish', -5, 3);
+  b.ground(5).ent('checkpoint', -3).ent('drink', -1, 1);
+  b.gap(3).lift(-3, 0, 4, true).up(4).ground(10).ent('bigsnail', -5).ent('squid', -8).ent('kiku', -3, 1).ent('kiku', -2, 1).down(4);
+  b.ground(4).ent('checkpoint', -2).ent('tea', -1, 1).ent('drink', -3, 1);
+  b.ent('sign', 0, 0, { text: 'この先、大物が三体。\nゲージをためて、まとめて片づけよう。' }).ground(3);
+  // 大物の広場
+  b.ground(30).ent('bigslime', -24).ent('bigocto', -16).ent('bigsnail', -8).ent('urchin', -20).ent('seahorse', -4).ent('clione', -27).plat(-26, 3, 3).plat(-18, 4, 3).plat(-6, 3, 3).ent('ramen', -17, 5);
+  b.up(1).ground(4).ent('goal', -2).ground(3);
+  return b.done();
+}
+
 // ---- うでだめし（2026-12-21 追加。名前・並びは仮） ----
 // ボス連戦：4体のボスと、順に戦う。あいだの通路に、回復と中間の鐘。
 export function rushLevel() {
@@ -508,6 +598,9 @@ export const STAGES = [
   { id: 's13', make: stage13 },
   { id: 's14', make: stage14 },
   { id: 's15', make: stage15 },
+  { id: 's16', make: stage16 },
+  { id: 's17', make: stage17 },
+  { id: 's18', make: stage18 },
 ];
 export function stageLevel(id) {
   const s = STAGES.find((x) => x.id === id);
