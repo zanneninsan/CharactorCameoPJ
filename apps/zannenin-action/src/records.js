@@ -50,6 +50,7 @@ export const MEDALS = [
   { id: 'boss3', name: 'はさみ鎮め', desc: '「大はさみ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss3')) },
   { id: 'boss4', name: '提灯鎮め', desc: '「大あんこう」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss4')) },
   { id: 'rush', name: '連戦鎮め', desc: 'うでだめし「ボス連戦」を終える', test: (d) => !!d.best.rush },
+  { id: 'daily', name: '日々の修行', desc: 'うでだめし「日替わりの道」を終える', test: (d) => !!d.best.daily },
   { id: 'wave10', name: '十波しのぎ', desc: '「生き残り戦」で第10波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 10) },
   { id: 'wave20', name: '二十波しのぎ', desc: '「生き残り戦」で第20波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 20) },
   { id: 'seal9', name: '印あつめ', desc: '金の印を9つ見つける', test: (d) => sealCount(d) >= 9 },
@@ -94,6 +95,9 @@ export function recordClear(stageId, stats) {
   d.total.kills += stats.kills; d.total.coins += stats.coins;
   {
     d.cleared[stageId] = true; d.total.clears += 1;
+    // 日替わりの道：日付（種）が変わったら、前の日の記録は消して数え直す。終えた日数は合計に残す。
+    const dailySeed = stageId === 'daily' && Number.isFinite(stats.seed) ? Math.floor(stats.seed) : null;
+    if (dailySeed != null && !(d.best.daily && d.best.daily.seed === dailySeed)) { delete d.best.daily; d.total.daily = (d.total.daily || 0) + 1; }
     const b = d.best[stageId];
     const hard = stats.diff === 'hard';
     if (!b) { d.best[stageId] = { time: stats.time, maxCombo: stats.maxCombo, rank: r.rank, ...(hard ? { hard: true } : {}) }; out.newBest = true; out.newRank = true; }
@@ -103,6 +107,7 @@ export function recordClear(stageId, stats) {
       if (!b.rank || rankValue(r.rank) > rankValue(b.rank)) { b.rank = r.rank; out.newRank = true; }
       if (hard) b.hard = true;
     }
+    if (dailySeed != null) d.best.daily.seed = dailySeed;
   }
   out.medals = checkMedals({ stats, stageId, rank: r.rank }).map((m) => ({ id: m.id, name: m.name, desc: m.desc }));
   save.store();

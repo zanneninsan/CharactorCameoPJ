@@ -707,6 +707,7 @@ export function createPlayScene(app) {
       name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: w.deaths, dmg: Math.round(w.dmgTaken),
       par: parTime(w.level, w.bossCount), bosses: w.bossKilled.slice(), diff: w.diff.id,
       seals: w.seals.length ? { got: w.seals.filter((s) => s.got).length, all: w.seals.length } : null,
+      seed: params.seed,
     };
     // ランク・最高記録・称号（ものがたりの話だけ記録に残す。自作ステージなどは、その場のランクだけ出す）
     const rec = recordClear(params.stageId || null, stats);

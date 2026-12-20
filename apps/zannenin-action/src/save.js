@@ -23,7 +23,7 @@ export const DIFFS = [
 ];
 
 function fresh() {
-  return { lv: 1, exp: 0, coins: 0, skills: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0 }, seals: {}, dex: {} };
+  return { lv: 1, exp: 0, coins: 0, skills: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {} };
 }
 
 export const save = {
@@ -47,13 +47,13 @@ export const save = {
             const b = d.best[k];
             if (!b || typeof b !== 'object' || !Number.isFinite(b.time)) { delete d.best[k]; continue; }
             // ランクは S/A/B/C だけ。知らない値は「まだ無い」として扱う。
-            d.best[k] = { time: b.time, maxCombo: num(b.maxCombo, 0, 0), ...(['S', 'A', 'B', 'C'].includes(b.rank) ? { rank: b.rank } : {}), ...(b.hard === true ? { hard: true } : {}), ...(Number.isFinite(b.score) ? { score: Math.max(0, Math.floor(b.score)) } : {}), ...(Number.isFinite(b.wave) ? { wave: Math.max(0, Math.floor(b.wave)) } : {}) };
+            d.best[k] = { time: b.time, maxCombo: num(b.maxCombo, 0, 0), ...(['S', 'A', 'B', 'C'].includes(b.rank) ? { rank: b.rank } : {}), ...(b.hard === true ? { hard: true } : {}), ...(Number.isFinite(b.score) ? { score: Math.max(0, Math.floor(b.score)) } : {}), ...(Number.isFinite(b.wave) ? { wave: Math.max(0, Math.floor(b.wave)) } : {}), ...(Number.isFinite(b.seed) ? { seed: Math.max(0, Math.floor(b.seed)) } : {}) };
           }
           d.diff = DIFFS.some((x) => x.id === src.diff) ? src.diff : 'normal';
           const md = obj(src.medals);
           for (const k of Object.keys(md)) if (md[k] === true) d.medals[k.slice(0, 32)] = true;
           const tt = obj(src.total);
-          d.total = { kills: num(tt.kills, 0, 0), coins: num(tt.coins, 0, 0), clears: num(tt.clears, 0, 0) };
+          d.total = { kills: num(tt.kills, 0, 0), coins: num(tt.coins, 0, 0), clears: num(tt.clears, 0, 0), daily: num(tt.daily, 0, 0) };
           // 金の印：話ごとに、取った印のビット（0〜7）。図鑑：敵の種類ごとの倒した数。
           const sl = obj(src.seals);
           for (const k of Object.keys(sl)) { const v = num(sl[k], 0, 0) & 7; if (v) d.seals[k.slice(0, 32)] = v; }

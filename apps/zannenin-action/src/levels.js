@@ -1,5 +1,6 @@
 // はじめから入っているステージ。小さな組み立て関数で地形を書く（エディタと同じデータ形式になる）。
 // ステージ名・文章はすべて仮。
+import { reachable } from './seals.js';
 
 function builder(name, theme, h = 14, baseGround = 12) {
   const cols = [];
@@ -400,6 +401,95 @@ export function survivalLevel() {
   b.ent('start', 17);
   b.ground(34).plat(-29, 3, 4).plat(-19, 4, 4).plat(-9, 3, 4);
   return b.done();
+}
+
+// ---- 日替わりの道・気まぐれの道（2026-12-21 追加。名前・部品・並べ方は仮） ----
+// 種（seed）から、毎回同じステージを組み立てる。決まった形の部品（区間）を並べるだけなので、通れない形にはなりにくい。
+// 念のため、できあがりを seals.js の reachable（二段跳びなしで歩いて行けるか）で確かめ、ゴールへ行けなければ種をずらして作り直す。
+function rng(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// きょうの種（その端末の日付）。例：20261221
+export function dailySeed(d = new Date()) { return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+const GEN_THEMES = ['shimokita', 'neosaitama', 'cathedral', 'harbor', 'aquarium'];
+// 敵は、先へ進むほど手ごわい組から選ぶ
+const GEN_WALK = [['slime', 'octo'], ['squid', 'crab', 'snail', 'urchin'], ['eel', 'turret', 'crab', 'squid']];
+const GEN_FLY = [['jelly'], ['puffer', 'flyfish'], ['seahorse', 'clione', 'flyfish']];
+const GEN_BIG = ['bigslime', 'bigocto', 'bigsnail'];
+
+function buildRandom(seed, name) {
+  const r = rng(seed);
+  const int = (a, c) => a + Math.floor(r() * (c - a + 1));
+  const pick = (a) => a[Math.floor(r() * a.length)];
+  const b = builder(name, pick(GEN_THEMES));
+  const N = int(9, 11);
+  let k = 0, lastCp = 0;
+  const tier = () => Math.min(2, Math.floor((k / N) * 2.4 + r() * 0.9));
+  // 敵を1体置く。4回に1回は飛ぶ敵（地面から1〜2マス上）。
+  const foe = (dx) => { if (r() < 0.25) b.ent(pick(GEN_FLY[tier()]), dx, int(1, 2)); else b.ent(pick(GEN_WALK[tier()]), dx); };
+  const SEG = {
+    flat() { const n = int(8, 12); b.ground(n); const m = int(1, 3); for (let i = 0; i < m; i += 1) foe(-n + 2 + Math.floor(((n - 4) * (i + 0.5)) / m)); if (r() < 0.6) b.coins(-n + 1, int(1, 2), 3); },
+    stepsUp() { const s = Math.max(1, Math.min(int(1, 3), b.gy - 8)); for (let i = 0; i < s; i += 1) b.up(1).ground(int(3, 4)); foe(-2); if (r() < 0.5) b.coins(-3, 1, 2); },
+    stepsDown() { const s = Math.max(1, Math.min(int(1, 2), 12 - b.gy)); for (let i = 0; i < s; i += 1) b.down(1).ground(int(3, 5)); foe(-2); },
+    pit() { const g = int(2, 3); b.gap(g); if (r() < 0.5) b.plat(-g, 1, g).coins(-g, 3, g); b.ground(int(4, 6)); foe(-2); },
+    stones() { b.gap(2).plat(-2, 1, 2).gap(2).plat(-2, 2, 2).gap(2).plat(-2, 1, 2).coins(-6, 4, 6); b.ground(5); foe(-2); },
+    spikes() { b.ground(8).spikes(-6, int(2, 3)); foe(-2); },
+    crates() { b.box(0, 1, 2, int(3, 4)).ground(2).ground(6).ent('chest', -4); foe(-2); },
+    tower() { b.ground(10).plat(-9, 3, 3).plat(-5, 5, 3).coins(-5, 6, 3); if (r() < 0.5) b.ent('chest', -4, 5); foe(-7); foe(-2); },
+    lift() { const g = int(6, 8); b.gap(g).lift(-g, 0, g - 3); if (r() < 0.6) b.coins(-g + 1, 2, 4); b.ground(5); foe(-2); },
+    spring() { b.ground(7).ent('spring', -6).plat(-4, 5, 3).coins(-4, 6, 3); if (r() < 0.5) b.ent('chest', -3, 5); foe(-1); },
+    crumble() { const g = int(5, 7); b.gap(g).plat(-g, 0, g, 'C').coins(-g + 1, 2, g - 2); b.ground(5); foe(-2); },
+    slick() { const n = int(8, 10); b.ground(n, '~'); foe(-n + 3); foe(-2); },
+    geysers() { b.ground(9).ent('geyser', -7).ent('geyser', -5).ent('geyser', -3).coins(-7, 4, 2); b.ground(3); },
+    arena() {
+      const n = int(14, 17); b.ground(n);
+      const m = int(3, 5); for (let i = 0; i < m; i += 1) foe(-n + 2 + Math.floor(((n - 4) * i) / m));
+      if (tier() >= 1 && r() < 0.6) b.ent(pick(GEN_BIG), -Math.floor(n / 2));
+      b.plat(-n + 2, 3, 4).coins(-n + 2, 4, 4).ent(pick(['ramen', 'tarako', 'drink']), -2, 1);
+    },
+  };
+  const EASY = ['flat', 'pit', 'stepsUp', 'stepsDown', 'crates', 'tower', 'spikes'];
+  const ALL = [...EASY, 'stones', 'lift', 'spring', 'crumble', 'slick', 'geysers', 'arena'];
+  b.ent('start', 2).ground(8).coins(-4, 1, 3);
+  let prev = '';
+  for (k = 0; k < N; k += 1) {
+    // 中間の鐘：およそ35列ごと
+    if (b.cur - lastCp > 34) { b.ground(4).ent('checkpoint', -2); if (r() < 0.5) b.ent('ramen', -1, 1); lastCp = b.cur; }
+    let id = k === N - 1 ? 'arena' : pick(k < 2 ? EASY : ALL);
+    for (let t = 0; t < 6 && (id === prev || (id === 'stepsUp' && b.gy <= 9) || (id === 'stepsDown' && b.gy >= 12)); t += 1) id = pick(k < 2 ? EASY : ALL);
+    if ((id === 'stepsUp' && b.gy <= 9) || (id === 'stepsDown' && b.gy >= 12)) id = 'flat';
+    SEG[id]();
+    prev = id;
+  }
+  b.ground(5).ent('goal', -2).ground(3);
+  return b.done();
+}
+function goalReachable(level) {
+  const can = reachable(level);
+  const goal = level.ents.find((e) => e.t === 'goal');
+  if (!goal) return false;
+  for (let dy = 1; dy <= 3; dy += 1) if (can.has((goal.y + dy) * level.w + goal.x)) return true;
+  return false;
+}
+// 種からステージを作る。ゴールへ行けない形になったら、種をずらして作り直す（6回まで）。
+export function randomLevel(seed, name = '気まぐれの道') {
+  let lv = null;
+  for (let i = 0; i < 6; i += 1) {
+    lv = buildRandom((seed + i * 7919) >>> 0, name);
+    if (goalReachable(lv)) return lv;
+  }
+  return lv;
+}
+// きょうの「日替わりの道」
+export function dailyLevel(d = new Date()) {
+  return randomLevel(dailySeed(d), `日替わりの道　${d.getMonth() + 1}月${d.getDate()}日`);
 }
 
 export const STAGES = [
