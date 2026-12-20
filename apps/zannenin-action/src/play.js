@@ -58,7 +58,7 @@ export function createPlayScene(app) {
       atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, introT: 2.4, deadT: 0, paused: false,
       checkpoint: null, lastSafe: null, safeT: 0, bossBanner: 0, msg: null, carry: {},
       viewW: VW, viewH: VH, lvToast: 0, danmaku: createDanmaku(W, currentChar(assets).danmaku),
-      diff: save.diff(), bossKilled: [],
+      diff: save.diff(), bossKilled: [], bossCount: 0, // bossCount：このステージに出たボスの数（倒すと bosses からは消えるので、別に数える）
     };
     // 弾幕コメント（見ている人たちの声）
     w.say = (type, n = 3) => w.danmaku.emit(type, n);
@@ -214,7 +214,7 @@ export function createPlayScene(app) {
       }
     };
     w.fireEnemyShot = (o) => { w.eshots.push({ life: 4, t: 0, ...o }); };
-    w.spawnEnemy = (type, x, y) => { const e = createEnemy(w, type, x, y); if (e) { w.enemies.push(e); if (e.isBoss) { w.bosses.push(e); if (!w.boss) w.boss = e; } } return e; };
+    w.spawnEnemy = (type, x, y) => { const e = createEnemy(w, type, x, y); if (e) { w.enemies.push(e); if (e.isBoss) { w.bosses.push(e); w.bossCount += 1; if (!w.boss) w.boss = e; } } return e; };
     w.spawnItem = (type, x, y, vx = 0, vy = 0, placed = false) => { w.items.push({ type, x, y, vx, vy, placed, t: Math.random() * 6, age: 0 }); };
     w.comboBreak = () => { w.combo = 0; w.comboT = 0; };
     w.bossIntro = (e) => { w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; app.audio.bgm('boss'); w.say(e && e.variant === 'boss2' ? 'boss2' : 'boss', 7); };
@@ -580,7 +580,7 @@ export function createPlayScene(app) {
     const w = world;
     const stats = {
       name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: w.deaths, dmg: Math.round(w.dmgTaken),
-      par: parTime(w.level, w.bosses.length), bosses: w.bossKilled.slice(), diff: w.diff.id,
+      par: parTime(w.level, w.bossCount), bosses: w.bossKilled.slice(), diff: w.diff.id,
     };
     // ランク・最高記録・称号（ものがたりの話だけ記録に残す。自作ステージなどは、その場のランクだけ出す）
     const rec = recordClear(params.stageId || null, stats);
