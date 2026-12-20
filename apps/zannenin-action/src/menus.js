@@ -5,7 +5,8 @@ import { MINCHO } from './fx.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
 import { danmakuOpt } from './danmaku.js';
 import { createMenu } from './ui.js';
-import { save, SKILLS } from './save.js';
+import { save, SKILLS, DIFFS } from './save.js';
+import { MEDALS, RANK_COLOR, medalCount, checkMedals } from './records.js';
 import { STAGES, stageLevel, trainingLevel } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { drawControls } from './play.js';
@@ -43,6 +44,18 @@ export function createTitleScene(app) {
   let menu = null, t = 0;
   function volLabel() { const v = app.audio.getVolume('master'); const hit = VOLS.reduce((a, b) => (Math.abs(b[1] - v) < Math.abs(a[1] - v) ? b : a)); return `音量：${hit[0]}`; }
   const mouseLabel = () => `操作：${mouseOpt.on ? 'マウス＋キーボード' : 'キーボード'}`;
+  const DIFF_NOTE = { easy: '傷が浅い', normal: '', hard: '敵が強い' };
+  const diffLabel = () => `難しさ：${save.diff().name}`;
+  // 自作ステージ（つくる・あそぶ）。題名のメニューが長くなるので、1つにまとめて中で分ける。
+  function buildWorkshop() {
+    const back = () => { build(); menu.index = menu.items.findIndex((i) => i.label === 'ステージ工房'); };
+    const items = [
+      { label: 'ステージをつくる', onPick: () => app.go('editor') },
+      { label: '自作ステージであそぶ', onPick: () => app.go('userlevels') },
+      { label: 'もどる', onPick: back },
+    ];
+    menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: 49, onCancel: back });
+  }
   // 設定（音量・弾幕コメント・操作）。タイトルの中で、メニューの中身だけを入れ替える。
   function buildSettings() {
     const back = () => { build(); menu.index = menu.items.findIndex((i) => i.label === '設定'); };
@@ -54,6 +67,12 @@ export function createTitleScene(app) {
         it.label = volLabel();
       } },
       { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
+      // 難しさ：敵から受ける傷と、敵の体力が変わる（save.js の DIFFS）
+      { label: diffLabel(), sub: DIFF_NOTE[save.diff().id], onPick: (it) => {
+        const i = DIFFS.findIndex((x) => x.id === save.diff().id);
+        save.data.diff = DIFFS[(i + 1) % DIFFS.length].id; save.store();
+        it.label = diffLabel(); it.sub = DIFF_NOTE[save.diff().id];
+      } },
       // マウス操作は PC だけ（タッチ端末には出さない）
       ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.on = !mouseOpt.on; it.label = mouseLabel(); } }] : []),
       { label: 'もどる', onPick: back },
@@ -66,9 +85,9 @@ export function createTitleScene(app) {
       // 自機が2体以上いるときだけ出す
       ...(CHARACTERS.length > 1 ? [{ label: 'キャラクター', sub: currentChar(assets).name, onPick: () => app.go('chars') }] : []),
       { label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop') },
-      { label: 'ステージをつくる', onPick: () => app.go('editor') },
-      { label: '自作ステージであそぶ', onPick: () => app.go('userlevels') },
-      { label: '設定', sub: MOUSE_CAPABLE ? '音量・弾幕コメント・操作' : '音量・弾幕コメント', onPick: () => buildSettings() },
+      { label: '称号', sub: `${medalCount()} / ${MEDALS.length}`, onPick: () => app.go('medals') },
+      { label: 'ステージ工房', sub: 'つくる・あそぶ', onPick: () => buildWorkshop() },
+      { label: '設定', sub: MOUSE_CAPABLE ? '音量・難しさ・操作 ほか' : '音量・難しさ ほか', onPick: () => buildSettings() },
     ];
     menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: items.length > 6 ? 43 : 49 });
   }
@@ -126,7 +145,7 @@ export function createSelectScene(app) {
         const b = save.data.best[s.id];
         return {
           label: lv.name,
-          sub: save.data.cleared[s.id] ? `済　${b ? fmtTime(b.time) : ''}` : THEMES[lv.theme].name,
+          sub: save.data.cleared[s.id] ? `${b && b.hard ? '苦行　' : ''}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : THEMES[lv.theme].name,
           onPick: () => app.go('play', { level: stageLevel(s.id), from: 'story', stageId: s.id, onExit: () => app.go('select') }),
         };
       });
@@ -143,7 +162,7 @@ export function createSelectScene(app) {
     update() { menu.update(app.input); },
     draw(g) {
       backdrop(g);
-      heading(g, 'ものがたり', `レベル ${save.data.lv}　金貨 ${save.data.coins}`);
+      heading(g, 'ものがたり', `難しさ ${save.diff().name}　レベル ${save.data.lv}　金貨 ${save.data.coins}`);
       menu.draw(g);
       const C = currentChar(assets);
       drawFrame(g, `${C.key}p-special`, 7, 1040, 660, playerScale('p-special', C) * 2.4 * menuFit(C));
@@ -153,6 +172,11 @@ export function createSelectScene(app) {
 
 export function createShopScene(app) {
   let menu = null, back = 'title', note = '';
+  // 買いものや強化で取れた称号を、ひとことで知らせる
+  function medalNote() {
+    const got = checkMedals();
+    if (got.length) { save.store(); note += `　称号「${got.map((m) => m.name).join('」「')}」`; app.audio.sfx('medal'); }
+  }
   function build(keep) {
     const items = SKILLS.map((sk) => {
       const have = save.skill(sk.id);
@@ -167,13 +191,14 @@ export function createShopScene(app) {
           if (save.data.coins < sk.price) { note = '金貨が足りない。'; app.audio.sfx('ui_cancel'); return; }
           save.data.coins -= sk.price; save.data.skills[sk.id] = have + 1; save.store();
           app.audio.sfx('levelup'); note = `「${skillName(currentChar(assets), sk)}」を授かった。`;
+          medalNote();
           build(menu.index);
         },
       };
     });
     items.push({ label: '全部授かる（開発中のお試し）', sub: '無料', sk: { name: 'お試し', desc: '技と強化をすべて覚えた状態にする。確認用。' }, onPick: () => {
       for (const sk of SKILLS) save.data.skills[sk.id] = sk.max;
-      save.store(); app.audio.sfx('levelup'); note = 'すべて授かった。'; build(menu.index);
+      save.store(); app.audio.sfx('levelup'); note = 'すべて授かった。'; medalNote(); build(menu.index);
     } });
     items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: 'レベル・金貨・技・クリア記録をすべて消す。' }, onPick: () => {
       if (!window.confirm('レベル・金貨・技・クリア記録をすべて消します。よろしいですか？')) return;
@@ -310,10 +335,10 @@ export function createUserLevelsScene(app) {
 function fmtTime(sec) { const s = Math.floor(sec); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 
 export function createResultScene(app) {
-  let menu = null, p = null, t = 0, bgmOn = false;
+  let menu = null, p = null, t = 0, bgmOn = false, rankOn = false, medalOn = false;
   return {
     enter(params) {
-      p = params; t = 0; bgmOn = false;
+      p = params; t = 0; bgmOn = false; rankOn = false; medalOn = false;
       const items = [];
       if (p.from === 'story') {
         const i = STAGES.findIndex((s) => s.id === p.stageId);
@@ -328,6 +353,8 @@ export function createResultScene(app) {
     exit() {},
     update(dt) {
       t += dt; if (t > 0.5) menu.update(app.input);
+      if (p.rec && !rankOn && t > 0.9) { rankOn = true; app.audio.sfx('rank'); }
+      if (p.rec && p.rec.medals.length && !medalOn && t > 1.5) { medalOn = true; app.audio.sfx('medal'); }
       // クリアの短い曲が鳴り終わるころに、題名画面の曲を流す（結果画面が無音にならないように）
       if (!bgmOn && t > 0.8 && app.sceneName === 'result') { bgmOn = true; app.audio.bgm(app.audio.hasBgm && app.audio.hasBgm('result') ? 'result' : 'title'); }
     },
@@ -354,6 +381,74 @@ export function createResultScene(app) {
         g.fillStyle = 'rgba(212,167,44,0.35)'; g.fillRect(96, y + 9, 374, 1);
         g.font = `900 28px ${NUM}`; g.fillStyle = '#fff'; g.textAlign = 'right'; g.fillText(String(r[1]), 470, y + 1);
       });
+      const rec = p.rec;
+      if (rec && t > 0.9) {
+        // ランク：大きな字が、ふくらんでから収まる
+        const k = Math.min(1, (t - 0.9) / 0.22), sc = 1.7 - 0.7 * k;
+        g.save(); g.translate(600, 322); g.scale(sc, sc); g.globalAlpha = k;
+        g.textAlign = 'center';
+        g.font = `800 20px ${DISP}`; tracking(g, 4); outlined(g, 'ランク', 2, -92, '#fff3c4', 5); tracking(g, 0);
+        g.font = `900 150px ${NUM}`; g.lineJoin = 'round';
+        g.shadowColor = RANK_COLOR[rec.rank]; g.shadowBlur = 26 + Math.sin(t * 3) * 8;
+        outlined(g, rec.rank, 0, 44, RANK_COLOR[rec.rank], 12);
+        g.shadowBlur = 0;
+        g.font = `800 20px ${NUM}`; outlined(g, `${rec.score} 点`, 0, 82, '#fff', 5);
+        g.restore();
+        g.textAlign = 'center'; g.font = `800 18px ${DISP}`;
+        const marks = [];
+        if (p.stageId && rec.newBest) marks.push('最速を更新');
+        if (p.stageId && rec.newRank) marks.push('ランクを更新');
+        if (s.diff && s.diff !== 'normal') marks.push(s.diff === 'hard' ? 'むずかしい' : 'やさしい');
+        if (t > 1.2 && marks.length) outlined(g, marks.join('　'), 600, 424, '#9dffb0', 5);
+      }
+      if (rec && rec.medals.length && t > 1.5) {
+        // 新しく取れた称号
+        const k = Math.min(1, (t - 1.5) / 0.25);
+        const n = Math.min(4, rec.medals.length), x0 = 540, y0 = 452, hh = 46 + n * 34 + (rec.medals.length > n ? 26 : 0);
+        g.save(); g.globalAlpha = k;
+        g.fillStyle = 'rgba(21,18,23,0.86)'; g.fillRect(x0, y0, 330, hh);
+        g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x0, y0, 330, hh);
+        g.textAlign = 'left'; g.font = `800 18px ${DISP}`; g.fillStyle = '#d4a72c'; tracking(g, 3); g.fillText('称号を得た', x0 + 18, y0 + 30); tracking(g, 0);
+        for (let i = 0; i < n; i += 1) {
+          const yy = y0 + 64 + i * 34;
+          g.fillStyle = '#ffd84a'; g.fillRect(x0 + 24, yy - 19, 4, 22); g.fillRect(x0 + 17, yy - 13, 18, 4);
+          g.font = `800 22px ${DISP}`; g.fillStyle = '#fff3c4'; g.fillText(rec.medals[i].name, x0 + 46, yy);
+        }
+        if (rec.medals.length > n) { g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(`ほか ${rec.medals.length - n} 件`, x0 + 46, y0 + 60 + n * 34); }
+        g.restore();
+      }
+      menu.draw(g);
+    },
+  };
+}
+
+// 称号の一覧。取れたものは金、まだのものは薄く出す（条件はいつでも読める）。
+export function createMedalsScene(app) {
+  let menu = null;
+  return {
+    enter() {
+      menu = createMenu(app, [{ label: 'もどる', onPick: () => app.go('title') }], { x: 960, y: 640, w: 260, lineH: 52, onCancel: () => app.go('title') });
+      app.audio.bgm('title');
+    },
+    exit() {},
+    update() { menu.update(app.input); },
+    draw(g) {
+      backdrop(g);
+      heading(g, '称号', `${medalCount()} / ${MEDALS.length}`);
+      const rows = Math.ceil(MEDALS.length / 2), rh = Math.min(50, 500 / rows), colW = 580;
+      MEDALS.forEach((m, i) => {
+        const x = 60 + Math.floor(i / rows) * colW, y = 124 + (i % rows) * rh, have = !!save.data.medals[m.id];
+        g.fillStyle = have ? 'rgba(212,167,44,0.16)' : 'rgba(21,18,23,0.6)'; g.fillRect(x, y, colW - 20, rh - 6);
+        // 印：取れたら金の十字、まだなら枠だけ
+        if (have) { g.fillStyle = '#ffd84a'; g.fillRect(x + 21, y + rh / 2 - 17, 5, 28); g.fillRect(x + 12, y + rh / 2 - 9, 23, 5); }
+        else { g.strokeStyle = 'rgba(255,243,196,0.35)'; g.lineWidth = 2; g.strokeRect(x + 14, y + rh / 2 - 12, 18, 18); }
+        g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+        g.font = `800 21px ${DISP}`; g.fillStyle = have ? '#ffd84a' : 'rgba(255,243,196,0.55)'; g.fillText(m.name, x + 48, y + rh / 2 + 4);
+        g.font = `700 15px ${BODY}`; g.fillStyle = have ? '#fff3c4' : 'rgba(255,243,196,0.5)'; g.fillText(m.desc, x + 214, y + rh / 2 + 3);
+      });
+      const tt = save.data.total;
+      g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'left';
+      g.fillText(`倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}`, 64, 672);
       menu.draw(g);
     },
   };

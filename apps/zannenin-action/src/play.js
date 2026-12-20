@@ -6,6 +6,7 @@ import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
 import { createEnemy } from './enemies.js';
 import { save } from './save.js';
+import { parTime, recordClear } from './records.js';
 import { createMenu } from './ui.js';
 import { DISP, POP, BODY, NUM, HIT, tracking, outlined, drawWord, wordSize, drawGlow } from './fonts.js';
 import { createDanmaku, danmakuOpt } from './danmaku.js';
@@ -57,6 +58,7 @@ export function createPlayScene(app) {
       atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, introT: 2.4, deadT: 0, paused: false,
       checkpoint: null, lastSafe: null, safeT: 0, bossBanner: 0, msg: null, carry: {},
       viewW: VW, viewH: VH, lvToast: 0, danmaku: createDanmaku(W, currentChar(assets).danmaku),
+      diff: save.diff(), bossKilled: [],
     };
     // 弾幕コメント（見ている人たちの声）
     w.say = (type, n = 3) => w.danmaku.emit(type, n);
@@ -192,7 +194,8 @@ export function createPlayScene(app) {
       if (p.dead || p.inv > 0) return false;
       const ph = p.crouch ? p.crouchH : p.h; // しゃがんでいる間は、受ける範囲が低い
       if (rect.x < p.x + p.w / 2 && rect.x + rect.w > p.x - p.w / 2 && rect.y < p.y && rect.y + rect.h > p.y - ph) {
-        if (p.damage(dmg, fromX)) { w.dmgTaken += dmg; return true; }
+        const d = Math.max(1, Math.round(dmg * w.diff.dmg)); // 難しさで、敵から受ける傷が変わる
+        if (p.damage(d, fromX)) { w.dmgTaken += d; return true; }
       }
       return false;
     };
@@ -217,11 +220,12 @@ export function createPlayScene(app) {
     w.bossIntro = (e) => { w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; app.audio.bgm('boss'); w.say(e && e.variant === 'boss2' ? 'boss2' : 'boss', 7); };
     w.onEnemyKilled = (e) => {
       w.kills += 1;
+      if (e.isBoss) w.bossKilled.push(e.variant);
       if (e.isBoss) { w.say(e.variant === 'boss2' ? 'bosskill2' : 'bosskill', 10); if (w.player.char.fx.bossKill) w.shout(w.player.char.fx.bossKill, '#ffd84a'); } else if (Math.random() < 0.3) w.say('kill', 1);
       w.player.addGauge(12);
-      gainExp(e.def.exp, e.x, e.y - e.h);
+      gainExp(Math.round(e.def.exp * w.diff.gain), e.x, e.y - e.h);
       const [c0, c1] = e.def.coins;
-      const n = c0 + Math.floor(Math.random() * (c1 - c0 + 1));
+      const n = Math.round((c0 + Math.floor(Math.random() * (c1 - c0 + 1))) * w.diff.gain);
       for (let i = 0; i < n; i += 1) w.spawnItem('coin', e.x, e.y - e.h / 2, (Math.random() - 0.5) * 460, -300 - Math.random() * 380);
       const r = Math.random();
       if (r < 0.1) w.spawnItem('ramen', e.x, e.y - e.h / 2, 0, -480);
@@ -574,14 +578,13 @@ export function createPlayScene(app) {
 
   function finish() {
     const w = world;
-    const stats = { name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: w.deaths, dmg: Math.round(w.dmgTaken) };
-    if (params.stageId) {
-      save.data.cleared[params.stageId] = true;
-      const b = save.data.best[params.stageId];
-      if (!b || stats.time < b.time) save.data.best[params.stageId] = { time: stats.time, maxCombo: stats.maxCombo };
-    }
-    save.store();
-    app.go('result', { stats, from: params.from, stageId: params.stageId, onExit: params.onExit, retry: () => app.go('play', params) });
+    const stats = {
+      name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: w.deaths, dmg: Math.round(w.dmgTaken),
+      par: parTime(w.level, w.bosses.length), bosses: w.bossKilled.slice(), diff: w.diff.id,
+    };
+    // ランク・最高記録・称号（ものがたりの話だけ記録に残す。自作ステージなどは、その場のランクだけ出す）
+    const rec = recordClear(params.stageId || null, stats);
+    app.go('result', { stats, rec, from: params.from, stageId: params.stageId, onExit: params.onExit, retry: () => app.go('play', params) });
   }
 
   function updateCamera(dt) {
