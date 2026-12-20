@@ -120,7 +120,7 @@ function post(path) {
 
 let rec = null; // 撮っている間の状態
 
-// 撮り始める。name：できあがるファイルの名前（英数字）。plan：撮る中身。opt.fps（既定30）、opt.scale（1280×720 の何倍で描くか。既定1.5）。
+// 撮り始める。name：できあがるファイルの名前（英数字）。plan：撮る中身。opt.fps（既定30。60 を割り切れる整数だけ）、opt.scale（1280×720 の何倍で描くか。既定1.5）。
 window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   if (rec) throw new Error('すでに撮っている');
   const app = window.__app, canvas = document.getElementById('game');
@@ -129,6 +129,10 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   const CH = await import('/src/characters.js');
   const AS = (await import('/src/assets.js')).assets;
   const st = window.__trailer = { state: 'running', frames: 0, clip: 0, of: plan.length, log: [] };
+  // ゲームは1秒に60回進み、撮るコマは「何回に1枚」でしか選べない。60 を割り切れない数（24・25 など）だと、
+  // 動画の速さと長さが変わってしまうので、何も変えずに断る。
+  const fps = opt.fps == null ? 30 : opt.fps;
+  if (!Number.isInteger(fps) || fps < 1 || 60 % fps !== 0) { st.state = 'error'; st.error = `opt.fps は、60 を割り切れる整数（60・30・20・15 など）にする: ${fps}`; return st; }
   // 記録の控え。前の撮影が途中で止められていたら、そのとき控えたものを使う（ページを読み直しても残るよう sessionStorage に置く）。
   // 控えるのは2つ。ブラウザに保存された記録（raw。無ければ null）と、メモリ上の記録（mem）。
   // 保存の無いブラウザでは、読み直しても（save.load）メモリ上の中身は変わらないので、メモリ上の中身もそのまま戻す必要がある。
@@ -144,7 +148,7 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
     sessionStorage.removeItem(BAK);
   };
   post('/end'); // 前の撮りかけが開いたままなら閉じる（無ければ何も起きない）
-  const fps = opt.fps || 30, every = Math.round(60 / fps), scale = opt.scale || 1.5;
+  const every = 60 / fps, scale = opt.scale || 1.5;
   // 使うキャラの絵を、先に読んでおく（撮っている間は待てないので）
   const chars = [...new Set(plan.map((c) => c.char || 'zannenin'))].map((id) => CH.CHARACTERS.find((x) => x.id === id) || CH.CHARACTERS[0]);
   for (const ch of chars) await AS.loadChar(ch.key);
