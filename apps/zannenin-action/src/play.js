@@ -6,7 +6,7 @@ import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
 import { createEnemy } from './enemies.js';
 import { save } from './save.js';
-import { parTime, recordClear } from './records.js';
+import { parTime, recordClear, recordSurvival } from './records.js';
 import { createMenu } from './ui.js';
 import { DISP, POP, BODY, NUM, HIT, tracking, outlined, drawWord, wordSize, drawGlow } from './fonts.js';
 import { createDanmaku, danmakuOpt } from './danmaku.js';
@@ -194,7 +194,7 @@ export function createPlayScene(app) {
       if (p.dead || p.inv > 0) return false;
       const ph = p.crouch ? p.crouchH : p.h; // しゃがんでいる間は、受ける範囲が低い
       if (rect.x < p.x + p.w / 2 && rect.x + rect.w > p.x - p.w / 2 && rect.y < p.y && rect.y + rect.h > p.y - ph) {
-        const d = Math.max(1, Math.round(dmg * w.diff.dmg)); // 難しさで、敵から受ける傷が変わる
+        const d = Math.max(1, Math.round(dmg * w.diff.dmg * w.dmgScale)); // 難しさ（と、生き残り戦の波）で、敵から受ける傷が変わる
         if (p.damage(d, fromX)) { w.dmgTaken += d; return true; }
       }
       return false;
@@ -215,14 +215,14 @@ export function createPlayScene(app) {
     };
     w.fireEnemyShot = (o) => { w.eshots.push({ life: 4, t: 0, ...o }); };
     // とげを立てた敵を、じかにたたいたときの痛み
-    w.prick = (dmg, fromX) => { const d = Math.max(1, Math.round(dmg * w.diff.dmg)); if (w.player.damage(d, fromX)) w.dmgTaken += d; };
+    w.prick = (dmg, fromX) => { const d = Math.max(1, Math.round(dmg * w.diff.dmg * w.dmgScale)); if (w.player.damage(d, fromX)) w.dmgTaken += d; };
     w.spawnEnemy = (type, x, y) => { const e = createEnemy(w, type, x, y); if (e) { w.enemies.push(e); if (e.isBoss) { w.bosses.push(e); w.bossCount += 1; if (!w.boss) w.boss = e; } } return e; };
     w.spawnItem = (type, x, y, vx = 0, vy = 0, placed = false) => { w.items.push({ type, x, y, vx, vy, placed, t: Math.random() * 6, age: 0 }); };
     w.comboBreak = () => { w.combo = 0; w.comboT = 0; };
     w.bossIntro = (e) => { w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; app.audio.bgm('boss'); w.say(e && e.variant !== 'boss' ? e.variant : 'boss', 7); };
     w.onEnemyKilled = (e) => {
       w.kills += 1;
-      if (e.isBoss) w.bossKilled.push(e.variant);
+      if (e.isBoss) { w.bossKilled.push(e.variant); if (w.bosses.some((b) => b !== e && !b.dead)) w.bgmBack = 3.2; }
       if (e.isBoss) { w.say(e.variant === 'boss' ? 'bosskill' : `bosskill${e.variant.slice(4)}`, 10); if (w.player.char.fx.bossKill) w.shout(w.player.char.fx.bossKill, '#ffd84a'); } else if (Math.random() < 0.3) w.say('kill', 1);
       w.player.addGauge(12);
       gainExp(Math.round(e.def.exp * w.diff.gain), e.x, e.y - e.h);
@@ -308,6 +308,10 @@ export function createPlayScene(app) {
     // ゴールもボスも無いステージは、敵を全部たおすとクリア
     w.clearByKills = !w.hasGoal && !w.boss && w.enemies.length > 0 && !w.training;
     w.trainT = 0;
+    // 生き残り戦：敵を波ごとに出す。wave：いまの波、wait：次の波までの秒、banner：「第N波」を出す残り秒
+    w.survival = p.from === 'survival' ? { wave: 0, wait: 2.4, banner: 0, floorY: start.y } : null;
+    w.bgmBack = 0;
+    w.dmgScale = 1; // 敵から受ける傷の倍率（生き残り戦で、波が進むと上がる）
     w.player = createPlayer(w, start.x, start.y);
     w.player.gauge = 100;
     w.checkpoint = { ...start };
@@ -363,7 +367,9 @@ export function createPlayScene(app) {
     // やられたら中間地点から
     if (p.dead) {
       w.deadT += dt;
-      if (w.deadT > 1.7) { w.deadT = 0; w.deaths += 1; w.checkpoint = w.safeSpot(w.checkpoint.x, w.checkpoint.y); w.lastSafe = { ...w.checkpoint }; p.respawn(w.checkpoint.x, w.checkpoint.y); w.eshots.length = 0; app.audio.sfx('heal'); fx.flash('#000', 0.9, 0.5); }
+      // 生き残り戦は、やられた所で終わり
+      if (w.survival) { if (w.deadT > 1.7 && !w.done) { w.done = true; finishSurvival(); return; } }
+      else if (w.deadT > 1.7) { w.deadT = 0; w.deaths += 1; w.checkpoint = w.safeSpot(w.checkpoint.x, w.checkpoint.y); w.lastSafe = { ...w.checkpoint }; p.respawn(w.checkpoint.x, w.checkpoint.y); w.eshots.length = 0; app.audio.sfx('heal'); fx.flash('#000', 0.9, 0.5); }
     }
 
     for (const e of w.enemies) e.update(dt);
@@ -375,6 +381,18 @@ export function createPlayScene(app) {
       if (!w.bosses.length) { w.bossDead = true; w.boss = null; }
       else w.boss = w.bosses.find((b) => b.awake && !b.dead) || w.bosses.find((b) => !b.dead) || w.bosses[0];
     }
+    // 生き残り戦：敵がいなくなったら、少し間をおいて次の波
+    if (w.survival && !p.dead) {
+      const sv = w.survival;
+      if (sv.banner > 0) sv.banner -= dt;
+      // 波が進むと、前の波が少し残っているうちに次が来る
+      if (w.enemies.length <= Math.min(3, Math.floor(sv.wave / 6))) {
+        sv.wait -= dt;
+        if (sv.wait <= 0) { sv.wave += 1; sv.wait = 2.0; sv.banner = 1.8; spawnWave(sv.wave); }
+      }
+    }
+    // ボスを倒したあと、まだ先にボスがいるとき（ボス連戦）：少しして、舞台の曲へ戻す
+    if (w.bgmBack > 0) { w.bgmBack -= dt; if (w.bgmBack <= 0 && !(w.boss && w.boss.awake && !w.boss.dead)) app.audio.bgm(params.bgm || THEMES[level.theme].bgm); }
     // 修行場：ゲージが自然にたまり、敵が全滅したら湧き直す
     if (w.training) {
       p.addGauge(dt * 45);
@@ -577,6 +595,48 @@ export function createPlayScene(app) {
     if (w.player.char.fx.clear) w.fx.kanji(640, 280, w.player.char.fx.clear, { screen: true, size: 220, life: 2.2, grow: 0.15 });
     w.say('clear', 12);
     w.eshots.length = 0;
+  }
+
+  // 生き残り戦の1波ぶんの敵を出す。波が進むと、数と種類が増え、5波ごとに大型が混じる。数字は仮。
+  function spawnWave(n) {
+    const w = world, p = w.player, level = w.level;
+    const pool = ['slime', 'octo'];
+    if (n >= 3) pool.push('squid', 'crab', 'star');
+    if (n >= 5) pool.push('snail', 'jelly', 'urchin');
+    if (n >= 7) pool.push('flyfish', 'puffer');
+    const list = [];
+    const count = Math.min(3 + Math.floor(n * 0.7), 12);
+    for (let i = 0; i < count; i += 1) list.push(pool[Math.floor(Math.random() * pool.length)]);
+    if (n % 5 === 0) list.push(['bigslime', 'bigocto', 'bigsnail'][(n / 5 - 1) % 3]);
+    const x0 = 3 * T, x1 = (level.w - 3) * T;
+    const tough = 1.1 ** Math.max(0, n - 3); // 4波目から、敵の体力と攻めが波ごとに1割ずつ増す（いつかは必ず押し切られる）
+    w.dmgScale = 1.08 ** Math.max(0, n - 3);
+    list.forEach((t, i) => {
+      let x = x0;
+      for (let k = 0; k < 8; k += 1) { x = x0 + Math.random() * (x1 - x0); if (Math.abs(x - p.x) > 260) break; }
+      const flying = t === 'squid' || t === 'jelly' || t === 'flyfish' || t === 'puffer';
+      // 飛ぶ敵は、その場に現れる。歩く敵は、画面の上から降ってくる。
+      const e = w.spawnEnemy(t, x, flying ? w.survival.floorY : w.camY - 60 - i * 44);
+      if (!e) return;
+      e.hp = e.maxHp = Math.round(e.maxHp * tough);
+      if (!flying) e.vy = 200;
+      w.fx.ring(e.x, flying ? e.y - e.h / 2 : w.survival.floorY - 40, { r1: 110, life: 0.4 });
+    });
+    app.audio.sfx('wave');
+    w.say('boss', 2);
+    // ときどき、回復とゲージの差し入れ
+    if (n > 1 && n % 3 === 0) w.spawnItem('ramen', level.w * T / 2 - 60, w.camY - 20);
+    if (n > 1 && n % 4 === 0) w.spawnItem('drink', level.w * T / 2 + 60, w.camY - 20);
+  }
+
+  function finishSurvival() {
+    const w = world;
+    const stats = {
+      name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: 1, dmg: Math.round(w.dmgTaken),
+      par: 0, bosses: [], diff: w.diff.id, wave: w.survival.wave,
+    };
+    const rec = recordSurvival(stats);
+    app.go('result', { stats, rec, from: 'survival', onExit: params.onExit, retry: () => app.go('play', params) });
   }
 
   function finish() {
@@ -932,6 +992,17 @@ export function createPlayScene(app) {
       } else { g.fillStyle = '#fff'; g.font = `800 72px ${DISP}`; g.textAlign = 'center'; g.fillText(`警告　${w.bossName || '大ぬるぬる'} 出現`, W / 2, 330); }
       g.globalAlpha = 1;
     }
+    // 生き残り戦：いまの波と、のこりの敵
+    if (w.survival) {
+      const sv = w.survival;
+      g.textAlign = 'center'; g.font = `800 24px ${DISP}`; tracking(g, 4);
+      outlined(g, sv.wave ? `第 ${sv.wave} 波　のこり ${w.enemies.filter((e) => !e.dead).length}` : 'まもなく 第 1 波', 870, 48, '#fff3c4', 5); tracking(g, 0);
+      if (sv.banner > 0 && !w.paused) {
+        g.globalAlpha = Math.max(0, Math.min(1, sv.banner / 0.3, (1.8 - sv.banner) / 0.2));
+        g.font = `800 76px ${DISP}`; tracking(g, 10); outlined(g, `第 ${sv.wave} 波`, W / 2, 250, '#ffd84a', 10); tracking(g, 0);
+        g.globalAlpha = 1;
+      }
+    }
     // ステージ名
     if (w.introT > 0 && w.bossBanner <= 0 && !w.paused) {
       const k = Math.min(1, w.introT / 0.4, (2.4 - w.introT) / 0.3);
@@ -985,7 +1056,7 @@ export function createPlayScene(app) {
       world = build(p);
       pauseMenu = null;
       const th = THEMES[world.level.theme];
-      app.audio.bgm(th.bgm);
+      app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
     exit() { save.store(); world = null; pauseMenu = null; syncMouse(); },

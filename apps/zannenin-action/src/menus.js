@@ -7,7 +7,7 @@ import { danmakuOpt } from './danmaku.js';
 import { createMenu } from './ui.js';
 import { save, SKILLS, DIFFS } from './save.js';
 import { MEDALS, RANK_COLOR, medalCount, checkMedals } from './records.js';
-import { STAGES, stageLevel, trainingLevel } from './levels.js';
+import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { drawControls } from './play.js';
 import { mouseOpt, MOUSE_CAPABLE } from './input.js';
@@ -82,6 +82,7 @@ export function createTitleScene(app) {
   function build() {
     const items = [
       { label: 'ものがたり', onPick: () => app.go('select') },
+      { label: 'うでだめし', sub: 'ボス連戦・生き残り戦', onPick: () => app.go('challenge') },
       // 自機が2体以上いるときだけ出す
       ...(CHARACTERS.length > 1 ? [{ label: 'キャラクター', sub: currentChar(assets).name, onPick: () => app.go('chars') }] : []),
       { label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop') },
@@ -373,7 +374,7 @@ export function createResultScene(app) {
       else { g.font = `800 ${rw.length > 4 ? 56 : 72}px ${DISP}`; tracking(g, 3); outlined(g, rw, 86, 120, '#ffd84a', 8); tracking(g, 0); }
       g.fillStyle = '#fff3c4'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(p.stats.name, 92, 180); tracking(g, 0);
       const s = p.stats;
-      const rows = [['時間', fmtTime(s.time)], ['倒した数', s.kills], ['最大連撃', s.maxCombo], ['金貨', s.coins], ['やられた回数', s.deaths]];
+      const rows = [['時間', fmtTime(s.time)], ['倒した数', s.kills], ['最大連撃', s.maxCombo], ['金貨', s.coins], s.wave != null ? ['進んだ波', s.wave] : ['やられた回数', s.deaths]];
       rows.forEach((r, i) => {
         if (t < 0.15 * i) return;
         const y = 236 + i * 38;
@@ -392,11 +393,12 @@ export function createResultScene(app) {
         g.shadowColor = RANK_COLOR[rec.rank]; g.shadowBlur = 26 + Math.sin(t * 3) * 8;
         outlined(g, rec.rank, 0, 44, RANK_COLOR[rec.rank], 12);
         g.shadowBlur = 0;
-        g.font = `800 20px ${NUM}`; outlined(g, `${rec.score} 点`, 0, 82, '#fff', 5);
+        g.font = `800 20px ${NUM}`; outlined(g, rec.label || `${rec.score} 点`, 0, 82, '#fff', 5);
         g.restore();
         g.textAlign = 'center'; g.font = `800 18px ${DISP}`;
         const marks = [];
         if (p.stageId && rec.newBest) marks.push('最速を更新');
+        if (s.wave != null && rec.newBest) marks.push('記録を更新');
         if (p.stageId && rec.newRank) marks.push('ランクを更新');
         if (s.diff && s.diff !== 'normal') marks.push(s.diff === 'hard' ? 'むずかしい' : 'やさしい');
         if (t > 1.2 && marks.length) outlined(g, marks.join('　'), 600, 424, '#9dffb0', 5);
@@ -450,6 +452,40 @@ export function createMedalsScene(app) {
       g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'left';
       g.fillText(`倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}`, 64, 672);
       menu.draw(g);
+    },
+  };
+}
+
+// うでだめし（ボス連戦・生き残り戦）。
+export function createChallengeScene(app) {
+  let menu = null;
+  const NOTES = [
+    '3体のボスと、順に戦う。あいだの通路で回復できる。\nランクと最速が残る。',
+    'ゴールの無い広場で、敵の波をしのぐ。やられた所で終わり。\n波が進むと、数と種類が増える。進んだ波の数が残る。',
+    '',
+  ];
+  return {
+    enter() {
+      const br = save.data.best.rush, bs = save.data.best.survival;
+      const back = () => app.go('challenge');
+      const items = [
+        { label: 'ボス連戦', sub: br ? `${br.rank ? `ランク${br.rank}　` : ''}${fmtTime(br.time)}` : 'まだ', onPick: () => app.go('play', { level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: back }) },
+        { label: '生き残り戦', sub: bs && bs.wave ? `最高 第${bs.wave}波` : 'まだ', onPick: () => app.go('play', { level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: back }) },
+        { label: 'もどる', onPick: () => app.go('title') },
+      ];
+      menu = createMenu(app, items, { x: 90, y: 150, w: 720, lineH: 58, onCancel: () => app.go('title') });
+      app.audio.bgm('title');
+    },
+    exit() {},
+    update() { menu.update(app.input); },
+    draw(g) {
+      backdrop(g);
+      heading(g, 'うでだめし', `難しさ ${save.diff().name}　レベル ${save.data.lv}`);
+      menu.draw(g);
+      g.fillStyle = '#fff3c4'; g.font = `700 19px ${BODY}`; g.textAlign = 'left';
+      (NOTES[menu.index] || '').split('\n').forEach((ln, i) => g.fillText(ln, 96, 372 + i * 30));
+      const C = currentChar(assets);
+      drawFrame(g, `${C.key}p-special`, 7, 1040, 660, playerScale('p-special', C) * 2.4 * menuFit(C));
     },
   };
 }

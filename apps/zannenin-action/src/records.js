@@ -24,6 +24,7 @@ export function rankOf(stats, maxHp) {
   return { rank, score, parts: { hurt: Math.round(hurt), lives, combo: Math.round(combo), time: Math.round(time) } };
 }
 
+const isStory = (id) => STAGES.some((s) => s.id === id); // うでだめし（rush など）は、話に数えない
 const clearedCount = (d) => STAGES.filter((s) => d.cleared[s.id]).length;
 const allStages = (d, f) => STAGES.every((s) => d.best[s.id] && f(d.best[s.id]));
 
@@ -35,11 +36,14 @@ export const MEDALS = [
   { id: 'boss', name: 'ぬるぬる鎮め', desc: '「大ぬるぬる」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss')) },
   { id: 'boss2', name: 'ぬめぬめ鎮め', desc: '「大ぬめぬめ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss2')) },
   { id: 'boss3', name: 'はさみ鎮め', desc: '「大はさみ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss3')) },
+  { id: 'rush', name: '三連鎮め', desc: 'うでだめし「ボス連戦」を終える', test: (d) => !!d.best.rush },
+  { id: 'wave10', name: '十波しのぎ', desc: '「生き残り戦」で第10波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 10) },
+  { id: 'wave20', name: '二十波しのぎ', desc: '「生き残り戦」で第20波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 20) },
   { id: 'rankS', name: '満足の極み', desc: 'どれかの話でランクS', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].rank === 'S') },
   { id: 'allA', name: 'ゆるぎなき教え', desc: 'すべての話でランクA以上', test: (d) => allStages(d, (b) => rankValue(b.rank) >= rankValue('A')) },
   { id: 'allS', name: '満足教の開祖', desc: 'すべての話でランクS', test: (d) => allStages(d, (b) => b.rank === 'S') },
-  { id: 'nodamage', name: '無傷の説法', desc: '一度も傷を受けずに話を終える', test: (d, c) => !!(c.stats && c.stageId && c.stats.dmg <= 0 && c.stats.deaths <= 0) },
-  { id: 'speed', name: '韋駄天', desc: 'めやすの時間の6割以内で話を終える', test: (d, c) => !!(c.stats && c.stageId && c.stats.time <= c.stats.par * 0.6) },
+  { id: 'nodamage', name: '無傷の説法', desc: '一度も傷を受けずに話を終える', test: (d, c) => !!(c.stats && isStory(c.stageId) && c.stats.dmg <= 0 && c.stats.deaths <= 0) },
+  { id: 'speed', name: '韋駄天', desc: 'めやすの時間の6割以内で話を終える', test: (d, c) => !!(c.stats && isStory(c.stageId) && c.stats.time <= c.stats.par * 0.6) },
   { id: 'combo30', name: '連撃三十', desc: '連撃を30までつなぐ', test: (d, c) => !!(c.stats && c.stats.maxCombo >= 30) },
   { id: 'combo60', name: '連撃六十', desc: '連撃を60までつなぐ', test: (d, c) => !!(c.stats && c.stats.maxCombo >= 60) },
   { id: 'kills100', name: '百体供養', desc: '敵を合わせて100体倒す', test: (d) => d.total.kills >= 100 },
@@ -85,6 +89,22 @@ export function recordClear(stageId, stats) {
     }
   }
   out.medals = checkMedals({ stats, stageId, rank: r.rank }).map((m) => ({ id: m.id, name: m.name, desc: m.desc }));
+  save.store();
+  return out;
+}
+
+// 生き残り戦の記録。ランクは、進んだ波の数で決める（S：20、A：12、B：6）。
+export function recordSurvival(stats) {
+  const d = save.data, wv = stats.wave;
+  const rank = wv >= 20 ? 'S' : (wv >= 12 ? 'A' : (wv >= 6 ? 'B' : 'C'));
+  const out = { rank, score: wv, label: `第 ${wv} 波まで`, newBest: false, newRank: false, medals: [] };
+  d.total.kills += stats.kills; d.total.coins += stats.coins;
+  const b = d.best.survival;
+  if (!b || wv > (b.wave || 0)) {
+    out.newBest = true;
+    d.best.survival = { time: stats.time, maxCombo: Math.max(stats.maxCombo, (b && b.maxCombo) || 0), rank, wave: wv };
+  } else b.maxCombo = Math.max(b.maxCombo || 0, stats.maxCombo);
+  out.medals = checkMedals({ stats }).map((m) => ({ id: m.id, name: m.name, desc: m.desc }));
   save.store();
   return out;
 }
