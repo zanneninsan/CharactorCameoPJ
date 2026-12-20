@@ -23,7 +23,7 @@ export const DIFFS = [
 ];
 
 function fresh() {
-  return { lv: 1, exp: 0, coins: 0, skills: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0 } };
+  return { lv: 1, exp: 0, coins: 0, skills: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0 }, seals: {}, dex: {} };
 }
 
 export const save = {
@@ -54,6 +54,11 @@ export const save = {
           for (const k of Object.keys(md)) if (md[k] === true) d.medals[k.slice(0, 32)] = true;
           const tt = obj(src.total);
           d.total = { kills: num(tt.kills, 0, 0), coins: num(tt.coins, 0, 0), clears: num(tt.clears, 0, 0) };
+          // 金の印：話ごとに、取った印のビット（0〜7）。図鑑：敵の種類ごとの倒した数。
+          const sl = obj(src.seals);
+          for (const k of Object.keys(sl)) { const v = num(sl[k], 0, 0) & 7; if (v) d.seals[k.slice(0, 32)] = v; }
+          const dx = obj(src.dex);
+          for (const k of Object.keys(dx)) { const v = Math.min(9999999, num(dx[k], 0, 0)); if (v) d.dex[k.slice(0, 32)] = v; }
         }
         this.data = d;
       }

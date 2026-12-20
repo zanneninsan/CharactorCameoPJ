@@ -1,6 +1,7 @@
 // 評価（ランク）と称号。名前・条件・点の配分はすべて仮。
 import { save, SKILLS } from './save.js';
 import { STAGES } from './levels.js';
+import { ENT_DEFS } from './level.js';
 
 export const RANK_ORDER = ['C', 'B', 'A', 'S'];
 export const RANK_COLOR = { S: '#ffd84a', A: '#ff7a6b', B: '#7ecbff', C: '#c9c2b0' };
@@ -28,6 +29,17 @@ const isStory = (id) => STAGES.some((s) => s.id === id); // うでだめし（ru
 const clearedCount = (d) => STAGES.filter((s) => d.cleared[s.id]).length;
 const allStages = (d, f) => STAGES.every((s) => d.best[s.id] && f(d.best[s.id]));
 
+// 金の印（かくし収集物）。話ごとに3つ、取った印はビットで持つ。
+const bits3 = (v) => (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1);
+export const SEAL_TOTAL = STAGES.length * 3;
+export const sealsOf = (stageId, d = save.data) => bits3(d.seals[stageId] || 0);
+export const sealCount = (d = save.data) => STAGES.reduce((n, s) => n + bits3(d.seals[s.id] || 0), 0);
+// 図鑑に載せる敵（エディタの敵の一覧と同じ並び）。名前は、頭の「ボス：」と、うしろの説明を外して出す。
+export const DEX = Object.keys(ENT_DEFS).filter((k) => ENT_DEFS[k].group === 'enemy').map((k) => ({
+  id: k, name: ENT_DEFS[k].name.replace(/^ボス：/, '').replace(/（.*）$/, ''), sheet: ENT_DEFS[k].sheet, frame: ENT_DEFS[k].frame, boss: k.startsWith('boss'), big: k.startsWith('big'),
+}));
+export const dexCount = (d = save.data) => DEX.filter((e) => d.dex[e.id] > 0).length;
+
 // 称号。test(d, c)：d は保存の中身、c は今回の結果（{ stats, rank, diff, char }。結果画面以外からは空）。
 export const MEDALS = [
   { id: 'first', name: 'はじめの説法', desc: '話を1つ終える', test: (d) => clearedCount(d) >= 1 },
@@ -40,6 +52,9 @@ export const MEDALS = [
   { id: 'rush', name: '連戦鎮め', desc: 'うでだめし「ボス連戦」を終える', test: (d) => !!d.best.rush },
   { id: 'wave10', name: '十波しのぎ', desc: '「生き残り戦」で第10波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 10) },
   { id: 'wave20', name: '二十波しのぎ', desc: '「生き残り戦」で第20波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 20) },
+  { id: 'seal9', name: '印あつめ', desc: '金の印を9つ見つける', test: (d) => sealCount(d) >= 9 },
+  { id: 'sealAll', name: '印の守り人', desc: 'すべての話で金の印をそろえる', test: (d) => sealCount(d) >= SEAL_TOTAL },
+  { id: 'dexAll', name: '海のいきもの通', desc: '図鑑の敵をすべて倒す', test: (d) => dexCount(d) >= DEX.length },
   { id: 'rankS', name: '満足の極み', desc: 'どれかの話でランクS', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].rank === 'S') },
   { id: 'allA', name: 'ゆるぎなき教え', desc: 'すべての話でランクA以上', test: (d) => allStages(d, (b) => rankValue(b.rank) >= rankValue('A')) },
   { id: 'allS', name: '満足教の開祖', desc: 'すべての話でランクS', test: (d) => allStages(d, (b) => b.rank === 'S') },
