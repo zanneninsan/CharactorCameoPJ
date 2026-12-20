@@ -9,6 +9,7 @@ import { save, SKILLS } from './save.js';
 import { STAGES, stageLevel, trainingLevel } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { drawControls } from './play.js';
+import { mouseOpt, MOUSE_CAPABLE } from './input.js';
 import { playerScale } from './player.js';
 import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName } from './characters.js';
 
@@ -41,6 +42,24 @@ const VOLS = [['大', 1], ['中', 0.6], ['小', 0.3], ['なし', 0]];
 export function createTitleScene(app) {
   let menu = null, t = 0;
   function volLabel() { const v = app.audio.getVolume('master'); const hit = VOLS.reduce((a, b) => (Math.abs(b[1] - v) < Math.abs(a[1] - v) ? b : a)); return `音量：${hit[0]}`; }
+  const mouseLabel = () => `操作：${mouseOpt.on ? 'マウス＋キーボード' : 'キーボード'}`;
+  // 設定（音量・弾幕コメント・操作）。タイトルの中で、メニューの中身だけを入れ替える。
+  function buildSettings() {
+    const back = () => { build(); menu.index = menu.items.findIndex((i) => i.label === '設定'); };
+    const items = [
+      { label: volLabel(), onPick: (it) => {
+        const v = app.audio.getVolume('master');
+        const i = VOLS.findIndex((x) => Math.abs(x[1] - v) < 0.16);
+        app.audio.setVolume('master', VOLS[(i + 1) % VOLS.length][1]);
+        it.label = volLabel();
+      } },
+      { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
+      // マウス操作は PC だけ（タッチ端末には出さない）
+      ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.on = !mouseOpt.on; it.label = mouseLabel(); } }] : []),
+      { label: 'もどる', onPick: back },
+    ];
+    menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: 49, onCancel: back });
+  }
   function build() {
     const items = [
       { label: 'ものがたり', onPick: () => app.go('select') },
@@ -49,13 +68,7 @@ export function createTitleScene(app) {
       { label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop') },
       { label: 'ステージをつくる', onPick: () => app.go('editor') },
       { label: '自作ステージであそぶ', onPick: () => app.go('userlevels') },
-      { label: volLabel(), onPick: (it) => {
-        const v = app.audio.getVolume('master');
-        const i = VOLS.findIndex((x) => Math.abs(x[1] - v) < 0.16);
-        app.audio.setVolume('master', VOLS[(i + 1) % VOLS.length][1]);
-        it.label = volLabel();
-      } },
-      { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
+      { label: '設定', sub: MOUSE_CAPABLE ? '音量・弾幕コメント・操作' : '音量・弾幕コメント', onPick: () => buildSettings() },
     ];
     menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: items.length > 6 ? 43 : 49 });
   }
