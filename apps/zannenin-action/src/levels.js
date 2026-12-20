@@ -312,6 +312,27 @@ export function trainingLevel() {
   return b.done();
 }
 
+// ---- うでだめし（2026-12-21 追加。名前・並びは仮） ----
+// ボス連戦：3体のボスと、順に戦う。あいだの通路に、回復と中間の鐘。
+export function rushLevel() {
+  const b = builder('ボス連戦', 'cathedral');
+  b.ent('start', 2).ground(8).ent('drink', -3, 1);
+  b.ground(26).ent('boss', -9).plat(-24, 3, 3).plat(-18, 4, 3).plat(-6, 3, 3);
+  b.ground(22).ent('checkpoint', -12).ent('ramen', -10, 1).ent('drink', -8, 1);
+  b.ground(28).ent('boss2', -9).plat(-26, 3, 3).plat(-19, 4, 3).plat(-6, 3, 3);
+  b.ground(24).ent('checkpoint', -13).ent('ramen', -11, 1).ent('drink', -9, 1);
+  b.ground(32).ent('boss3', -11).plat(-28, 3, 3).plat(-20, 4, 3).plat(-6, 3, 3);
+  b.ground(4).ent('goal', -2).ground(2);
+  return b.done();
+}
+// 生き残り戦：ゴールの無い広場。敵は play.js が波ごとに出す。
+export function survivalLevel() {
+  const b = builder('生き残り戦', 'harbor');
+  b.ent('start', 17);
+  b.ground(34).plat(-29, 3, 4).plat(-19, 4, 4).plat(-9, 3, 4);
+  return b.done();
+}
+
 export const STAGES = [
   { id: 's1', make: stage1 },
   { id: 's2', make: stage2 },

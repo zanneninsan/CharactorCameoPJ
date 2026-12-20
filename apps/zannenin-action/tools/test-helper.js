@@ -76,3 +76,30 @@ window.snapP = (label = '', cw = 520, ch = 390) => {
   window.__pushSnap(c);
 };
 window.allSkills = async () => { const m = await import('/src/save.js'); for (const s of m.SKILLS) m.save.data.skills[s.id] = s.max; };
+
+// 生き残り戦用のボット：いちばん近い敵へ寄って戦う。波が変わるたびに記録を残す。
+window.sbot = (steps) => {
+  const down = new Set();
+  const set = (k, v) => { if (v && !down.has(k)) { kd(k); down.add(k); } else if (!v && down.has(k)) { ku(k); down.delete(k); } };
+  let err = null; const log = [];
+  let lastWave = -1;
+  for (let i = 0; i < steps; i += 1) {
+    const w = window.W(); if (!w || window.__app.sceneName !== 'play') break;
+    const p = w.player;
+    if (w.survival && w.survival.wave !== lastWave) { lastWave = w.survival.wave; log.push(`w${lastWave}@${Math.round(w.time)}s hp${Math.round(p.hp)} n${w.enemies.length}`); }
+    let near = null, nd = 1e9;
+    for (const e of w.enemies) { if (e.dead) continue; const d = Math.abs(e.x - p.x) + Math.abs(e.y - p.y) * 0.5; if (d < nd) { nd = d; near = e; } }
+    const dx = near ? near.x - p.x : 0;
+    const fight = near && Math.abs(dx) < 190 && Math.abs(near.y - p.y) < 200;
+    set('ArrowRight', near && dx > 70); set('ArrowLeft', near && dx < -70);
+    set('KeyX', fight && i % 9 < 3);
+    set('KeyC', near && !fight && i % 30 < 3);
+    set('KeyV', near && p.gauge >= 100 && p.gauge < 300 && i % 120 < 3);
+    set('KeyB', near && p.gauge >= 300 && i % 20 < 3);
+    set('KeyZ', near && near.y < p.y - 100 && Math.abs(dx) < 260 && i % 50 < 30);
+    try { window.__tick(1); } catch (e) { err = String(e && e.stack || e); break; }
+  }
+  for (const k of [...down]) ku(k);
+  const w = window.W();
+  return JSON.stringify({ scene: window.__app.sceneName, err, log, hp: w ? Math.round(w.player.hp) : null, kills: w ? w.kills : null, t: w ? Math.round(w.time) : null });
+};

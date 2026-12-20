@@ -6,7 +6,7 @@ import { audio } from './audio.js';
 import { save } from './save.js';
 import { loadCutinVideos } from './cutin.js';
 import { createPlayScene } from './play.js';
-import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene } from './menus.js';
+import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene } from './menus.js';
 import { charById } from './characters.js';
 import { createEditorScene } from './editor.js';
 import { decodeShare } from './userlevels.js';
@@ -126,6 +126,7 @@ app.scenes.shop = createShopScene(app);
 app.scenes.userlevels = createUserLevelsScene(app);
 app.scenes.result = createResultScene(app);
 app.scenes.medals = createMedalsScene(app);
+app.scenes.challenge = createChallengeScene(app);
 app.scenes.play = createPlayScene(app);
 app.scenes.editor = createEditorScene(app);
 
