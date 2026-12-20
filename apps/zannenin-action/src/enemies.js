@@ -594,7 +594,8 @@ export function createEnemy(world, type, x, y) {
       const p = P();
       const rage = e.hp < e.maxHp * 0.5;
       const sp = rage ? 0.75 : 1;
-      const L0 = e.homeX - 760, R0 = e.homeX + 300;
+      // 右は、ステージの右端の近くまで追う（ゴールのあたりに立つと突進が届かない、という逃げ場を作らない）
+      const L0 = e.homeX - 760, R0 = Math.max(e.homeX + 300, world.level.w * TILE - 240);
       // 提灯の位置（絵は左向き。足もとからのずれ）
       const LAMP = { idle: [-196, -172], lamp: [-232, -236], windup: [-190, -280], dash: [150, -246], dizzy: [-170, -20] };
       const lk = LAMP[e.state] ? e.state : (e.state === 'orbs' || e.state === 'dark' || e.state === 'summon' ? 'lamp' : 'idle');
