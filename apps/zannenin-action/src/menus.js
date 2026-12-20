@@ -6,7 +6,8 @@ import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts
 import { danmakuOpt } from './danmaku.js';
 import { createMenu } from './ui.js';
 import { save, SKILLS, DIFFS } from './save.js';
-import { MEDALS, RANK_COLOR, medalCount, checkMedals } from './records.js';
+import { MEDALS, RANK_COLOR, medalCount, checkMedals, DEX, dexCount, sealsOf, sealCount, SEAL_TOTAL } from './records.js';
+import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { drawControls } from './play.js';
@@ -86,7 +87,7 @@ export function createTitleScene(app) {
       // 自機が2体以上いるときだけ出す
       ...(CHARACTERS.length > 1 ? [{ label: 'キャラクター', sub: currentChar(assets).name, onPick: () => app.go('chars') }] : []),
       { label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop') },
-      { label: '称号', sub: `${medalCount()} / ${MEDALS.length}`, onPick: () => app.go('medals') },
+      { label: '称号・図鑑', sub: `称号 ${medalCount()}/${MEDALS.length}　図鑑 ${dexCount()}/${DEX.length}`, onPick: () => app.go('medals') },
       { label: 'ステージ工房', sub: 'つくる・あそぶ', onPick: () => buildWorkshop() },
       { label: '設定', sub: MOUSE_CAPABLE ? '音量・難しさ・操作 ほか' : '音量・難しさ ほか', onPick: () => buildSettings() },
     ];
@@ -147,6 +148,7 @@ export function createSelectScene(app) {
         return {
           label: lv.name,
           sub: save.data.cleared[s.id] ? `${b && b.hard ? '苦行　' : ''}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : THEMES[lv.theme].name,
+          seals: sealsOf(s.id),
           onPick: () => app.go('play', { level: stageLevel(s.id), from: 'story', stageId: s.id, onExit: () => app.go('select') }),
         };
       });
@@ -163,8 +165,15 @@ export function createSelectScene(app) {
     update() { menu.update(app.input); },
     draw(g) {
       backdrop(g);
-      heading(g, 'ものがたり', `難しさ ${save.diff().name}　レベル ${save.data.lv}　金貨 ${save.data.coins}`);
+      heading(g, 'ものがたり', `難しさ ${save.diff().name}　レベル ${save.data.lv}　金貨 ${save.data.coins}　金の印 ${sealCount()}/${SEAL_TOTAL}`);
       menu.draw(g);
+      // 各話の右に、金の印（3つ）
+      for (let i = menu.scroll; i < Math.min(menu.items.length, menu.scroll + menu.maxRows); i += 1) {
+        const it = menu.items[i];
+        if (it.seals == null) continue;
+        const y = menu.y + (i - menu.scroll) * menu.lineH + (menu.lineH - 8) / 2;
+        for (let k = 0; k < 3; k += 1) drawSealPip(g, menu.x + menu.w + 26 + k * 24, y, 8, k < it.seals);
+      }
       const C = currentChar(assets);
       drawFrame(g, `${C.key}p-special`, 7, 1040, 660, playerScale('p-special', C) * 2.4 * menuFit(C));
     },
@@ -375,9 +384,11 @@ export function createResultScene(app) {
       g.fillStyle = '#fff3c4'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(p.stats.name, 92, 180); tracking(g, 0);
       const s = p.stats;
       const rows = [['時間', fmtTime(s.time)], ['倒した数', s.kills], ['最大連撃', s.maxCombo], ['金貨', s.coins], s.wave != null ? ['進んだ波', s.wave] : ['やられた回数', s.deaths]];
+      if (s.seals) rows.push(['金の印', `${s.seals.got} / ${s.seals.all}`]);
+      const rowH = rows.length > 5 ? 34 : 38;
       rows.forEach((r, i) => {
         if (t < 0.15 * i) return;
-        const y = 236 + i * 38;
+        const y = 236 + i * rowH;
         g.font = `800 22px ${DISP}`; g.fillStyle = '#d4a72c'; g.textAlign = 'left'; tracking(g, 2); g.fillText(r[0], 96, y); tracking(g, 0);
         g.fillStyle = 'rgba(212,167,44,0.35)'; g.fillRect(96, y + 9, 374, 1);
         g.font = `900 28px ${NUM}`; g.fillStyle = '#fff'; g.textAlign = 'right'; g.fillText(String(r[1]), 470, y + 1);
@@ -429,7 +440,7 @@ export function createMedalsScene(app) {
   let menu = null;
   return {
     enter() {
-      menu = createMenu(app, [{ label: 'もどる', onPick: () => app.go('title') }], { x: 960, y: 640, w: 260, lineH: 52, onCancel: () => app.go('title') });
+      menu = createMenu(app, [{ label: '図鑑を見る', sub: `${dexCount()}/${DEX.length}`, onPick: () => app.go('dex') }, { label: 'もどる', onPick: () => app.go('title') }], { x: 960, y: 634, w: 260, lineH: 42, onCancel: () => app.go('title') });
       app.audio.bgm('title');
     },
     exit() {},
@@ -450,7 +461,56 @@ export function createMedalsScene(app) {
       });
       const tt = save.data.total;
       g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'left';
-      g.fillText(`倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}`, 64, 672);
+      g.fillText(`倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}　　金の印 ${sealCount()}/${SEAL_TOTAL}`, 64, 672);
+      menu.draw(g);
+    },
+  };
+}
+
+// 図鑑。倒したことのある敵は絵と名前と数、まだの敵は影だけ出す。
+const shadeCache = new Map();
+function dexFigure(g, e, cx, by, maxW, maxH, known) {
+  const s = assets.sheet(e.sheet);
+  if (!s) return;
+  const bb = s.bbox[e.frame] || { x: 0, y: 0, w: s.cw, h: s.ch };
+  const sc = Math.min(maxW / bb.w, maxH / bb.h) * (e.boss || e.big ? 1 : 0.8);
+  // 絵の見えている部分の下の辺のまん中を、(cx, by) に合わせる
+  const px = (x0) => x0 + (s.ax - (bb.x + bb.w / 2)) * sc, py = (y0) => y0 + (s.ay - (bb.y + bb.h)) * sc;
+  if (known) { drawFrame(g, e.sheet, e.frame, px(cx), py(by), sc); return; }
+  let cv = shadeCache.get(e.id);
+  if (!cv) {
+    cv = document.createElement('canvas'); cv.width = Math.ceil(maxW) + 8; cv.height = Math.ceil(maxH) + 8;
+    const c = cv.getContext('2d');
+    drawFrame(c, e.sheet, e.frame, px(cv.width / 2), py(cv.height - 4), sc);
+    c.globalCompositeOperation = 'source-in'; c.fillStyle = '#0c0a10'; c.fillRect(0, 0, cv.width, cv.height);
+    shadeCache.set(e.id, cv);
+  }
+  g.drawImage(cv, cx - cv.width / 2, by - cv.height + 4);
+}
+export function createDexScene(app) {
+  let menu = null;
+  return {
+    enter() {
+      menu = createMenu(app, [{ label: '称号を見る', sub: `${medalCount()}/${MEDALS.length}`, onPick: () => app.go('medals') }, { label: 'もどる', onPick: () => app.go('title') }], { x: 960, y: 634, w: 260, lineH: 42, onCancel: () => app.go('title') });
+      app.audio.bgm('title');
+    },
+    exit() {},
+    update() { menu.update(app.input); },
+    draw(g) {
+      backdrop(g);
+      heading(g, '図鑑', `${dexCount()} / ${DEX.length}`);
+      const cols = 7, cw = 166, chh = 168, x0 = 59, y0 = 116;
+      DEX.forEach((e, i) => {
+        const x = x0 + (i % cols) * cw, y = y0 + Math.floor(i / cols) * chh, n = save.data.dex[e.id] || 0, known = n > 0;
+        g.fillStyle = known ? 'rgba(212,167,44,0.14)' : 'rgba(21,18,23,0.6)'; g.fillRect(x, y, cw - 8, chh - 8);
+        g.strokeStyle = known ? 'rgba(212,167,44,0.7)' : 'rgba(255,243,196,0.18)'; g.lineWidth = 1.5; g.strokeRect(x, y, cw - 8, chh - 8);
+        dexFigure(g, e, x + (cw - 8) / 2, y + 108, 132, 96, known);
+        g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+        g.font = `800 17px ${DISP}`; g.fillStyle = known ? '#ffd84a' : 'rgba(255,243,196,0.5)'; g.fillText(known ? e.name : '？？？', x + (cw - 8) / 2, y + 132);
+        g.font = `700 14px ${BODY}`; g.fillStyle = known ? '#fff3c4' : 'rgba(255,243,196,0.4)'; g.fillText(known ? `倒した数 ${n}` : 'まだ倒していない', x + (cw - 8) / 2, y + 151);
+      });
+      g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'left';
+      g.fillText('倒したことのある敵が載る。修行場や自作ステージで倒しても数える。', 64, 672);
       menu.draw(g);
     },
   };

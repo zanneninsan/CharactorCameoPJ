@@ -7,6 +7,7 @@ import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
 import { createEnemy } from './enemies.js';
 import { save } from './save.js';
 import { parTime, recordClear, recordSurvival } from './records.js';
+import { sealSpots, drawSeal, drawSealPip } from './seals.js';
 import { createMenu } from './ui.js';
 import { DISP, POP, BODY, NUM, HIT, tracking, outlined, drawWord, wordSize, drawGlow } from './fonts.js';
 import { createDanmaku, danmakuOpt } from './danmaku.js';
@@ -53,7 +54,7 @@ export function createPlayScene(app) {
     const fx = createFx();
     const w = {
       app, level, fx, cutin: createCutin(app), player: null,
-      enemies: [], shots: [], eshots: [], items: [], props: [],
+      enemies: [], shots: [], eshots: [], items: [], props: [], seals: [],
       time: 0, hitstop: 0, camX: 0, camY: 0, combo: 0, comboT: 0, maxCombo: 0, kills: 0, coinsGot: 0, deaths: 0, dmgTaken: 0,
       atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, introT: 2.4, deadT: 0, paused: false,
       checkpoint: null, lastSafe: null, safeT: 0, bossBanner: 0, msg: null, carry: {},
@@ -222,6 +223,8 @@ export function createPlayScene(app) {
     w.bossIntro = (e) => { w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; app.audio.bgm('boss'); w.say(e && e.variant !== 'boss' ? e.variant : 'boss', 7); };
     w.onEnemyKilled = (e) => {
       w.kills += 1;
+      // 図鑑：種類ごとの倒した数（修行場・自作ステージでも数える）
+      save.data.dex[e.variant] = (save.data.dex[e.variant] || 0) + 1;
       if (e.isBoss) { w.bossKilled.push(e.variant); if (w.bosses.some((b) => b !== e && !b.dead)) w.bgmBack = 3.2; }
       if (e.isBoss) { w.say(e.variant === 'boss' ? 'bosskill' : `bosskill${e.variant.slice(4)}`, 10); if (w.player.char.fx.bossKill) w.shout(w.player.char.fx.bossKill, '#ffd84a'); } else if (Math.random() < 0.3) w.say('kill', 1);
       w.player.addGauge(12);
@@ -283,6 +286,11 @@ export function createPlayScene(app) {
           else if (ITEM_FRAME[e.t] != null) w.spawnItem(e.t, cx, fy - T * 0.45, 0, 0, true);
           break;
       }
+    }
+    // かくし収集物「金の印」：ものがたりの話にだけ置く。もう取ってある印は、うすく出すだけ。
+    if (p.from === 'story' && p.stageId) {
+      const have = save.data.seals[p.stageId] || 0;
+      sealSpots(level).forEach((s, i) => { const had = !!(have & (1 << i)); w.seals.push({ i, x: s.x, y: s.y, got: had, t: i * 1.3 }); });
     }
     if (p.startAt) start = { x: (p.startAt.x + 0.5) * T, y: (p.startAt.y + 1) * T };
     // 足もとに地面がある場所へ寄せる。(x, y) の足もとが固ければそのまま、無ければ近い列の「上が空いた地面」を探す。
@@ -468,6 +476,11 @@ export function createPlayScene(app) {
       if (!it.dead && !p.dead && it.age > 0.15 && Math.abs(p.x - it.x) < 46 && it.y > p.y - p.h - 26 && it.y < p.y + 26) pickup(it);
     }
     w.items = w.items.filter((it) => !it.dead);
+    // 金の印
+    for (const s of w.seals) {
+      s.t += dt;
+      if (!s.got && !p.dead && Math.abs(p.x - s.x) < 52 && s.y > p.y - p.h - 30 && s.y < p.y + 20) takeSeal(s);
+    }
 
     // しくみ
     for (const pr of w.props) {
@@ -581,6 +594,20 @@ export function createPlayScene(app) {
     }
   }
 
+  // 金の印を取る。その場で記録に残す（やられても、途中でやめても、取った印は残る）。
+  function takeSeal(s) {
+    const w = world, id = params.stageId;
+    s.got = true;
+    save.data.seals[id] = (save.data.seals[id] || 0) | (1 << s.i);
+    save.store();
+    const n = w.seals.filter((x) => x.got).length;
+    app.audio.sfx('relic');
+    w.fx.spark(s.x, s.y, '#ffd84a', 16, 460);
+    w.fx.text(s.x, s.y - 40, `金の印 ${n}/${w.seals.length}`, { color: '#ffd84a' });
+    w.gainExp(40, s.x, s.y - 74);
+    if (n === w.seals.length) w.shout('金の印がそろった！', '#ffd84a');
+  }
+
   function pickup(it) {
     const w = world, p = w.player, fx = w.fx, a = app.audio;
     it.dead = true;
@@ -679,6 +706,7 @@ export function createPlayScene(app) {
     const stats = {
       name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: w.deaths, dmg: Math.round(w.dmgTaken),
       par: parTime(w.level, w.bossCount), bosses: w.bossKilled.slice(), diff: w.diff.id,
+      seals: w.seals.length ? { got: w.seals.filter((s) => s.got).length, all: w.seals.length } : null,
     };
     // ランク・最高記録・称号（ものがたりの話だけ記録に残す。自作ステージなどは、その場のランクだけ出す）
     const rec = recordClear(params.stageId || null, stats);
@@ -757,6 +785,7 @@ export function createPlayScene(app) {
         g.beginPath(); g.arc(it.x, it.y + bob, it.type === 'coin' ? 12 : 18, 0, Math.PI * 2); g.fill();
       }
     }
+    for (const s of w.seals) drawSeal(g, s.x, s.y + Math.sin(s.t * 2.4) * 6, 24, s.t, s.got);
     for (const e of w.enemies) e.draw(g);
     p.draw(g);
     if (SHOW_BOXES || window.__boxes) drawBoxes(g, w);
@@ -1003,6 +1032,8 @@ export function createPlayScene(app) {
     stat(48, ITEM_FRAME.coin, String(save.data.coins), '#ffd84a', 30);
     if (p.ammo > 0) stat(82, ITEM_FRAME.tarako, `×${p.ammo}`, '#ff8fb0', 24);
     const tt = Math.floor(w.time); stat(p.ammo > 0 ? 110 : 78, null, `${Math.floor(tt / 60)}:${String(tt % 60).padStart(2, '0')}`, '#fff3c4', 19);
+    // 金の印（この話で持っている数）
+    w.seals.forEach((s, i) => drawSealPip(g, W - 34 - (w.seals.length - 1 - i) * 26, (p.ammo > 0 ? 110 : 78) + 22, 9, s.got));
     // レベルが上がった知らせ
     if (w.lvToast > 0) {
       const k = Math.min(1, w.lvToast / 0.3), pop = 1 + Math.max(0, w.lvToast - 2.0) * 3;
