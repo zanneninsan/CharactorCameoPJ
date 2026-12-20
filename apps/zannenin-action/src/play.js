@@ -317,7 +317,9 @@ export function createPlayScene(app) {
       const dm = Math.hypot(dx, dy);
       // low：カーソルが腰より下（地上で撃つと低い弾になる。背の低い敵をねらえるように）
       const low = dy > p.h * 0.13;
-      input.mouseAim = dm < 36 ? { x: 0, y: 0, low } : { x: dx / dm > 0.38 ? 1 : (dx / dm < -0.38 ? -1 : 0), y: dy / dm < -0.5 ? -1 : (dy / dm > 0.5 ? 1 : 0), low };
+      // side：カーソルが左右どちらにあるか（打撃の向き。真上・真下寄りでも、少しでも横にずれていれば、その側を向く）
+      const side = dx > 6 ? 1 : (dx < -6 ? -1 : 0);
+      input.mouseAim = dm < 36 ? { x: 0, y: 0, low, side } : { x: dx / dm > 0.38 ? 1 : (dx / dm < -0.38 ? -1 : 0), y: dy / dm < -0.5 ? -1 : (dy / dm > 0.5 ? 1 : 0), low, side };
     }
     input.carry = w.carry;
     try { p.update(dt, input); } finally { input.carry = null; w.carry = {}; }

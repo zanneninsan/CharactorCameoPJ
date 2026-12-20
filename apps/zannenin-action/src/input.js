@@ -49,7 +49,7 @@ export const input = {
   anyPressed: false,
   // マウス操作：_mouseOn 有効か、_mouseHeld 押しているボタンの動作、_mouseLatch 押した瞬間、_mouseT 押している長さ（コマ）、
   // mouseT 直前にマウスで出した動作からのコマ数（player.js が「マウスで出した攻撃・弾か」を見る）、
-  // mouseAim カーソルの向き（play.js が毎コマ入れる。{ x: -1|0|1, y: -1|0|1, low: 腰より下か }）
+  // mouseAim カーソルの向き（play.js が毎コマ入れる。{ x: -1|0|1, y: -1|0|1（弾の8方向）, low: 腰より下か, side: -1|0|1（左右どちらにあるか。打撃の向き） }）
   _mouseOn: false, _mouseHeld: new Set(), _mouseLatch: new Set(), _mouseT: {}, mouseT: { attack: 999, shot: 999, special: 999 }, mouseAim: null,
   init() {
     for (const a of ACTIONS) { this.now[a] = false; this.prev[a] = false; }

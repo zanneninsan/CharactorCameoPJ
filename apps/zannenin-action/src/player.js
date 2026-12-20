@@ -326,7 +326,7 @@ export function createPlayer(world, x, y) {
     // マウスで出した攻撃・弾は、カーソルの側を向く（上下のキーを入れている間は、キーの向きが勝つ）
     const keyV = input.down('up') || input.down('down');
     const mAtk = !keyV && input.byMouse('attack') ? input.mouseAim : null;
-    const atkX = mAtk && mAtk.x ? mAtk.x : ax;
+    const atkX = mAtk && mAtk.side ? mAtk.side : ax;
     if (p.bufAtk > 0) {
       const dir = mAtk ? null : directional(input, ax);
       const diag = dir === 'dup' || dir === 'adup' || dir === 'akick'; // 連撃の途中からでも出せるのは、ななめの技だけ
