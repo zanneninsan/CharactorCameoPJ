@@ -18,6 +18,10 @@ const T = TILE;
 // 世界は ZOOM 倍に拡大して映す。一度に見える範囲（世界の座標）は VW × VH。
 const Z = ZOOM, VW = W / Z, VH = H / Z;
 const ITEM_FRAME = { ramen: 0, drink: 1, tea: 2, tarako: 3, coin: 4, kiku: 5 };
+// 墨の噴き出し口が噴く高さ（口の上から）
+const GEYSER_H = T * 3;
+// スイッチの高さ（当たりの上端）。立ったまま撃った弾（足もとから124の高さ）が当たるよう、胸の高さまである。
+const SWITCH_H = 120;
 // 連撃の合いの手・弾の見た目・クリアの字・顔アイコンは、キャラごと（src/characters.js）。
 
 export function createPlayScene(app) {
@@ -25,7 +29,6 @@ export function createPlayScene(app) {
   let params = null;
   let pauseMenu = null;
 
-  function isSolid(ch) { return ch === '#' || ch === 'B'; }
 
   function build(p) {
     const level = normalizeLevel(p.level);
@@ -43,13 +46,31 @@ export function createPlayScene(app) {
     w.shout = (text, color) => w.danmaku.shout(text, color);
 
     // ---- 地形との当たり ----
-    w.solidOrPlat = (tx, ty) => { const c = tileAt(level, tx, ty); return isSolid(c) || c === '='; };
+    // 固いタイルか。崩れる床は消えている間、門は開いている間だけ、すり抜ける。
+    w.crumble = new Map(); // 崩れる床の状態。キーは tx + ty * 幅。{ shake: 残り秒, gone: 消えているか, back: 戻るまでの秒 }
+    w.gatesOpen = false; w.gateWant = false;
+    const ckey = (tx, ty) => tx + ty * level.w;
+    const isSolidAt = (tx, ty) => {
+      const c = tileAt(level, tx, ty);
+      if (c === '#' || c === 'B' || c === '~') return true;
+      if (c === 'C') { const st = w.crumble.get(ckey(tx, ty)); return !(st && st.gone); }
+      if (c === 'G') return !w.gatesOpen;
+      return false;
+    };
+    w.solid = isSolidAt;
+    // 弾にとっての壁。門は格子なので、弾はすり抜ける（門の向こうのスイッチを撃てる）。
+    w.shotSolid = (tx, ty) => tileAt(level, tx, ty) !== 'G' && isSolidAt(tx, ty);
+    w.solidOrPlat = (tx, ty) => isSolidAt(tx, ty) || tileAt(level, tx, ty) === '=';
+    // 足もとがぬるぬる床か（自機の加速が鈍る）
+    w.slipAt = (b) => tileAt(level, Math.floor(b.x / T), Math.floor((b.y + 2) / T)) === '~';
+    // 動く床（上からだけ乗れる。乗れるのは自機だけ）
+    w.lifts = [];
     w.onOneWay = (b) => {
       const ty = Math.floor((b.y + 2) / T);
       const tx0 = Math.floor((b.x - b.w / 2) / T), tx1 = Math.floor((b.x + b.w / 2 - 0.01) / T);
       let any = false;
-      for (let tx = tx0; tx <= tx1; tx += 1) { const c = tileAt(level, tx, ty); if (isSolid(c)) return false; if (c === '=') any = true; }
-      return any;
+      for (let tx = tx0; tx <= tx1; tx += 1) { if (isSolidAt(tx, ty)) return false; if (tileAt(level, tx, ty) === '=') any = true; }
+      return any || !!b.ride;
     };
     w.moveBody = (b, dt) => {
       b.hitWall = 0;
@@ -59,25 +80,32 @@ export function createPlayScene(app) {
       let ty0 = Math.floor(top / T), ty1 = Math.floor((bottom - 0.01) / T);
       if (b.vx > 0) {
         const tx = Math.floor((b.x + b.w / 2) / T);
-        for (let ty = ty0; ty <= ty1; ty += 1) if (isSolid(tileAt(level, tx, ty))) { b.x = tx * T - b.w / 2 - 0.01; b.vx = 0; b.hitWall = 1; break; }
+        for (let ty = ty0; ty <= ty1; ty += 1) if (isSolidAt(tx, ty)) { b.x = tx * T - b.w / 2 - 0.01; b.vx = 0; b.hitWall = 1; break; }
       } else if (b.vx < 0) {
         const tx = Math.floor((b.x - b.w / 2) / T);
-        for (let ty = ty0; ty <= ty1; ty += 1) if (isSolid(tileAt(level, tx, ty))) { b.x = (tx + 1) * T + b.w / 2 + 0.01; b.vx = 0; b.hitWall = -1; break; }
+        for (let ty = ty0; ty <= ty1; ty += 1) if (isSolidAt(tx, ty)) { b.x = (tx + 1) * T + b.w / 2 + 0.01; b.vx = 0; b.hitWall = -1; break; }
       }
       // 縦
       const prevBottom = b.y;
       b.y += b.vy * dt;
       b.onGround = false;
       const tx0 = Math.floor((b.x - b.w / 2) / T), tx1 = Math.floor((b.x + b.w / 2 - 0.01) / T);
+      const isP = b === w.player;
+      if (isP) b.ride = null;
       if (b.vy >= 0) {
+        // 動く床（自機だけ）。前のコマで床より上にいて、今のコマで床の高さを越えたら乗る。
+        if (isP && !(b.dropT > 0)) {
+          for (const l of w.lifts) {
+            if (b.x + b.w / 2 > l.x - l.w / 2 && b.x - b.w / 2 < l.x + l.w / 2 && prevBottom <= l.y + Math.max(6, Math.abs(l.dy) + 3) && b.y >= l.y) { b.y = l.y; b.vy = 0; b.onGround = true; b.ride = l; break; }
+          }
+        }
         const ty = Math.floor(b.y / T);
         for (let tx = tx0; tx <= tx1; tx += 1) {
-          const c = tileAt(level, tx, ty);
-          if (isSolid(c) || (c === '=' && !(b.dropT > 0) && prevBottom <= ty * T + 0.5)) { b.y = ty * T; b.vy = 0; b.onGround = true; break; }
+          if (isSolidAt(tx, ty) || (tileAt(level, tx, ty) === '=' && !(b.dropT > 0) && prevBottom <= ty * T + 0.5)) { if (b.y > ty * T || !b.onGround) { b.y = ty * T; if (isP) b.ride = null; } b.vy = 0; b.onGround = true; break; }
         }
       } else {
         const ty = Math.floor((b.y - b.h) / T);
-        for (let tx = tx0; tx <= tx1; tx += 1) if (isSolid(tileAt(level, tx, ty))) { b.y = (ty + 1) * T + b.h; b.vy = 0; break; }
+        for (let tx = tx0; tx <= tx1; tx += 1) if (isSolidAt(tx, ty)) { b.y = (ty + 1) * T + b.h; b.vy = 0; break; }
       }
     };
     w.breakTiles = (r) => {
@@ -97,7 +125,8 @@ export function createPlayScene(app) {
     };
 
     // ---- 攻撃の当たり ----
-    const overlap = (r, e) => r.x < e.x + e.w / 2 && r.x + r.w > e.x - e.w / 2 && r.y < e.y && r.y + r.h > e.y - e.h;
+    // 敵が攻撃を受ける範囲は、敵の側が決める（ふだんは体の箱。首を伸ばす敵・ふくらむ敵は別の箱）
+    const overlap = (r, e) => { const b = e.box(); return r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y; };
     w.hitEnemies = (rect, spec, set) => {
       let n = 0;
       for (const e of w.enemies) {
@@ -112,6 +141,15 @@ export function createPlayScene(app) {
         }
       }
       for (const pr of w.props) {
+        // スイッチは、ふつうの攻撃と弾でだけ動く（広い範囲に届く必殺技・奥義で、思わぬ門が動かないように）
+        if (pr.t === 'switch' && !spec.special && pr.cd <= 0 && rect.x < pr.x + 26 && rect.x + rect.w > pr.x - 26 && rect.y < pr.y && rect.y + rect.h > pr.y - SWITCH_H) {
+          // どのスイッチをたたいても、すべての門がいっしょに切り替わる。続けて当たっても、少しの間は切り替わらない。
+          for (const q of w.props) if (q.t === 'switch') q.cd = 0.9;
+          w.gateWant = !w.gateWant;
+          app.audio.sfx('checkpoint', { vol: 0.7 }); app.audio.sfx('guard', { vol: 0.5 });
+          fx.ring(pr.x, pr.y - SWITCH_H * 0.7, { r1: 110, life: 0.3, color: w.gateWant ? '#6fb7ff' : '#ff6b6b', width: 8 });
+          fx.text(pr.x, pr.y - SWITCH_H - 30, w.gateWant ? '門が開いた' : '門が閉じた', { size: 20, color: w.gateWant ? '#bfe9ff' : '#ffb0b0', life: 1.0 });
+        }
         if (pr.t === 'chest' && !pr.open && rect.x < pr.x + 30 && rect.x + rect.w > pr.x - 30 && rect.y < pr.y && rect.y + rect.h > pr.y - 56) {
           pr.open = true; app.audio.sfx('break_block'); app.audio.sfx('coin'); fx.hit(pr.x, pr.y - 30, true); w.say('chest', 2);
           for (let i = 0; i < 8; i += 1) w.spawnItem('coin', pr.x, pr.y - 30, (Math.random() - 0.5) * 420, -350 - Math.random() * 300);
@@ -123,7 +161,7 @@ export function createPlayScene(app) {
     };
     w.hitShots = (rect) => {
       for (const s of w.eshots) {
-        if (s.dead || s.kind !== 'ink') continue;
+        if (s.dead || (s.kind !== 'ink' && s.kind !== 'needle')) continue;
         if (s.x > rect.x - s.r && s.x < rect.x + rect.w + s.r && s.y > rect.y - s.r && s.y < rect.y + rect.h + s.r) { s.dead = true; fx.spark(s.x, s.y, '#8fa8ff', 8); fx.debris(s.x, s.y, '#1a1f4a', 5); w.player.addGauge(3); app.audio.sfx('hit1', { vol: 0.6 }); }
       }
     };
@@ -204,21 +242,35 @@ export function createPlayScene(app) {
         case 'checkpoint': w.props.push({ t: 'checkpoint', x: cx, y: fy, on: false }); break;
         case 'sign': w.props.push({ t: 'sign', x: cx, y: fy, text: charText(currentChar(assets), TOUCH_UI && p.from === 'story' ? touchSignText(e.text || '') : (e.text || '')) }); break;
         case 'chest': w.props.push({ t: 'chest', x: cx, y: fy, open: false }); break;
-        case 'slime': case 'octo': case 'squid': case 'snail': case 'jelly': case 'bigslime': case 'bigocto': case 'bigsnail': spawnFromEnt(e); break;
-        case 'boss': case 'boss2': w.spawnEnemy(e.t, (e.x + 2) * T, fy); break;
-        default: if (ITEM_FRAME[e.t] != null) w.spawnItem(e.t, cx, fy - T * 0.45, 0, 0, true); break;
+        case 'spring': w.props.push({ t: 'spring', x: cx, y: fy, ext: 0 }); break;
+        case 'switch': w.props.push({ t: 'switch', x: cx, y: fy, cd: 0 }); break;
+        // 噴き出し口は、置いた列でタイミングをずらす（1マスおきに並べると、となりと交互に噴く）
+        case 'geyser': w.props.push({ t: 'geyser', x: cx, y: fy, ph: (e.x % 4) * 0.8, on: false }); break;
+        case 'lift': case 'liftv': {
+          // 置いた位置と、そこから dist マス先の間を行き来する。床の上の面は、置いたマスの上の辺。
+          const dist = Math.max(-12, Math.min(12, parseInt(e.dist, 10) || 0));
+          const x0 = (e.x + 1.5) * T, y0 = e.y * T;
+          w.lifts.push({ x: x0, y: y0, x0, y0, w: T * 3 - 10, mx: e.t === 'lift' ? dist * T : 0, my: e.t === 'liftv' ? -dist * T : 0, period: 1.8 + Math.abs(dist) * 0.85, dx: 0, dy: 0 });
+          break;
+        }
+        default:
+          if (ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy') spawnFromEnt(e);
+          else if (ITEM_FRAME[e.t] != null) w.spawnItem(e.t, cx, fy - T * 0.45, 0, 0, true);
+          break;
       }
     }
     if (p.startAt) start = { x: (p.startAt.x + 0.5) * T, y: (p.startAt.y + 1) * T };
     // 足もとに地面がある場所へ寄せる。(x, y) の足もとが固ければそのまま、無ければ近い列の「上が空いた地面」を探す。
     w.safeSpot = (x, y) => {
       const tx0 = Math.max(0, Math.min(level.w - 1, Math.floor(x / T)));
-      if (w.solidOrPlat(tx0, Math.floor((y + 2) / T))) return { x, y };
+      // 崩れる床は、戻る場所にしない（戻った足もとがまた崩れるため）
+      const ty0 = Math.floor((y + 2) / T);
+      if (w.solidOrPlat(tx0, ty0) && tileAt(level, tx0, ty0) !== 'C') return { x, y };
       for (let d = 0; d < level.w; d += 1) {
         for (const tx of d === 0 ? [tx0] : [tx0 - d, tx0 + d]) {
           if (tx < 0 || tx >= level.w) continue;
           for (let ty = 1; ty < level.h; ty += 1) {
-            if (isSolid(tileAt(level, tx, ty)) && !isSolid(tileAt(level, tx, ty - 1))) return { x: (tx + 0.5) * T, y: ty * T };
+            if (isSolidAt(tx, ty) && tileAt(level, tx, ty) !== 'C' && !isSolidAt(tx, ty - 1)) return { x: (tx + 0.5) * T, y: ty * T };
           }
         }
       }
@@ -257,15 +309,17 @@ export function createPlayScene(app) {
     if (w.bossBanner > 0) w.bossBanner -= dt;
     if (w.comboT > 0) { w.comboT -= dt; if (w.comboT <= 0) w.combo = 0; }
 
+    stepGimmicks(dt);
     input.carry = w.carry;
     try { p.update(dt, input); } finally { input.carry = null; w.carry = {}; }
+    stepGimmicksAfter(dt);
 
     // 落下
     if (p.y > level.h * T + 160 && !p.dead) {
       p.inv = 0; p.damage(20, null); w.dmgTaken += 20;
       if (!p.dead) { const s = w.safeSpot(w.lastSafe.x, w.lastSafe.y); w.lastSafe = s; p.x = s.x; p.y = s.y; p.vx = 0; p.vy = 0; p.inv = 1.5; }
     }
-    if (p.onGround && !p.dead) { w.safeT -= dt; if (w.safeT <= 0 && !w.onOneWay(p)) { w.safeT = 0.4; w.lastSafe = { x: p.x, y: p.y }; } }
+    if (p.onGround && !p.dead) { w.safeT -= dt; if (w.safeT <= 0 && !w.onOneWay(p) && tileAt(level, Math.floor(p.x / T), Math.floor((p.y + 2) / T)) !== 'C') { w.safeT = 0.4; w.lastSafe = { x: p.x, y: p.y }; } }
     // トゲ
     if (!p.dead && p.inv <= 0) {
       const tx = Math.floor(p.x / T), ty = Math.floor((p.y - 4) / T);
@@ -305,8 +359,7 @@ export function createPlayScene(app) {
     for (const s of w.shots) {
       s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.rot += dt * 10;
       if (s.life <= 0) s.dead = true;
-      const c = tileAt(level, Math.floor(s.x / T), Math.floor(s.y / T));
-      if (isSolid(c)) { s.dead = true; fx.spark(s.x, s.y, s.kind === 'tarako' ? w.player.char.fx.shot2Color : w.player.char.fx.shot1Color, 5); w.breakTiles({ x: s.x - 4, y: s.y - 4, w: 8, h: 8 }); }
+      if (w.shotSolid(Math.floor(s.x / T), Math.floor(s.y / T))) { s.dead = true; fx.spark(s.x, s.y, s.kind === 'tarako' ? w.player.char.fx.shot2Color : w.player.char.fx.shot1Color, 5); w.breakTiles({ x: s.x - 4, y: s.y - 4, w: 8, h: 8 }); }
       if (!s.dead) {
         const n = w.hitEnemies({ x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 }, { dmg: s.dmg, kb: [130, -120], stun: 0.3, dir: s.dir }, s.set);
         if (n > 0) { if (s.pierce > 0) s.pierce -= 1; else s.dead = true; }
@@ -320,14 +373,16 @@ export function createPlayScene(app) {
       s.t += dt; s.life -= dt;
       s.vy += (s.g || 0) * dt; s.x += s.vx * dt; s.y += s.vy * dt;
       if (s.life <= 0) s.dead = true;
-      if (s.kind === 'ink') {
-        if (isSolid(tileAt(level, Math.floor(s.x / T), Math.floor(s.y / T)))) { s.dead = true; fx.debris(s.x, s.y, '#1a1f4a', 6, 240); }
-        if (!s.dead && w.hitPlayer({ x: s.x - s.r * 0.7, y: s.y - s.r * 0.7, w: s.r * 1.4, h: s.r * 1.4 }, s.dmg, s.x - s.vx)) { s.dead = true; fx.debris(s.x, s.y, '#1a1f4a', 6, 240); }
-      } else if (s.kind === 'wave') {
+      if (s.kind === 'wave') {
         const tx = Math.floor((s.x + Math.sign(s.vx) * 30) / T), ty = Math.floor((s.y - 10) / T);
-        if (isSolid(tileAt(level, tx, ty)) || !w.solidOrPlat(tx, ty + 1)) s.dead = true;
+        if (w.solid(tx, ty) || !w.solidOrPlat(tx, ty + 1)) s.dead = true;
         w.hitPlayer({ x: s.x - 34, y: s.y - 64, w: 68, h: 64 }, s.dmg, s.x - s.vx);
         if (Math.random() < 0.4) fx.debris(s.x, s.y, '#6a4a9a', 1, 200);
+      } else {
+        // 飛ぶ弾（墨・トゲ）。壁か自機に当たると消える。
+        const col = s.kind === 'needle' ? '#f4f0e0' : '#1a1f4a';
+        if (w.shotSolid(Math.floor(s.x / T), Math.floor(s.y / T))) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
+        if (!s.dead && w.hitPlayer({ x: s.x - s.r * 0.7, y: s.y - s.r * 0.7, w: s.r * 1.4, h: s.r * 1.4 }, s.dmg, s.x - s.vx)) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
       }
     }
     w.eshots = w.eshots.filter((s) => !s.dead);
@@ -375,6 +430,92 @@ export function createPlayScene(app) {
     fx.dimTarget = (p.state === 'special' && p.spec !== 'tea') ? 0.5 : 0;
     fx.update(dt);
     updateCamera(dt);
+  }
+
+  // しかけ（自機が動く前）：動く床を進め、乗っている自機を運ぶ。門の開け閉め。
+  function stepGimmicks(dt) {
+    const w = world, p = w.player, level = w.level;
+    for (const l of w.lifts) {
+      l.t = (l.t || 0) + dt;
+      const k = 0.5 - 0.5 * Math.cos((l.t / l.period) * Math.PI * 2);
+      const nx = l.x0 + l.mx * k, ny = l.y0 + l.my * k;
+      l.dx = nx - l.x; l.dy = ny - l.y; l.x = nx; l.y = ny;
+      if (p.ride === l && !p.dead) {
+        // 床といっしょに動く。横は、壁にめり込むなら運ばない。
+        const ox = p.x; p.x += l.dx;
+        const tx = Math.floor((p.x + Math.sign(l.dx) * p.w / 2) / T);
+        for (let ty = Math.floor((l.y - p.h) / T); ty <= Math.floor((l.y - 1) / T); ty += 1) if (w.solid(tx, ty)) { p.x = ox; break; }
+        // 上へ動いて頭が天井に当たるなら、運ばずに床をすり抜けさせる（天井へ押し込まない）
+        let head = false;
+        if (l.dy < 0) { const hy = Math.floor((l.y - p.h) / T); for (let hx = Math.floor((p.x - p.w / 2) / T); hx <= Math.floor((p.x + p.w / 2 - 0.01) / T); hx += 1) if (w.solid(hx, hy)) { head = true; break; } }
+        if (head) { p.ride = null; p.dropT = Math.max(p.dropT || 0, 0.25); } else p.y = l.y;
+      }
+    }
+    // 門：閉じるのは、自機と地上の敵が門のマスに重なっていない時まで待つ（はさまれないように）
+    if (w.gateWant !== w.gatesOpen) {
+      let blocked = false;
+      if (!w.gateWant) {
+        const onGate = (b) => {
+          const tx0 = Math.floor((b.x - b.w / 2) / T), tx1 = Math.floor((b.x + b.w / 2) / T), ty0 = Math.floor((b.y - b.h) / T), ty1 = Math.floor((b.y - 1) / T);
+          for (let ty = ty0; ty <= ty1; ty += 1) for (let tx = tx0; tx <= tx1; tx += 1) if (tileAt(level, tx, ty) === 'G') return true;
+          return false;
+        };
+        blocked = onGate(p);
+        // 地上の敵も、門の中に埋まらないように待つ（飛ぶ敵は地形に当たらないので待たない）
+        if (!blocked) for (const e of w.enemies) if (!e.dead && !e.fly && onGate(e)) { blocked = true; break; }
+      }
+      if (!blocked) w.gatesOpen = w.gateWant;
+    }
+  }
+
+  // しかけ（自機が動いた後）：ばね、崩れる床、墨の噴き出し口。
+  function stepGimmicksAfter(dt) {
+    const w = world, p = w.player, fx = w.fx, level = w.level;
+    // 崩れる床：自機が乗ると少しゆれて消え、しばらくすると戻る
+    if (p.onGround && !p.dead && !p.ride) {
+      const ty = Math.floor((p.y + 2) / T);
+      const tx0 = Math.floor((p.x - p.w / 2) / T), tx1 = Math.floor((p.x + p.w / 2 - 0.01) / T);
+      for (let tx = tx0; tx <= tx1; tx += 1) {
+        if (tileAt(level, tx, ty) === 'C' && !w.crumble.has(tx + ty * level.w)) { w.crumble.set(tx + ty * level.w, { shake: 0.55, gone: false, back: 0 }); app.audio.sfx('land', { vol: 0.5 }); }
+      }
+    }
+    for (const [key, st] of w.crumble) {
+      const tx = key % level.w, ty = Math.floor(key / level.w);
+      if (!st.gone) {
+        st.shake -= dt;
+        if (st.shake <= 0) { st.gone = true; st.back = 3.2; fx.debris(tx * T + T / 2, ty * T + T / 2, '#8a7a6a', 7, 260); app.audio.sfx('break_block', { vol: 0.45 }); }
+      } else {
+        st.back -= dt;
+        // 戻るのは、自機が重なっていない時
+        const over = p.x + p.w / 2 > tx * T && p.x - p.w / 2 < (tx + 1) * T && p.y > ty * T && p.y - p.h < (ty + 1) * T;
+        if (st.back <= 0 && !over) { w.crumble.delete(key); fx.ring(tx * T + T / 2, ty * T + T / 2, { r1: 50, life: 0.2, width: 4, color: '#fff3c4' }); }
+      }
+    }
+    for (const pr of w.props) {
+      if (pr.t === 'spring') {
+        if (pr.ext > 0) pr.ext -= dt;
+        // 落ちてきた（または歩いてきた）自機を、高く跳ね上げる。空中で使える回数も戻る。
+        if (!p.dead && !p.locked() && p.state !== 'dash' && p.vy >= 0 && Math.abs(p.x - pr.x) < 32 && p.y > pr.y - 44 && p.y <= pr.y + 4) {
+          p.spring(1420);
+          pr.ext = 0.32;
+          app.audio.sfx('doublejump'); app.audio.sfx('jump', { vol: 0.6 });
+          fx.ring(pr.x, pr.y - 20, { r1: 90, life: 0.25, width: 8, color: '#ffd84a' });
+        }
+      } else if (pr.t === 'switch') {
+        if (pr.cd > 0) pr.cd -= dt;
+      } else if (pr.t === 'geyser') {
+        // 待つ 1.5 秒 → 泡で知らせる 0.6 秒 → 噴く 1.1 秒
+        const c = (w.time + pr.ph) % 3.2;
+        const was = pr.on;
+        pr.warn = c >= 1.5 && c < 2.1;
+        pr.on = c >= 2.1;
+        pr.k = pr.on ? Math.min(1, (c - 2.1) / 0.12, (3.2 - c) / 0.15) : 0;
+        const near = Math.abs(p.x - pr.x) < 760;
+        if (pr.on && !was && near) app.audio.sfx('ink', { vol: 0.5 });
+        if (pr.warn && near && Math.random() < 0.35) fx.debris(pr.x + (Math.random() - 0.5) * 20, pr.y - 50, '#3a4ab0', 1, 120);
+        if (pr.on && pr.k > 0.6) w.hitPlayer({ x: pr.x - 20, y: pr.y - 50 - GEYSER_H, w: 40, h: GEYSER_H }, 12, pr.x - p.facing * 10);
+      }
+    }
   }
 
   function pickup(it) {
@@ -444,14 +585,29 @@ export function createPlayScene(app) {
     const tx0 = Math.max(0, Math.floor(camX / T)), tx1 = Math.min(level.w - 1, Math.floor((camX + VW) / T));
     const ty0 = Math.max(0, Math.floor(camY / T)), ty1 = Math.min(level.h - 1, Math.floor((camY + VH) / T));
     for (let ty = ty0; ty <= ty1; ty += 1) for (let tx = tx0; tx <= tx1; tx += 1) {
+      const tch = level.tiles[ty][tx];
+      if (tch === 'C') {
+        // 崩れる床：ゆれている間は小刻みに動き、消えている間はうすく見せる（戻る場所が分かるように）
+        const st = w.crumble.get(tx + ty * level.w);
+        if (st && st.gone) { g.globalAlpha = st.back < 0.5 ? 0.34 : 0.14; drawTile(g, level, tx, ty, tx * T, ty * T); g.globalAlpha = 1; }
+        else if (st) drawTile(g, level, tx, ty, tx * T + Math.sin(w.time * 70 + tx) * 2.2, ty * T + Math.cos(w.time * 55 + tx) * 1.6);
+        else drawTile(g, level, tx, ty, tx * T, ty * T);
+        continue;
+      }
+      if (tch === 'G' && w.gatesOpen) { g.globalAlpha = 0.2; drawTile(g, level, tx, ty, tx * T, ty * T); g.globalAlpha = 1; continue; }
       drawTile(g, level, tx, ty, tx * T, ty * T);
       // 壊せるブロックは、ときどき光って「たたける」と知らせる
-      if (level.tiles[ty][tx] === 'B') {
+      if (tch === 'B') {
         const k = Math.max(0, Math.sin(w.time * 3.2 - (tx + ty) * 0.7));
         if (k > 0.6) { g.fillStyle = `rgba(255,243,196,${(k - 0.6) * 0.55})`; g.fillRect(tx * T + 3, ty * T + 3, T - 6, T - 6); }
       }
     }
     // しくみ
+    for (const l of w.lifts) {
+      const gs = assets.sheet('gimmicks');
+      if (gs && gs.bbox[2]) { const sc = (T * 3) / gs.bbox[2].w; drawFrame(g, 'gimmicks', 2, l.x, l.y + gs.bbox[2].h * sc, sc); }
+      else { g.fillStyle = '#151217'; g.fillRect(l.x - l.w / 2, l.y, l.w, 22); g.fillStyle = '#d4a72c'; g.fillRect(l.x - l.w / 2, l.y, l.w, 5); }
+    }
     for (const pr of w.props) drawProp(g, pr, w);
     if (fx.dim > 0.01) { g.fillStyle = `rgba(8,6,14,${fx.dim})`; g.fillRect(camX - 100, camY - 100, W + 200, H + 200); }
     // アイテム
@@ -505,7 +661,12 @@ export function createPlayScene(app) {
       g.restore();
     }
     for (const s of w.eshots) {
-      if (s.kind === 'ink') {
+      if (s.kind === 'needle') {
+        g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx));
+        g.fillStyle = '#3a2f20'; g.beginPath(); g.moveTo(22, 0); g.lineTo(-16, -6); g.lineTo(-16, 6); g.fill();
+        g.fillStyle = '#fbf6e6'; g.beginPath(); g.moveTo(18, 0); g.lineTo(-14, -3.6); g.lineTo(-14, 3.6); g.fill();
+        g.restore();
+      } else if (s.kind === 'ink') {
         const sh = assets.sheet('e-squid');
         if (sh && sh.n >= 7) { g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx) + Math.PI); drawFrame(g, 'e-squid', 6, 0, s.r, (s.r * 2.6) / sh.bbox[6].h); g.restore(); }
         else { g.fillStyle = '#1a1f4a'; g.beginPath(); g.arc(s.x, s.y, s.r, 0, Math.PI * 2); g.fill(); g.fillStyle = '#4a55b0'; g.beginPath(); g.arc(s.x - 5, s.y - 5, s.r * 0.35, 0, Math.PI * 2); g.fill(); }
@@ -559,6 +720,44 @@ export function createPlayScene(app) {
       if (s) drawFrame(g, 'items', 6, pr.x, pr.y, 60 / s.bbox[6].h);
       else { g.fillStyle = '#d4a72c'; g.fillRect(pr.x - 28, pr.y - 44, 56, 44); g.fillStyle = '#151217'; g.fillRect(pr.x - 24, pr.y - 40, 48, 36); }
       g.globalAlpha = 1;
+    } else if (pr.t === 'spring') {
+      const s = assets.sheet('gimmicks');
+      const f = pr.ext > 0 ? 1 : 0;
+      if (s) drawFrame(g, 'gimmicks', f, pr.x, pr.y + 1, 60 / s.bbox[0].w);
+      else { g.fillStyle = '#d4a72c'; g.fillRect(pr.x - 26, pr.y - (f ? 60 : 34), 52, 8); g.fillStyle = '#151217'; g.fillRect(pr.x - 24, pr.y - 10, 48, 10); }
+    } else if (pr.t === 'switch') {
+      const s = assets.sheet('gimmicks');
+      const f = w.gateWant ? 4 : 3;
+      if (s) drawFrame(g, 'gimmicks', f, pr.x, pr.y + 1, (SWITCH_H - 8) / s.bbox[3].h);
+      else { g.fillStyle = '#151217'; g.fillRect(pr.x - 14, pr.y - 70, 28, 70); g.fillStyle = w.gateWant ? '#3d8bff' : '#ff3b3b'; g.beginPath(); g.arc(pr.x, pr.y - 84, 24, 0, Math.PI * 2); g.fill(); }
+      // たたける間は、玉がゆっくり光る
+      if (pr.cd <= 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = w.gateWant ? `rgba(111,183,255,${0.12 + Math.sin(t * 4) * 0.06})` : `rgba(255,107,107,${0.12 + Math.sin(t * 4) * 0.06})`; g.beginPath(); g.arc(pr.x, pr.y - SWITCH_H * 0.7, 44, 0, Math.PI * 2); g.fill(); g.restore(); }
+    } else if (pr.t === 'geyser') {
+      // 噴く墨（口の上から GEYSER_H の高さ）
+      if (pr.on && pr.k > 0) {
+        const hh = GEYSER_H * pr.k, top = pr.y - 50 - hh;
+        g.save();
+        const wob = (yy) => Math.sin(t * 22 + yy * 0.05) * 3;
+        g.fillStyle = '#12163a';
+        g.beginPath(); g.moveTo(pr.x - 15, pr.y - 46);
+        for (let yy = 0; yy <= hh; yy += 16) g.lineTo(pr.x - 21 + wob(yy), pr.y - 50 - yy);
+        g.quadraticCurveTo(pr.x, top - 26, pr.x + 21 + wob(hh), top);
+        for (let yy = hh; yy >= 0; yy -= 16) g.lineTo(pr.x + 21 + wob(yy + 40), pr.y - 50 - yy);
+        g.lineTo(pr.x + 15, pr.y - 46); g.fill();
+        g.fillStyle = '#3848b8';
+        g.beginPath(); g.moveTo(pr.x - 5, pr.y - 46);
+        for (let yy = 0; yy <= hh; yy += 16) g.lineTo(pr.x - 8 + wob(yy + 20), pr.y - 50 - yy);
+        g.lineTo(pr.x + 2 + wob(hh), top + 4);
+        for (let yy = hh; yy >= 0; yy -= 16) g.lineTo(pr.x + 1 + wob(yy + 70), pr.y - 50 - yy);
+        g.fill();
+        g.fillStyle = '#12163a';
+        for (let i = 0; i < 4; i += 1) { const a = t * 9 + i * 1.7; g.beginPath(); g.arc(pr.x + Math.cos(a) * 30, top + 8 + Math.sin(a * 1.3) * 12, 6, 0, Math.PI * 2); g.fill(); }
+        g.restore();
+      }
+      const s = assets.sheet('gimmicks');
+      const jx = pr.warn ? Math.sin(t * 60) * 1.8 : 0;
+      if (s) drawFrame(g, 'gimmicks', 7, pr.x + jx, pr.y + 2, 58 / s.bbox[7].h);
+      else { g.fillStyle = '#151217'; g.beginPath(); g.arc(pr.x + jx, pr.y - 24, 26, 0, Math.PI * 2); g.fill(); g.fillStyle = '#2c3f9a'; g.beginPath(); g.ellipse(pr.x + jx, pr.y - 44, 20, 8, 0, 0, Math.PI * 2); g.fill(); }
     } else if (pr.t === 'sign') {
       g.fillStyle = '#6b4a2a'; g.fillRect(pr.x - 4, pr.y - 50, 8, 50);
       g.fillStyle = '#c9a36a'; g.fillRect(pr.x - 30, pr.y - 76, 60, 34);

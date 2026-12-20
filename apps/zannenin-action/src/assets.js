@@ -6,6 +6,7 @@
 const SHEETS = [
   'p-run', 'p-move', 'p-attack', 'p-attack2', 'p-attack3', 'p-special',
   'e-slime', 'e-octo', 'e-squid', 'e-snail', 'e-jelly', 'boss-kraken', 'boss-squid', 'items',
+  'e-crab', 'e-puffer', 'e-eel', 'e-flyfish', 'e-turret', 'gimmicks',
   'tiles-shimokita', 'tiles-neosaitama', 'tiles-cathedral',
 ];
 const IMAGES = {
@@ -36,7 +37,7 @@ const CHAR_SHEETS = ['p-run', 'p-move', 'p-attack', 'p-attack2', 'p-attack3', 'p
 const CHAR_IMAGES = ['hud-face', 'cutin-special', 'cutin-pillar', 'cutin-tea', 'cutin-ultimate', 'result-clear'];
 
 // 絵を差し替えたら、この文字を変える（ブラウザに古い絵が残らないようにするため）
-const ASSET_VER = '20261218a';
+const ASSET_VER = '20261221a';
 
 function loadImageOnce(url) {
   return new Promise((resolve) => {

@@ -6,7 +6,7 @@ import { TILE } from './level.js';
 import { BODY } from './fonts.js';
 import { currentChar, BASE_STAND_H } from './characters.js';
 
-const RUN = 380, ACC_G = 4200, ACC_A = 2600, GRAV = 2700, JUMP = 930, DJUMP = 820, MAXFALL = 1300;
+const RUN = 380, ACC_G = 4200, ACC_A = 2600, ACC_SLIP = 640, GRAV = 2700, JUMP = 930, DJUMP = 820, MAXFALL = 1300;
 export const GAUGE_MAX = 300;
 // 走りの1周期（2歩）で進む距離(px)と、走り始めに入るコマ番号。
 let RUN_CYCLE = 200, RUN_START = 1;
@@ -85,6 +85,8 @@ export function createPlayer(world, x, y) {
   const p = {
     char: C, k: K,
     x, y, vx: 0, vy: 0, w: C.body.w, h: C.body.h, facing: 1, onGround: false, dropT: 0,
+    // ride: 乗っている動く床（play.js が入れる）。springT: ばねで跳ねた直後（ジャンプを離しても上昇を切らない間）。
+    ride: null, springT: 0,
     // crouch: しゃがんでいるか。地形との当たり（h）は立ちのまま変えず、攻撃を受ける高さだけ crouchH に下げる。
     crouch: false, crouchH: Math.round(C.body.h * crouchRatio),
     state: 'idle', st: 0, animT: 0,
@@ -128,6 +130,13 @@ export function createPlayer(world, x, y) {
     const before = p.gauge;
     p.gauge = Math.min(GAUGE_MAX, p.gauge + n * save.gaugeRate());
     if (before < GAUGE_MAX && p.gauge >= GAUGE_MAX) { world.app.audio.sfx('gauge_full'); world.fx.text(p.x, p.y - 200 * K, 'ゲージ満タン！', { color: '#ffd84a', size: 24 }); }
+  };
+  // ばねで跳ね上がる（v は上向きの速さ）。空中で使える回数（二段ジャンプ・空中ダッシュ・空中攻撃）も戻る。
+  p.spring = (v) => {
+    p.vy = -v; p.onGround = false; p.coyote = 0; p.bufJump = 0; p.springT = 0.5; p.squash = 1.22;
+    p.jumps = 0; p.airDashUsed = false; p.airAtk = 0;
+    if (p.move) { p.move = null; p.moveId = ''; }
+    setState('jump');
   };
   p.locked = () => p.state === 'hurt' || p.state === 'down' || p.state === 'special' || p.state === 'win' || p.state === 'tea';
 
@@ -246,6 +255,7 @@ export function createPlayer(world, x, y) {
     if (p.dashCd > 0) p.dashCd -= dt;
     if (p.shotCd > 0) p.shotCd -= dt;
     if (p.dropT > 0) p.dropT -= dt;
+    if (p.springT > 0) p.springT -= dt;
     p.bufJump -= dt; p.bufAtk -= dt;
     p.squash += (1 - p.squash) * Math.min(1, dt * 14);
     const wasCrouch = p.crouch;
@@ -342,10 +352,12 @@ export function createPlayer(world, x, y) {
     }
 
     // --- 横移動 ---
+    // ぬるぬる床の上では、加速も減速も鈍い（すべる）
+    const slip = p.onGround && !!world.slipAt && world.slipAt(p);
     if (p.move && !p.move.air && p.onGround && !p.move.fire) {
-      p.vx *= 0.86; // 地上の攻撃中は踏み込みの勢いだけ
+      p.vx *= slip ? 0.985 : 0.86; // 地上の攻撃中は踏み込みの勢いだけ
     } else if (!(p.move && p.move.fixed)) {
-      const acc = p.onGround ? ACC_G : ACC_A;
+      const acc = p.onGround ? (slip ? ACC_SLIP : ACC_G) : ACC_A;
       const target = ax * RUN * (p.move && p.move.crouch ? 0 : p.move && p.move.fire && p.onGround ? 0.35 : 1);
       if (p.vx < target) p.vx = Math.min(target, p.vx + acc * dt); else if (p.vx > target) p.vx = Math.max(target, p.vx - acc * dt);
       if (ax && !p.move) p.facing = ax;
@@ -365,7 +377,7 @@ export function createPlayer(world, x, y) {
         setState('jump'); audio.sfx('doublejump'); fx.ring(p.x, p.y, tint(p, { r1: 70, life: 0.25, width: 6 }));
       }
     }
-    if (input.released('jump') && p.vy < -340 && !(p.move && p.move.fixed)) p.vy = -340;
+    if (input.released('jump') && p.vy < -340 && !(p.move && p.move.fixed) && !(p.springT > 0)) p.vy = -340;
 
     // --- 重力と移動 ---
     if (!(p.move && p.move.fixed)) p.vy = Math.min(MAXFALL, p.vy + GRAV * dt);
@@ -465,7 +477,7 @@ export function createPlayer(world, x, y) {
 
   p.setWin = () => { p.move = null; p.moveId = ''; p.spec = null; setState('win'); p.inv = 99; };
   p.respawn = (x, y) => {
-    p.x = x; p.y = y; p.vx = 0; p.vy = 0; p.hp = p.maxHp; p.dead = false; p.inv = 2; p.move = null; p.moveId = ''; p.spec = null;
+    p.x = x; p.y = y; p.vx = 0; p.vy = 0; p.hp = p.maxHp; p.dead = false; p.inv = 2; p.move = null; p.moveId = ''; p.spec = null; p.ride = null;
     setState('idle');
   };
   return p;

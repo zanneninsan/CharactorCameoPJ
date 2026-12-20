@@ -16,7 +16,13 @@ export const TILE_DEFS = [
   { ch: '=', id: 'oneway', name: 'すり抜け床', oneway: true },
   { ch: '^', id: 'spike', name: 'トゲ', hazard: true },
   { ch: 'B', id: 'breakable', name: '壊せるブロック', solid: true, breakable: true },
+  // しかけの床（名前と動きは仮）。固さの判定は play.js（崩れる床と門は、状態で変わる）。
+  { ch: '~', id: 'slip', name: 'ぬるぬる床（すべる）', solid: true },
+  { ch: 'C', id: 'crumble', name: '崩れる床', solid: true },
+  { ch: 'G', id: 'gate', name: '門（スイッチで開く）', solid: true },
 ];
+// 地面として続いて見えるタイル（下の地面に「表面」の絵を出さない）
+const GROUNDISH = '#~C';
 const TILE_BY_CH = Object.fromEntries(TILE_DEFS.map((t) => [t.ch, t]));
 export function tileDef(ch) { return TILE_BY_CH[ch] || TILE_BY_CH['.']; }
 
@@ -28,17 +34,28 @@ export const THEMES = {
 };
 
 // 配置物。x, y はタイル座標（左下のタイル）。w, h はタイル数（エディタでの大きさの目安）。
-// group: 'system' | 'enemy' | 'item'。unique は1ステージに1つまで。props は追加の設定項目。
+// group: 'system' | 'gimmick' | 'enemy' | 'item'。unique は1ステージに1つまで。props は追加の設定項目。
 export const ENT_DEFS = {
   start: { name: 'スタート', group: 'system', w: 1, h: 2, unique: true, color: '#4fd1ff' },
   goal: { name: 'ゴール', group: 'system', w: 1, h: 3, unique: true, color: '#ffd84a' },
   checkpoint: { name: '中間の鐘', group: 'system', w: 1, h: 1, color: '#ffe9a0', sheet: 'items', frame: 7 },
   sign: { name: '立て札', group: 'system', w: 1, h: 1, color: '#c9a36a', props: { text: { label: '文章', type: 'text', default: 'ここに文章' } } },
+  // しかけ（名前と動きは仮）。絵は assets/sprites/gimmicks。
+  spring: { name: 'ばね', group: 'gimmick', w: 1, h: 1, color: '#d4a72c', sheet: 'gimmicks', frame: 0 },
+  lift: { name: '動く床（左右）', group: 'gimmick', w: 3, h: 1, color: '#d4a72c', sheet: 'gimmicks', frame: 2, props: { dist: { label: '動くマス数（右が＋、−12〜12）', type: 'line', default: '4' } } },
+  liftv: { name: '動く床（上下）', group: 'gimmick', w: 3, h: 1, color: '#d4a72c', sheet: 'gimmicks', frame: 2, props: { dist: { label: '動くマス数（上が＋、−12〜12）', type: 'line', default: '4' } } },
+  switch: { name: 'スイッチ（門を開け閉め）', group: 'gimmick', w: 1, h: 1, color: '#ff5a5a', sheet: 'gimmicks', frame: 3 },
+  geyser: { name: '墨の噴き出し口', group: 'gimmick', w: 1, h: 1, color: '#2c3f9a', sheet: 'gimmicks', frame: 7 },
   slime: { name: 'ぬるぬるスライム', group: 'enemy', w: 1, h: 1, color: '#a05be0', sheet: 'e-slime', frame: 0 },
   octo: { name: 'タコ歩兵', group: 'enemy', w: 1, h: 2, color: '#e0503a', sheet: 'e-octo', frame: 0 },
   squid: { name: 'イカ砲兵', group: 'enemy', w: 1, h: 2, color: '#9fd6f0', sheet: 'e-squid', frame: 0 },
   snail: { name: 'よろい貝', group: 'enemy', w: 2, h: 1, color: '#3c5fb0', sheet: 'e-snail', frame: 0 },
   jelly: { name: 'しびれクラゲ', group: 'enemy', w: 1, h: 2, color: '#f2a6c8', sheet: 'e-jelly', frame: 0 },
+  crab: { name: 'はさみガニ', group: 'enemy', w: 2, h: 1, color: '#d9552b', sheet: 'e-crab', frame: 0 },
+  puffer: { name: 'はりふぐ', group: 'enemy', w: 1, h: 2, color: '#f2c84a', sheet: 'e-puffer', frame: 0 },
+  eel: { name: 'つぼウツボ', group: 'enemy', w: 2, h: 1, color: '#9a5a3c', sheet: 'e-eel', frame: 1 },
+  flyfish: { name: 'やりトビウオ', group: 'enemy', w: 2, h: 2, color: '#a9c8ee', sheet: 'e-flyfish', frame: 3 },
+  turret: { name: 'ふじつぼ砲', group: 'enemy', w: 2, h: 1, color: '#b0486a', sheet: 'e-turret', frame: 1 },
   bigslime: { name: '大スライム', group: 'enemy', w: 2, h: 2, color: '#a05be0', sheet: 'e-slime', frame: 0 },
   bigocto: { name: '大タコ', group: 'enemy', w: 2, h: 3, color: '#e0503a', sheet: 'e-octo', frame: 0 },
   bigsnail: { name: '大よろい貝', group: 'enemy', w: 3, h: 2, color: '#3c5fb0', sheet: 'e-snail', frame: 0 },
@@ -169,7 +186,79 @@ function paintTileFromSheet(theme, ch, top, variant) {
   return c;
 }
 
+// しかけの床の絵。ぬるぬる床と崩れる床は、舞台の地面の上に重ねて作る（どの舞台にもなじむように）。
+function paintGimmickTile(theme, ch, top) {
+  const S = TILE * TILE_RES;
+  const c = document.createElement('canvas');
+  c.width = S; c.height = S;
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  const s = assets.sheet('gimmicks');
+  const cut = (idx, inset = 0) => {
+    if (!s || idx >= s.n || !s.bbox[idx]) return null;
+    const bb = s.bbox[idx];
+    const k = document.createElement('canvas'); k.width = S; k.height = S;
+    const kg = k.getContext('2d'); kg.imageSmoothingEnabled = true; kg.imageSmoothingQuality = 'high';
+    const ix = bb.w * inset;
+    kg.drawImage(s.img, (idx % s.cols) * s.cw + bb.x + ix, Math.floor(idx / s.cols) * s.ch + bb.y, bb.w - ix * 2, bb.h, 0, 0, S, S);
+    return k;
+  };
+  if (ch === 'G') {
+    const k = cut(5);
+    if (k) g.drawImage(k, 0, 0);
+    else {
+      g.fillStyle = '#1b1920'; for (let i = 0; i < 4; i += 1) g.fillRect(S * (0.1 + i * 0.23), 0, S * 0.11, S);
+      g.fillRect(0, 0, S, S * 0.14); g.fillRect(0, S * 0.86, S, S * 0.14);
+      g.fillStyle = '#d4a72c'; for (let i = 0; i < 4; i += 1) { g.fillRect(S * (0.13 + i * 0.23), S * 0.04, S * 0.05, S * 0.05); g.fillRect(S * (0.13 + i * 0.23), S * 0.9, S * 0.05, S * 0.05); }
+    }
+    return c;
+  }
+  g.drawImage(paintTile(theme, '#', top, false), 0, 0);
+  if (ch === '~') {
+    if (!top) { g.fillStyle = 'rgba(150,70,220,0.16)'; g.fillRect(0, 0, S, S); return c; }
+    // 絵の「紫のぬるぬる」の所だけを色で抜き出して、地面に重ねる（石の部分と外周の線は使わない）
+    const k = cut(6, 0.045);
+    let ok = false;
+    if (k) {
+      try {
+        const kg = k.getContext('2d');
+        const id = kg.getImageData(0, 0, S, S), d = id.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], gg = d[i + 1], b = d[i + 2];
+          const purple = b > 105 && b > gg * 1.3 && r > gg * 1.05;
+          if (!purple) d[i + 3] = 0;
+        }
+        kg.putImageData(id, 0, 0);
+        g.drawImage(k, 0, 0);
+        ok = true;
+      } catch { ok = false; }
+    }
+    if (!ok) {
+      g.fillStyle = '#8f3fd6'; g.beginPath(); g.roundRect(0, 0, S, S * 0.3, S * 0.08); g.fill();
+      for (const [x, h] of [[0.16, 0.58], [0.5, 0.44], [0.8, 0.66]]) { g.beginPath(); g.roundRect(S * (x - 0.06), S * 0.2, S * 0.12, S * h, S * 0.06); g.fill(); }
+      g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(S * 0.08, S * 0.05, S * 0.3, S * 0.035); g.fillRect(S * 0.6, S * 0.05, S * 0.2, S * 0.035);
+    }
+    return c;
+  }
+  // 崩れる床：ひびと、欠けた角
+  g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = S * 0.028; g.lineJoin = 'round'; g.lineCap = 'round';
+  const line = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(S * x, S * y) : g.moveTo(S * x, S * y))); g.stroke(); };
+  line([[0.5, 0], [0.42, 0.2], [0.56, 0.38], [0.44, 0.62], [0.54, 0.82], [0.48, 1]]);
+  line([[0.42, 0.2], [0.2, 0.3], [0.12, 0.52]]);
+  line([[0.56, 0.38], [0.8, 0.46], [0.9, 0.7]]);
+  line([[0.44, 0.62], [0.26, 0.78]]);
+  g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = S * 0.012;
+  line([[0.52, 0.01], [0.44, 0.2], [0.58, 0.38], [0.46, 0.62]]);
+  g.globalCompositeOperation = 'destination-out';
+  g.beginPath(); g.moveTo(0, S); g.lineTo(0, S * 0.8); g.lineTo(S * 0.14, S); g.fill();
+  g.beginPath(); g.moveTo(S, S); g.lineTo(S, S * 0.72); g.lineTo(S * 0.8, S); g.fill();
+  g.beginPath(); g.moveTo(S * 0.4, S); g.lineTo(S * 0.5, S * 0.86); g.lineTo(S * 0.6, S); g.fill();
+  g.globalCompositeOperation = 'source-over';
+  return c;
+}
+
 function paintTile(theme, ch, top, variant = false) {
+  if (ch === '~' || ch === 'C' || ch === 'G') return paintGimmickTile(theme, ch, top);
   const fromSheet = paintTileFromSheet(theme, ch, top, variant);
   if (fromSheet) return fromSheet;
   const c = document.createElement('canvas');
@@ -231,8 +320,8 @@ function paintTile(theme, ch, top, variant = false) {
 export function drawTile(g, level, tx, ty, px, py) {
   const ch = level.tiles[ty] ? level.tiles[ty][tx] : '.';
   if (!ch || ch === '.') return;
-  const top = ch === '#' ? tileAt(level, tx, ty - 1) !== '#' : false;
-  drawTileChar(g, level.theme, ch, px, py, top, top && (tx * 7 + ty * 13) % 5 === 0);
+  const top = GROUNDISH.includes(ch) ? !GROUNDISH.includes(tileAt(level, tx, ty - 1)) : false;
+  drawTileChar(g, level.theme, ch, px, py, top, ch === '#' && top && (tx * 7 + ty * 13) % 5 === 0);
 }
 export function drawTileChar(g, theme, ch, px, py, top = true, variant = false) {
   if (!ch || ch === '.') return;

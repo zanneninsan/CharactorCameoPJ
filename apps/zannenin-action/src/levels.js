@@ -9,8 +9,10 @@ function builder(name, theme, h = 14, baseGround = 12) {
   const b = {
     get cur() { return cols.length; },
     get gy() { return gy; },
-    // 地面を n 列
-    ground(n) { for (let i = 0; i < n; i += 1) { const c = new Array(h).fill('.'); for (let y = gy; y < h; y += 1) c[y] = '#'; cols.push(c); } return b; },
+    // 地面を n 列。top に '~' を渡すと、いちばん上だけぬるぬる床になる。
+    ground(n, top = '#') { for (let i = 0; i < n; i += 1) { const c = new Array(h).fill('.'); for (let y = gy; y < h; y += 1) c[y] = '#'; c[gy] = top; cols.push(c); } return b; },
+    // 動く床（幅3マス）。dx 列先に左端を置く。up=0 で地面と同じ高さ。dist マス動く（vertical なら上へ、そうでなければ右へ）。
+    lift(dx, up, dist, vertical = false) { ents.push({ t: vertical ? 'liftv' : 'lift', x: cols.length + dx, y: gy - up, dist: String(dist) }); return b; },
     // 穴を n 列
     gap(n) { for (let i = 0; i < n; i += 1) cols.push(new Array(h).fill('.')); return b; },
     up(k = 1) { gy -= k; return b; },
@@ -146,6 +148,92 @@ function stage6() {
   return b.done();
 }
 
+// ---- 第七話〜第九話：しかけと、新しい敵（名前・文章・並びはすべて仮） ----
+function stage7() {
+  const b = builder('第七話　路地裏のからくり', 'shimokita');
+  b.ent('start', 2).ent('sign', 5, 0, { text: 'ばねに乗ると、高く跳ねる。\n跳ねたあとは、空中の技がもう一度使える。' });
+  b.ground(11).coins(-4, 1, 3).ent('spring', -1);
+  // ばねでないと登れない段
+  b.up(4).ground(7).coins(-6, 1, 3).ent('slime', -2).down(4);
+  b.ent('sign', 1, 0, { text: 'はさみガニは、はさみで正面をふせぐ。\n後ろへ回るか、重い一撃で。' }).ground(10).ent('crab', -4);
+  b.ent('sign', 1, 0, { text: 'ひびの入った床は、乗るとすぐ崩れる。\n止まらずに渡ろう。' }).ground(4);
+  b.gap(6).plat(-6, 0, 6, 'C').coins(-5, 2, 4);
+  b.ground(8).ent('checkpoint', -7).ent('crab', -4).ent('slime', -1);
+  b.ent('sign', 1, 0, { text: '動く床は、上からだけ乗れる。\n↓ を入れて Z で、下へ降りる。' }).ground(4);
+  b.gap(8).lift(-8, 0, 5).coins(-6, 2, 4);
+  b.ground(9).ent('sign', -8, 0, { text: 'つぼウツボは、近づくとかみついてくる。\nしゃがめば、頭の上を通る。\n伸びきった所が、ねらい目。' }).ent('eel', -4);
+  // ばねで上の足場へ（宝箱）
+  b.ground(6).ent('spring', -5).plat(-3, 5, 3).ent('chest', -2, 5).coins(-3, 6, 3);
+  b.ground(7).ent('crab', -5).ent('octo', -2);
+  // トゲの上を、崩れる足場で渡る
+  b.ground(9).spikes(-8, 7).plat(-8, 2, 2, 'C').plat(-5, 3, 2, 'C').plat(-2, 2, 2, 'C');
+  b.ground(5).ent('checkpoint', -3).ent('ramen', -1, 1);
+  // 上下に動く床で、上の段へ
+  b.gap(3).lift(-3, 0, 4, true).up(4).ground(9).ent('eel', -6).ent('crab', -3).coins(-8, 1, 3).down(4);
+  b.ground(3);
+  b.ground(17).ent('crab', -13).ent('eel', -9).ent('squid', -10).ent('crab', -5).ent('slime', -2).plat(-15, 3, 3).ent('tarako', -14, 4);
+  b.up(1).ground(4).ent('goal', -2).ground(3);
+  return b.done();
+}
+
+function stage8() {
+  const b = builder('第八話　ぬるぬる高架', 'neosaitama');
+  b.ent('start', 2).ground(8).coins(-3, 1, 3);
+  b.ent('sign', 0, 0, { text: 'ぬるぬるの床は、すべって止まりにくい。\n早めに向きを変えよう。' }).ground(3);
+  b.ground(9, '~').ent('slime', -6).ent('slime', -2).coins(-8, 1, 3);
+  b.gap(2).ground(5, '~').gap(2).ground(5).ent('octo', -2);
+  b.ent('sign', 1, 0, { text: 'やりトビウオは、ねらってから突っこむ。\n赤い線が見えたら、しゃがむか跳ぶ。' }).ground(4);
+  b.ground(13).ent('flyfish', -7).ent('flyfish', -2, 1).coins(-10, 1, 3);
+  b.ground(4).ent('checkpoint', -3);
+  b.ent('sign', 0, 0, { text: '貝の口から、墨が噴き出す。\n泡が出たら、次に噴く。\n止んだすきに通ろう。' }).ground(3);
+  b.ground(10).ent('geyser', -9).ent('geyser', -7).ent('geyser', -5).ent('geyser', -3).coins(-8, 4, 2).coins(-4, 4, 2);
+  b.ground(8).ent('sign', -7, 0, { text: 'はりふぐは、近づくとふくらむ。\nトゲが飛んだあと、しぼんだ所がねらい目。' }).ent('puffer', -3);
+  // 上下に動く床で屋上へ。ふじつぼ砲が待っている
+  b.gap(3).lift(-3, 0, 3, true).up(3).ground(11).ent('sign', -10, 0, { text: 'ふじつぼ砲は、口を閉じている間はかたい。\n墨の弾は、攻撃で落とせる。' }).ent('turret', -3).ent('tarako', -7, 1);
+  b.gap(8).lift(-8, 0, 5).ent('flyfish', -4, 1);
+  b.ground(6).ent('checkpoint', -4).ent('drink', -2, 1);
+  // すべる床の先にトゲ
+  b.ground(8, '~').spikes(-4, 2).ent('puffer', -7, 1);
+  b.gap(2).ground(4, '~').ent('geyser', -2).gap(2).ground(4).ent('ramen', -2, 1);
+  b.down(3).ground(16).ent('turret', -3).ent('puffer', -11, 1).ent('octo', -8).ent('flyfish', -6, 1).ent('slime', -13).plat(-14, 3, 3).ent('kiku', -13, 4).ent('kiku', -12, 4);
+  b.up(1).ground(4).ent('goal', -2).ground(3);
+  return b.done();
+}
+
+function stage9() {
+  const b = builder('第九話　地下水路の門', 'cathedral', 16, 14);
+  b.ent('start', 2).ground(9).coins(-4, 1, 3).ent('crab', -2);
+  b.ent('sign', 1, 0, { text: '玉のスイッチをたたくと、鉄の門が開く。\nもう一度たたくと閉じる。弾でも動く。' }).ground(6).ent('switch', -2);
+  // 門1：開けて通る
+  b.ground(1).box(-1, 1, 1, 9, 'G');
+  b.ground(9).ent('eel', -6).ent('slime', -2).coins(-8, 1, 3);
+  // 門の橋：閉じている間だけ渡れる
+  b.ent('sign', 1, 0, { text: '門は、閉じていれば足場になる。\n手前のスイッチで閉じてから渡ろう。' }).ground(5).ent('switch', -2);
+  b.gap(5).plat(-5, 0, 5, 'G');
+  // 門2：渡った先のスイッチで開ける
+  b.ground(5).ent('switch', -3).ent('checkpoint', -4).box(-1, 1, 1, 9, 'G');
+  b.ground(12).ent('turret', -3).ent('puffer', -8, 1).coins(-10, 1, 3);
+  // 高い所のスイッチ：ばねで跳ぶか、上へ撃つ（↑＋C）
+  b.ent('sign', 1, 0, { text: '高い所のスイッチは、ばねで跳んでたたく。\n↑ を入れながら C で、上へ撃ってもいい。' }).ground(7).ent('spring', -4).plat(-3, 5, 2).ent('switch', -2, 5);
+  // 長い門の橋（スイッチは上）
+  b.gap(6).plat(-6, 0, 6, 'G');
+  b.ground(6).ent('crab', -3).ent('drink', -1, 1);
+  // 門3：スイッチは門の向こう。すき間から弾で撃つ
+  b.ent('sign', 1, 0, { text: 'スイッチが門の向こうにある。\n格子のすき間から、弾で撃とう。' }).ground(4);
+  b.ground(1).box(-1, 1, 1, 9, 'G').ground(3).ent('switch', -2);
+  b.ground(5).ent('checkpoint', -3).ent('ramen', -1, 1);
+  // 動く床と噴き出し口
+  b.gap(9).lift(-9, 0, 6).plat(-5, -1, 1, '#').ent('geyser', -5, -1);
+  b.ground(8).ent('eel', -5).ent('flyfish', -3, 1);
+  // 崩れる床の階段で上へ
+  b.gap(2).plat(-2, 1, 2, 'C').gap(2).plat(-2, 2, 2, 'C').up(3).ground(8).ent('crab', -5).ent('kiku', -3, 1).ent('kiku', -2, 1).down(3);
+  b.ground(4).ent('checkpoint', -2).ent('tea', -1, 1);
+  b.ent('sign', 0, 0, { text: 'この先、ぬるぬるの群れ。\nゲージをためて、まとめて片づけよう。' }).ground(3);
+  b.ground(24).ent('bigsnail', -15).ent('turret', -3).ent('crab', -19).ent('crab', -8).ent('puffer', -12, 1).ent('flyfish', -6, 1).ent('eel', -22).plat(-21, 3, 3).plat(-11, 4, 3).ent('tarako', -10, 5);
+  b.ground(4).ent('goal', -2).ground(2);
+  return b.done();
+}
+
 // 技を試す場所。敵は倒しても湧き直し、ゲージは自然にたまる（play.js の training）。
 export function trainingLevel() {
   const b = builder('修行場', 'cathedral');
@@ -162,6 +250,9 @@ export const STAGES = [
   { id: 's4', make: stage4 },
   { id: 's5', make: stage5 },
   { id: 's6', make: stage6 },
+  { id: 's7', make: stage7 },
+  { id: 's8', make: stage8 },
+  { id: 's9', make: stage9 },
 ];
 export function stageLevel(id) {
   const s = STAGES.find((x) => x.id === id);

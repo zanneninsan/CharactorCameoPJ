@@ -12,6 +12,15 @@ const DEFS = {
   squid: { sheet: 'e-squid', ref: 0, th: 116, w: 56, h: 84, hp: 30, contact: 8, exp: 12, coins: [2, 3], color: '#9fd6f0', fly: true },
   snail: { sheet: 'e-snail', ref: 0, th: 100, w: 104, h: 70, hp: 80, contact: 10, exp: 20, coins: [3, 5], color: '#3c5fb0' },
   jelly: { sheet: 'e-jelly', ref: 0, th: 120, w: 70, h: 90, hp: 36, contact: 6, exp: 14, coins: [2, 4], color: '#f2a6c8', fly: true },
+  // 追加の敵（名前・動き・数値は仮）。
+  // hurtF / deadF：やられ・ダウンのコマ。fixed：その場から動かない（吹き飛ばない）。
+  // mid：絵の中心を当たりの中心に合わせる（ふくらむ敵）。
+  // line：コマごとの「体の線」の高さ（絵の下端から、元の絵の画素）。羽ばたいても体が上下しないように、この線を当たりの中心へ合わせる。
+  crab: { sheet: 'e-crab', ref: 0, th: 92, w: 96, h: 62, hp: 60, contact: 8, exp: 18, coins: [3, 4], color: '#d9552b', hurtF: 6, deadF: 7 },
+  puffer: { sheet: 'e-puffer', ref: 0, th: 50, w: 92, h: 46, hp: 40, contact: 6, exp: 16, coins: [2, 4], color: '#f2c84a', fly: true, hurtF: 6, deadF: 7, mid: true },
+  eel: { sheet: 'e-eel', ref: 0, th: 84, w: 84, h: 78, hp: 54, contact: 0, exp: 18, coins: [3, 4], color: '#9a5a3c', fixed: true, hurtF: 6, deadF: 7 },
+  flyfish: { sheet: 'e-flyfish', ref: 3, th: 44, w: 120, h: 46, hp: 30, contact: 6, exp: 14, coins: [2, 3], color: '#a9c8ee', fly: true, hurtF: 6, deadF: 7, line: [88, 105, 117, 63, 63, 150, 154, 179] },
+  turret: { sheet: 'e-turret', ref: 0, th: 90, w: 104, h: 82, hp: 70, contact: 0, exp: 20, coins: [3, 5], color: '#b0486a', fixed: true, hurtF: 6, deadF: 7 },
   // 大型版：動きは base と同じで、体と体力が大きい
   bigslime: { base: 'slime', sheet: 'e-slime', ref: 0, th: 150, w: 120, h: 100, hp: 170, contact: 14, exp: 30, coins: [6, 9], color: '#a05be0' },
   bigocto: { base: 'octo', sheet: 'e-octo', ref: 0, th: 200, w: 100, h: 164, hp: 280, contact: 14, exp: 50, coins: [8, 12], color: '#e0503a' },
@@ -35,24 +44,35 @@ export function createEnemy(world, type, x, y) {
     hp: def.hp, maxHp: def.hp, state: 'idle', st: 0, animT: Math.random() * 3,
     stun: 0, flash: 0, dead: false, deadT: 0, guard: false, frame: 0, t0: Math.random() * 2,
     homeX: x, homeY: y, timer: 0.5 + Math.random(), pattern: 0, dizzy: 0, hitstunAcc: 0,
-    isBoss: !!def.boss, fly: !!def.fly, scale: scaleOf(def), squash: 1,
+    isBoss: !!def.boss, fly: !!def.fly, fixed: !!def.fixed, scale: scaleOf(def), squash: 1,
+    // guardFront：正面からの軽い攻撃だけをはじく。hb：攻撃を受ける範囲を、体の箱とは別にするとき（{ ahead, top, w, h }。向きに合わせて前後が入れ替わる）。
+    guardFront: false, hb: null, jx: 0,
   };
   if (e.fly) { e.homeY = y - (e.isBoss ? 50 : 150); e.y = e.homeY; e.floorY = y; }
 
   function set(s) { e.state = s; e.st = 0; }
   const P = () => world.player;
 
+  // 攻撃を受ける範囲
+  e.box = () => {
+    const b = e.hb;
+    if (!b) return { x: e.x - e.w / 2, y: e.y - e.h, w: e.w, h: e.h };
+    return { x: e.facing > 0 ? e.x + b.ahead : e.x - b.ahead - b.w, y: e.y + b.top, w: b.w, h: b.h };
+  };
+
   // 攻撃を受ける。当たったら true。
   e.takeHit = (spec, dir) => {
     if (e.dead) return false;
     const fx = world.fx, audio = world.app.audio;
     const cx = e.x, cy = e.y - e.h * 0.55;
-    if (e.guard && !spec.heavy) {
+    // 攻撃の進む向き（放射状の技は、中心から外へ）。正面から来た攻撃＝敵の向きと逆へ進む攻撃。
+    const adir = spec.radial != null ? (Math.sign(e.x - spec.radial) || dir) : dir;
+    if ((e.guard || (e.guardFront && adir === -e.facing)) && !spec.heavy) {
       audio.sfx('guard'); fx.spark(cx, cy, '#cfe6ff', 6, 300); fx.text(cx, cy - 40, 'かたい！', { size: 18, color: '#cfe6ff' });
       return false;
     }
     const dmg = Math.max(1, Math.round(spec.dmg * world.atk * (0.9 + Math.random() * 0.2)));
-    e.hp -= dmg; e.flash = 0.12; e.guard = false; e.squash = 0.8;
+    e.hp -= dmg; e.flash = 0.12; e.guard = false; e.guardFront = false; e.squash = 0.8;
     fx.hit(cx + (Math.random() - 0.5) * 20, cy + (Math.random() - 0.5) * 20, !!spec.heavy);
     fx.text(cx + (Math.random() - 0.5) * 30, cy - 30, dmg, { color: spec.heavy ? '#ffd84a' : '#fff', size: spec.heavy ? 34 : 24 });
     audio.sfx(spec.heavy ? 'hit_heavy' : (Math.random() < 0.5 ? 'hit1' : 'hit2'));
@@ -60,15 +80,19 @@ export function createEnemy(world, type, x, y) {
       // ボスは吹き飛ばない。一定量たたくと目を回す。
       e.hitstunAcc += dmg;
       if (e.hitstunAcc > 260 && e.dizzy <= 0 && e.hp > 0) { e.hitstunAcc = 0; e.dizzy = 2.2; set('dizzy'); fx.text(e.x, e.y - e.h - 40, 'ふらふら！', { size: 30, color: '#ffd84a' }); }
+    } else if (e.fixed) {
+      // 動かない敵は、その場でひるむだけ
+      e.vx = 0; e.vy = 0; e.stun = Math.min(spec.stun || 0.4, 0.3);
+      set('hurt');
     } else {
-      const kdir = spec.radial != null ? (Math.sign(e.x - spec.radial) || dir) : dir;
+      const kdir = adir;
       e.vx = kdir * spec.kb[0]; e.vy = spec.kb[1]; e.onGround = false;
       e.stun = spec.stun || 0.4; e.facing = -kdir || e.facing;
       set('hurt');
     }
     if (e.hp <= 0) {
       e.dead = true; e.deadT = e.isBoss ? 2.4 : 0.55;
-      if (!e.isBoss) { e.vy = Math.min(e.vy, -420); e.vx = (e.vx || dir * 200) * 1.2; }
+      if (!e.isBoss && !e.fixed) { e.vy = Math.min(e.vy, -420); e.vx = (e.vx || dir * 200) * 1.2; }
       world.onEnemyKilled(e);
     }
     return true;
@@ -223,6 +247,149 @@ export function createEnemy(world, type, x, y) {
         if (e.st > 1.0) { e.summoned = false; set('idle'); e.timer = 1.0; }
       } else set('idle');
     },
+    crab(dt) {
+      // 歩く（無防備）→ はさみを閉じて守る（正面からの軽い攻撃と弾をはじく。後ろからと重い一撃は通る）→ 近ければ、ためて踏み込み、低くはさむ → すき
+      e.guardFront = false;
+      if (e.state === 'idle') {
+        e.frame = Math.floor(e.animT * 5) % 2;
+        if (e.onGround) {
+          const see = seesP(480, 140);
+          if (see) faceP(); else if (e.hitWall || !groundAhead()) e.facing *= -1;
+          e.vx = e.facing * (see ? 84 : 46);
+          if (!groundAhead() || (see && distX() < 70)) e.vx = 0;
+          if (see && distX() < 300 && e.st > e.timer) { set('guard'); e.vx = 0; }
+        }
+      } else if (e.state === 'guard') {
+        e.frame = 2; e.vx = 0; e.guardFront = true;
+        if (e.st > 1.1) {
+          if (seesP(200, 120)) { faceP(); set('windup'); world.app.audio.sfx('gauge_full', { vol: 0.35 }); }
+          else { set('idle'); e.timer = 0.9 + Math.random() * 0.6; }
+        }
+      } else if (e.state === 'windup') {
+        e.frame = 3; e.vx = 0;
+        if (e.st > 0.45) { set('snip'); world.app.audio.sfx('swing3', { vol: 0.6 }); }
+      } else if (e.state === 'snip') {
+        e.frame = 4;
+        if (e.st < 0.16) { e.vx = groundAhead() ? e.facing * 400 : 0; attackRect(0, -72, 104, 60, 14); } else e.vx = 0;
+        if (e.st > 0.24) set('rest');
+      } else if (e.state === 'rest') {
+        e.frame = 5; e.vx = 0;
+        if (e.st > 0.7) { set('idle'); e.timer = 1.0 + Math.random() * 0.7; }
+      } else set('idle');
+    },
+    puffer(dt) {
+      // ゆっくり泳ぎ、自機が近づくとふくらんで（その間はかたい）、まわりへトゲを飛ばす。しぼむ間が、すき。
+      e.guard = false; e.hb = null;
+      if (e.state === 'idle') {
+        e.frame = Math.floor(e.animT * 2.4) % 2;
+        if (Math.abs(e.x - e.homeX) > 150) e.dirX = e.x > e.homeX ? -1 : 1;
+        if (e.hitWall) e.dirX = -e.hitWall;
+        e.dirX = e.dirX || -1;
+        e.vx += (e.dirX * 44 - e.vx) * Math.min(1, dt * 2);
+        e.facing = e.vx < 0 ? -1 : 1;
+        e.vy = (e.homeY + Math.sin(e.animT * 2) * 22 - e.y) * 2.2;
+        e.timer -= dt;
+        if (seesP(230, 230) && e.timer <= 0) { set('swell'); world.fx.ring(e.x, e.y - e.h / 2, { r1: 120, color: '#fff3a0', width: 5 }); world.app.audio.sfx('gauge_full', { vol: 0.45 }); }
+      } else if (e.state === 'swell') {
+        e.frame = 2; e.vx *= 0.88; e.vy *= 0.88;
+        if (e.st > 0.5) {
+          set('puff'); e.squash = 1.25; world.app.audio.sfx('guard', { vol: 0.8 });
+          const cy = e.y - e.h / 2;
+          for (let i = 0; i < 8; i += 1) {
+            const a = (i + 0.5) * Math.PI / 4;
+            world.fireEnemyShot({ kind: 'needle', x: e.x + Math.cos(a) * 60, y: cy + Math.sin(a) * 60, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, g: 0, r: 10, dmg: 8, life: 1.3 });
+          }
+        }
+      } else if (e.state === 'puff') {
+        e.frame = e.st % 0.24 < 0.12 ? 3 : 4; e.vx = 0; e.vy = 0; e.guard = true;
+        e.hb = { ahead: -70, top: -e.h / 2 - 70, w: 140, h: 140 };
+        world.hitPlayer({ x: e.x - 62, y: e.y - e.h / 2 - 62, w: 124, h: 124 }, 10, e.x);
+        if (e.st > 1.0) set('deflate');
+      } else if (e.state === 'deflate') {
+        e.frame = 5; e.vx = 0; e.vy = 30;
+        if (e.st > 1.4) { set('idle'); e.timer = 1.4 + Math.random() * 0.8; }
+      } else set('idle');
+    },
+    eel(dt) {
+      // つぼにこもる（かたい）→ 近づくと、がたがた → 首を上げる → 前へかみつく（頭の高さ。しゃがめば上を通る）→ 伸びたまま（すき）→ 戻る
+      e.vx = 0; e.guard = false; e.jx = 0;
+      const out = { ahead: -46, top: -196, w: 156, h: 196 };
+      if (e.state === 'idle') {
+        e.guard = true; e.hb = null;
+        e.frame = seesP(330, 200) && e.animT % 1.6 < 0.8 ? 1 : 0;
+        e.timer -= dt;
+        if (seesP(175, 150) && e.timer <= 0) { faceP(); set('rattle'); world.app.audio.sfx('land', { vol: 0.6 }); }
+      } else if (e.state === 'rattle') {
+        e.guard = true; e.frame = 1; e.jx = Math.sin(e.st * 70) * 3;
+        if (e.st > 0.4) { set('rise'); world.app.audio.sfx('slime', { vol: 0.6 }); }
+      } else if (e.state === 'rise') {
+        e.frame = e.st < 0.08 ? 2 : 3; e.hb = out;
+        if (e.st > 0.34) { set('bite'); world.app.audio.sfx('swing3', { vol: 0.7 }); }
+      } else if (e.state === 'bite') {
+        e.frame = 4; e.hb = out;
+        if (e.st < 0.14) attackRect(14, -192, 96, 74, 15);
+        if (e.st > 0.85) set('back');
+      } else if (e.state === 'back') {
+        e.frame = 5; e.hb = out;
+        if (e.st > 0.25) { set('idle'); e.timer = 0.9 + Math.random() * 0.5; }
+      } else { set('idle'); e.timer = 0.5; }
+    },
+    flyfish(dt) {
+      // 離れて飛び、ねらいを定めて（赤い線）、自機の頭の高さをまっすぐ突っこむ。しゃがむか跳べばよけられる。突っこんだあとに、すき。
+      const p = P();
+      const line = e.y - e.h / 2; // 体の線の高さ
+      if (e.state === 'idle') {
+        e.frame = Math.floor(e.animT * 7) % 2;
+        const near = seesP(640, 420);
+        const wantX = near ? p.x + (e.x < p.x ? -330 : 330) : e.homeX;
+        e.vx += (Math.max(-170, Math.min(170, (wantX - e.x) * 1.6)) - e.vx) * Math.min(1, dt * 3);
+        const wantY = (near ? Math.min(e.homeY, p.y - 150) : e.homeY) + Math.sin(e.animT * 2.6) * 18;
+        e.vy = (wantY - e.y) * 2.6;
+        if (near) faceP(); else if (Math.abs(e.vx) > 8) e.facing = e.vx < 0 ? -1 : 1;
+        e.timer -= dt;
+        if (near && distX() < 520 && e.timer <= 0) { set('aim'); world.app.audio.sfx('gauge_full', { vol: 0.4 }); }
+      } else if (e.state === 'aim') {
+        e.frame = 2; e.vx *= 0.86;
+        // ねらう高さ：立った頭と、しゃがんだ頭のあいだ（立っていれば当たり、しゃがめば上を通る）
+        if (e.st < 0.45) { faceP(); e.aimY = p.y - (p.h + p.crouchH) / 2 - 2; e.aimHalf = Math.max(8, Math.min(16, (p.h - p.crouchH) / 2 - 4)); }
+        e.vy = (e.aimY - line) * 9;
+        if (e.st > 0.7) { set('dash'); e.dashDir = e.facing; world.app.audio.sfx('dash', { vol: 0.8 }); }
+      } else if (e.state === 'dash') {
+        e.frame = e.st % 0.12 < 0.06 ? 3 : 4; e.vy = 0; e.vx = e.dashDir * 860; e.facing = e.dashDir;
+        world.hitPlayer({ x: e.x - 84, y: line - e.aimHalf, w: 168, h: e.aimHalf * 2 }, 14, e.x - e.dashDir * 60);
+        if (e.st > 0.75 || e.hitWall) { e.vx *= 0.2; set('rest'); }
+      } else if (e.state === 'rest') {
+        e.frame = 5; e.vx *= 0.9; e.vy = 26;
+        if (e.st > 0.85) { set('idle'); e.timer = 1.3 + Math.random() * 0.9; }
+      } else set('idle');
+    },
+    turret(dt) {
+      // 口を閉じている間はかたい。口を開けて、墨を3つ続けて撃つ（まっすぐと山なりを交互に）。撃ったあと、口を開けたまま（すき）。
+      const p = P();
+      e.vx = 0; e.guard = false;
+      const mx = e.x + e.facing * 78, my = e.y - 62; // 口の先
+      const fire = (lob) => {
+        world.app.audio.sfx('ink', { vol: 0.7 }); e.squash = 0.9;
+        if (lob) world.fireEnemyShot({ kind: 'ink', x: mx, y: my, vx: Math.max(-560, Math.min(560, p.x - mx)) / 0.9, vy: -640, g: 1500, r: 17, dmg: 10, life: 3 });
+        else world.fireEnemyShot({ kind: 'ink', x: mx, y: my, vx: e.facing * 430, vy: 0, g: 0, r: 17, dmg: 10, life: 2.2 });
+      };
+      if (e.state === 'idle') {
+        e.guard = true; e.frame = 0; e.timer -= dt;
+        if (seesP(680, 260) && e.timer <= 0) { faceP(); set('peek'); }
+      } else if (e.state === 'peek') {
+        e.guard = true; e.frame = 1;
+        if (e.st > 0.5) { faceP(); set('charge'); e.cnt = 0; e.lob = !e.lob; world.fx.ring(e.x + e.facing * 78, my, { r1: 50, life: 0.3, width: 5, color: '#ff9db8' }); }
+      } else if (e.state === 'charge') {
+        e.frame = 2;
+        if (e.st > 0.4) { set('fire'); e.cnt = 1; fire(e.lob); }
+      } else if (e.state === 'fire') {
+        e.frame = e.st < 0.12 ? 3 : 4;
+        if (e.st > 0.36) { if (e.cnt < 3) { e.cnt += 1; e.st = 0; fire(e.lob); } else set('open'); }
+      } else if (e.state === 'open') {
+        e.frame = 4;
+        if (e.st > 0.8) { set('idle'); e.timer = 1.3 + Math.random() * 0.6; }
+      } else { set('idle'); e.timer = 0.6; }
+    },
     jelly(dt) {
       // ふわふわ上下しながら行き来し、自機が近づくと力をためて、まわりへ放電する
       const p = P();
@@ -339,8 +506,8 @@ export function createEnemy(world, type, x, y) {
         e.frame = 5;
         if (Math.random() < 0.3) { const x = e.x + (Math.random() - 0.5) * e.w, y = e.y - Math.random() * e.h; world.fx.hit(x, y, true); world.fx.ring(x, y, { r1: 120 }); world.app.audio.sfx('explode', { vol: 0.5 }); world.fx.shake(8, 0.2); }
       } else {
-        e.vy += GRAV * dt; e.x += e.vx * dt; e.y += e.vy * dt;
-        e.frame = e.def.sheet === 'e-slime' ? 5 : (e.type === 'squid' ? 4 : (e.type === 'jelly' ? 7 : 6));
+        if (!e.fixed) { e.vy += GRAV * dt; e.x += e.vx * dt; e.y += e.vy * dt; }
+        e.frame = e.def.deadF ?? (e.def.sheet === 'e-slime' ? 5 : (e.type === 'squid' ? 4 : (e.type === 'jelly' ? 7 : 6)));
       }
       if (e.deadT <= 0) e.remove = true;
       return;
@@ -351,9 +518,9 @@ export function createEnemy(world, type, x, y) {
       e.vy = Math.min(1200, e.vy + GRAV * dt);
       if (e.onGround) e.vx *= 0.85;
       world.moveBody(e, dt);
-      e.frame = e.type === 'slime' ? 5 : (e.type === 'squid' ? 4 : 6);
-      if (e.type === 'jelly') e.frame = 6;
-      if (e.stun <= 0 || (e.onGround && e.stun < 0.25)) { e.stun = 0; set('idle'); e.timer = 0.3 + Math.random() * 0.4; }
+      e.frame = e.def.hurtF ?? (e.type === 'slime' ? 5 : (e.type === 'squid' ? 4 : 6));
+      e.guardFront = false; e.jx = 0;
+      if (e.stun <= 0 || (!e.fixed && e.onGround && e.stun < 0.25)) { e.stun = 0; set('idle'); e.timer = 0.3 + Math.random() * 0.4; }
     } else {
       AI[e.type](dt);
       if (!e.fly) e.vy = Math.min(1200, e.vy + GRAV * dt);
@@ -370,11 +537,23 @@ export function createEnemy(world, type, x, y) {
     g.translate(e.x, e.y); g.scale(1 / e.squash, e.squash); g.translate(-e.x, -e.y);
     if (e.dead && !e.isBoss) g.globalAlpha = Math.max(0, e.deadT / 0.55);
     if (e.dead && e.isBoss) g.globalAlpha = Math.max(0, Math.min(1, e.deadT / 0.6));
-    const jitter = e.flash > 0 ? (Math.random() - 0.5) * 8 : 0;
-    const ok = drawFrame(g, e.def.sheet, e.frame, e.x + jitter, e.y + 2, e.scale, flip);
+    const jitter = (e.flash > 0 ? (Math.random() - 0.5) * 8 : 0) + (e.jx || 0);
+    // 絵を置く高さ。ふつうは足もと。mid / line のある敵は、絵の中心（体の線）を当たりの中心へ合わせる。
+    let oy = 2;
+    const sh = assets.sheet(e.def.sheet);
+    if (sh && e.def.line) oy = -e.h / 2 + (e.def.line[e.frame] ?? e.def.line[0]) * e.scale;
+    else if (sh && e.def.mid && sh.bbox[e.frame]) oy = -e.h / 2 + (sh.bbox[e.frame].h * e.scale) / 2;
+    // ねらいの線（突っこむ前の知らせ）
+    if (e.state === 'aim' && e.aimY != null && !e.dead && e.stun <= 0) {
+      g.save();
+      g.strokeStyle = `rgba(255,96,96,${0.6 + Math.sin(e.st * 26) * 0.25})`; g.lineWidth = 5; g.setLineDash([20, 12]); g.lineDashOffset = -e.st * 160;
+      g.beginPath(); g.moveTo(e.x, e.y - e.h / 2); g.lineTo(e.x + e.facing * 720, e.y - e.h / 2); g.stroke();
+      g.restore();
+    }
+    const ok = drawFrame(g, e.def.sheet, e.frame, e.x + jitter, e.y + oy, e.scale, flip);
     if (ok && e.flash > 0) {
       g.globalCompositeOperation = 'lighter';
-      drawFrame(g, e.def.sheet, e.frame, e.x + jitter, e.y + 2, e.scale, flip, 0.7);
+      drawFrame(g, e.def.sheet, e.frame, e.x + jitter, e.y + oy, e.scale, flip, 0.7);
     }
     if (!ok) {
       g.fillStyle = e.flash > 0 ? '#fff' : e.def.color;
