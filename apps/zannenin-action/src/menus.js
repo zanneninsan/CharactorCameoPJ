@@ -245,12 +245,21 @@ export function createCharsScene(app) {
         if (ready) drawFrame(g, `${c.key}p-move`, Math.floor(t * 1.6) % 2, 960, fy, playerScale('p-move', c) * zoom);
         else { g.fillStyle = '#fff3c4'; g.font = `700 20px ${BODY}`; g.textAlign = 'center'; g.fillText('読み込み中…', 960, 420); }
         g.textAlign = 'left';
-        g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(90, 440, 560, 120);
-        g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(90, 440, 560, 120);
-        g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, 114, 486); tracking(g, 0);
-        g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`; g.fillText(c.blurb, 114, 526);
+        // 紹介と特長（特長は characters.js の traits。性能の差を、言葉で見せる）
+        const traits = c.traits || [];
+        const top = 384, ph = 106 + traits.length * 28 + (traits.length ? 10 : 0);
+        g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(90, top, 560, ph);
+        g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(90, top, 560, ph);
+        g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, 114, top + 44); tracking(g, 0);
+        g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`; g.fillText(c.blurb, 114, top + 82);
+        g.font = `700 17px ${BODY}`;
+        traits.forEach((tr, i) => {
+          const ty = top + 122 + i * 28;
+          g.fillStyle = '#d4a72c'; g.fillRect(116, ty - 11, 8, 8);
+          g.fillStyle = '#ffe9a8'; g.fillText(tr, 136, ty);
+        });
       }
-      g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 610);
+      g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 632);
       g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベル・金貨・覚えた技は、どのキャラでも共通。', 90, 680);
     },
   };

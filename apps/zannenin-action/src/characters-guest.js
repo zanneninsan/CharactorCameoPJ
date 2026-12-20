@@ -1,7 +1,7 @@
 // 残念院さん以外の自機の設定。書き方は src/characters.js の残念院さんと同じ。
 // エリセ・ヴーガ：絵と技名は作者から受け取ったもの。2026-12-18 に了承を得て公開した。
 // キャラクターページ: https://zanneninsan.github.io/CharactorCameoPJ/erise-vooga/
-// 技名は作者の案。背丈 240、合いの手、結果画面の見出し、弾幕コメントの文は仮。
+// 技名は作者の案。背丈 240、性能（stats・moves・traits）、合いの手、結果画面の見出し、弾幕コメントの文は仮。
 // 切り出しは python tools/slice-sheet.py <原画> <名前> --cols 4 --rows 2 --keep-cyan --out assets/sprites/erise
 // （走りは --cols 3 --rows 2 --keep-air --anchor-face --keep-cyan）。
 export default [
@@ -12,6 +12,19 @@ export default [
     blurb: '左利きのアイドル。蹴りと、マイクの光刃で戦う。',
     standH: 240,
     body: { w: 46, h: 168 },
+    // 性能（BASE_STATS への上書き）。長身で遠くまで届き、手数で押す型。体が大きいぶん、当たりやすい。
+    stats: {
+      run: 1.08,                   // 足が速い
+      airAtk: 4,                   // 空中で4回まで攻撃できる
+      melee: 0.87,                 // 一発は軽い
+      reach: 1.1,                  // 光刃のぶん、遠くまで届く（背丈の比 1.15 と合わせて、残念院さんの約1.27倍）
+      tempo: 1.15,                 // 技が速い
+      nen: { dmg: 6, speed: 1120, life: 0.57, r: 14, cd: 0.24 }, // 音符は、軽くて速く、続けて撃てる
+      beam: { dmg: 7, h: 190 },    // 声の波は、縦に広い
+      pillar: { dmg: 36, reach: 900, max: 10 }, // 光は、広い範囲の相手に届く
+    },
+    moves: {},
+    traits: ['長身で、遠くまで届く（当たりやすい）', '手数が多い（技が速く、一発は軽い）', '足が速く、空中で4回まで攻撃できる'],
     rel: { 'p-move': 1, 'p-run': 0.938, 'p-attack': 1.055, 'p-attack2': 1.012, 'p-attack3': 1.042, 'p-special': 0.995 },
     color: '#6ff0ea',
     rgb: '111,240,234',
