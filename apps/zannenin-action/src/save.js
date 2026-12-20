@@ -26,47 +26,88 @@ function fresh() {
   return { lv: 1, exp: 0, coins: 0, skills: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {} };
 }
 
+// 読み込んだ記録を、1つずつ確かめて取り込む（欄が欠けている・型が違う記録でも起動できるように）。知らない欄は捨てる。
+function clean(src) {
+  const d = fresh();
+  if (src && typeof src === 'object') {
+    const num = (v, min, def) => (Number.isFinite(Number(v)) ? Math.max(min, Math.floor(Number(v))) : def);
+    const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+    d.lv = Math.min(999, num(src.lv, 1, 1)); d.exp = num(src.exp, 0, 0); d.coins = num(src.coins, 0, 0);
+    d.skills = obj(src.skills); d.cleared = obj(src.cleared); d.best = obj(src.best);
+    // 使うキャラ（'' は残念院さん）。知らない名前は characters.js が残念院さんとして扱う。
+    d.char = typeof src.char === 'string' ? src.char.slice(0, 32) : '';
+    for (const k of Object.keys(d.skills)) d.skills[k] = num(d.skills[k], 0, 0);
+    for (const k of Object.keys(d.best)) {
+      const b = d.best[k];
+      if (!b || typeof b !== 'object' || !Number.isFinite(b.time)) { delete d.best[k]; continue; }
+      // ランクは S/A/B/C だけ。知らない値は「まだ無い」として扱う。
+      d.best[k] = { time: b.time, maxCombo: num(b.maxCombo, 0, 0), ...(['S', 'A', 'B', 'C'].includes(b.rank) ? { rank: b.rank } : {}), ...(b.hard === true ? { hard: true } : {}), ...(Number.isFinite(b.score) ? { score: Math.max(0, Math.floor(b.score)) } : {}), ...(Number.isFinite(b.wave) ? { wave: Math.max(0, Math.floor(b.wave)) } : {}), ...(Number.isFinite(b.seed) ? { seed: Math.max(0, Math.floor(b.seed)) } : {}) };
+    }
+    d.diff = DIFFS.some((x) => x.id === src.diff) ? src.diff : 'normal';
+    const md = obj(src.medals);
+    for (const k of Object.keys(md)) if (md[k] === true) d.medals[k.slice(0, 32)] = true;
+    const tt = obj(src.total);
+    d.total = { kills: num(tt.kills, 0, 0), coins: num(tt.coins, 0, 0), clears: num(tt.clears, 0, 0), daily: num(tt.daily, 0, 0) };
+    // 金の印：話ごとに、取った印のビット（0〜7）。図鑑：敵の種類ごとの倒した数。
+    const sl = obj(src.seals);
+    for (const k of Object.keys(sl)) { const v = num(sl[k], 0, 0) & 7; if (v) d.seals[k.slice(0, 32)] = v; }
+    const dx = obj(src.dex);
+    for (const k of Object.keys(dx)) { const v = Math.min(9999999, num(dx[k], 0, 0)); if (v) d.dex[k.slice(0, 32)] = v; }
+  }
+  return d;
+}
+
+// 記録の引っこし（別のブラウザ・端末へ移す）。書き出した文字は、頭の目印のあとに、記録の JSON を base64 にしたものが続く。
+const PORT_HEAD = 'ZANACT1:';
+const PORT_MAX = 400000; // 読み込む文字の長さの上限
+const BACKUP_KEY = 'zanact.save.backup'; // 読み込む前の記録の控え（1回ぶん）
+const toB64 = (text) => { let b = ''; for (const c of new TextEncoder().encode(text)) b += String.fromCharCode(c); return btoa(b); };
+const fromB64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+
 export const save = {
   data: fresh(),
   load() {
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
-        // 欄が欠けている・型が違う記録でも起動できるよう、1つずつ確かめて取り込む
-        const src = JSON.parse(raw);
-        const d = fresh();
-        if (src && typeof src === 'object') {
-          const num = (v, min, def) => (Number.isFinite(Number(v)) ? Math.max(min, Math.floor(Number(v))) : def);
-          const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-          d.lv = Math.min(999, num(src.lv, 1, 1)); d.exp = num(src.exp, 0, 0); d.coins = num(src.coins, 0, 0);
-          d.skills = obj(src.skills); d.cleared = obj(src.cleared); d.best = obj(src.best);
-          // 使うキャラ（'' は残念院さん）。知らない名前は characters.js が残念院さんとして扱う。
-          d.char = typeof src.char === 'string' ? src.char.slice(0, 32) : '';
-          for (const k of Object.keys(d.skills)) d.skills[k] = num(d.skills[k], 0, 0);
-          for (const k of Object.keys(d.best)) {
-            const b = d.best[k];
-            if (!b || typeof b !== 'object' || !Number.isFinite(b.time)) { delete d.best[k]; continue; }
-            // ランクは S/A/B/C だけ。知らない値は「まだ無い」として扱う。
-            d.best[k] = { time: b.time, maxCombo: num(b.maxCombo, 0, 0), ...(['S', 'A', 'B', 'C'].includes(b.rank) ? { rank: b.rank } : {}), ...(b.hard === true ? { hard: true } : {}), ...(Number.isFinite(b.score) ? { score: Math.max(0, Math.floor(b.score)) } : {}), ...(Number.isFinite(b.wave) ? { wave: Math.max(0, Math.floor(b.wave)) } : {}), ...(Number.isFinite(b.seed) ? { seed: Math.max(0, Math.floor(b.seed)) } : {}) };
-          }
-          d.diff = DIFFS.some((x) => x.id === src.diff) ? src.diff : 'normal';
-          const md = obj(src.medals);
-          for (const k of Object.keys(md)) if (md[k] === true) d.medals[k.slice(0, 32)] = true;
-          const tt = obj(src.total);
-          d.total = { kills: num(tt.kills, 0, 0), coins: num(tt.coins, 0, 0), clears: num(tt.clears, 0, 0), daily: num(tt.daily, 0, 0) };
-          // 金の印：話ごとに、取った印のビット（0〜7）。図鑑：敵の種類ごとの倒した数。
-          const sl = obj(src.seals);
-          for (const k of Object.keys(sl)) { const v = num(sl[k], 0, 0) & 7; if (v) d.seals[k.slice(0, 32)] = v; }
-          const dx = obj(src.dex);
-          for (const k of Object.keys(dx)) { const v = Math.min(9999999, num(dx[k], 0, 0)); if (v) d.dex[k.slice(0, 32)] = v; }
-        }
-        this.data = d;
+        this.data = clean(JSON.parse(raw));
       }
     } catch { this.data = fresh(); }
     return this.data;
   },
   store() {
     try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* 保存できない環境では何もしない */ }
+  },
+  // 記録を、引っこし用の文字にする。
+  exportText() { return PORT_HEAD + toB64(JSON.stringify(this.data)); },
+  // 引っこし用の文字から読み込む。読めたら、いまの記録を控えへ移してから置きかえて true。読めなければ、何も変えずに false。
+  // 中身は、起動のときと同じ確かめ方（clean）を通す。
+  importText(text) {
+    try {
+      const t = String(text).trim();
+      if (t.length > PORT_MAX || !t.startsWith(PORT_HEAD)) return false;
+      const b64 = t.slice(PORT_HEAD.length).replace(/\s+/g, '');
+      if (!b64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return false;
+      const src = JSON.parse(fromB64(b64));
+      // 記録らしい形（レベルの数字がある）だけ受ける
+      if (!src || typeof src !== 'object' || Array.isArray(src) || !Number.isFinite(Number(src.lv)) || Number(src.lv) < 1) return false;
+      const next = clean(src);
+      try { localStorage.setItem(BACKUP_KEY, JSON.stringify(this.data)); } catch { /* 控えを置けなくても読み込む */ }
+      this.data = next; this.store();
+      return true;
+    } catch { return false; }
+  },
+  hasBackup() { try { return localStorage.getItem(BACKUP_KEY) != null; } catch { return false; } },
+  // 読み込む前の記録へ戻す（控えと、いまの記録を入れかえる。もう一度選ぶと、読み込んだ記録へ戻る）。
+  restoreBackup() {
+    try {
+      const raw = localStorage.getItem(BACKUP_KEY);
+      if (!raw) return false;
+      const prev = clean(JSON.parse(raw));
+      localStorage.setItem(BACKUP_KEY, JSON.stringify(this.data));
+      this.data = prev; this.store();
+      return true;
+    } catch { return false; }
   },
   // 記録を消す。使うキャラと難しさ（遊び方の設定）は残す。
   reset() { const ch = this.data.char, df = this.data.diff; this.data = fresh(); this.data.char = ch; this.data.diff = df; this.store(); },

@@ -14,7 +14,7 @@ import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { drawControls } from './play.js';
 import { mouseOpt, MOUSE_CAPABLE } from './input.js';
 import { playerScale } from './player.js';
-import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName } from './characters.js';
+import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, charById } from './characters.js';
 
 export const GAME_TITLE = '残念院さんアクション';
 
@@ -79,9 +79,49 @@ export function createTitleScene(app) {
       } },
       // マウス操作は PC だけ（タッチ端末には出さない）
       ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.on = !mouseOpt.on; it.label = mouseLabel(); } }] : []),
+      { label: '記録の引っこし', sub: '書き出す・読み込む', onPick: () => buildPort() },
       { label: 'もどる', onPick: back },
     ];
     menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: items.length > 6 ? 43 : 49, onCancel: back });
+  }
+  // 記録の引っこし（別のブラウザ・端末へ移す）。書き出した文字を、移す先の「記録を読み込む」に貼り付ける。
+  // 文字の受け渡しは、ブラウザの入力の窓（prompt）を使う。窓を閉じたあと、押したままになったキーを忘れさせる（blur と同じ扱い）。
+  function buildPort(msg = '', at = 0) {
+    const back = () => { buildSettings(); menu.index = menu.items.findIndex((i) => i.label === '記録の引っこし'); };
+    const ask = (text, value) => { let r = null; try { r = window.prompt(text, value); } catch { r = null; } window.dispatchEvent(new Event('blur')); return r; };
+    // 記録が入れかわったあと：題名の札を数え直す。使うキャラの絵がまだ無いとき（そのキャラを使ったことのない
+    // ブラウザへ移したとき）は、読み終わるまでこの画面から出さない。絵が無いまま話を始めると、その話のあいだ
+    // 残念院さんに固定されるため（currentChar は、絵がそろっていないキャラを残念院さんとして扱う）。
+    const swapped = (m, label) => {
+      comp = completion(); goal = nextGoal();
+      const key = charById(save.data.char).key;
+      if (assets.charReady(key)) { buildPort(m, label); return; }
+      const wait = createMenu(app, [{ label: 'キャラクターの絵を読み込んでいる…', disabled: true }], { x: 90, y: 318, w: 430, lineH: 49 });
+      menu = wait;
+      // 読めなかったとき（回線が切れたなど）は、起動のときと同じく残念院さんで遊べる。キャラクターの画面を開くと、もう一度読みにいく。
+      assets.loadChar(key).then((ok) => { if (menu === wait) buildPort(ok ? m : '絵は読めず', label); });
+    };
+    const items = [
+      { label: '記録を書き出す', sub: 'コピーする', onPick: (it) => {
+        const text = save.exportText();
+        const show = () => { ask('この文字をすべてコピーして、移す先の「記録を読み込む」に貼り付ける', text); it.sub = '文字を出した'; };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => { it.sub = 'コピーした'; }, show);
+        else show();
+      } },
+      { label: '記録を読み込む', sub: '貼り付ける', onPick: (it) => {
+        const text = ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '');
+        if (text == null || !text.trim()) { it.sub = 'やめた'; return; }
+        if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = '読み込めなかった'; app.audio.sfx('ui_cancel'); }
+      } },
+      ...(save.hasBackup() ? [{ label: '読み込む前の記録へ戻す', onPick: () => {
+        if (save.restoreBackup()) { app.audio.sfx('ui_ok'); swapped('戻した', '読み込む前の記録へ戻す'); } else app.audio.sfx('ui_cancel');
+      } }] : []),
+      { label: 'もどる', onPick: back },
+    ];
+    const cur = typeof at === 'string' ? items.find((i) => i.label === at) : null;
+    if (cur && msg) cur.sub = msg;
+    menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: 49, onCancel: back });
+    if (cur) menu.index = items.indexOf(cur);
   }
   function build() {
     const items = [
