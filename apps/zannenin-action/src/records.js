@@ -1,6 +1,6 @@
 // 評価（ランク）と称号。名前・条件・点の配分はすべて仮。
 import { save, SKILLS } from './save.js';
-import { STAGES, stageLevel } from './levels.js';
+import { STAGES, stageLevel, dailySeed } from './levels.js';
 import { ENT_DEFS } from './level.js';
 
 export const RANK_ORDER = ['C', 'B', 'A', 'S'];
@@ -120,6 +120,25 @@ export function checkMedals(ctx = {}) {
   return got;
 }
 export const medalCount = () => MEDALS.filter((m) => save.data.medals[m.id]).length;
+
+// 達成率。終えた話・金の印・図鑑・称号を、どれも「1個」として数える（重みは仮）。pct は切り捨て（全部そろうまで 100 にならない）。
+export function completion(d = save.data) {
+  const got = clearedCount(d) + sealCount(d) + dexCount(d) + MEDALS.filter((m) => d.medals[m.id]).length;
+  const all = STAGES.length + SEAL_TOTAL + DEX.length + MEDALS.length;
+  return { got, all, pct: Math.floor((got / all) * 100) };
+}
+// つぎの目標（題名の画面に1つだけ出す文）。上から順に、まだのものを1つ返す。today は、きょうの日替わりの種。
+export function nextGoal(d = save.data, today = dailySeed()) {
+  const s = STAGES.find((x) => !d.cleared[x.id]);
+  if (s) return `「${stageLevel(s.id).name}」を終える`;
+  if (!(d.best.daily && d.best.daily.seed === today)) return 'きょうの「日替わりの道」を終える';
+  if (sealCount(d) < SEAL_TOTAL) return `金の印を集める（あと${SEAL_TOTAL - sealCount(d)}個）`;
+  if (dexCount(d) < DEX.length) return `図鑑をうめる（あと${DEX.length - dexCount(d)}種）`;
+  if (!d.best.rush) return 'うでだめし「ボス連戦」を終える';
+  const left = MEDALS.filter((m) => !d.medals[m.id]).length;
+  if (left) return `称号を集める（あと${left}個）`;
+  return 'すべて達成！';
+}
 
 // ステージを終えたときの記録。ランクを決め、最高記録・合計・称号を更新する。結果画面へ渡す中身を返す。
 export function recordClear(stageId, stats) {

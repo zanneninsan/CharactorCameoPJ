@@ -7,7 +7,7 @@ import { danmakuOpt } from './danmaku.js';
 import { ambientOpt } from './ambient.js';
 import { createMenu } from './ui.js';
 import { save, SKILLS, DIFFS } from './save.js';
-import { MEDALS, RANK_COLOR, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL } from './records.js';
+import { MEDALS, RANK_COLOR, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, nextGoal } from './records.js';
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
@@ -43,7 +43,7 @@ function heading(g, text, sub) {
 const VOLS = [['大', 1], ['中', 0.6], ['小', 0.3], ['なし', 0]];
 
 export function createTitleScene(app) {
-  let menu = null, t = 0;
+  let menu = null, t = 0, comp = null, goal = String();
   function volLabel() { const v = app.audio.getVolume('master'); const hit = VOLS.reduce((a, b) => (Math.abs(b[1] - v) < Math.abs(a[1] - v) ? b : a)); return `音量：${hit[0]}`; }
   const mouseLabel = () => `操作：${mouseOpt.on ? 'マウス＋キーボード' : 'キーボード'}`;
   const DIFF_NOTE = { easy: '傷が浅い', normal: '', hard: '敵が強い' };
@@ -97,7 +97,7 @@ export function createTitleScene(app) {
     menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: items.length > 6 ? 43 : 49 });
   }
   return {
-    enter() { t = 0; build(); app.audio.bgm('title'); },
+    enter() { t = 0; build(); comp = completion(); goal = nextGoal(); app.audio.bgm('title'); },
     exit() {},
     update(dt) { t += dt; menu.update(app.input); },
     draw(g) {
@@ -135,6 +135,19 @@ export function createTitleScene(app) {
       }
       g.restore();
       menu.draw(g);
+      // 右下：達成率と、つぎの目標
+      if (comp) {
+        const pw = 420, ph = 66, px = W - 56 - pw, py = H - 108 - 14 - ph;
+        g.save();
+        g.fillStyle = 'rgba(21,18,23,0.8)'; g.beginPath(); g.roundRect(px, py, pw, ph, 6); g.fill();
+        g.strokeStyle = 'rgba(212,167,44,0.8)'; g.lineWidth = 1.5; g.stroke();
+        g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+        g.font = `800 15px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText('達成率', px + 18, py + 27);
+        g.font = `900 26px ${NUM}`; g.fillStyle = '#ffd84a'; g.fillText(`${comp.pct}%`, px + 76, py + 30);
+        g.font = `800 15px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText('つぎの目標', px + 18, py + 52);
+        g.font = `700 15px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(goal, px + 108, py + 52, pw - 124);
+        g.restore();
+      }
       g.fillStyle = 'rgba(21,18,23,0.7)'; g.fillRect(0, H - 108, W, 108);
       drawControls(g, 60, H - 82);
     },
@@ -464,7 +477,7 @@ export function createMedalsScene(app) {
       });
       const tt = save.data.total;
       g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'left';
-      g.fillText(`倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}　　金の印 ${sealCount()}/${SEAL_TOTAL}`, 64, 672);
+      g.fillText(`達成率 ${completion().pct}%　　倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}　　金の印 ${sealCount()}/${SEAL_TOTAL}`, 64, 672, 880);
       menu.draw(g);
     },
   };
