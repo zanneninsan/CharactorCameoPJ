@@ -21,6 +21,18 @@ export function createMenu(app, items, opt = {}) {
       if (this.index >= this.scroll + this.maxRows) this.scroll = this.index - this.maxRows + 1;
       // マウス
       const p = app.pointer;
+      // 行が画面に入りきらないとき：上下の ▲▼ を押すと1行ずつ送る（マウス・タッチ用）
+      if (p.clicked && n > this.maxRows && p.x >= this.x && p.x <= this.x + this.w) {
+        const bottom = this.y + this.maxRows * this.lineH;
+        const d = p.y >= this.y - 34 && p.y < this.y - 2 && this.scroll > 0 ? -1 : (p.y > bottom - 8 && p.y <= bottom + 26 && this.scroll + this.maxRows < n ? 1 : 0);
+        if (d) {
+          p.clicked = false;
+          this.scroll += d;
+          this.index = Math.max(this.scroll, Math.min(this.scroll + this.maxRows - 1, this.index));
+          app.audio.sfx('ui_move');
+          return;
+        }
+      }
       if (p.moved || p.clicked) {
         for (let i = this.scroll; i < Math.min(n, this.scroll + this.maxRows); i += 1) {
           const y = this.y + (i - this.scroll) * this.lineH;

@@ -31,7 +31,7 @@ const TOOLS = [
   { id: 'select', name: '選択', key: 'V', icon: '⬚' },
 ];
 const TOOL_BY_CODE = { KeyB: 'pen', KeyE: 'erase', KeyR: 'rect', KeyG: 'fill', KeyI: 'pick', KeyV: 'select' };
-const ENT_GROUPS = [['system', 'しくみ'], ['enemy', '敵'], ['item', 'アイテム']];
+const ENT_GROUPS = [['system', 'しくみ'], ['gimmick', 'しかけ'], ['enemy', '敵'], ['item', 'アイテム']];
 const PAN_CODES = {
   ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0],
   ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1],

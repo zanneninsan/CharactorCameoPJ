@@ -120,7 +120,10 @@ export function createSelectScene(app) {
       items.push({ label: '修行場', sub: '技を好きなだけ試す', onPick: () => app.go('play', { level: trainingLevel(), from: 'training', onExit: () => app.go('select') }) });
       items.push({ label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop', { back: 'select' }) });
       items.push({ label: 'もどる', onPick: () => app.go('title') });
-      menu = createMenu(app, items, { x: 90, y: 140, w: 720, lineH: 58, onCancel: () => app.go('title') });
+      // 話数が増えたので、画面に入る行数だけ見せて送る。開いたときは、まだ済んでいない最初の話に合わせる。
+      menu = createMenu(app, items, { x: 90, y: 140, w: 720, lineH: 58, maxRows: 9, onCancel: () => app.go('title') });
+      const firstOpen = STAGES.findIndex((s) => !save.data.cleared[s.id]);
+      if (firstOpen > 0) { menu.index = firstOpen; menu.scroll = Math.max(0, Math.min(items.length - menu.maxRows, firstOpen - 3)); }
       app.audio.bgm('title');
     },
     exit() {},
