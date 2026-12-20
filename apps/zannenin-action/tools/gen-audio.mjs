@@ -53,6 +53,9 @@ const SFX = [
   ['rank', 0.9, 'big taiko drum hit with a bright shimmering chime, result stamp impact'],
   ['medal', 1.3, 'short bright reward jingle, small bells and harp gliss, achievement unlocked'],
   ['wave', 1.2, 'single deep temple gong hit with a short ring, round start'],
+  ['lamp', 0.9, 'magical glowing lantern shimmer, soft rising sparkle chime, short'],
+  ['dark', 1.1, 'lights going out, low power-down whoosh with a deep dull thud, short'],
+  ['relic', 1.0, 'bright mystical pickup chime, small bell and sparkle, treasure found'],
 ];
 // [名前, 秒, 指示]
 const BGM = [
@@ -65,6 +68,7 @@ const BGM = [
   ['result', 48, 'Warm triumphant yet calm stage-clear results screen music for an anime action game. Gentle pipe organ chords, harpsichord arpeggios, soft bells and light strings, satisfied and peaceful mood in a major key, 96 bpm. Instrumental only, no vocals, seamless loop.'],
   ['harbor', 96, 'Breezy energetic morning seaside action game stage music at a small fishing harbor at dawn. Bright ska-flavored jazz fusion: upstroke guitar, punchy brass section, marimba and steel pan melody, walking slap bass, lively drums, 148 bpm, major key with a touch of adventure. Instrumental only, no vocals, seamless loop.'],
   ['survival', 90, 'Relentless high-energy arena battle music for an endless wave survival mode in an anime action game. Driving taiko drums, fast harpsichord and pipe organ ostinato, electric guitar power chords, rising tension, 160 bpm, minor key. Instrumental only, no vocals, seamless loop.'],
+  ['aquarium', 96, 'Mysterious cool night aquarium action game stage music. Liquid electric piano arpeggios, glassy bells and vibraphone melody, deep sub bass, crisp funky breakbeat drums, dreamy pads like underwater light, 132 bpm, minor key with a wondrous mood. Instrumental only, no vocals, seamless loop.'],
   ['editor', 80,'Calm unobtrusive lo-fi background music for a level editor. Soft electric piano, gentle beat, warm bass, minimal melody, 90 bpm. Instrumental only, no vocals, seamless loop.'],
 ];
 

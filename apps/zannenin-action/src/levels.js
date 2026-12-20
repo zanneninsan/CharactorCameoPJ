@@ -312,8 +312,75 @@ export function trainingLevel() {
   return b.done();
 }
 
+// ---- 夜の水族館（2026-12-21 追加。名前・並び・立て札の文は仮） ----
+function stage13() {
+  const b = builder('第十三話　夜の水族館', 'aquarium');
+  b.ent('start', 2).ent('sign', 5, 0, { text: '閉館後の水族館。\n水槽から抜け出した連中が、うろついている。' });
+  b.ground(11).coins(-4, 1, 3).ent('slime', -2);
+  b.ent('sign', 1, 0, { text: 'たつのこは、頭の高さへ水でっぽうを撃つ。\n赤い線が見えたら、しゃがむ（↓）か、とびこえよう。\n近づくと、あわてて逃げる。' }).ground(12).ent('seahorse', -3);
+  b.ground(9).ent('seahorse', -3).ent('crab', -6).coins(-8, 2, 3);
+  b.ent('sign', 1, 0, { text: 'ふりむきクリオネは、見ている間は動かない。\n背中を向けると、頭を開いて追ってくる。\nふりむいて、たたこう。' }).ground(4);
+  b.ground(13).ent('clione', -8).ent('clione', -3).coins(-10, 1, 4);
+  b.ground(5).ent('checkpoint', -3);
+  // ガラスの渡り板
+  b.gap(4).plat(-4, 0, 4, '=').ground(4).ent('seahorse', -1).gap(4).plat(-4, 0, 4, '=').coins(-4, 2, 4);
+  b.ground(8).ent('chest', -6).ent('octo', -3);
+  // ひびの入ったガラスを割って進む
+  b.ground(3).box(-2, 1, 2, 3).ground(10).ent('clione', -6).ent('jelly', -3, 1).ent('slime', -2);
+  b.up(2).ground(6).ent('seahorse', -2).coins(-5, 1, 3).down(2);
+  b.ground(4).ent('checkpoint', -2).ent('ramen', -1, 1);
+  // 大水槽の前：前からたつのこ、後ろからクリオネ
+  b.ground(18).ent('clione', -16).ent('seahorse', -8).ent('seahorse', -3).ent('crab', -11).ent('tarako', -13, 1).plat(-12, 3, 3).coins(-12, 4, 3);
+  b.gap(3).lift(-3, 0, 3, true).up(3).ground(8).ent('jelly', -4, 1).ent('kiku', -3, 1).ent('kiku', -2, 1).down(3);
+  b.ground(14).ent('clione', -12).ent('seahorse', -4).ent('urchin', -8).ent('octo', -6).plat(-10, 3, 3).coins(-10, 4, 3);
+  b.up(1).ground(4).ent('goal', -2).ground(3);
+  return b.done();
+}
+
+function stage14() {
+  const b = builder('第十四話　大水槽の回廊', 'aquarium');
+  b.ent('start', 2).ground(9).coins(-4, 1, 3).ent('seahorse', -1);
+  // 崩れるガラスの橋
+  b.gap(7).plat(-7, 0, 7, 'C').coins(-6, 2, 5).ent('jelly', -3, 2);
+  b.ground(7).ent('clione', -5).ent('urchin', -2);
+  // ぬるぬるの床に、水でっぽう
+  b.ground(12, '~').ent('seahorse', -8).ent('seahorse', -2).coins(-9, 1, 3).ent('crab', -5);
+  b.ground(4).ent('checkpoint', -2);
+  // 動く床で、深い水槽の上を渡る。後ろからクリオネ
+  b.ent('clione', -1).gap(9).lift(-9, 0, 6).ent('puffer', -4, 2).coins(-7, 2, 4);
+  b.ground(8).ent('urchin', -5).ent('turret', -2);
+  // ばねで、展示台の上へ
+  b.ground(6).ent('spring', -5).plat(-3, 5, 3).ent('chest', -2, 5).coins(-3, 6, 3);
+  b.ground(10).ent('geyser', -8).ent('geyser', -5).ent('seahorse', -2).coins(-8, 4, 2);
+  b.ground(4).ent('checkpoint', -2).ent('drink', -1, 1);
+  // 珊瑚のトゲの上を、崩れる足場で渡る
+  b.ground(10).spikes(-9, 8).plat(-9, 2, 2, 'C').plat(-6, 3, 2, 'C').plat(-3, 2, 2, 'C').ent('clione', -5, 3);
+  // 天井の低い通路：ヒトデとたつのこ
+  b.ground(18).plat(-17, 5, 16, '#').ent('star', -15).ent('seahorse', -11).ent('star', -8).ent('eel', -5).ent('clione', -2).ent('tarako', -13, 1);
+  b.ground(4).ent('checkpoint', -2).ent('ramen', -1, 1);
+  b.gap(3).lift(-3, 0, 4, true).up(4).ground(9).ent('seahorse', -5).ent('crab', -3).coins(-8, 1, 3).down(4);
+  b.ground(18).ent('bigocto', -12).ent('clione', -16).ent('clione', -4).ent('seahorse', -7).ent('jelly', -9, 2).plat(-16, 3, 3).ent('kiku', -15, 4).ent('kiku', -14, 4);
+  b.up(1).ground(4).ent('goal', -2).ground(3);
+  return b.done();
+}
+
+function stage15() {
+  const b = builder('第十五話　ちょうちんの間', 'aquarium');
+  b.ent('start', 2).ground(9).coins(-4, 1, 3);
+  b.ground(10).ent('seahorse', -5).ent('clione', -2);
+  b.ground(12).ent('clione', -10).ent('crab', -6).ent('seahorse', -2).plat(-8, 3, 3).coins(-8, 4, 3);
+  b.gap(4).plat(-4, 0, 4, 'C').ground(6).ent('urchin', -3).ent('jelly', -2, 1);
+  b.ground(5).ent('checkpoint', -3).ent('ramen', -1, 1);
+  b.up(1).ground(8).ent('seahorse', -5).ent('clione', -2).down(1);
+  b.ground(4).ent('checkpoint', -2).ent('tea', -1, 1).ent('drink', -3, 1);
+  b.ent('sign', 0, 0, { text: 'この先、深海の主。\n口を閉じてためたら、突進が来る。\nダッシュ（Shift）ですり抜けるか、足場の上へ。\nまっくらになったら、提灯の明かりを目印に。' }).ground(3);
+  b.ground(34).ent('boss4', -11).plat(-30, 3, 3).plat(-21, 4, 3).plat(-7, 3, 3);
+  b.ground(4).ent('goal', -2).ground(2);
+  return b.done();
+}
+
 // ---- うでだめし（2026-12-21 追加。名前・並びは仮） ----
-// ボス連戦：3体のボスと、順に戦う。あいだの通路に、回復と中間の鐘。
+// ボス連戦：4体のボスと、順に戦う。あいだの通路に、回復と中間の鐘。
 export function rushLevel() {
   const b = builder('ボス連戦', 'cathedral');
   b.ent('start', 2).ground(8).ent('drink', -3, 1);
@@ -322,6 +389,8 @@ export function rushLevel() {
   b.ground(28).ent('boss2', -9).plat(-26, 3, 3).plat(-19, 4, 3).plat(-6, 3, 3);
   b.ground(24).ent('checkpoint', -13).ent('ramen', -11, 1).ent('drink', -9, 1);
   b.ground(32).ent('boss3', -11).plat(-28, 3, 3).plat(-20, 4, 3).plat(-6, 3, 3);
+  b.ground(24).ent('checkpoint', -13).ent('ramen', -11, 1).ent('drink', -9, 1);
+  b.ground(32).ent('boss4', -10).plat(-28, 3, 3).plat(-19, 4, 3).plat(-6, 3, 3);
   b.ground(4).ent('goal', -2).ground(2);
   return b.done();
 }
@@ -346,6 +415,9 @@ export const STAGES = [
   { id: 's10', make: stage10 },
   { id: 's11', make: stage11 },
   { id: 's12', make: stage12 },
+  { id: 's13', make: stage13 },
+  { id: 's14', make: stage14 },
+  { id: 's15', make: stage15 },
 ];
 export function stageLevel(id) {
   const s = STAGES.find((x) => x.id === id);

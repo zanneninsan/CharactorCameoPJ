@@ -579,7 +579,7 @@ export function createEditorScene(app) {
     const ents = L().ents;
     const out = [];
     if (!ents.some((e) => e.t === 'start')) out.push('スタートがありません（左端の地面の上から始まります）');
-    if (!ents.some((e) => e.t === 'goal' || e.t === 'boss' || e.t === 'boss2' || e.t === 'boss3')) out.push(ents.some((e) => ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy') ? 'ゴールもボスもありません（敵を全部たおすとクリアになります）' : 'ゴールもボスも敵もありません（クリアできません）');
+    if (!ents.some((e) => e.t === 'goal' || e.t === 'boss' || e.t === 'boss2' || e.t === 'boss3' || e.t === 'boss4')) out.push(ents.some((e) => ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy') ? 'ゴールもボスもありません（敵を全部たおすとクリアになります）' : 'ゴールもボスも敵もありません（クリアできません）');
     return out;
   }
   // テストプレイ。注意があれば少しだけ見せてから始める（止めはしない）。

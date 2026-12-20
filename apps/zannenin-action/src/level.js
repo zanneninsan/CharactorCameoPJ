@@ -33,6 +33,7 @@ export const THEMES = {
   cathedral: { name: '大聖堂', bg: 'bg-cathedral', bgm: 'cathedral', sky: ['#0a0810', '#1c1420', '#3a2a12'] },
   // 2026-12-21 追加（名前は仮）
   harbor: { name: '朝の港', bg: 'bg-harbor', bgm: 'harbor', sky: ['#ffd9b8', '#f3b7c4', '#7fb6e6'] },
+  aquarium: { name: '夜の水族館', bg: 'bg-aquarium', bgm: 'aquarium', sky: ['#050a1e', '#0a2a4a', '#0e4a6a'] },
 };
 
 // 配置物。x, y はタイル座標（左下のタイル）。w, h はタイル数（エディタでの大きさの目安）。
@@ -60,12 +61,15 @@ export const ENT_DEFS = {
   turret: { name: 'ふじつぼ砲', group: 'enemy', w: 2, h: 1, color: '#b0486a', sheet: 'e-turret', frame: 1 },
   star: { name: 'はりつきヒトデ（天井の下に）', group: 'enemy', w: 1, h: 1, color: '#d9546e', sheet: 'e-star', frame: 0 },
   urchin: { name: 'とげウニ', group: 'enemy', w: 1, h: 1, color: '#5a4a8c', sheet: 'e-urchin', frame: 0 },
+  seahorse: { name: 'たつのこ（水でっぽう）', group: 'enemy', w: 1, h: 2, color: '#f0a040', sheet: 'e-seahorse', frame: 0 },
+  clione: { name: 'ふりむきクリオネ', group: 'enemy', w: 1, h: 2, color: '#dff4ff', sheet: 'e-clione', frame: 0 },
   bigslime: { name: '大スライム', group: 'enemy', w: 2, h: 2, color: '#a05be0', sheet: 'e-slime', frame: 0 },
   bigocto: { name: '大タコ', group: 'enemy', w: 2, h: 3, color: '#e0503a', sheet: 'e-octo', frame: 0 },
   bigsnail: { name: '大よろい貝', group: 'enemy', w: 3, h: 2, color: '#3c5fb0', sheet: 'e-snail', frame: 0 },
   boss: { name: 'ボス：大ぬるぬる', group: 'enemy', w: 4, h: 4, unique: true, color: '#7a3bd0', sheet: 'boss-kraken', frame: 0 },
   boss2: { name: 'ボス：大ぬめぬめ', group: 'enemy', w: 4, h: 4, unique: true, color: '#2c3f9a', sheet: 'boss-squid', frame: 0 },
   boss3: { name: 'ボス：大はさみ', group: 'enemy', w: 5, h: 3, unique: true, color: '#b02a2a', sheet: 'boss-crab', frame: 0 },
+  boss4: { name: 'ボス：大あんこう', group: 'enemy', w: 5, h: 4, unique: true, color: '#3a2f6a', sheet: 'boss-angler', frame: 0 },
   coin: { name: '金貨', group: 'item', w: 1, h: 1, color: '#ffd84a', sheet: 'items', frame: 4 },
   ramen: { name: 'ラーメン（回復）', group: 'item', w: 1, h: 1, color: '#ff9d5c', sheet: 'items', frame: 0 },
   drink: { name: 'エナドリ（ゲージ）', group: 'item', w: 1, h: 1, color: '#6fb7ff', sheet: 'items', frame: 1 },

@@ -460,7 +460,7 @@ export function createMedalsScene(app) {
 export function createChallengeScene(app) {
   let menu = null;
   const NOTES = [
-    '3体のボスと、順に戦う。あいだの通路で回復できる。\nランクと最速が残る。',
+    '4体のボスと、順に戦う。あいだの通路で回復できる。\nランクと最速が残る。',
     'ゴールの無い広場で、敵の波をしのぐ。やられた所で終わり。\n波が進むと、数と種類が増える。進んだ波の数が残る。',
     '',
   ];
