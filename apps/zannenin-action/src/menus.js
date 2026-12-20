@@ -526,25 +526,36 @@ export function createChallengeScene(app) {
     '入るたびに形が変わるステージ。記録は残らない。\n「もう一度」なら、同じ形でやり直せる。',
     '',
   ];
-  return {
-    enter() {
+  let shownSeed = 0;
+  // メニューを組む。日替わりの表示は、組んだ時点の日付のもの（shownSeed）。
+  function build() {
       const br = save.data.best.rush, bs = save.data.best.survival;
       // 日替わりの道：きょうの種の記録だけを見せる（前の日の記録は、きょう終えたときに入れ替わる）
-      const now = new Date(), seed = dailySeed(now), days = save.data.total.daily || 0;
+      const seed = dailySeed(), days = save.data.total.daily || 0;
+      shownSeed = seed;
       const bd = save.data.best.daily && save.data.best.daily.seed === seed ? save.data.best.daily : null;
       const back = () => app.go('challenge');
       const items = [
         { label: 'ボス連戦', sub: br ? `${br.rank ? `ランク${br.rank}　` : ''}${fmtTime(br.time)}` : 'まだ', onPick: () => app.go('play', { level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: back }) },
         { label: '生き残り戦', sub: bs && bs.wave ? `最高 第${bs.wave}波` : 'まだ', onPick: () => app.go('play', { level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: back }) },
-        { label: '日替わりの道', sub: bd ? `きょう　${bd.rank ? `ランク${bd.rank}　` : ''}${fmtTime(bd.time)}` : `きょうは まだ${days ? `（これまで ${days}日）` : ''}`, onPick: () => app.go('play', { level: dailyLevel(now), from: 'challenge', stageId: 'daily', seed, onExit: back }) },
+        { label: '日替わりの道', sub: bd ? `きょう　${bd.rank ? `ランク${bd.rank}　` : ''}${fmtTime(bd.time)}` : `きょうは まだ${days ? `（これまで ${days}日）` : ''}`, onPick: () => {
+          // ステージと種は、選んだ時点の日付から一緒に決める（画面を開いたまま日付が変わっても、きょうの道に入る）
+          const d = new Date();
+          app.go('play', { level: dailyLevel(d), from: 'challenge', stageId: 'daily', seed: dailySeed(d), onExit: back });
+        } },
         { label: '気まぐれの道', sub: '入るたびに変わる', onPick: () => app.go('play', { level: randomLevel(Math.floor(Math.random() * 2147483647)), from: 'challenge', onExit: back }) },
         { label: 'もどる', onPick: () => app.go('title') },
       ];
       menu = createMenu(app, items, { x: 90, y: 150, w: 720, lineH: 58, onCancel: () => app.go('title') });
-      app.audio.bgm('title');
-    },
+  }
+  return {
+    enter() { build(); app.audio.bgm('title'); },
     exit() {},
-    update() { menu.update(app.input); },
+    update() {
+      // 画面を開いたまま日付が変わったら、日替わりの表示を作り直す（選んでいる行はそのまま）
+      if (dailySeed() !== shownSeed) { const i = menu.index; build(); menu.index = i; }
+      menu.update(app.input);
+    },
     draw(g) {
       backdrop(g);
       heading(g, 'うでだめし', `難しさ ${save.diff().name}　レベル ${save.data.lv}`);
