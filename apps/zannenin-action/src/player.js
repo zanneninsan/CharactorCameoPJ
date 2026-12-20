@@ -323,15 +323,19 @@ export function createPlayer(world, x, y) {
 
     // --- 攻撃の入力 ---
     const m = p.move;
+    // マウスで出した攻撃・弾は、カーソルの側を向く（上下のキーを入れている間は、キーの向きが勝つ）
+    const keyV = input.down('up') || input.down('down');
+    const mAtk = !keyV && input.byMouse('attack') ? input.mouseAim : null;
+    const atkX = mAtk && mAtk.side ? mAtk.side : ax;
     if (p.bufAtk > 0) {
-      const dir = directional(input, ax);
+      const dir = mAtk ? null : directional(input, ax);
       const diag = dir === 'dup' || dir === 'adup' || dir === 'akick'; // 連撃の途中からでも出せるのは、ななめの技だけ
       if (m && m.next && p.moveT >= m.cancel && (diag || !m.needNext || save.skill(m.needNext)) && !(m.air && (p.onGround || (p.airAtk >= 3 && dir !== 'akick')))) {
-        if (ax) p.facing = ax;
+        if (atkX) p.facing = atkX;
         if (m.air && dir !== 'akick') p.airAtk += 1;
         startMove(diag ? dir : m.next); p.bufAtk = 0;
       } else if (!m) {
-        if (ax) p.facing = ax;
+        if (atkX) p.facing = atkX;
         if (p.onGround) startMove(dir || 'a1');
         else if (dir === 'akick' || dir === 'dive') startMove(dir);
         else if (p.airAtk < 3) { p.airAtk += 1; startMove(dir || 'air'); }
@@ -340,14 +344,17 @@ export function createPlayer(world, x, y) {
     }
     // --- 飛び道具 ---
     if (input.pressed('shot') && p.shotCd <= 0 && (!p.move || p.moveT >= p.move.cancel)) {
-      if (ax) p.facing = ax;
+      // マウスで撃った弾は、カーソルの向きへ飛ぶ（8方向）。地上でカーソルが腰より下なら、低い弾（背の低い敵に当たる）。
+      const mShot = !keyV && input.byMouse('shot') ? input.mouseAim : null;
+      const shotX = mShot ? mShot.x : ax;
+      if (shotX) p.facing = shotX;
       // 地上で下だけを入れていれば、しゃがみ撃ち
-      const low = p.onGround && downOnly;
+      const low = p.onGround && (mShot ? mShot.low : downOnly);
       startMove(low ? (p.ammo > 0 ? 'ctshot' : 'cshot') : (p.ammo > 0 ? 'tshot' : 'shot'));
       // 上下を入れながら撃つと、その向きへ飛ぶ（左右も入っていればななめ、上下だけなら真上・真下）。
       // 地上での「下」は床に当たるだけなので、ねらいには使わない。
-      const aimY = input.down('up') ? -1 : (input.down('down') && !p.onGround ? 1 : 0);
-      p.shotAim = aimY ? { y: aimY, diag: !!ax } : null;
+      const aimY = mShot ? (mShot.y < 0 ? -1 : (mShot.y > 0 && !p.onGround ? 1 : 0)) : (input.down('up') ? -1 : (input.down('down') && !p.onGround ? 1 : 0));
+      p.shotAim = aimY ? { y: aimY, diag: !!shotX } : null;
       p.shotCd = 0.3;
     }
 
