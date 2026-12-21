@@ -13,16 +13,28 @@ export function parTime(level, bossCount = 0) {
   return Math.round(30 + level.w * 0.6 + bossCount * 45);
 }
 
-// 100点満点の内訳：受けた傷 40、やられた回数 20、最大連撃 20、時間 20。
+// ステージに置かれた敵の数（ボスが呼ぶ手下など、あとから出る敵は数えない）。
+export const foeCount = (level) => level.ents.filter((e) => ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy').length;
+
+// 各項目の満点。
+export const RANK_FULL = { hurt: 40, lives: 20, fight: 20, time: 20 };
+export const COMBO_FULL = 25;
+// 100点満点の内訳：受けた傷 40、やられた回数 20、戦い 20、時間 20。
+// 戦い：最大連撃（25で満点）と、置かれた敵を倒した割合（すべて倒すと満点）の、高いほう。
+//   連撃だけで決めていたころは、敵が少ない話や、強くなって敵が1〜2発で倒れる育ち方だと、連撃10（Sに要る点）に届く並びが無くて、
+//   傷なし・やられなし・時間内でも S が取れなかった（2026-12-21、第八話で報告）。倒した割合は、育ち方や敵の並びに左右されない。
+//   stats.foes が無い（古い呼び方）ときは、連撃だけで決める。敵が1体も置かれていないステージは満点。
 export function rankOf(stats, maxHp) {
-  const hurt = Math.max(0, Math.min(1, 1 - (stats.dmg / Math.max(1, maxHp)) / 1.2)) * 40;
+  const hurt = Math.max(0, Math.min(1, 1 - (stats.dmg / Math.max(1, maxHp)) / 1.2)) * RANK_FULL.hurt;
   const lives = stats.deaths <= 0 ? 20 : (stats.deaths === 1 ? 8 : 0);
-  const combo = Math.min(1, stats.maxCombo / 25) * 20;
+  const comboK = Math.min(1, (stats.maxCombo || 0) / COMBO_FULL);
+  const killK = !Number.isFinite(stats.foes) ? 0 : (stats.foes <= 0 ? 1 : Math.min(1, (stats.foeKills || 0) / stats.foes));
+  const fight = Math.max(comboK, killK) * RANK_FULL.fight;
   const par = Math.max(1, stats.par || 1);
-  const time = Math.max(0, Math.min(1, 1 - (stats.time - par) / (par * 1.2))) * 20;
-  const score = Math.round(hurt + lives + combo + time);
+  const time = Math.max(0, Math.min(1, 1 - (stats.time - par) / (par * 1.2))) * RANK_FULL.time;
+  const score = Math.round(hurt + lives + fight + time);
   const rank = score >= 88 ? 'S' : (score >= 70 ? 'A' : (score >= 50 ? 'B' : 'C'));
-  return { rank, score, parts: { hurt: Math.round(hurt), lives, combo: Math.round(combo), time: Math.round(time) } };
+  return { rank, score, parts: { hurt: Math.round(hurt), lives, fight: Math.round(fight), time: Math.round(time) } };
 }
 
 const isStory = (id) => STAGES.some((s) => s.id === id); // うでだめし（rush など）は、話に数えない

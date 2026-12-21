@@ -8,7 +8,7 @@ import { ambientOpt } from './ambient.js';
 import { createMenu } from './ui.js';
 import { save, SKILLS, DIFFS } from './save.js';
 import { VERSION } from './version.js';
-import { MEDALS, RANK_COLOR, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, nextGoal } from './records.js';
+import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, nextGoal } from './records.js';
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
@@ -477,6 +477,7 @@ export function createResultScene(app) {
         if (s.diff && s.diff !== 'normal') marks.push(s.diff === 'hard' ? 'むずかしい' : 'やさしい');
         if (t > 1.2 && marks.length) outlined(g, marks.join('　'), 600, 424, '#9dffb0', 5);
       }
+      if (rec && rec.parts && t > 1.1) drawRankParts(g, s, rec, Math.min(1, (t - 1.1) / 0.25));
       if (rec && rec.medals.length && t > 1.5) {
         // 新しく取れた称号
         const k = Math.min(1, (t - 1.5) / 0.25);
@@ -496,6 +497,50 @@ export function createResultScene(app) {
       menu.draw(g);
     },
   };
+}
+
+// 結果画面の、ランクの内訳（何点中の何点か）。S でないときは、いちばん点を落とした項目の「満点の取り方」を1行そえる。
+// 内訳を出していなかったころは、どこで点を落としたのかが遊ぶ人に分からなかった（2026-12-21、第八話の報告）。
+function drawRankParts(g, s, rec, k) {
+  const pt = rec.parts;
+  const rows = [
+    ['hurt', '受けた傷', ''],
+    ['lives', 'やられた回数', ''],
+    ['fight', '戦い', Number.isFinite(s.foes) && s.foes > 0 ? `倒した ${s.foeKills}/${s.foes} 体・連撃 ${s.maxCombo}` : `連撃 ${s.maxCombo}`],
+    ['time', '時間', `めやす ${fmtTime(s.par)}`],
+  ];
+  const TIPS = {
+    hurt: '傷を受けないほど高い',
+    lives: 'やられずに終えると満点',
+    fight: `敵をすべて倒すか、連撃${COMBO_FULL}で満点`,
+    time: 'めやすの時間以内で満点',
+  };
+  // いちばん点を落とした項目（同じなら上の行）
+  let worst = null;
+  for (const r of rows) { const lost = RANK_FULL[r[0]] - pt[r[0]]; if (lost > 0 && (!worst || lost > worst.lost)) worst = { id: r[0], name: r[1], lost }; }
+  const tip = rec.rank !== 'S' && worst ? `${worst.name}：${TIPS[worst.id]}` : '';
+  // 画面のいちばん下に、1行の帯で出す（右側はキャラクターの絵、中央は称号の枠が出るので、そこには重ねない）。
+  // 字の並びを先に測り、帯の幅を超えるときは全体を縮める。
+  const segs = [];
+  rows.forEach((r, i) => {
+    const full = RANK_FULL[r[0]], got = pt[r[0]];
+    if (i) segs.push({ gap: 26 });
+    segs.push({ text: r[1], font: `800 17px ${DISP}`, color: '#d4a72c' }, { gap: 9 });
+    segs.push({ text: String(got), font: `900 23px ${NUM}`, color: got >= full ? '#fff' : '#ff9c8a' }, { gap: 3 });
+    segs.push({ text: `/${full}`, font: `800 14px ${NUM}`, color: 'rgba(255,243,196,0.7)' });
+    if (r[2]) segs.push({ gap: 7 }, { text: `（${r[2]}）`, font: `700 15px ${BODY}`, color: 'rgba(255,255,255,0.8)' });
+  });
+  if (tip) segs.push({ gap: 34 }, { text: tip, font: `700 16px ${BODY}`, color: '#9dffb0' });
+  let total = 0;
+  for (const sg of segs) { if (sg.gap) { total += sg.gap; continue; } g.font = sg.font; sg.w = g.measureText(sg.text).width; total += sg.w; }
+  const y0 = 678, hh = 40, sc = Math.min(1, (W - 64) / total);
+  g.save(); g.globalAlpha = k;
+  g.fillStyle = 'rgba(21,18,23,0.84)'; g.fillRect(0, y0, W, hh);
+  g.fillStyle = 'rgba(212,167,44,0.55)'; g.fillRect(0, y0, W, 1);
+  g.translate(W / 2, y0 + 27); g.scale(sc, sc); g.textAlign = 'left';
+  let x = -total / 2;
+  for (const sg of segs) { if (sg.gap) { x += sg.gap; continue; } g.font = sg.font; g.fillStyle = sg.color; g.fillText(sg.text, x, 0); x += sg.w; }
+  g.restore();
 }
 
 // 称号の一覧。取れたものは金、まだのものは薄く出す（条件はいつでも読める）。
