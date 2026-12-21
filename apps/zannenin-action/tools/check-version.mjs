@@ -5,7 +5,10 @@
 //   index.html ……… 絵のURL（og:image と twitter:image）が ?v=いまの番号 になっているか
 //   OGPの絵 ………… tools/make-ogp.py が残す控え（tools/ogp-built.json）が、いまの番号・告知と同じか
 //                     （version.js を書きかえたあと、絵を作り直し忘れていないか）
-// 絵の中身（字が読めるか、ロゴに重なっていないか）は見ない。作り直したら、絵を目で見ること。
+//   告知バナーの絵 … 告知（headline）のある版ごとに、その更新のために描き起こした絵（tools/ogp-art/<番号>/kv.jpg）があるか。
+//                     いまのOGPが、いまの告知の版の絵で組まれているか。ほかの版の絵や、題名画面の絵の使いまわしでないか
+// 絵の中身（字が読めるか、顔や手に重なっていないか、キャラが設定どおりか）は見ない。作り直したら、絵を目で見ること。
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,7 +49,10 @@ for (const key of ['og:image', 'twitter:image']) {
 
 // OGPの絵の控え
 const news = currentNews();
-const want = { version: VERSION, headline: news ? news.headline : '', sub: news ? news.sub : '' };
+const want = { version: VERSION, headline: news ? news.headline : '', sub: news ? news.sub : '', art: news ? news.v : '' };
+const sha1 = (p) => crypto.createHash('sha1').update(fs.readFileSync(p)).digest('hex');
+const artDir = path.join(root, 'tools/ogp-art');
+const kvOf = (v) => path.join(artDir, v, 'kv.jpg');
 const builtPath = path.join(root, 'tools/ogp-built.json');
 if (!fs.existsSync(path.join(root, 'assets/ui/ogp.jpg'))) bad.push('assets/ui/ogp.jpg が無い');
 if (!fs.existsSync(builtPath)) bad.push('tools/ogp-built.json が無い（python tools/make-ogp.py を実行する）');
@@ -54,6 +60,25 @@ else {
   let built = null;
   try { built = JSON.parse(fs.readFileSync(builtPath, 'utf8')); } catch { bad.push('tools/ogp-built.json が読めない'); }
   if (built) for (const k of Object.keys(want)) if (built[k] !== want[k]) bad.push(`OGPの絵が古い（${k}：絵は「${built[k]}」、version.js は「${want[k]}」）。python tools/make-ogp.py を実行する`);
+  // いまの告知の版の絵があるか。OGPを組んだあとで、絵だけ差し替えていないか
+  if (news) {
+    if (!fs.existsSync(kvOf(news.v))) bad.push(`告知「${news.headline}」（${news.v}）のための絵が無い: tools/ogp-art/${news.v}/kv.jpg（その更新の中身に合わせて描き起こす）`);
+    else if (built && built.kvSha1 !== sha1(kvOf(news.v))) bad.push(`tools/ogp-art/${news.v}/kv.jpg が、OGPを組んだときの絵と違う。python tools/make-ogp.py を実行する`);
+  }
+}
+
+// 絵の使いまわしが無いか（版ごとの絵が、ほかの版の絵や題名画面の絵と同じファイルでないか）
+const seen = new Map();
+const titleKv = path.join(root, 'assets/ui/title-kv.jpg');
+if (fs.existsSync(titleKv)) seen.set(sha1(titleKv), '題名画面の絵（assets/ui/title-kv.jpg）');
+if (fs.existsSync(artDir)) {
+  for (const v of fs.readdirSync(artDir).sort()) {
+    if (!fs.existsSync(kvOf(v))) continue;
+    if (!HISTORY.some((h) => h.v === v && h.headline)) bad.push(`tools/ogp-art/${v}/ に絵があるが、version.js に告知つきの版 ${v} が無い`);
+    const h = sha1(kvOf(v));
+    if (seen.has(h)) bad.push(`tools/ogp-art/${v}/kv.jpg が、${seen.get(h)} と同じ絵（使いまわしはしない。その更新のために描き起こす）`);
+    else seen.set(h, `tools/ogp-art/${v}/kv.jpg`);
+  }
 }
 
 console.log(`バージョン ${VERSION}（${VERSION_DATE}）、履歴 ${HISTORY.length} 件、OGPの告知「${want.headline || 'なし'}」を見た。`);
