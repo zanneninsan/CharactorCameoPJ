@@ -1,0 +1,61 @@
+// バージョン番号まわりの点検（ブラウザなしで動く）。
+// 使い方: node apps/zannenin-action/tools/check-version.mjs
+// 見るもの：
+//   src/version.js …… 番号の形（大.中.小）、新しい順に並んでいるか、日付の形、告知の長さ
+//   index.html ……… 絵のURL（og:image と twitter:image）が ?v=いまの番号 になっているか
+//   OGPの絵 ………… tools/make-ogp.py が残す控え（tools/ogp-built.json）が、いまの番号・告知と同じか
+//                     （version.js を書きかえたあと、絵を作り直し忘れていないか）
+// 絵の中身（字が読めるか、ロゴに重なっていないか）は見ない。作り直したら、絵を目で見ること。
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { HISTORY, VERSION, VERSION_DATE, currentNews } from '../src/version.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const bad = [];
+const num = (v) => v.split('.').map(Number);
+const cmp = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+
+if (!Array.isArray(HISTORY) || !HISTORY.length) bad.push('HISTORY が空');
+HISTORY.forEach((h, i) => {
+  const at = `HISTORY[${i}]`;
+  if (typeof h.v !== 'string' || !/^\d+\.\d+\.\d+$/.test(h.v)) { bad.push(`${at}: 番号の形が違う（大.中.小）: ${h.v}`); return; }
+  if (typeof h.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(h.date)) bad.push(`${at}（${h.v}）: 日付の形が違う（年-月-日）: ${h.date}`);
+  if (!Array.isArray(h.notes) || !h.notes.length) bad.push(`${at}（${h.v}）: notes が無い`);
+  if (h.headline != null && (typeof h.headline !== 'string' || !h.headline.trim())) bad.push(`${at}（${h.v}）: headline が空`);
+  // 帯に入る長さのめやす（make-ogp.py は幅に合わせて字を小さくするが、長いと読みにくい）
+  if (typeof h.headline === 'string' && [...h.headline].length > 12) bad.push(`${at}（${h.v}）: headline が長い（12字まで）: ${h.headline}`);
+  if (h.sub != null && typeof h.sub !== 'string') bad.push(`${at}（${h.v}）: sub が文字でない`);
+  if (typeof h.sub === 'string' && [...h.sub].length > 24) bad.push(`${at}（${h.v}）: sub が長い（24字まで）: ${h.sub}`);
+  if (h.sub && !h.headline) bad.push(`${at}（${h.v}）: sub だけがある（headline も要る）`);
+  const prev = HISTORY[i - 1];
+  if (prev && /^\d+\.\d+\.\d+$/.test(prev.v)) {
+    if (cmp(prev.v, h.v) <= 0) bad.push(`${at}: 新しい順でない（${prev.v} の次が ${h.v}）`);
+    if (typeof prev.date === 'string' && typeof h.date === 'string' && prev.date < h.date) bad.push(`${at}: 日付が新しい順でない（${prev.date} の次が ${h.date}）`);
+  }
+});
+
+// index.html の絵のURL
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const urls = [...html.matchAll(/<meta\s+(?:property|name)="(og:image|twitter:image)"\s+content="([^"]*)"/g)].map((m) => [m[1], m[2]]);
+for (const key of ['og:image', 'twitter:image']) {
+  const hit = urls.filter((u) => u[0] === key);
+  if (hit.length !== 1) { bad.push(`index.html: ${key} が ${hit.length} 個`); continue; }
+  if (!hit[0][1].endsWith(`assets/ui/ogp.jpg?v=${VERSION}`)) bad.push(`index.html: ${key} が ?v=${VERSION} でない（python tools/make-ogp.py を実行する）: ${hit[0][1]}`);
+}
+
+// OGPの絵の控え
+const news = currentNews();
+const want = { version: VERSION, headline: news ? news.headline : '', sub: news ? news.sub : '' };
+const builtPath = path.join(root, 'tools/ogp-built.json');
+if (!fs.existsSync(path.join(root, 'assets/ui/ogp.jpg'))) bad.push('assets/ui/ogp.jpg が無い');
+if (!fs.existsSync(builtPath)) bad.push('tools/ogp-built.json が無い（python tools/make-ogp.py を実行する）');
+else {
+  let built = null;
+  try { built = JSON.parse(fs.readFileSync(builtPath, 'utf8')); } catch { bad.push('tools/ogp-built.json が読めない'); }
+  if (built) for (const k of Object.keys(want)) if (built[k] !== want[k]) bad.push(`OGPの絵が古い（${k}：絵は「${built[k]}」、version.js は「${want[k]}」）。python tools/make-ogp.py を実行する`);
+}
+
+console.log(`バージョン ${VERSION}（${VERSION_DATE}）、履歴 ${HISTORY.length} 件、OGPの告知「${want.headline || 'なし'}」を見た。`);
+if (bad.length) { console.log(`だめな所 ${bad.length} 件:`); for (const b of bad) console.log(`  ${b}`); process.exit(1); }
+console.log('だめな所は無い。');

@@ -5,6 +5,7 @@ import { createFx, MINCHO, drawNote } from './fx.js';
 import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
 import { createEnemy } from './enemies.js';
+import { stageTough } from './levels.js';
 import { save } from './save.js';
 import { parTime, recordClear, recordSurvival } from './records.js';
 import { sealSpots, drawSeal, drawSealPip } from './seals.js';
@@ -60,6 +61,7 @@ export function createPlayScene(app) {
       atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, introT: 2.4, deadT: 0, paused: false,
       checkpoint: null, lastSafe: null, safeT: 0, bossBanner: 0, msg: null, carry: {},
       viewW: VW, viewH: VH, lvToast: 0, danmaku: createDanmaku(W, currentChar(assets).danmaku),
+      tough: stageTough(p.stageId), // 話ごとの強さの倍率（levels.js の STAGES）。敵の体力は enemies.js、受ける傷（敵・トゲ・穴）と稼ぎはこのファイルで掛ける
       diff: save.diff(), bossKilled: [], bossCount: 0, // bossCount：このステージに出たボスの数（倒すと bosses からは消えるので、別に数える）
     };
     // 弾幕コメント（見ている人たちの声）
@@ -196,7 +198,7 @@ export function createPlayScene(app) {
       if (p.dead || p.inv > 0) return false;
       const ph = p.crouch ? p.crouchH : p.h; // しゃがんでいる間は、受ける範囲が低い
       if (rect.x < p.x + p.w / 2 && rect.x + rect.w > p.x - p.w / 2 && rect.y < p.y && rect.y + rect.h > p.y - ph) {
-        const d = Math.max(1, Math.round(dmg * w.diff.dmg * w.dmgScale)); // 難しさ（と、生き残り戦の波）で、敵から受ける傷が変わる
+        const d = Math.max(1, Math.round(dmg * w.diff.dmg * w.dmgScale * w.tough)); // 難しさ（と、生き残り戦の波、話ごとの強さ）で、敵から受ける傷が変わる
         if (p.damage(d, fromX)) { w.dmgTaken += d; return true; }
       }
       return false;
@@ -217,7 +219,7 @@ export function createPlayScene(app) {
     };
     w.fireEnemyShot = (o) => { w.eshots.push({ life: 4, t: 0, ...o }); };
     // とげを立てた敵を、じかにたたいたときの痛み
-    w.prick = (dmg, fromX) => { const d = Math.max(1, Math.round(dmg * w.diff.dmg * w.dmgScale)); if (w.player.damage(d, fromX)) w.dmgTaken += d; };
+    w.prick = (dmg, fromX) => { const d = Math.max(1, Math.round(dmg * w.diff.dmg * w.dmgScale * w.tough)); if (w.player.damage(d, fromX)) w.dmgTaken += d; };
     w.spawnEnemy = (type, x, y) => { const e = createEnemy(w, type, x, y); if (e) { w.enemies.push(e); if (e.isBoss) { w.bosses.push(e); w.bossCount += 1; if (!w.boss) w.boss = e; } } return e; };
     w.spawnItem = (type, x, y, vx = 0, vy = 0, placed = false) => { w.items.push({ type, x, y, vx, vy, placed, t: Math.random() * 6, age: 0 }); };
     w.comboBreak = () => { w.combo = 0; w.comboT = 0; };
@@ -229,9 +231,9 @@ export function createPlayScene(app) {
       if (e.isBoss) { w.bossKilled.push(e.variant); if (w.bosses.some((b) => b !== e && !b.dead)) w.bgmBack = 3.2; }
       if (e.isBoss) { w.say(e.variant === 'boss' ? 'bosskill' : `bosskill${e.variant.slice(4)}`, 10); if (w.player.char.fx.bossKill) w.shout(w.player.char.fx.bossKill, '#ffd84a'); } else if (Math.random() < 0.3) w.say('kill', 1);
       w.player.addGauge(12);
-      gainExp(Math.round(e.def.exp * w.diff.gain), e.x, e.y - e.h);
+      gainExp(Math.round(e.def.exp * w.diff.gain * w.tough), e.x, e.y - e.h);
       const [c0, c1] = e.def.coins;
-      const n = Math.round((c0 + Math.floor(Math.random() * (c1 - c0 + 1))) * w.diff.gain);
+      const n = Math.round((c0 + Math.floor(Math.random() * (c1 - c0 + 1))) * w.diff.gain * w.tough);
       for (let i = 0; i < n; i += 1) w.spawnItem('coin', e.x, e.y - e.h / 2, (Math.random() - 0.5) * 460, -300 - Math.random() * 380);
       const r = Math.random();
       if (r < 0.1) w.spawnItem('ramen', e.x, e.y - e.h / 2, 0, -480);
@@ -367,14 +369,16 @@ export function createPlayScene(app) {
 
     // 落下
     if (p.y > level.h * T + 160 && !p.dead) {
-      p.inv = 0; p.damage(20, null); w.dmgTaken += 20;
+      const fd = Math.round(20 * w.tough); // 穴に落ちた傷。難しさの設定では変わらないが、話ごとの強さ（tough）は掛かる
+      p.inv = 0; p.damage(fd, null); w.dmgTaken += fd;
       if (!p.dead) { const s = w.safeSpot(w.lastSafe.x, w.lastSafe.y); w.lastSafe = s; p.x = s.x; p.y = s.y; p.vx = 0; p.vy = 0; p.inv = 1.5; }
     }
     if (p.onGround && !p.dead) { w.safeT -= dt; if (w.safeT <= 0 && !w.onOneWay(p) && tileAt(level, Math.floor(p.x / T), Math.floor((p.y + 2) / T)) !== 'C') { w.safeT = 0.4; w.lastSafe = { x: p.x, y: p.y }; } }
     // トゲ
     if (!p.dead && p.inv <= 0) {
       const tx = Math.floor(p.x / T), ty = Math.floor((p.y - 4) / T);
-      if (tileAt(level, tx, ty) === '^' && (p.y - ty * T) > 24) { if (p.damage(12, p.x - p.facing * 10)) { w.dmgTaken += 12; p.vy = -620; } }
+      const sd = Math.round(12 * w.tough); // トゲの傷。穴と同じく、話ごとの強さだけ掛かる
+      if (tileAt(level, tx, ty) === '^' && (p.y - ty * T) > 24) { if (p.damage(sd, p.x - p.facing * 10)) { w.dmgTaken += sd; p.vy = -620; } }
     }
     // やられたら中間地点から
     if (p.dead) {

@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { VERSION } from '../src/version.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -51,6 +52,9 @@ export function buildActionSite(outDir) {
     const m = JSON.parse(fs.readFileSync(path.join(root, manifestRel), 'utf8'));
     for (const kind of ['sfx', 'bgm']) for (const url of Object.values(m[kind] || {})) copyFile(url);
   }
+
+  // バージョン番号を上げたのに、OGPの絵を作り直していないとき（index.html の絵のURLが前の番号のまま）は知らせる。公開は止めない。
+  if (!fs.readFileSync(path.join(root, 'index.html'), 'utf8').includes(`assets/ui/ogp.jpg?v=${VERSION}"`)) console.warn(`OGPの絵のURLが、いまの番号（${VERSION}）になっていない。python tools/make-ogp.py を実行する。`);
 
   // GitHub Pages で _ で始まるフォルダなどをそのまま配るための印
   fs.writeFileSync(path.join(out, '.nojekyll'), '');

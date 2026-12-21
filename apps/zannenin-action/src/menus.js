@@ -7,6 +7,7 @@ import { danmakuOpt } from './danmaku.js';
 import { ambientOpt } from './ambient.js';
 import { createMenu } from './ui.js';
 import { save, SKILLS, DIFFS } from './save.js';
+import { VERSION } from './version.js';
 import { MEDALS, RANK_COLOR, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, nextGoal } from './records.js';
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel } from './levels.js';
@@ -190,6 +191,12 @@ export function createTitleScene(app) {
       }
       g.fillStyle = 'rgba(21,18,23,0.7)'; g.fillRect(0, H - 108, W, 108);
       drawControls(g, 60, H - 82);
+      // 右上：バージョン番号（src/version.js）
+      g.save();
+      g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.font = `900 15px ${NUM}`; tracking(g, 1);
+      outlined(g, `VER ${VERSION}`, W - 22, 30, 'rgba(255,243,196,0.9)', 4);
+      tracking(g, 0);
+      g.restore();
     },
   };
 }
@@ -203,7 +210,7 @@ export function createSelectScene(app) {
         const b = save.data.best[s.id];
         return {
           label: lv.name,
-          sub: save.data.cleared[s.id] ? `${b && b.hard ? '苦行　' : ''}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : THEMES[lv.theme].name,
+          sub: save.data.cleared[s.id] ? `${b && b.hard ? '苦行　' : ''}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : `${THEMES[lv.theme].name}${s.tough > 1 ? '　敵が手ごわい' : ''}`,
           seals: sealsOf(s.id),
           onPick: () => app.go('play', { level: stageLevel(s.id), from: 'story', stageId: s.id, onExit: () => app.go('select') }),
         };
