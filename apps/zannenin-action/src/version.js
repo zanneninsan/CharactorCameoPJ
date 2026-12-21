@@ -2,18 +2,23 @@
 //
 // 番号は「大.中.小」。
 //   大 …… 仮題が取れて、正式に公開するまでは 0
-//   中 …… 大きな更新（新しい舞台・キャラ・遊び方など）。上げたら、OGPの絵（共有したときに出る絵）を作り直す
+//   中 …… 大きな更新（新しい舞台・キャラ・遊び方など）。上げたら、OGPの絵（共有したときに出る告知バナー）を、その更新のために描き起こす
 //   小 …… 直し・調整。OGPの告知は、前の大きな更新のものを引きつぐ
 //
 // 更新の手順（README「バージョンとOGPの更新」に同じことを書いてある）：
 //   1. HISTORY の先頭に1件足す（大きな更新なら headline と sub も書く）
-//   2. python tools/make-ogp.py    …… 絵（assets/ui/ogp.jpg）と、index.html の絵のURL（?v=番号）を作り直す
-//   3. node tools/check-version.mjs …… 番号・絵・index.html がそろっているかを見る
+//   2. 大きな更新なら、その中身に合わせた絵と題字ロゴを描き起こして tools/ogp-art/<番号>/ に置く（前の絵を使いまわさない）
+//   3. python tools/make-ogp.py    …… 絵（assets/ui/ogp.jpg）と、index.html の絵のURL（?v=番号）を作り直す
+//   4. node tools/check-version.mjs …… 番号・絵・index.html がそろっているかを見る
 //
 // HISTORY は新しい順。v：番号、date：日付、headline：OGPに大きく入れる告知（「新ステージ追加！」など。全角10字くらいまで）、
 // sub：その下に小さく入れる1行（無くてもよい）、notes：その版で足したもの。
 // headline の無い版（小さな直し）は、いちばん近い前の headline つきの版の告知をOGPに使う。
 export const HISTORY = [
+  {
+    v: '0.4.1', date: '2026-12-21',
+    notes: ['共有したときに出る絵（OGP）を、更新ごとに描き起こす告知バナーに作り直した'],
+  },
   {
     v: '0.4.0', date: '2026-12-21',
     headline: '新ステージ追加！', sub: '朝の港・夜の水族館・帰り道　全18話',
