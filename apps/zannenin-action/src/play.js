@@ -58,6 +58,7 @@ export function createPlayScene(app) {
       app, level, fx, cutin: createCutin(app), player: null,
       enemies: [], shots: [], eshots: [], items: [], props: [], seals: [],
       time: 0, hitstop: 0, camX: 0, camY: 0, combo: 0, comboT: 0, maxCombo: 0, kills: 0, coinsGot: 0, deaths: 0, dmgTaken: 0,
+      foes: 0, foeKills: 0, // 置かれた敵の数と、そのうち倒した数（ランクの「戦い」に使う。あとから出る手下は数えない）
       atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, introT: 2.4, deadT: 0, paused: false,
       checkpoint: null, lastSafe: null, safeT: 0, bossBanner: 0, msg: null, carry: {},
       viewW: VW, viewH: VH, lvToast: 0, danmaku: createDanmaku(W, currentChar(assets).danmaku),
@@ -226,6 +227,7 @@ export function createPlayScene(app) {
     w.bossIntro = (e) => { w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; app.audio.bgm('boss'); w.say(e && e.variant !== 'boss' ? e.variant : 'boss', 7); };
     w.onEnemyKilled = (e) => {
       w.kills += 1;
+      if (e.placed) w.foeKills += 1;
       // 図鑑：種類ごとの倒した数（修行場・自作ステージでも数える）
       save.data.dex[e.variant] = (save.data.dex[e.variant] || 0) + 1;
       if (e.isBoss) { w.bossKilled.push(e.variant); if (w.bosses.some((b) => b !== e && !b.dead)) w.bgmBack = 3.2; }
@@ -259,7 +261,9 @@ export function createPlayScene(app) {
     // 配置物の敵を出す（幅のある敵は、置いたマスの並びの中央に立たせる）
     function spawnFromEnt(e) {
       const d = ENT_DEFS[e.t];
-      return w.spawnEnemy(e.t, (e.x + (d ? d.w : 1) / 2) * T, (e.y + 1) * T);
+      const en = w.spawnEnemy(e.t, (e.x + (d ? d.w : 1) / 2) * T, (e.y + 1) * T);
+      if (en) en.placed = true;
+      return en;
     }
     w.spawnFromEnt = spawnFromEnt;
 
@@ -285,7 +289,7 @@ export function createPlayScene(app) {
           break;
         }
         default:
-          if (ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy') spawnFromEnt(e);
+          if (ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy') { if (spawnFromEnt(e)) w.foes += 1; }
           else if (ITEM_FRAME[e.t] != null) w.spawnItem(e.t, cx, fy - T * 0.45, 0, 0, true);
           break;
       }
@@ -710,7 +714,7 @@ export function createPlayScene(app) {
     const w = world;
     const stats = {
       name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: w.deaths, dmg: Math.round(w.dmgTaken),
-      par: parTime(w.level, w.bossCount), bosses: w.bossKilled.slice(), diff: w.diff.id,
+      par: parTime(w.level, w.bossCount), bosses: w.bossKilled.slice(), diff: w.diff.id, foes: w.foes, foeKills: Math.min(w.foes, w.foeKills),
       seals: w.seals.length ? { got: w.seals.filter((s) => s.got).length, all: w.seals.length } : null,
       seed: params.seed,
     };
