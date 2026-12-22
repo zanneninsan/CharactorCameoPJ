@@ -2,6 +2,7 @@
 import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawBackground } from './level.js';
 import { assets, drawFrame } from './assets.js';
 import { createFx, MINCHO, drawNote, drawGem } from './fx.js';
+import { drawDefeatCutin, RESPAWN_DELAY } from './defeat.js';
 import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
 import { createEnemy } from './enemies.js';
@@ -443,11 +444,11 @@ export function createPlayScene(app) {
     if (p.dead) {
       w.deadT += dt;
       // 生き残り戦は、やられた所で終わり
-      if (w.survival) { if (w.deadT > 1.7 && !w.done) { w.done = true; finishSurvival(); return; } }
+      if (w.survival) { if (w.deadT > RESPAWN_DELAY && !w.done) { w.done = true; finishSurvival(); return; } }
       // 残機なし：演出（ゆっくりになり、自機へ向かって丸く暗くなる）のあと、ゲームオーバーの画面へ。進め方は update。
       // （クリアの演出に入ったあとは、ゲームオーバーにしない。勝ちのポーズ中は無敵だが、足場ごと穴へ落ちることはありうる）
       else if (w.lives <= 0 && !w.cleared) { if (!w.over) { w.over = { t: 0 }; app.audio.stopBgm(1.4); fx.shake(10, 0.5); } }
-      else if (w.deadT > 1.7) { w.deadT = 0; w.deaths += 1; w.lives = Math.max(0, w.lives - 1); w.lifeFlash = 1.6; w.checkpoint = w.safeSpot(w.checkpoint.x, w.checkpoint.y); w.lastSafe = { ...w.checkpoint }; p.respawn(w.checkpoint.x, w.checkpoint.y); w.eshots.length = 0; app.audio.sfx('heal'); fx.flash('#000', 0.9, 0.5); }
+      else if (w.deadT > RESPAWN_DELAY) { w.deadT = 0; w.deaths += 1; w.lives = Math.max(0, w.lives - 1); w.lifeFlash = 1.6; w.checkpoint = w.safeSpot(w.checkpoint.x, w.checkpoint.y); w.lastSafe = { ...w.checkpoint }; p.respawn(w.checkpoint.x, w.checkpoint.y); w.eshots.length = 0; app.audio.sfx('heal'); fx.flash('#000', 0.9, 0.5); }
     }
 
     // 敵と敵の弾は、難しさで速くなる（ルナティック）。時間の進みごと速めるので、動きも攻めの間隔も詰まる。
@@ -988,6 +989,10 @@ export function createPlayScene(app) {
     fx.drawScreen(g, W, H);
     w.cutin.draw(g);
     if (w.over) drawOver(g, w);
+    if (w.player.dead && !w.cleared) {
+      // 最後の一機はスローになるので、暗転と同じ時計を使う。
+      drawDefeatCutin(g, assets.img(w.player.char.key + 'cutin-defeat'), w.over?.t ?? w.deadT);
+    }
     if (w.paused && pauseMenu) {
       g.fillStyle = 'rgba(8,6,12,0.72)'; g.fillRect(0, 0, W, H);
       g.font = `800 60px ${DISP}`; g.textAlign = 'center'; tracking(g, 14); outlined(g, 'ひとやすみ', W / 2 + 7, 190, '#ffd84a', 8); tracking(g, 0);

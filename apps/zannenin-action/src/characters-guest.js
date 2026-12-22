@@ -8,6 +8,7 @@ export default [
   {
     id: 'erise',
     key: 'erise/',
+    stills: ['cutin-defeat'],
     name: 'エリセ・ヴーガ',
     blurb: '左利きのアイドル。蹴りと、マイクの光刃で戦う。',
     standH: 240,
