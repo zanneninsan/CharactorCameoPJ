@@ -17,7 +17,8 @@ import { createMenu } from './ui.js';
 import { DISP, POP, BODY, NUM, HIT, tracking, outlined, drawWord, wordSize, drawGlow } from './fonts.js';
 import { createDanmaku, danmakuOpt } from './danmaku.js';
 import { currentChar, charText } from './characters.js';
-import { mouseOpt, MOUSE_CAPABLE } from './input.js';
+import { mouseOpt, MOUSE_CAPABLE, touchOpt } from './input.js';
+import { keyOpt } from './keys.js';
 import { say, voiceOpt } from './voice.js';
 import { uiIdle } from './idle.js';
 
@@ -320,7 +321,7 @@ export function createPlayScene(app) {
         case 'start': start = { x: cx, y: fy }; break;
         case 'goal': w.props.push({ t: 'goal', x: cx, y: fy }); break;
         case 'checkpoint': w.props.push({ t: 'checkpoint', x: cx, y: fy, on: false }); break;
-        case 'sign': w.props.push({ t: 'sign', x: cx, y: fy, text: charText(currentChar(assets), TOUCH_UI && p.from === 'story' ? touchSignText(e.text || '') : (e.text || '')), textMouse: MOUSE_CAPABLE && p.from === 'story' ? charText(currentChar(assets), mouseSignText(e.text || '')) : null }); break;
+        case 'sign': w.props.push({ t: 'sign', x: cx, y: fy, text: charText(currentChar(assets), p.from === 'story' ? (TOUCH_UI ? touchSignText(e.text || '') : keySignText(e.text || '')) : (e.text || '')), textMouse: MOUSE_CAPABLE && p.from === 'story' ? charText(currentChar(assets), mouseSignText(e.text || '')) : null }); break;
         case 'chest': w.props.push({ t: 'chest', x: cx, y: fy, open: false }); break;
         case 'spring': w.props.push({ t: 'spring', x: cx, y: fy, ext: 0 }); break;
         case 'switch': w.props.push({ t: 'switch', x: cx, y: fy, cd: 0 }); break;
@@ -408,7 +409,10 @@ export function createPlayScene(app) {
     if (w.comboT > 0) { w.comboT -= dt; if (w.comboT <= 0) w.combo = 0; }
 
     stepGimmicks(dt);
-    if (mouseOpt.on) {
+    // ボタン3つの配置（タッチ）：奥義を出せるかで、「技」の押し方が変わる
+    input.setUltReady(p.gauge >= GAUGE_MAX);
+    if (!mouseOpt.aim) input.mouseAim = null; // 「向きはキー」のマウス操作では、カーソルの向きを使わない
+    else {
       // マウス操作：カーソルが自機の胸から見てどちらにあるか（8方向）。横から30°以内は左右だけ、約68°より立てば上下だけ。
       const dx = w.camX + app.pointer.x / Z - p.x, dy = w.camY + app.pointer.y / Z - (p.y - p.h * 0.55);
       const dm = Math.hypot(dx, dy);
@@ -1274,16 +1278,16 @@ export function createPlayScene(app) {
   function syncMouse() {
     const on = mouseOpt.on && !!world && !world.paused;
     app.input.setMouse(on);
-    if (app.canvas) app.canvas.style.cursor = on ? 'crosshair' : '';
+    if (app.canvas) app.canvas.style.cursor = on && mouseOpt.aim ? 'crosshair' : '';
   }
   function setPaused(v) {
     world.paused = v;
     syncMouse();
     if (v) {
-      const mouseLabel = () => `操作：${mouseOpt.on ? 'マウス＋キーボード' : 'キーボード'}`;
+      const mouseLabel = () => `操作：${mouseOpt.label}`;
       const items = [
         { label: 'つづける', onPick: () => setPaused(false) },
-        ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.on = !mouseOpt.on; it.label = mouseLabel(); } }] : []),
+        ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.next(); it.label = mouseLabel(); } }] : []),
         { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
         { label: `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { voiceOpt.on = !voiceOpt.on; if (!voiceOpt.on) app.audio.stopVoice(); it.label = `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`; } },
         { label: '最初からやり直す', onPick: () => app.go('play', params) },
@@ -1307,7 +1311,7 @@ export function createPlayScene(app) {
       app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
-    exit() { save.store(); world = null; pauseMenu = null; syncMouse(); },
+    exit() { save.store(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
     update(dt) {
       const input = app.input;
       if (!world) return;
@@ -1330,15 +1334,30 @@ export function createPlayScene(app) {
 // 操作説明（ポーズ画面とタイトルで使う）。キーは「キーの形」で見せる。(x, y) は1行目の左端・行の中央。
 // タッチ端末では、キーの代わりに画面のボタンの字（丸い形）で見せる。
 const TOUCH_UI = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+// 案内に出すキーの名前（今の割り当ての、いちばん前の枠。src/keys.js）
+const K = (a) => keyOpt.first(a);
+// 2つの向きを並べる（矢印どうしなら詰めて「←→」、それ以外は空けて「A D」）
+const pair = (a, b) => (/^[←→↑↓]$/.test(a) && /^[←→↑↓]$/.test(b) ? a + b : `${a} ${b}`);
+// マウス操作のとき：はじめの割り当てのままなら、WASD まわり（左手）のキーを案内する。変えてあれば、割り当てたキー。
+const MOUSE_DEF = { left: 'A', right: 'D', up: 'W', down: 'S', jump: 'Space', dash: 'Shift', special: 'E', ultimate: 'Q', pause: 'Esc' };
+const MK = (a) => (keyOpt.isDefault(a) && MOUSE_DEF[a] ? MOUSE_DEF[a] : K(a));
+const SIGN_ACT = { Shift: 'dash', Z: 'jump', X: 'attack', C: 'shot', V: 'special', B: 'ultimate' };
 // 物語ステージの立て札に書いたキー名を、画面のボタンの字に読み替える（自作ステージの文は変えない）。
-const TOUCH_KEYS = { Shift: '「避」', Z: '「跳」', X: '「攻」', C: '「弾」', V: '「必」', B: '「超」' };
+// ボタン3つの配置では、弾・ダッシュ・奥義の出し方が違う。
 function touchSignText(s) {
-  return s.replace(/\b(Shift|Z|X|C|V|B)\b/g, (m) => TOUCH_KEYS[m]).replace(/←→/g, 'スティック').replace(/↑/g, 'スティック上').replace(/↓/g, 'スティック下');
+  const c = touchOpt.compact, pad = touchOpt.move === 'dpad' ? '十字キー' : 'スティック';
+  const T = { Shift: c ? '同じ向きへ2回' : '「避」', Z: '「跳」', X: '「攻」', C: c ? '「攻」長押し' : '「弾」', V: c ? '「技」' : '「必」', B: c ? '「技」長押し' : '「超」' };
+  return s.replace(/\b(Shift|Z|X|C|V|B)\b/g, (m) => T[m]).replace(/←→/g, pad).replace(/↑/g, `${pad}上`).replace(/↓/g, `${pad}下`);
+}
+// キーボード：割り当てを変えてあれば、立て札のキー名を、割り当てたキーに読み替える。
+function keySignText(s) {
+  if (keyOpt.isDefault()) return s;
+  return s.replace(/\b(Shift|Z|X|C|V|B)\b/g, (m) => K(SIGN_ACT[m])).replace(/←→/g, pair(K('left'), K('right'))).replace(/↑/g, K('up')).replace(/↓/g, K('down'));
 }
 // マウス操作のとき：キー名を、マウスのボタンと WASD まわりのキーに読み替える。
-const MOUSE_KEYS = { Z: 'Space', X: '左クリック', C: '右クリック', V: 'E', B: 'Q' };
 function mouseSignText(s) {
-  return s.replace(/\b(Z|X|C|V|B)\b/g, (m) => MOUSE_KEYS[m]).replace(/←→/g, 'A D').replace(/↑/g, 'W').replace(/↓/g, 'S');
+  const M = { Shift: MK('dash'), Z: MK('jump'), X: '左クリック', C: '右クリック', V: MK('special'), B: MK('ultimate') };
+  return s.replace(/\b(Shift|Z|X|C|V|B)\b/g, (m) => M[m]).replace(/←→/g, `${MK('left')} ${MK('right')}`).replace(/↑/g, MK('up')).replace(/↓/g, MK('down'));
 }
 export function drawControls(g, x, y) {
   // しばらく操作が無いと、案内は消える（スクリーンショット用。src/idle.js）
@@ -1346,10 +1365,23 @@ export function drawControls(g, x, y) {
   g.save();
   g.globalAlpha *= uiIdle.alpha;
   const MOUSE_UI = mouseOpt.on;
+  const padName = touchOpt.move === 'dpad' ? '十字キー' : 'スティック';
   const items = TOUCH_UI
-    ? [['移動', ['スティック']], ['しゃがみ', ['真下']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['弾']], ['ダッシュ', ['避']], ['必殺', ['必']], ['奥義', ['超']], ['ポーズ', ['Ⅱ']]]
-    : MOUSE_UI ? [['移動', ['A', 'D']], ['しゃがみ', ['S']], ['ジャンプ', ['Space']], ['攻撃', ['左クリック']], ['弾', ['右クリック']], ['ダッシュ', ['Shift']], ['必殺', ['E']], ['奥義', ['Q']], ['ポーズ', ['Esc']]]
-    : [['移動', ['←', '→']], ['しゃがみ', ['↓']], ['ジャンプ', ['Z']], ['攻撃', ['X']], ['弾', ['C']], ['ダッシュ', ['Shift']], ['必殺', ['V']], ['奥義', ['B']], ['ポーズ', ['Enter']]];
+    ? (touchOpt.compact
+      ? [['移動', [padName]], ['しゃがみ', ['真下']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['攻 長押し']], ['ダッシュ', ['同じ向きへ2回']], ['必殺', ['技']], ['奥義', ['技 長押し']], ['ポーズ', ['Ⅱ']]]
+      : [['移動', [padName]], ['しゃがみ', ['真下']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['弾']], ['ダッシュ', ['避']], ['必殺', ['必']], ['奥義', ['超']], ['ポーズ', ['Ⅱ']]])
+    : MOUSE_UI ? [['移動', [MK('left'), MK('right')]], ['しゃがみ', [MK('down')]], ['ジャンプ', [MK('jump')]], ['攻撃', ['左クリック']], ['弾', ['右クリック']], ['ダッシュ', [MK('dash')]], ['必殺', [MK('special')]], ['奥義', [MK('ultimate')]], ['ポーズ', [MK('pause')]], ['戻る', ['右クリック']]]
+    : [['移動', [K('left'), K('right')]], ['しゃがみ', [K('down')]], ['ジャンプ', [K('jump')]], ['攻撃', [K('attack')]], ['弾', [K('shot')]], ['ダッシュ', [K('dash')]], ['必殺', [K('special')]], ['奥義', [K('ultimate')]], ['ポーズ', [K('pause')]], ['決定', [K('ok')]], ['戻る', [K('cancel')]]];
+  // 1行目の幅を先に測り、右へはみ出すときは左へ寄せる。それでも入らなければ（長い名前のキーを割り当てたとき）、全体を縮める。
+  let total = -16;
+  for (const [label, keys] of items) {
+    g.font = `700 16px ${BODY}`; total += g.measureText(label).width + 8;
+    g.font = `900 14px ${BODY}`; for (const k of keys) total += Math.max(28, g.measureText(k).width + 16) + 4;
+    total += 16;
+  }
+  const fit = Math.min(1, (W - 40) / total);
+  x = Math.max(20, Math.min(x, W - 20 - total * fit));
+  if (fit < 1) { g.translate(x, y); g.scale(fit, fit); g.translate(-x, -y); }
   let cx = x;
   g.textBaseline = 'middle';
   for (const [label, keys] of items) {
@@ -1368,17 +1400,24 @@ export function drawControls(g, x, y) {
   }
   g.font = `700 14px ${BODY}`; g.textAlign = 'left'; g.fillStyle = 'rgba(255,243,196,0.72)';
   // 1行目：最初から出せる動作。2行目：布教所で覚える技。
+  const A = K('attack'), U = K('up'), D = K('down'), LR = pair(K('left'), K('right')), SP = K('special');
+  const mU = MK('up'), mD = MK('down'), mLR = `${MK('left')} ${MK('right')}`, mSP = MK('special');
   g.fillText(TOUCH_UI
-    ? '攻 連打で連撃　／　ななめ上＋攻 突き上げ　／　空中でななめ下＋攻 飛び蹴り　／　弾は上下・ななめにも撃てる、しゃがむと低く出る'
-    : MOUSE_UI ? '攻撃と弾はカーソルの側へ出る。押しっぱなしで連撃・連射　／　弾はカーソルの向きへ飛ぶ　／　W＋A D＋左クリック 突き上げ　／　空中で S＋A D＋左クリック 飛び蹴り'
-    : 'X 連打で連撃　／　↑＋←→＋X 突き上げ　／　空中で ↓＋←→＋X 飛び蹴り　／　C の弾は ↑↓ でその向きへ、しゃがむと低く出る　／　ゲームパッドでも遊べる', x, y + 34);
+    ? (touchOpt.compact
+      ? '攻 連打で連撃、押しつづけると弾　／　ななめ上＋攻 突き上げ　／　空中でななめ下＋攻 飛び蹴り　／　技は、ゲージが満タンのとき押しつづけると奥義'
+      : '攻 連打で連撃　／　ななめ上＋攻 突き上げ　／　空中でななめ下＋攻 飛び蹴り　／　弾は上下・ななめにも撃てる、しゃがむと低く出る')
+    : MOUSE_UI ? (mouseOpt.aim
+      ? `攻撃と弾はカーソルの側へ出る。押しっぱなしで連撃・連射　／　弾はカーソルの向きへ飛ぶ　／　${mU}＋${mLR}＋左クリック 突き上げ　／　空中で ${mD}＋${mLR}＋左クリック 飛び蹴り`
+      : `攻撃と弾は、向いている側へ出る（向きは移動のキー）。押しっぱなしで連撃・連射　／　${mU}＋${mLR}＋左クリック 突き上げ　／　空中で ${mD}＋${mLR}＋左クリック 飛び蹴り`)
+    : `${A} 連打で連撃　／　${U}＋${LR}＋${A} 突き上げ　／　空中で ${D}＋${LR}＋${A} 飛び蹴り　／　${K('shot')} の弾は ${pair(U, D)} でその向きへ、しゃがむと低く出る　／　ゲームパッドでも遊べる`, x, y + 34);
   // 技の呼び名はキャラごと（呼び名を持たないキャラは、共通の言い方）
   const C = currentChar(assets);
   const nm = (id, base) => (C.skillNames && C.skillNames[id]) || base;
   const up = nm('launcher', '打ち上げ'), dn = nm('dive', '急降下'), pl = C.cutin.pillar.title, te = C.cutin.tea.title;
+  const tSp = touchOpt.compact ? '技' : '必';
   g.fillText(TOUCH_UI
-    ? `覚えた技：真上＋攻 ${up}・空中で真下＋攻 ${dn}・上＋必 ${pl}・下＋必 ${te}`
-    : MOUSE_UI ? `覚えた技：W＋左クリック ${up}・空中で S＋左クリック ${dn}（A D は入れない）・W＋E ${pl}・S＋E ${te}　／　必殺は中クリックでも出せる`
-    : `覚えた技：↑＋X ${up}・空中で ↓＋X ${dn}（左右は入れない）・↑＋V ${pl}・↓＋V ${te}`, x, y + 56);
+    ? `覚えた技：真上＋攻 ${up}・空中で真下＋攻 ${dn}・上＋${tSp} ${pl}・下＋${tSp} ${te}`
+    : MOUSE_UI ? `覚えた技：${mU}＋左クリック ${up}・空中で ${mD}＋左クリック ${dn}（${mLR} は入れない）・${mU}＋${mSP} ${pl}・${mD}＋${mSP} ${te}　／　必殺は中クリックでも出せる`
+    : `覚えた技：${U}＋${A} ${up}・空中で ${D}＋${A} ${dn}（左右は入れない）・${U}＋${SP} ${pl}・${D}＋${SP} ${te}`, x, y + 56);
   g.restore();
 }

@@ -2,7 +2,10 @@
 import { DISP, BODY, tracking } from './fonts.js';
 
 // items: [{ label, sub?, disabled?, onPick }]
-// opt: { x, y, w, lineH=58, onCancel, font }
+// opt: { x, y, w, lineH=58, onCancel, cancelTo, font }
+//   onCancel：「戻る」を押したときにすること。
+//   cancelTo：「戻る」を押すと、まずその行（ラベルで指す）へカーソルを移し、もう一度押すと、その行を選ぶ
+//            （結果・ゲームオーバーのように、押しまちがいで抜けたくない画面用）。
 export function createMenu(app, items, opt = {}) {
   const m = {
     items, index: Math.max(0, items.findIndex((i) => !i.disabled)), t: 0,
@@ -43,7 +46,11 @@ export function createMenu(app, items, opt = {}) {
         }
       }
       if (input.pressed('ok')) { this.pick(); return; }
-      if (input.pressed('cancel') && opt.onCancel) { app.audio.sfx('ui_cancel'); opt.onCancel(); }
+      if (input.pressed('cancel')) {
+        if (opt.onCancel) { app.audio.sfx('ui_cancel'); opt.onCancel(); return; }
+        const to = opt.cancelTo ? this.items.findIndex((i) => i.label === opt.cancelTo && !i.disabled) : -1;
+        if (to >= 0) { if (this.index !== to) { this.index = to; app.audio.sfx('ui_move'); } else this.pick(); }
+      }
     },
     pick() {
       const it = this.items[this.index];

@@ -6,6 +6,7 @@ import { audio } from './audio.js';
 import { save } from './save.js';
 import { loadCutinVideos } from './cutin.js';
 import { createPlayScene } from './play.js';
+import { createKeysScene } from './keyconfig.js';
 import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene, createDexScene } from './menus.js';
 import { charById, CHARACTERS } from './characters.js';
 import { createEditorScene } from './editor.js';
@@ -83,7 +84,8 @@ window.addEventListener('resize', resize);
 resize();
 
 canvas.addEventListener('pointermove', (e) => { const p = app.toLogical(e); app.pointer.x = p.x; app.pointer.y = p.y; app.pointer.moved = true; });
-canvas.addEventListener('pointerdown', (e) => { const p = app.toLogical(e); app.pointer.x = p.x; app.pointer.y = p.y; app.pointer.clicked = true; });
+// 「押した」に数えるのは、主ボタン（左クリック・タッチ・ペン先）だけ。右クリックは、メニューでは「戻る」（src/input.js）なので、行を選ばせない
+canvas.addEventListener('pointerdown', (e) => { const p = app.toLogical(e); app.pointer.x = p.x; app.pointer.y = p.y; if (!e.button) app.pointer.clicked = true; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 const unlock = () => audio.unlock();
 window.addEventListener('pointerdown', unlock);
@@ -92,9 +94,13 @@ window.addEventListener('keydown', unlock);
 input.init();
 uiIdle.init();
 // 操作UIの自動かくし（src/idle.js）。遊んでいる最中（ポーズ中は別）と、ステージエディタでは隠さない。
-function stepIdle(dt) {
+// 遊んでいる最中か（ポーズ中は、メニューの扱い）
+function playing() {
   const w = app.sceneName === 'play' && app.scene ? app.scene.world : null;
-  const eligible = app.sceneName !== 'editor' && !(w && !w.paused);
+  return !!(w && !w.paused);
+}
+function stepIdle(dt) {
+  const eligible = app.sceneName !== 'editor' && !playing();
   // キーとタッチ・マウスは uiIdle が自分で見ている（スクリーンショットのキー操作を数えないため）。ここでは、ゲームパッドだけを見る。
   let active = false;
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -153,6 +159,7 @@ app.scenes.dex = createDexScene(app);
 app.scenes.play = createPlayScene(app);
 app.scenes.gameover = createGameOverScene(app);
 app.scenes.editor = createEditorScene(app);
+app.scenes.keys = createKeysScene(app);
 
 // 音声ファイル（assets/audio/manifest.json にある物は、合成音の代わりに使う）
 async function loadAudioFiles() {
@@ -188,6 +195,7 @@ function frame(now) {
   acc += dt;
   let n = 0;
   while (acc >= STEP && n < 4) {
+    input.setContext(playing() ? 'play' : 'menu');
     input.step();
     stepIdle(STEP);
     try { app.scene.update(STEP); } catch (e) { console.error(e); }
@@ -203,7 +211,7 @@ function frame(now) {
 
 // 動作確認用：タブが裏にあって描画が止まっているときでも、指定ステップ数だけ進めて描く
 window.__tick = (n = 1) => {
-  for (let i = 0; i < n; i += 1) { input.step(); stepIdle(STEP); app.scene.update(STEP); app.pointer.clicked = false; app.pointer.moved = false; }
+  for (let i = 0; i < n; i += 1) { input.setContext(playing() ? 'play' : 'menu'); input.step(); stepIdle(STEP); app.scene.update(STEP); app.pointer.clicked = false; app.pointer.moved = false; }
   g.setTransform(app.renderScale, 0, 0, app.renderScale, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   app.scene.draw(g);

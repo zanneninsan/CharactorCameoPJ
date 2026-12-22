@@ -14,7 +14,7 @@ import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { drawControls } from './play.js';
-import { mouseOpt, MOUSE_CAPABLE } from './input.js';
+import { mouseOpt, MOUSE_CAPABLE, touchOpt, TOUCH_CAPABLE } from './input.js';
 import { playerScale, idleFrame } from './player.js';
 import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, charById } from './characters.js';
 import { say, voiceOpt } from './voice.js';
@@ -30,14 +30,14 @@ function cover(g, img, alpha = 1, dx = 0, top = false) {
   g.drawImage(img, (W - img.width * s) / 2 + dx, top ? 0 : (H - img.height * s) / 2, img.width * s, img.height * s);
   g.restore();
 }
-function backdrop(g, t) {
+export function backdrop(g, t) {
   g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
   cover(g, assets.img('title-kv'), 0.28);
   g.fillStyle = 'rgba(21,18,23,0.55)'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#d4a72c'; g.fillRect(0, 96, W, 2);
   void t;
 }
-function heading(g, text, sub) {
+export function heading(g, text, sub) {
   g.textAlign = 'left'; g.textBaseline = 'alphabetic';
   // 見出しの頭に、金の十字
   g.fillStyle = '#d4a72c'; g.fillRect(64, 30, 6, 46); g.fillRect(50, 42, 34, 6);
@@ -49,7 +49,6 @@ const VOLS = [['大', 1], ['中', 0.6], ['小', 0.3], ['なし', 0]];
 export function createTitleScene(app) {
   let menu = null, t = 0, comp = null, goal = String();
   function volLabel() { const v = app.audio.getVolume('master'); const hit = VOLS.reduce((a, b) => (Math.abs(b[1] - v) < Math.abs(a[1] - v) ? b : a)); return `音量：${hit[0]}`; }
-  const mouseLabel = () => `操作：${mouseOpt.on ? 'マウス＋キーボード' : 'キーボード'}`;
   const DIFF_NOTE = { easy: '傷が浅い・残機4', normal: '残機2', hard: '敵が強い・残機2', lunatic: '増援つき・残機1' };
   const diffLabel = () => `難しさ：${save.diff().name}`;
   // 自作ステージ（つくる・あそぶ）。題名のメニューが長くなるので、1つにまとめて中で分ける。
@@ -83,13 +82,32 @@ export function createTitleScene(app) {
         save.data.diff = DIFFS[(i + 1) % DIFFS.length].id; save.store();
         it.label = diffLabel(); it.sub = DIFF_NOTE[save.diff().id];
       } },
-      // マウス操作は PC だけ（タッチ端末には出さない）
-      ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.on = !mouseOpt.on; it.label = mouseLabel(); } }] : []),
+      // 操作の設定（キーの割り当て、マウス、タッチのボタン）は、行が多いので中で分ける
+      { label: '操作の設定', sub: TOUCH_CAPABLE ? 'ボタン・キー' : 'キー・マウス', onPick: () => buildControls() },
       { label: '記録の引っこし', sub: '書き出す・読み込む', onPick: () => buildPort() },
       { label: 'もどる', onPick: back },
     ];
     // 行が多いときは、下の操作の案内に重ならないよう、行を詰める
     menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: items.length > 7 ? 38 : items.length > 6 ? 43 : 49, onCancel: back });
+  }
+  // 操作の設定。マウスは PC だけ、移動とボタンはタッチ端末だけに出す。
+  function buildControls(at) {
+    const back = () => { buildSettings(); menu.index = menu.items.findIndex((i) => i.label === '操作の設定'); };
+    const mouseLabel = () => `操作：${mouseOpt.label}`;
+    const moveLabel = () => `移動：${touchOpt.move === 'dpad' ? '十字キー' : 'スティック'}`;
+    const btnsLabel = () => `ボタン：${touchOpt.compact ? '3つ' : '6つ'}`;
+    const BTNS_NOTE = { full: '', compact: '攻 長押しで弾・技 長押しで奥義' };
+    const items = [
+      { label: 'キーの割り当て', sub: 'キーボード', onPick: () => app.go('keys') },
+      ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.next(); it.label = mouseLabel(); } }] : []),
+      ...(TOUCH_CAPABLE ? [
+        { label: moveLabel(), onPick: (it) => { touchOpt.move = touchOpt.move === 'dpad' ? 'stick' : 'dpad'; it.label = moveLabel(); } },
+        { label: btnsLabel(), sub: BTNS_NOTE[touchOpt.btns], onPick: (it) => { touchOpt.btns = touchOpt.compact ? 'full' : 'compact'; it.label = btnsLabel(); it.sub = BTNS_NOTE[touchOpt.btns]; } },
+      ] : []),
+      { label: 'もどる', onPick: back },
+    ];
+    menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: 49, onCancel: back });
+    if (at) menu.index = Math.max(0, items.findIndex((i) => i.label === at));
   }
   // 記録の引っこし（別のブラウザ・端末へ移す）。書き出した文字を、移す先の「記録を読み込む」に貼り付ける。
   // 文字の受け渡しは、ブラウザの入力の窓（prompt）を使う。窓を閉じたあと、押したままになったキーを忘れさせる（blur と同じ扱い）。
@@ -139,12 +157,13 @@ export function createTitleScene(app) {
       { label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop') },
       { label: '称号・図鑑', sub: `称号 ${medalCount()}/${MEDALS.length}　図鑑 ${dexCount()}/${DEX.length}`, onPick: () => app.go('medals') },
       { label: 'ステージ工房', sub: 'つくる・あそぶ', onPick: () => buildWorkshop() },
-      { label: '設定', sub: MOUSE_CAPABLE ? '音量・難しさ・操作 ほか' : '音量・難しさ ほか', onPick: () => buildSettings() },
+      { label: '設定', sub: '音量・難しさ・操作 ほか', onPick: () => buildSettings() },
     ];
     menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: items.length > 6 ? 43 : 49 });
   }
   return {
-    enter() { t = 0; build(); comp = completion(); goal = nextGoal(); app.audio.bgm('title'); },
+    // p.open === 'controls'：キーの割り当ての画面から戻ったとき。操作の設定を開いた形で始める
+    enter(p) { t = 0; build(); if (p && p.open === 'controls') buildControls('キーの割り当て'); comp = completion(); goal = nextGoal(); app.audio.bgm('title'); },
     exit() {},
     update(dt) { t += dt; menu.update(app.input); },
     draw(g) {
@@ -429,7 +448,7 @@ export function createResultScene(app) {
       }
       items.push({ label: 'もう一度', onPick: () => p.retry() });
       items.push({ label: p.from === 'editor' ? 'エディタへ戻る' : 'もどる', onPick: () => (p.onExit ? p.onExit() : app.go('title')) });
-      menu = createMenu(app, items, { x: 90, y: 440, w: 420, lineH: 58 });
+      menu = createMenu(app, items, { x: 90, y: 440, w: 420, lineH: 58, cancelTo: items[items.length - 1].label });
     },
     exit() {},
     update(dt) {

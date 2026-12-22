@@ -1,20 +1,20 @@
 // 入力（キーボード・ゲームパッド・タッチ・マウス）を「動作の名前」にまとめる。
 // 動作: left right up down jump attack shot dash special ultimate pause ok cancel
+import { keyOpt, KEY_ACTIONS, MENU_FIXED, bindable } from './keys.js';
 
-const KEYMAP = {
-  ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
-  KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down',
-  KeyZ: 'jump', Space: 'jump', KeyK: 'jump',
-  KeyX: 'attack', KeyJ: 'attack',
-  KeyC: 'shot', KeyL: 'shot',
-  ShiftLeft: 'dash', ShiftRight: 'dash', KeyU: 'dash',
-  KeyV: 'special', KeyI: 'special', KeyE: 'special',
-  KeyB: 'ultimate', KeyO: 'ultimate', KeyQ: 'ultimate',
-  Enter: 'pause', Escape: 'pause', KeyP: 'pause',
-};
-// メニュー用の別名（同じキーが2つの意味を持つ）
-const MENU_OK = new Set(['Enter', 'KeyZ', 'Space', 'KeyX', 'KeyJ']);
-const MENU_CANCEL = new Set(['Escape', 'Backspace', 'KeyC']);
+// キー → 動作。割り当て（src/keys.js。設定の「キーの割り当て」で変えられる）から作る。1つのキーが、遊びの動作とメニューの動作の両方を持つことがある。
+// これとは別に、Esc はいつでもポーズと「戻る」、Enter はいつでも「決定」。メニューの間は、矢印キーもいつでも上下左右（step）。
+let mapRev = -1, keyMap = new Map();
+function codeMap() {
+  if (mapRev === keyOpt.rev) return keyMap;
+  mapRev = keyOpt.rev; keyMap = new Map();
+  for (const a of KEY_ACTIONS) for (const c of keyOpt.get(a.id)) {
+    if (!c) continue;
+    if (!keyMap.has(c)) keyMap.set(c, []);
+    keyMap.get(c).push(a.id);
+  }
+  return keyMap;
+}
 
 const PAD_BUTTONS = { 0: 'jump', 2: 'attack', 1: 'shot', 3: 'special', 5: 'dash', 7: 'dash', 4: 'ultimate', 6: 'ultimate', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
 
@@ -29,19 +29,63 @@ const MOUSE_ACTS = ['attack', 'shot', 'special'];
 const MOUSE_REPEAT = 9; // 押しっぱなしの間、このコマ数ごとに「押し直した」ことにする（連打しなくても連撃・連射になる）
 
 // 「マウス操作」の設定（PC だけ。タッチ端末では使わない）。ブラウザに覚えさせる。
+//   off  使わない
+//   aim  カーソルのある側へ攻撃し、カーソルの向きへ弾を撃つ
+//   keys ボタンはマウスで押すが、向きはキー（移動のキー）で決める（2026-12-22 追加）
 const MOUSE_KEY = 'zannenin-action-mouse';
+const MOUSE_MODES = ['off', 'aim', 'keys'];
 export const MOUSE_CAPABLE = typeof window !== 'undefined' && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-let mouseOn = null; // 読んだ値を覚えておく（毎コマ読むので）
+let mouseMode = null; // 読んだ値を覚えておく（毎コマ読むので）
 export const mouseOpt = {
-  get on() {
-    if (!MOUSE_CAPABLE) return false;
-    if (mouseOn == null) { try { mouseOn = localStorage.getItem(MOUSE_KEY) === '1'; } catch { mouseOn = false; } }
-    return mouseOn;
+  get mode() {
+    if (!MOUSE_CAPABLE) return 'off';
+    if (mouseMode == null) { let v = null; try { v = localStorage.getItem(MOUSE_KEY); } catch { v = null; } mouseMode = v === '1' ? 'aim' : (v === '2' ? 'keys' : 'off'); }
+    return mouseMode;
   },
-  set on(v) { mouseOn = !!v; try { localStorage.setItem(MOUSE_KEY, v ? '1' : '0'); } catch { /* 保存できなくても動かす */ } },
+  set mode(v) {
+    mouseMode = MOUSE_MODES.includes(v) ? v : 'off';
+    try { localStorage.setItem(MOUSE_KEY, String(MOUSE_MODES.indexOf(mouseMode))); } catch { /* 保存できなくても動かす */ }
+  },
+  get on() { return this.mode !== 'off'; },
+  set on(v) { this.mode = v ? 'aim' : 'off'; },
+  get aim() { return this.mode === 'aim'; },
+  // 次の設定へ（なし → カーソルの向き → 向きはキー → なし）
+  next() { this.mode = MOUSE_MODES[(MOUSE_MODES.indexOf(this.mode) + 1) % MOUSE_MODES.length]; },
+  get label() { return { off: 'キーボード', aim: 'マウス（カーソルの向き）', keys: 'マウス（向きはキー）' }[this.mode]; },
 };
 
+// タッチ操作の設定（タッチ端末だけ）。ブラウザに覚えさせる。2026-12-22 追加。
+//   move：stick 移動スティック／dpad 十字キー
+//   btns：full 動作のボタン6つ／compact 3つ（跳・攻・技。攻は押しつづけると弾、技は押しつづけると奥義、同じ向きへ2回でダッシュ）
+const TOUCH_KEY = 'zannenin-action-touch';
+export const TOUCH_CAPABLE = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+let touchSet = null;
+function touchLoad() {
+  if (touchSet) return touchSet;
+  touchSet = { move: 'stick', btns: 'full' };
+  try {
+    const raw = JSON.parse(localStorage.getItem(TOUCH_KEY) || 'null');
+    if (raw && raw.move === 'dpad') touchSet.move = 'dpad';
+    if (raw && raw.btns === 'compact') touchSet.btns = 'compact';
+  } catch { /* 読めなければ、はじめの設定 */ }
+  return touchSet;
+}
+function touchStore() { try { localStorage.setItem(TOUCH_KEY, JSON.stringify(touchSet)); } catch { /* 保存できなくても動かす */ } input._applyTouch(); }
+export const touchOpt = {
+  get move() { return touchLoad().move; },
+  set move(v) { touchLoad().move = v === 'dpad' ? 'dpad' : 'stick'; touchStore(); },
+  get btns() { return touchLoad().btns; },
+  set btns(v) { touchLoad().btns = v === 'compact' ? 'compact' : 'full'; touchStore(); },
+  get compact() { return touchLoad().btns === 'compact'; },
+};
+// ボタン3つの配置の、時間の決まり（コマ＝1/60秒）
+const HOLD_SHOT = 14;   // 「攻」をこれより長く押すと、弾に変わる
+const SHOT_REPEAT = 9;  // 押しつづけている間、このコマ数ごとに弾を撃ち直す
+const HOLD_ULT = 24;    // 「技」をこれだけ押しつづけると、奥義（ゲージが満タンのときだけ）
+const FLICK_MS = 320;   // 同じ向きへ、この時間のうちに2回入れると、ダッシュ
+
 const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'shot', 'dash', 'special', 'ultimate', 'pause', 'ok', 'cancel'];
+const MENU_ACTS = new Set(['left', 'right', 'up', 'down', 'ok', 'cancel']); // メニューで使う動作
 
 export const input = {
   now: {}, prev: {},
@@ -51,11 +95,28 @@ export const input = {
   // mouseT 直前にマウスで出した動作からのコマ数（player.js が「マウスで出した攻撃・弾か」を見る）、
   // mouseAim カーソルの向き（play.js が毎コマ入れる。{ x: -1|0|1, y: -1|0|1（弾の8方向）, low: 腰より下か, side: -1|0|1（左右どちらにあるか。打撃の向き） }）
   _mouseOn: false, _mouseHeld: new Set(), _mouseLatch: new Set(), _mouseT: {}, mouseT: { attack: 999, shot: 999, special: 999 }, mouseAim: null,
+  // 場面：menu（メニュー。ポーズ中も）／play（遊んでいる最中）。main.js が毎ステップ入れる。
+  // メニューでは、矢印キーがいつでも効き、右クリックが「戻る」になり、タッチのボタンが「決定・戻る」だけになる。
+  _ctx: 'menu', _menuLatch: new Set(),
+  // ボタン3つの配置：_cAtk「攻」を押している長さ、_cSp「技」を押している長さ（0 は押していない）、_cSpFired もう出したか、ultReady 奥義を出せるか（play.js が入れる）
+  _cAtk: 0, _cSp: 0, _cSpFired: false, ultReady: false,
+  // 同じ向きへ2回でダッシュ：_flickDir 前に入れた向き、_flickAt その時刻、_flickCur いま入っている向き、_flickNeutral その後いちど離したか
+  _flickDir: 0, _flickAt: 0, _flickCur: 0, _flickNeutral: true,
+  _capture: null,
   init() {
     for (const a of ACTIONS) { this.now[a] = false; this.prev[a] = false; }
     window.addEventListener('keydown', (e) => {
       if (isTyping(e)) return;
-      if (KEYMAP[e.code] || MENU_OK.has(e.code) || MENU_CANCEL.has(e.code)) {
+      // キーの割り当ての画面：次に押したキーを、そのまま渡す（ゲームの入力にはしない）
+      if (this._capture) {
+        // ブラウザの操作（F5・F12、Ctrl との組み合わせなど）は止めない。割り当てられるキーと、この画面で使う Esc・Delete・Tab だけ止める
+        if ((bindable(e.code) && !(e.ctrlKey || e.metaKey || e.altKey)) || e.code === 'Escape' || e.code === 'Delete' || e.code === 'Tab') e.preventDefault();
+        if (e.repeat) return;
+        const cb = this._capture; this._capture = null;
+        cb(e.code, e.key);
+        return;
+      }
+      if (codeMap().has(e.code) || MENU_FIXED[e.code]) {
         if (!(e.ctrlKey || e.metaKey || e.altKey)) e.preventDefault();
       }
       this._keys.add(e.code);
@@ -81,12 +142,16 @@ export const input = {
       }
       const stick = touch.querySelector('.stick');
       if (stick) this._initStick(stick);
+      touch.classList.toggle('menu', this._ctx === 'menu');
+      this._applyTouch();
     }
     window.addEventListener('pointerdown', () => { this._any = true; });
     // マウス。pointerdown は2つ目のボタンでは来ないので、mousedown / mouseup を使う。
     const game = document.getElementById('game');
     if (game) {
       game.addEventListener('mousedown', (e) => {
+        // メニューでは、右クリックが「戻る」
+        if (e.button === 2 && this._ctx === 'menu' && !this._mouseOn) { this._menuLatch.add('cancel'); return; }
         const a = MOUSE_BTN[e.button];
         if (!this._mouseOn || !a) return;
         e.preventDefault(); // 中ボタンの自動スクロールなどを止める
@@ -101,6 +166,40 @@ export const input = {
     this._mouseOn = !!on;
     if (!on) { this._mouseHeld.clear(); this._mouseLatch.clear(); this.mouseAim = null; }
   },
+  // 場面を入れる（menu / play）。変わったら、タッチのボタンを入れ替える。
+  setContext(ctx) {
+    if (ctx === this._ctx) return;
+    this._ctx = ctx;
+    this._menuLatch.clear();
+    this._cAtk = 0; this._cSp = 0; this._cSpFired = false;
+    const el = this._touchEl;
+    if (!el) return;
+    el.classList.toggle('menu', ctx === 'menu');
+    el.classList.remove('charging');
+    // 押したままのボタンが隠れると「離した」が届かないので、ここで離す（スティックはそのまま）
+    this._touch.clear(); this._touchLatch.clear();
+    for (const b of el.querySelectorAll('button.on')) b.classList.remove('on');
+  },
+  // タッチの設定（十字キー・ボタンの数）を、画面のボタンへ反映する
+  _applyTouch() {
+    const el = this._touchEl;
+    if (!el) return;
+    el.classList.toggle('dpad', touchOpt.move === 'dpad');
+    el.classList.toggle('compact', touchOpt.compact);
+    const sp = el.querySelector('.b-sp');
+    if (sp) sp.textContent = touchOpt.compact ? '技' : '必';
+    if (this._stickRelease) this._stickRelease();
+  },
+  // 奥義を出せるか（ゲージが満タンか）。ボタン3つの配置で、「技」の押し方を決めるのに使う。play.js が毎コマ入れる。
+  setUltReady(v) {
+    v = !!v;
+    if (v === this.ultReady) return;
+    this.ultReady = v;
+    if (this._touchEl) this._touchEl.classList.toggle('ult', v);
+  },
+  // キーの割り当ての画面用：次に押されたキーを cb(code, key) へ渡す。null で取りやめ。
+  captureKey(cb) { this._capture = cb || null; },
+  get capturing() { return !!this._capture; },
   // 直前にマウスで出した動作か（押してから少しの間だけ真。攻撃の先行入力や「止め」の持ち越しをまたいで分かるように）
   byMouse(a) { return this._mouseOn && this.mouseT[a] <= 14; },
   // 移動スティック。指の向きを 8 方向（左右・上下・ななめ）に読み替えて left/right/up/down にする。
@@ -115,7 +214,9 @@ export const input = {
       pid = null;
       this._stick = new Set();
       el.classList.remove('on');
+      el.dataset.dir = '';
       if (knob) knob.style.transform = '';
+      this._flickCur = 0; this._flickNeutral = true;
     };
     const aim = (e) => {
       const rect = el.getBoundingClientRect();
@@ -133,6 +234,17 @@ export const input = {
       // 1フレームより短い倒し込み（メニューで軽くはじく操作）も拾う
       for (const d of held) if (!this._stick.has(d)) this._touchLatch.add(d);
       this._stick = held;
+      el.dataset.dir = [...held].join(' '); // 十字キーの、押している腕を光らせる（css/game.css）
+      // ボタン3つの配置：左右の同じ向きへ、いちど離してからすばやくもう1回入れると、ダッシュ
+      const hx = held.has('left') ? -1 : (held.has('right') ? 1 : 0);
+      if (hx && hx !== this._flickCur) {
+        const t = performance.now();
+        if (touchOpt.compact && this._ctx === 'play' && this._flickNeutral && hx === this._flickDir && t - this._flickAt < FLICK_MS) { this._touchLatch.add('dash'); this._flickAt = 0; }
+        else { this._flickDir = hx; this._flickAt = t; }
+        this._flickNeutral = false;
+      }
+      this._flickCur = hx;
+      if (!held.size) this._flickNeutral = true;
       if (knob) {
         const c = m > STICK_TRAVEL ? STICK_TRAVEL / m : 1;
         knob.style.transform = `translate(${(dx * c).toFixed(1)}px, ${(dy * c).toFixed(1)}px)`;
@@ -167,6 +279,30 @@ export const input = {
       for (const b of el.querySelectorAll('button.on')) b.classList.remove('on');
     }
   },
+  // ボタン3つの配置（跳・攻・技）の読み替え。touches（このコマに入っている動作）を書きかえる。
+  //   攻：押してすぐ打撃。押しつづけると、弾を撃ちつづける。
+  //   技：ゲージが満タンでなければ、押してすぐ必殺技。満タンのときは、短く押して離すと必殺技、押しつづけると奥義。
+  _compactStep(touches) {
+    if (this._touch.has('attack')) {
+      this._cAtk += 1;
+      if (this._cAtk > HOLD_SHOT) { touches.delete('attack'); if ((this._cAtk - HOLD_SHOT - 1) % SHOT_REPEAT < SHOT_REPEAT - 2) touches.add('shot'); }
+    } else this._cAtk = 0;
+    const held = this._touch.has('special'), tapped = this._touchLatch.has('special');
+    touches.delete('special');
+    if (!this._cSp) {
+      if (tapped) {
+        this._cSp = 1; this._cSpFired = false;
+        if (!this.ultReady) { touches.add('special'); this._cSpFired = true; }
+      }
+    } else if (held) {
+      this._cSp += 1;
+      if (!this._cSpFired && this._cSp >= HOLD_ULT) { touches.add('ultimate'); this._cSpFired = true; }
+    } else {
+      if (!this._cSpFired) touches.add('special');
+      this._cSp = 0;
+    }
+    if (this._touchEl) this._touchEl.classList.toggle('charging', this._cSp > 0 && !this._cSpFired);
+  },
   // 論理1ステップごとに呼ぶ。
   step() {
     for (const a of ACTIONS) this.prev[a] = this.now[a];
@@ -175,14 +311,25 @@ export const input = {
     // 1フレームより短い押下も拾う
     const codes = new Set([...this._keys, ...this._latch]);
     this._latch.clear();
+    const map = codeMap();
+    const menu = this._ctx === 'menu';
     for (const code of codes) {
-      if (KEYMAP[code]) n[KEYMAP[code]] = true;
-      if (MENU_OK.has(code)) n.ok = true;
-      if (MENU_CANCEL.has(code)) n.cancel = true;
+      // メニューの間、いつでも効くキー（矢印・Enter・Esc）は、決まった意味だけにする。
+      // 割り当てで別のメニューの動作を持たせてあっても、そちらは出さない（Enter を「戻る」に、↑ を「下」に割り当てても、メニューが動かなくならないように）。
+      const fixed = menu ? MENU_FIXED[code] : null;
+      const acts = map.get(code);
+      if (acts) for (const a of acts) if (!fixed || !MENU_ACTS.has(a)) n[a] = true;
+      // いつでも効くキー：Esc はポーズと「戻る」、Enter は「決定」。メニューの間は、矢印キーも上下左右
+      if (code === 'Escape') { n.pause = true; n.cancel = true; }
+      if (code === 'Enter') n.ok = true;
+      if (menu && MENU_FIXED[code]) n[MENU_FIXED[code]] = true;
     }
+    for (const a of this._menuLatch) if (menu) n[a] = true;
+    this._menuLatch.clear();
     const touches = new Set([...this._touch, ...this._touchLatch, ...this._stick]);
+    if (touchOpt.compact && !menu) this._compactStep(touches);
     this._touchLatch.clear();
-    for (const a of touches) { n[a] = true; if (a === 'jump' || a === 'attack') n.ok = true; if (a === 'pause') n.cancel = true; }
+    for (const a of touches) n[a] = true;
     // マウス
     for (const a of MOUSE_ACTS) {
       if (this.mouseT[a] < 999) this.mouseT[a] += 1;
@@ -217,7 +364,7 @@ export const input = {
   pressed(a) { return (!!this.now[a] && !this.prev[a]) || !!(this.carry && this.carry[a]); },
   released(a) { return !this.now[a] && !!this.prev[a]; },
   axisX() { return (this.now.right ? 1 : 0) - (this.now.left ? 1 : 0); },
-  clear() { this._keys.clear(); this._touch.clear(); this._latch.clear(); this._touchLatch.clear(); this._mouseHeld.clear(); this._mouseLatch.clear(); },
+  clear() { this._keys.clear(); this._touch.clear(); this._latch.clear(); this._touchLatch.clear(); this._mouseHeld.clear(); this._mouseLatch.clear(); this._menuLatch.clear(); this._cAtk = 0; this._cSp = 0; },
 };
 
 function isTyping(e) {
