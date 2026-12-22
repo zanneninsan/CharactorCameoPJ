@@ -51,16 +51,19 @@ function measure(file) {
 
 async function transcribe(files) {
   try { process.loadEnvFile(path.join(repo, '.env.local')); } catch { /* 無ければ、環境変数だけを見る */ }
-  const key = process.env.ELEVENLABS_API_KEY || process.env.elevenlabstoken;
-  if (!key) throw new Error('ElevenLabs の鍵が無い（.env.local の ELEVENLABS_API_KEY）');
-  const { ElevenLabsClient } = await import('@elevenlabs/elevenlabs-js'); // リポジトリの node_modules から読む
-  const client = new ElevenLabsClient({ apiKey: key });
+  const key = process.env.ELEVENLABS_API_KEY;
+  if (!key) throw new Error('ElevenLabs の鍵が無い（環境変数 ELEVENLABS_API_KEY）');
   const out = {};
   for (const f of files) {
     try {
-      const blob = new Blob([fs.readFileSync(path.join(dir, f))], { type: 'audio/mpeg' });
-      const r = await client.speechToText.convert({ file: blob, modelId: 'scribe_v2', languageCode: 'ja', tagAudioEvents: false }, { maxRetries: 0 });
-      out[f] = String(r.text || '').trim();
+      const form = new FormData();
+      form.append('model_id', 'scribe_v2');
+      form.append('language_code', 'ja');
+      form.append('tag_audio_events', 'false');
+      form.append('file', new Blob([fs.readFileSync(path.join(dir, f))], { type: 'audio/mpeg' }), f);
+      const res = await fetch('https://api.elevenlabs.io/v1/speech-to-text', { method: 'POST', headers: { 'xi-api-key': key }, body: form });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      out[f] = String((await res.json()).text || '').trim();
     } catch (e) { out[f] = `（書き起こし失敗: ${String(e && e.message || e).slice(0, 80)}）`; }
   }
   return out;

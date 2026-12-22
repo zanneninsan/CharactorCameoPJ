@@ -29,7 +29,7 @@ const st = {
   vol: { master: 0.8, bgm: 0.6, sfx: 0.8 },
   files: { sfx: new Map(), bgm: new Map(), voice: new Map() }, // name -> { url, buffer, loading }
   voiceBus: null,
-  voiceNow: null, // いま鳴っている声 { src, g }
+  voices: new Set(), // 鳴っている声と、鳴る予定の声 { src, g }（遅らせて鳴らす声があるので、1つとは限らない）
   voiceGate: { until: 0, pri: 0, last: new Map() }, // 声の重なりの決まり（voiceGate を参照）
   lastSfx: new Map(), // name -> 最後に鳴らした ctx.currentTime
   wantBgm: null, // 鳴らしたい曲名（unlock 前の予約もここ）
@@ -752,6 +752,12 @@ function voiceGate(g, t, name, pri, opts, dur) {
   return true;
 }
 const VOICE_DUR = 1.2; // まだ読めていない声の、長さの見つもり（秒）
+// 鳴っている声・鳴る予定の声を、時刻 at で絞って止める（at より後に始まる予定の声は、始まる前に止まるので鳴らない）
+function cutVoices(at) {
+  for (const v of st.voices) {
+    try { v.g.gain.setTargetAtTime(0, at, 0.015); v.src.stop(at + 0.1); } catch (_) { /* もう止まっていてもよい */ }
+  }
+}
 
 // 撮影用：鳴らそうとした効果音を、撮影の時計で控える（鳴らし方の決まりは sfx と同じ。同名の連打は間引く）。
 function recordSfx(name, opts) {
@@ -950,6 +956,9 @@ export const audio = {
         const t0 = st.rec.clock();
         if (t0 == null) return false;
         if (!voiceGate(st.rec.gate, t0 + delay, name, pri, opts, dur)) return false;
+        // これより後に鳴る予定だった声は、取り消す（本番と同じ）
+        const L = st.rec.list;
+        for (let i = L.length - 1; i >= 0; i -= 1) if (L[i].voice && L[i].t > t0 + delay) L.splice(i, 1);
         st.rec.list.push({ t: Math.round((t0 + delay) * 1000) / 1000, name, vol, rate: 1, voice: true });
         return true;
       }
@@ -958,22 +967,19 @@ export const audio = {
       if (!file.buffer) { loadFile(file); return false; } // 読めていない間は、鳴らさない
       const at = ctx.currentTime + delay;
       if (!voiceGate(st.voiceGate, at, name, pri, opts, dur)) return false;
-      // 前の声は、短く絞って止める
-      const prev = st.voiceNow;
-      if (prev) {
-        try { prev.g.gain.setTargetAtTime(0, at, 0.015); prev.src.stop(at + 0.1); } catch (_) { /* もう止まっていてもよい */ }
-      }
+      // ほかの声は、この声が始まる所で短く絞って止める。まだ始まっていない声（遅らせて鳴らす予定の声）は、鳴らさずに終わる。
+      cutVoices(at);
       const src = ctx.createBufferSource();
       src.buffer = file.buffer;
       const g = ctx.createGain();
       g.gain.value = vol;
       src.connect(g); g.connect(st.voiceBus);
       src.start(at);
-      const now = { src, g };
-      st.voiceNow = now;
+      const v = { src, g };
+      st.voices.add(v);
       src.onended = () => {
         try { src.disconnect(); g.disconnect(); } catch (_) { /* 既に切れていてもよい */ }
-        if (st.voiceNow === now) st.voiceNow = null;
+        st.voices.delete(v);
       };
       return true;
     } catch (e) {
@@ -983,9 +989,8 @@ export const audio = {
   },
   // 鳴っている声を止める（場面が変わるときなど）
   stopVoice() {
-    const v = st.voiceNow;
-    st.voiceNow = null; st.voiceGate.until = 0;
-    if (v && st.ctx) { try { v.g.gain.setTargetAtTime(0, st.ctx.currentTime, 0.015); v.src.stop(st.ctx.currentTime + 0.1); } catch (_) { /* もう止まっていてもよい */ } }
+    st.voiceGate.until = 0;
+    if (st.ctx) cutVoices(st.ctx.currentTime);
   },
 
   // 撮影用（tools/trailer.js）：効果音を鳴らさずに、list へ { t, name, vol, rate } を足していく。
