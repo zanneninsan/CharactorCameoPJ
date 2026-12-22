@@ -43,7 +43,7 @@ for (const [char, loaded] of [['', true], ['erise', false], ['erise', true]]) {
     const scene = createPlayScene({
       go(name) { next = name; },
       audio: { stopBgm() {}, bgm() {}, sfx() {} },
-      input: { setMouse() {}, byMouse: () => false, down: () => false, pressed: () => false, released: () => false, axisX: () => 0 },
+      input: { setMouse() {}, setUltReady() {}, byMouse: () => false, down: () => false, pressed: () => false, released: () => false, axisX: () => 0 },
     });
     if (loaded) assets.images['erise/cutin-defeat'] = image;
     scene.enter({ level: blankLevel() });
