@@ -1,7 +1,7 @@
 // プレイ画面。ステージの読み込み、当たり判定、アイテム、カメラ、HUD。
 import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawBackground } from './level.js';
 import { assets, drawFrame } from './assets.js';
-import { createFx, MINCHO, drawNote } from './fx.js';
+import { createFx, MINCHO, drawNote, drawGem } from './fx.js';
 import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
 import { createEnemy } from './enemies.js';
@@ -877,6 +877,17 @@ export function createPlayScene(app) {
         g.save(); g.rotate(Math.atan2(s.vy, s.vx)); g.fillStyle = `${col}66`; g.fillRect(-56, -3, 46, 6); g.restore();
         g.globalCompositeOperation = 'source-over';
         drawNote(g, 0, 0, skin === 'chord' ? 40 : 46, col, skin === 'chord' ? 1 : 0, Math.sin(s.rot) * 0.25);
+      } else if (skin === 'gem' || skin === 'shard') {
+        // 結晶の弾（魔法少女）。進む向きへ先をとがらせ、後ろへ光の尾を引く。
+        const col = s.kind === 'tarako' ? p.char.fx.shot2Color : p.char.fx.shot1Color;
+        g.rotate(Math.atan2(s.vy, s.vx));
+        g.globalCompositeOperation = 'lighter';
+        const grad = g.createRadialGradient(0, 0, 2, 0, 0, 30);
+        grad.addColorStop(0, 'rgba(255,255,255,0.9)'); grad.addColorStop(0.45, `${col}99`); grad.addColorStop(1, `${col}00`);
+        g.fillStyle = grad; g.beginPath(); g.arc(0, 0, 30, 0, Math.PI * 2); g.fill();
+        g.fillStyle = `${col}77`; g.beginPath(); g.moveTo(-8, -6); g.lineTo(-66, 0); g.lineTo(-8, 6); g.closePath(); g.fill();
+        g.globalCompositeOperation = 'source-over';
+        drawGem(g, 0, 0, skin === 'shard' ? 36 : 46, col, Math.PI / 2);
       } else if (s.kind === 'tarako') {
         g.rotate(Math.atan2(s.vy, s.vx));
         g.fillStyle = '#ff8fb0'; g.beginPath(); g.ellipse(0, 0, 20, 11, 0, 0, Math.PI * 2); g.fill();
