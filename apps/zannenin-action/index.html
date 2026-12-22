@@ -13,7 +13,7 @@
   <meta property="og:title" content="残念院さんアクション（仮）" />
   <meta property="og:description" content="残念院さんが主役の横スクロールアクション。ブラウザでそのまま遊べる、開発中の試作。" />
   <meta property="og:url" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/" />
-  <meta property="og:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.7.3" />
+  <meta property="og:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.7.4" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:type" content="image/jpeg" />
@@ -21,7 +21,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="残念院さんアクション（仮）" />
   <meta name="twitter:description" content="残念院さんが主役の横スクロールアクション。ブラウザでそのまま遊べる、開発中の試作。" />
-  <meta name="twitter:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.7.3" />
+  <meta name="twitter:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.7.4" />
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="css/game.css" />
   <link rel="stylesheet" href="css/editor.css" />
@@ -33,7 +33,7 @@
   </div>
   <div id="touch" hidden>
     <div class="pad">
-      <div class="stick" role="group" aria-label="移動スティック"><div class="knob"></div></div>
+      <div class="stick" role="group" aria-label="移動スティック"><div class="knob"></div><div class="arms" aria-hidden="true"><i class="au">▲</i><i class="ar">▶</i><i class="ad">▼</i><i class="al">◀</i></div></div>
     </div>
     <div class="btns">
       <button data-act="ultimate" class="b-ult">超</button>
@@ -42,6 +42,11 @@
       <button data-act="dash" class="b-dash">避</button>
       <button data-act="attack" class="b-atk">攻</button>
       <button data-act="jump" class="b-jump">跳</button>
+    </div>
+    <!-- メニューの間は、動作のボタンの代わりに「決定」「戻る」だけを出す（src/input.js の setContext） -->
+    <div class="mbtns">
+      <button data-act="cancel" class="b-cancel">戻る</button>
+      <button data-act="ok" class="b-ok">決定</button>
     </div>
     <button type="button" class="b-fs" aria-label="全画面">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

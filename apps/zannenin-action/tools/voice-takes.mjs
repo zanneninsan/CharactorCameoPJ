@@ -37,16 +37,20 @@ function measure(file) {
   const dur = dm ? Number(dm[1]) * 3600 + Number(dm[2]) * 60 + Number(dm[3]) : null;
   const starts = [...e.matchAll(/silence_start: (-?[\d.]+)/g)].map((m) => Number(m[1]));
   const ends = [...e.matchAll(/silence_end: (-?[\d.]+) \| silence_duration: ([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  // 実際に音として読めた長さ。mp3 は、ファイルに書かれた長さ（Duration）が、読める音より 0.05 秒ほど長いことがある。
+  // 終わりの無音かどうかは、こちらで見る（Duration で見ると、終わりの無音が「途中の無音」に数えられてしまう）。
+  const tm = [...e.matchAll(/time=(\d+):(\d+):([\d.]+)/g)].pop();
+  const end = tm ? Number(tm[1]) * 3600 + Number(tm[2]) * 60 + Number(tm[3]) : dur;
   // 頭の無音（0秒から始まる無音）、終わりの無音（終わりまで続く無音）、その間でいちばん長い無音
   let head = 0, tail = 0, mid = 0;
   starts.forEach((s, i) => {
     const en = ends[i];
     if (s <= 0.02 && en) head = en[1];
-    else if (!en || (dur != null && en[0] >= dur - 0.03)) tail = dur != null ? Math.max(0, dur - s) : 0;
+    else if (!en || (end != null && en[0] >= end - 0.03)) tail = end != null ? Math.max(0, end - s) : 0;
     else mid = Math.max(mid, en[1]);
   });
   const r2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
-  return { dur: r2(dur), head: r2(head), tail: r2(tail), mid: r2(mid), voiced: r2(dur != null ? dur - head - tail : null), max: num(/max_volume: (-?[\d.]+) dB/), mean: num(/mean_volume: (-?[\d.]+) dB/) };
+  return { dur: r2(dur), head: r2(head), tail: r2(tail), mid: r2(mid), voiced: r2(end != null ? end - head - tail : null), max: num(/max_volume: (-?[\d.]+) dB/), mean: num(/mean_volume: (-?[\d.]+) dB/) };
 }
 
 async function transcribe(files) {
