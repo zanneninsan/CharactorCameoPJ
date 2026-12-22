@@ -18,6 +18,7 @@ import { createDanmaku, danmakuOpt } from './danmaku.js';
 import { currentChar, charText } from './characters.js';
 import { mouseOpt, MOUSE_CAPABLE } from './input.js';
 import { say, voiceOpt } from './voice.js';
+import { uiIdle } from './idle.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
 const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
@@ -1335,7 +1336,10 @@ function mouseSignText(s) {
   return s.replace(/\b(Z|X|C|V|B)\b/g, (m) => MOUSE_KEYS[m]).replace(/←→/g, 'A D').replace(/↑/g, 'W').replace(/↓/g, 'S');
 }
 export function drawControls(g, x, y) {
+  // しばらく操作が無いと、案内は消える（スクリーンショット用。src/idle.js）
+  if (uiIdle.alpha <= 0) return;
   g.save();
+  g.globalAlpha *= uiIdle.alpha;
   const MOUSE_UI = mouseOpt.on;
   const items = TOUCH_UI
     ? [['移動', ['スティック']], ['しゃがみ', ['真下']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['弾']], ['ダッシュ', ['避']], ['必殺', ['必']], ['奥義', ['超']], ['ポーズ', ['Ⅱ']]]

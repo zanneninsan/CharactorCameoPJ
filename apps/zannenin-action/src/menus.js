@@ -18,6 +18,7 @@ import { mouseOpt, MOUSE_CAPABLE } from './input.js';
 import { playerScale, idleFrame } from './player.js';
 import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, charById } from './characters.js';
 import { say, voiceOpt } from './voice.js';
+import { uiIdle } from './idle.js';
 
 export const GAME_TITLE = '残念院さんアクション';
 
@@ -194,7 +195,8 @@ export function createTitleScene(app) {
         g.font = `700 15px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(goal, px + 108, py + 52, pw - 124);
         g.restore();
       }
-      g.fillStyle = 'rgba(21,18,23,0.7)'; g.fillRect(0, H - 108, W, 108);
+      // 下の帯とキーの案内は、しばらく操作が無いと消える（スクリーンショット用。src/idle.js）
+      if (uiIdle.alpha > 0) { g.fillStyle = `rgba(21,18,23,${0.7 * uiIdle.alpha})`; g.fillRect(0, H - 108, W, 108); }
       drawControls(g, 60, H - 82);
       // 右上：バージョン番号（src/version.js）
       g.save();

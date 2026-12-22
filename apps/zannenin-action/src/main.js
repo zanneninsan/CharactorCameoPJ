@@ -13,6 +13,7 @@ import { createGameOverScene } from './gameover.js';
 import { decodeShare } from './userlevels.js';
 import { loadFonts, DISP } from './fonts.js';
 import { initUpdate, bootCheck, gameStarted } from './update.js';
+import { uiIdle } from './idle.js';
 
 const canvas = document.getElementById('game');
 const ui = document.getElementById('ui');
@@ -89,6 +90,20 @@ window.addEventListener('pointerdown', unlock);
 window.addEventListener('keydown', unlock);
 
 input.init();
+uiIdle.init();
+// 操作UIの自動かくし（src/idle.js）。遊んでいる最中（ポーズ中は別）と、ステージエディタでは隠さない。
+function stepIdle(dt) {
+  const w = app.sceneName === 'play' && app.scene ? app.scene.world : null;
+  const eligible = app.sceneName !== 'editor' && !(w && !w.paused);
+  // キーとタッチ・マウスは uiIdle が自分で見ている（スクリーンショットのキー操作を数えないため）。ここでは、ゲームパッドだけを見る。
+  let active = false;
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const gp of pads) {
+    if (!gp) continue;
+    if (gp.buttons.some((b) => b && b.pressed) || gp.axes.some((v) => Math.abs(v) > 0.35)) { active = true; break; }
+  }
+  uiIdle.update(dt, eligible, active);
+}
 
 // 全画面ボタン（タッチ端末）。全画面にしたあと、できる端末では横向きに固定する。
 // 全画面にできない端末（iPhone の Safari など）ではボタンを出さない。
@@ -174,6 +189,7 @@ function frame(now) {
   let n = 0;
   while (acc >= STEP && n < 4) {
     input.step();
+    stepIdle(STEP);
     try { app.scene.update(STEP); } catch (e) { console.error(e); }
     app.pointer.clicked = false; app.pointer.moved = false;
     acc -= STEP; n += 1;
@@ -187,7 +203,7 @@ function frame(now) {
 
 // 動作確認用：タブが裏にあって描画が止まっているときでも、指定ステップ数だけ進めて描く
 window.__tick = (n = 1) => {
-  for (let i = 0; i < n; i += 1) { input.step(); app.scene.update(STEP); app.pointer.clicked = false; app.pointer.moved = false; }
+  for (let i = 0; i < n; i += 1) { input.step(); stepIdle(STEP); app.scene.update(STEP); app.pointer.clicked = false; app.pointer.moved = false; }
   g.setTransform(app.renderScale, 0, 0, app.renderScale, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   app.scene.draw(g);

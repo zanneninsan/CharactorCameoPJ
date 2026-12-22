@@ -38,6 +38,21 @@ function caption(canvas, text, a, low) {
   g.restore();
 }
 
+// 台詞の字幕（声が鳴っている間、画面の下の中央に出す）。a は濃さ 0〜1。
+function subtitle(canvas, text, a) {
+  const g = canvas.getContext('2d'), k = canvas.width / 1280;
+  g.save(); g.setTransform(k, 0, 0, k, 0, 0); g.globalAlpha = Math.max(0, Math.min(1, a)); g.globalCompositeOperation = 'source-over';
+  const line = `「${text}」`;
+  g.font = `800 38px ${DISP}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const w = g.measureText(line).width, x = 640, y = 598;
+  const grad = g.createLinearGradient(x - w / 2 - 150, 0, x + w / 2 + 150, 0);
+  grad.addColorStop(0, 'rgba(10,6,20,0)'); grad.addColorStop(0.2, 'rgba(10,6,20,0.82)'); grad.addColorStop(0.8, 'rgba(10,6,20,0.82)'); grad.addColorStop(1, 'rgba(10,6,20,0)');
+  g.fillStyle = grad; g.fillRect(x - w / 2 - 150, y - 31, w + 300, 62);
+  g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#1a0f2a'; g.strokeText(line, x, y);
+  g.fillStyle = '#ffffff'; g.fillText(line, x, y);
+  g.restore();
+}
+
 // 自動で遊ぶ。mode 'run'：右へ進みながら戦う。'fight'：いちばん近い敵へ寄って戦う（ボス・生き残り戦）。
 // o.sp：必殺技を出す時刻（秒。1回だけ）、o.spUp：↑を入れて出す（別の技になる）、o.ult：奥義を出す時刻（秒）。指定が無ければ出さない。
 function makeBot(mode = 'run', o = {}) {
@@ -46,11 +61,13 @@ function makeBot(mode = 'run', o = {}) {
   const down = new Set();
   const set = (k, v) => { if (v && !down.has(k)) { kd(k); down.add(k); } else if (!v && down.has(k)) { ku(k); down.delete(k); } };
   let i = 0, wallT = 0, gT = 0, gPhase = 0, gRel = 0;
+  const waitN = o.wait != null ? Math.round(o.wait * 60) : 0; // wait：はじめのこの秒数は、何もしない（攻めを受ける場面）
   return {
     step() {
       const w = world();
       if (!w || window.__app.sceneName !== 'play') { for (const k of [...down]) set(k, false); return; }
       const p = w.player;
+      if (i < waitN) { for (const k of [...down]) set(k, false); i += 1; return; }
       // bannerMax：ボスの「警告」の帯を、この秒数までに縮める（帯が長いと、技のカットインと重なるため）
       if (o.bannerMax != null && w.bossBanner > o.bannerMax) w.bossBanner = o.bannerMax;
       let near = null, nd = 1e9;
@@ -72,6 +89,7 @@ function makeBot(mode = 'run', o = {}) {
       const sp = spAt >= 0 && i >= spAt && !spDone && !!near && Math.abs(dx) < 500 && p.gauge >= 100;
       if (sp && spG == null) spG = p.gauge;
       set('ArrowUp', sp && !!o.spUp);
+      set('ArrowDown', sp && !!o.spDown && !o.spUp); // ↓＋必殺（お茶の時間）
       set('KeyV', sp && i % 12 < 3);
       set('KeyB', ultAt >= 0 && i >= ultAt && !!near && p.gauge >= 300 && i % 20 < 3);
       const tx = Math.floor((p.x + p.facing * 50) / 64), ty = Math.floor((p.y + 10) / 64);
@@ -84,7 +102,7 @@ function makeBot(mode = 'run', o = {}) {
         else { gT = 0; if (gPhase === 0 && p.vy >= -40) { gPhase = 1; gRel = 3; } if (gRel > 0) { gRel -= 1; z = false; } else z = true; }
         set('KeyZ', z);
       } else set('KeyZ', (hole || (mode === 'run' && p.hitWall !== 0 && wallT <= 12) || (!p.onGround && p.vy < 0) || above) && i % 40 < 30);
-      set('ShiftLeft', mode === 'run' && !fight && !shoot && !o.glide && i % 97 === 0);
+      set('ShiftLeft', mode === 'run' && !fight && !shoot && !o.glide && !o.noDash && i % 97 === 0);
       i += 1;
     },
     release() { for (const k of [...down]) ku(k); down.clear(); },
@@ -95,6 +113,11 @@ function makeBot(mode = 'run', o = {}) {
 // 2026-12-22 追加：still（扉・締めの1枚絵。drawStill を参照）、chars（キャラを選ぶ画面）、special（スペシャルステージ）、
 // ranged（弾を主に使う）、glide（跳んで、ふわり降下を見せる）、noIntro（話の題の帯を出さない）、bannerMax（ボスの警告の帯を縮める秒数）。キャラの紹介用の中身は tools/trailer-mahou.js。
 // sp / spUp / ult：必殺技・奥義を出す時刻（makeBot を参照）。カットインが続くと見づらいので、出すクリップをしぼってある。
+// 2026-12-22 追加（声の入ったムービー用。中身は tools/trailer-voice.js）：
+//   voice：[{ at, name }]。その場面の at 秒に、声を鳴らす（話の始まりの声は、場面の準備の間に鳴るので控えに入らない。扉・締めの1枚絵でも使える）
+//   spDown（↓＋必殺＝お茶の時間）、wait（はじめのこの秒数は自動操作を止める）、hp（始めの体力。最大に対する割合）、lives（残機）、
+//   items（[{ type, dx, at }]。at 秒に、自機の dx 先へアイテムを落とす）、goal（ゴールの何マス手前から始めるか）、gameover（ゲームオーバーの画面）、
+//   hits（[{ at, frac }]。at 秒に、自機へ最大体力の frac ぶんの傷を入れる）、bossHp（ボスの体力。最大に対する割合）、noDash（ダッシュしない）、noFoes（敵を出さない）。
 const PLAN = [
   { title: true, sec: 3 },
   { stage: 's1', sec: 7, sp: 4.2 },
@@ -198,6 +221,7 @@ let rec = null; // 撮っている間の状態
 
 // 撮り始める。name：できあがるファイルの名前（英数字）。plan：撮る中身。opt.fps（既定30。60 を割り切れる整数だけ）、opt.scale（1280×720 の何倍で描くか。既定1.5）。
 // opt.sfx：false で、効果音を控えない（既定は控える。2026-12-22 ユーザー指定：ムービーには効果音も入れる）。
+// opt.subs：{ 声の名前: 台詞 }。渡すと、声が鳴っている間、台詞の字幕を出す。opt.voiceDur：{ 声の名前: 長さ（秒） }。opt.splitVoice：声だけを <名前>-voice.wav に分ける。
 window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   if (rec) throw new Error('すでに撮っている');
   const app = window.__app, canvas = document.getElementById('game');
@@ -253,11 +277,41 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   st.file = r0.body.file;
   // いま動かしている自動操作。押したままのキーを、失敗して終わるときにも離せるように覚えておく。
   let curBot = null;
-  function* run(sec, bot, cap) {
+  // その場面で鳴らす声（c.voice）と、落とすアイテム（c.items）を、時刻が来たら出す。i：その場面が始まってからの進行の回数。
+  const cues = (c, i) => {
+    for (const v of c.voice || []) if (Math.round(v.at * 60) === i) {
+      seOn = true;
+      try { app.audio.voice(v.name, { pri: v.pri == null ? 3 : v.pri }); } finally { seOn = false; }
+    }
+    const w = world();
+    if (!w || app.sceneName !== 'play') return;
+    for (const it of c.items || []) if (Math.round(it.at * 60) === i) w.spawnItem(it.type, w.player.x + it.dx, w.player.y - 330, 0, 0);
+    // hits：その時刻に、自機へ傷を入れる（frac：最大体力に対する割合。声と効果音は、ふだんの被弾と同じに鳴る）
+    for (const h of c.hits || []) if (Math.round(h.at * 60) === i) {
+      const p = w.player;
+      seOn = true;
+      try { p.inv = 0; p.damage(Math.ceil(p.maxHp * h.frac), p.x + p.facing * 80); } finally { seOn = false; }
+    }
+  };
+  // 字幕：いま鳴っている声（控えの中で、いちばん新しく始まった声）の台詞を出す。声の長さ＋0.3秒で消える。
+  // 出だしは SUB_LAG 秒だけ遅らせる（鳴ってすぐ別の声に切られた掛け声の字幕が、一瞬だけ出るのを防ぐ）。
+  const SUB_LAG = 0.2;
+  const subs = opt.subs || null, durs = opt.voiceDur || {};
+  const drawSub = () => {
+    if (!subs) return;
+    const now = ticks / 60;
+    let cur = null;
+    for (const e of se) if (e.voice && e.t <= now && (!cur || e.t >= cur.t)) cur = e;
+    if (!cur || !subs[cur.name]) return;
+    const age = now - cur.t, life = (durs[cur.name] || 1.2) + 0.3;
+    if (age >= SUB_LAG && age < life) subtitle(canvas, subs[cur.name], Math.min(1, (age - SUB_LAG) / 0.08 + 0.4, (life - age) / 0.2));
+  };
+  function* run(sec, bot, cap, c = {}) {
     const n = Math.round(sec * 60);
     curBot = bot;
     try {
       for (let i = 0; i < n; i += 1) {
+        cues(c, i);
         if (bot) bot.step();
         seOn = true;
         try { window.__tick(1); } finally { seOn = false; }
@@ -265,6 +319,7 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
         if (i % every === every - 1) {
           // 見出しは、はじめの0.3秒で出て、2.4秒から消える
           if (cap && i < 168) caption(canvas, cap, Math.min(i / 18, (168 - i) / 24), !!bot);
+          drawSub();
           shot(canvas); st.frames += 1;
         }
         yield;
@@ -280,8 +335,9 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   function* runStill(c) {
     const n = Math.round(c.sec * 60);
     for (let i = 0; i < n; i += 1) {
-      if (i % every === every - 1) { drawStill(canvas, c.still, i / 60, c.sec, imgs); shot(canvas); st.frames += 1; }
+      cues(c, i);
       ticks += 1;
+      if (i % every === every - 1) { drawStill(canvas, c.still, i / 60, c.sec, imgs); drawSub(); shot(canvas); st.frames += 1; }
       yield;
     }
   }
@@ -291,9 +347,14 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
       const ch = CH.CHARACTERS.find((x) => x.id === (c.char || 'zannenin')) || CH.CHARACTERS[0];
       if (CH.currentChar(AS).id !== ch.id) CH.setChar(ch.id);
       if (c.still) { yield* runStill(c); continue; }
-      if (c.title) { app.go('title'); yield* run(c.sec, null, c.cap); continue; }
+      if (c.title) { app.go('title'); yield* run(c.sec, null, c.cap, c); continue; }
       // キャラを選ぶ画面（char のキャラにカーソルが合った状態で開く）
-      if (c.chars) { app.go('chars'); yield* run(c.sec, null, c.cap); continue; }
+      if (c.chars) { app.go('chars'); yield* run(c.sec, null, c.cap, c); continue; }
+      // ゲームオーバーの画面（数字は仮のもの。見出しの声を聞かせる）
+      if (c.gameover) {
+        app.go('gameover', { stats: { name: '', time: 0, kills: 0, coins: 0, maxCombo: 0, diff: SV.diff().id }, from: 'challenge', onExit: () => app.go('title'), retry: () => app.go('title') });
+        yield* run(c.sec, null, c.cap, c); continue;
+      }
       const back = () => app.go('title');
       if (c.special) {
         // スペシャルステージ（対バン）。at：始める列（書かなければ、相手の近く）
@@ -304,7 +365,7 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
         window.__tick(20);
         p.gauge = c.gauge != null ? c.gauge : (c.ult != null ? 300 : 200);
         if (c.skip) window.__tick(Math.round(c.skip * 60));
-        yield* run(c.sec, makeBot('fight', c), c.cap);
+        yield* run(c.sec, makeBot('fight', c), c.cap, c);
         st.log.push(['special', app.sceneName, Math.round(p.hp)]);
         continue;
       }
@@ -312,7 +373,7 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
         app.go('play', { level: L.survivalLevel(), from: 'survival', bgm: 'survival', onExit: back });
         window.__tick(2);
         const w = world(); w.survival.wave = 6; w.survival.wait = 0.4; w.player.gauge = c.ult != null ? 300 : 200;
-        yield* run(c.sec, makeBot('fight', c), c.cap);
+        yield* run(c.sec, makeBot('fight', c), c.cap, c);
         st.log.push(['survival', app.sceneName, Math.round(world() ? world().player.hp : -1)]);
         continue;
       }
@@ -322,10 +383,19 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
       if (c.noIntro) w.introT = 0; // 話の題の帯を出さない
       if (c.at != null) { p.x = c.at * 64 + 32; p.vx = 0; p.vy = 0; const s = w.safeSpot ? w.safeSpot(p.x, p.y) : null; if (s) { p.x = s.x; p.y = s.y; } w.camX = Math.max(0, p.x - 400); }
       if (c.boss && w.boss) { p.x = w.boss.x - 640; p.y = w.boss.y; p.vx = 0; p.vy = 0; w.camX = Math.max(0, p.x - 400); window.__tick(1); }
+      // goal：ゴールの手前（マス数）から始める
+      if (c.goal != null) {
+        const gp = w.props.find((q) => q.t === 'goal');
+        if (gp) { p.x = gp.x - c.goal * 64; p.y = gp.y; p.vx = 0; p.vy = 0; const s = w.safeSpot ? w.safeSpot(p.x, p.y) : null; if (s) { p.x = s.x; p.y = s.y; } w.camX = Math.max(0, p.x - 400); window.__tick(1); }
+      }
       p.gauge = c.gauge != null ? c.gauge : (c.ult != null ? 300 : 200);
+      if (c.hp != null) p.hp = Math.max(1, Math.round(p.maxHp * c.hp));
+      if (c.lives != null) w.lives = c.lives;
+      if (c.noFoes) w.enemies.length = 0; // 敵を出さない（敵が落とすアイテムで、声の順が変わらないように）
+      if (c.bossHp != null && w.boss) w.boss.hp = Math.max(1, Math.round(w.boss.maxHp * c.bossHp));
       if (c.skip) window.__tick(Math.round(c.skip * 60));
-      yield* run(c.sec, makeBot(c.boss ? 'fight' : 'run', c), c.cap);
-      st.log.push([c.stage || 'daily', app.sceneName, Math.round(p.hp)]);
+      yield* run(c.sec, makeBot(c.boss ? 'fight' : 'run', c), c.cap, c);
+      st.log.push([c.stage || 'daily', app.sceneName, Math.round(p.hp), w.lives]);
     }
   }
   // 控えた効果音を1本の音にして、受け口へ送る（<名前>-se.wav）。長さは動画と同じ。
@@ -333,9 +403,21 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
     if (!wantSe) return { skipped: true };
     const sec = st.frames / fps;
     if (!se.length || sec <= 0) return { events: se.length };
-    const wav = toWav(await app.audio.renderSfx(se, sec));
+    // opt.splitVoice：声だけを別の音（<名前>-voice.wav）にする（曲と混ぜるとき、声に合わせて曲を下げられるように）
+    // 鳴ってから SUB_LAG 秒たたずに別の声に切られた声は、外す（音にすると、頭の一瞬だけが残って耳ざわりなので）
+    const allVo = se.filter((e) => e.voice).sort((a, b) => a.t - b.t);
+    const vo = opt.splitVoice ? allVo.filter((e, i) => !(allVo[i + 1] && allVo[i + 1].t - e.t < SUB_LAG)) : [];
+    const fxList = opt.splitVoice ? se.filter((e) => !e.voice) : se;
+    const wav = toWav(await app.audio.renderSfx(fxList, sec));
     const r = post(`/audio`, wav.bytes, 'audio/wav');
-    return { events: se.length, seconds: sec, peak: Math.round(wav.peak * 1000) / 1000, ok: r.ok, ...r.body };
+    const out = { events: fxList.length, seconds: sec, peak: Math.round(wav.peak * 1000) / 1000, ok: r.ok, ...r.body };
+    if (vo.length) {
+      const vw = toWav(await app.audio.renderSfx(vo, sec));
+      const r2 = post(`/audio?kind=voice`, vw.bytes, 'audio/wav');
+      out.voice = { events: vo.length, peak: Math.round(vw.peak * 1000) / 1000, ok: r2.ok, ...r2.body, list: vo.map((e) => [e.t, e.name]) };
+      out.ok = out.ok && r2.ok;
+    }
+    return out;
   };
   const finish = () => {
     // 効果音を、ふだんどおり鳴る状態へ戻す
