@@ -83,6 +83,14 @@ export function createFx() {
         this.add({ kind: 'note', x, y, vx: dir * Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.45 + Math.random() * 0.2, size: 34 + Math.random() * 16, color: i % 2 ? color2 : (color || GOLD), variant: i % 3, rot: (Math.random() - 0.5) * 0.6 });
       }
     },
+    // 結晶（ひし形）を散らす（字の代わりの飾り）。dir は前の向き。
+    gems(x, y, n = 5, color = '#bfe4ff', dir = 1, color2 = '#ffffff') {
+      for (let i = 0; i < n; i += 1) {
+        const a = -0.9 + (i / Math.max(1, n - 1)) * 1.8 + (Math.random() - 0.5) * 0.3;
+        const v = 260 + Math.random() * 240;
+        this.add({ kind: 'gem', x, y, vx: dir * Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.42 + Math.random() * 0.2, size: 26 + Math.random() * 16, color: i % 2 ? color2 : color, rot: (Math.random() - 0.5) * 1.2, spin: (Math.random() - 0.5) * 6 });
+      }
+    },
     ghost(sheet, frame, x, y, scale, flip, color = 'rgba(255,216,74,0.55)') {
       this.add({ kind: 'ghost', sheet, frame, x, y, scale, flip, life: 0.22, color });
     },
@@ -212,6 +220,7 @@ export function createFx() {
           }
           case 'kanji': drawKanji(g, e, k); break;
           case 'note': drawNote(g, e.x, e.y, e.size * (1 + k * 0.25), e.color, e.variant, e.rot, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9); break;
+          case 'gem': drawGem(g, e.x, e.y, e.size * (1 + k * 0.2), e.color, e.rot + (e.spin || 0) * e.t, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9); break;
           case 'ghost': {
             g.globalCompositeOperation = 'lighter';
             drawFrame(g, e.sheet, e.frame, e.x, e.y, e.scale, e.flip, (1 - k) * 0.45);
@@ -336,6 +345,25 @@ export function drawNote(g, x, y, size, color, variant = 0, rot = 0, alpha = 1) 
   // 上半分に白い照り
   g.globalAlpha *= 0.55; g.fillStyle = '#fff';
   g.save(); g.clip(); g.fillRect(-6 * u, -6 * u, 12 * u, 6.5 * u); g.restore();
+  g.restore();
+}
+
+// ひし形の結晶（魔法少女の弾・飾り）。size は縦の長さ。
+export function drawGem(g, x, y, size, color, rot = 0, alpha = 1) {
+  const h = size / 2, w = size * 0.3;
+  g.save();
+  g.translate(x, y); g.rotate(rot); g.globalAlpha *= Math.max(0, Math.min(1, alpha));
+  g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(0, -h); g.lineTo(w, -h * 0.2); g.lineTo(0, h); g.lineTo(-w, -h * 0.2); g.closePath();
+  g.lineWidth = Math.max(2, size * 0.09); g.strokeStyle = '#1a2233'; g.stroke();
+  g.shadowColor = color; g.shadowBlur = size * 0.4;
+  g.fillStyle = color; g.fill();
+  g.shadowBlur = 0;
+  // 面取り：左の上の面を白く、右の下の面を少し暗く
+  g.globalAlpha *= 0.75; g.fillStyle = '#fff';
+  g.beginPath(); g.moveTo(0, -h); g.lineTo(0, -h * 0.2); g.lineTo(-w, -h * 0.2); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(60,90,140,0.35)';
+  g.beginPath(); g.moveTo(0, -h * 0.2); g.lineTo(w, -h * 0.2); g.lineTo(0, h); g.closePath(); g.fill();
   g.restore();
 }
 

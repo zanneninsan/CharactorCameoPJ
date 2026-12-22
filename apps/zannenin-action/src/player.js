@@ -7,6 +7,8 @@ import { BODY } from './fonts.js';
 import { currentChar, charStats, BASE_STAND_H } from './characters.js';
 
 const RUN = 380, ACC_G = 4200, ACC_A = 2600, ACC_SLIP = 640, GRAV = 2700, JUMP = 930, DJUMP = 820, MAXFALL = 1300;
+// ふわり降下でブレーキが掛かる強さ（落下の加速より強く、すぐ遅くなる）
+const GLIDE_BRAKE = 6400;
 export const GAUGE_MAX = 300;
 // 走りの1周期（2歩）で進む距離(px)と、走り始めに入るコマ番号。
 let RUN_CYCLE = 200, RUN_START = 1;
@@ -45,6 +47,7 @@ const MOVES = {
       fx.ring(p.x + p.facing * 120 * p.fk, p.y - 100 * p.k, tint(p, { r1: 170 * p.fk, width: 16 }));
       // 強い一撃の飾り。字を持つキャラは字、持たないキャラは音符を散らす。
       if (p.char.fx.heavy) fx.kanji(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, p.char.fx.heavy, { size: 120, life: 0.45 });
+      else if (p.char.fx.motif === 'gem') fx.gems(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 7, p.char.fx.shot1Color, p.facing);
       else fx.notes(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 6, p.char.color, p.facing);
       fx.shake(8, 0.2);
     } },
@@ -195,7 +198,7 @@ export function createPlayer(world, x, y) {
     world.say(kind === 'beam' ? 'special' : kind, kind === 'ultimate' ? 9 : 4);
     // カットインの絵・技名・帯の位置はキャラごと（characters.js）。動画への差し替え（cutins.json）は、キャラごとの名前で引く。
     const ci = C.cutin[kind] || {};
-    const cut = (o) => world.cutin.play({ title: ci.title, sub: ci.sub, bandY: ci.bandY, ...o });
+    const cut = (o) => world.cutin.play({ title: ci.title, sub: ci.sub, bandY: ci.bandY, fullY: ci.fullY, ...o });
     if (kind === 'ultimate') world.shout(C.fx.shout);
     if (kind === 'beam') { a.sfx('special_start'); cut({ kind: 'band', image: `${C.key}cutin-special`, videoKey: `${C.key}special` }); }
     if (kind === 'pillar') { a.sfx('special_start'); cut({ kind: 'band', image: `${C.key}cutin-pillar`, alt: `${C.key}cutin-special`, videoKey: `${C.key}pillar` }); }
@@ -237,7 +240,8 @@ export function createPlayer(world, x, y) {
         // 光線に乗って流れる飾り。字を持つキャラは字、'notes' のキャラは音符。
         const fxX = p.x + p.facing * (120 + Math.random() * 300), fxY = by + (Math.random() - 0.5) * 50;
         const step = Math.floor(t / 0.07);
-        if (C.fx.beam === 'notes') fx.add({ kind: 'note', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, life: 0.4, size: 52, color: step % 2 ? C.fx.shot2Color : C.fx.shot1Color, variant: step % 3, rot: (Math.random() - 0.5) * 0.5 });
+        if (C.fx.beam === 'gems') fx.add({ kind: 'gem', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, life: 0.4, size: 44, color: step % 2 ? '#ffffff' : C.fx.shot1Color, rot: Math.PI / 2 + (Math.random() - 0.5) * 0.5, spin: 0 });
+        else if (C.fx.beam === 'notes') fx.add({ kind: 'note', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, life: 0.4, size: 52, color: step % 2 ? C.fx.shot2Color : C.fx.shot1Color, variant: step % 3, rot: (Math.random() - 0.5) * 0.5 });
         else fx.add({ kind: 'kanji', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, ch: C.fx.beam[step % C.fx.beam.length], life: 0.4, size: 70, color: '#ffd84a', grow: 0.2 });
       }
       if (t >= 0.95) { p.spec = null; p.inv = 0.3; setState(p.onGround ? 'idle' : 'fall'); }
@@ -419,6 +423,16 @@ export function createPlayer(world, x, y) {
 
     // --- 重力と移動 ---
     if (!(p.move && p.move.fixed)) p.vy = Math.min(MAXFALL, p.vy + GRAV * dt);
+    // ふわり降下（stats.glide を持つキャラだけ）：落ちている間、ジャンプを押しっぱなしにすると、落ちる速さが glide までに抑えられる。
+    // 技・ダッシュの最中と、すり抜け床を降りている間は効かない。
+    const wasGlide = p.glide;
+    p.glide = !!(S.glide && !p.onGround && !p.move && p.state !== 'dash' && p.dropT <= 0 && input.down('jump') && p.vy > S.glide * 0.6);
+    if (p.glide) {
+      p.vy = Math.max(S.glide, p.vy - GLIDE_BRAKE * dt);
+      if (!wasGlide) { audio.sfx('doublejump', { vol: 0.35 }); fx.ring(p.x, p.y - 40 * K, tint(p, { r1: 60, life: 0.22, width: 4 })); }
+      p.glideFx = (p.glideFx || 0) - dt;
+      if (p.glideFx <= 0) { p.glideFx = 0.09; fx.spark(p.x + (Math.random() - 0.5) * 70 * K, p.y - (20 + Math.random() * 60) * K, C.fx.shot1Color, 1, 90); }
+    }
     world.moveBody(p, dt);
     if (!wasGround && p.onGround) {
       p.squash = 0.84;
@@ -445,7 +459,8 @@ export function createPlayer(world, x, y) {
         const am = p.shotAim;
         const sx = (!am ? 1 : am.diag ? 0.8 : 0.25) * K, sy = (!am ? 0 : am.y * (am.diag ? 44 : 78)) * K;
         // 弾の出る高さ（足もとから）。しゃがみ撃ちは、ひざのあたり。
-        const hT = (mv.crouch ? 50 : 104) * K, hN = (mv.crouch ? 54 : 124) * K;
+        const sh = C.shotH || {};
+        const hT = (mv.crouch ? 50 : sh.tarako || 104) * K, hN = (mv.crouch ? 54 : sh.nen || 124) * K;
         if (mv.fire === 'tarako') { if (Math.random() < 0.25 && C.fx.shot2 === 'tarako') world.say('tarako', 1); p.ammo -= 1; world.firePlayerShot('tarako', p.x + p.facing * 60 * sx, p.y - hT + sy, p.facing, p.shotAim); audio.sfx('tarako'); }
         else { world.firePlayerShot('nen', p.x + p.facing * 70 * sx, p.y - hN + sy, p.facing, p.shotAim); audio.sfx('shot'); }
       }

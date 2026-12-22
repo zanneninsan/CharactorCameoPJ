@@ -1,0 +1,13 @@
+mahou-p-move	SETTEI imagegen/p-move-a/image.png
+mahou-p-run	SETTEI imagegen/p-run-c/image.png
+mahou-p-attack	SETTEI imagegen/p-attack-a/image.png
+mahou-p-attack2	SETTEI imagegen/p-attack2-a/image.png
+mahou-p-attack3	SETTEI imagegen/p-attack3-a/image.png
+mahou-p-special	SETTEI imagegen/p-special-a/image.png
+mahou-hud-face	SETTEI imagegen/hud-face-a/image.png
+mahou-cutin-special	SETTEI
+mahou-cutin-pillar	SETTEI
+mahou-cutin-tea	SETTEI
+mahou-cutin-ultimate	SETTEI
+mahou-result-clear	SETTEI
+mahou-result-over	SETTEI

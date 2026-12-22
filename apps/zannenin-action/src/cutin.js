@@ -87,7 +87,10 @@ export function createCutin(app) {
           const z = 1.12 - 0.1 * (t / d);
           const s = Math.max(W / img.width, H / img.height) * z;
           const dw = img.width * s, dh = img.height * s;
-          g.drawImage(img, (W - dw) / 2 + (1 - inK) * 80, (H - dh) / 2, dw, dh);
+          // fullY：絵のどの高さを画面の中央へ寄せるか（0〜1。書かなければ絵の中央）。絵が画面からはみ出す分までしか寄せない。
+          const lim = Math.max(0, (dh - H) / 2);
+          const oy = typeof o.fullY === 'number' ? Math.max(-lim, Math.min(lim, (0.5 - o.fullY) * dh)) : 0;
+          g.drawImage(img, (W - dw) / 2 + (1 - inK) * 80, (H - dh) / 2 + oy, dw, dh);
         } else {
           drawRays(g, W / 2, H / 2, t);
         }
