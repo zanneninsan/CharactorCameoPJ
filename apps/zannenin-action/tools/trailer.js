@@ -1,6 +1,8 @@
 // 紹介動画の撮影（ブラウザのコンソールから import して使う）。ゲーム本体からは読み込まない。
-// 自動操作で遊んだ画面を1コマずつ PNG にして、tools/frame-receiver.mjs（127.0.0.1:4899）へ送る。音は入らない（あとで ffmpeg で曲を付ける）。
-// 例: await import('/tools/trailer.js'); await trailerStart('trailer-a'); そのあと trailerStep() を、done が true になるまで繰り返す。
+// 自動操作で遊んだ画面を1コマずつ PNG にして、tools/frame-receiver.mjs（127.0.0.1:4899）へ送る。
+// 効果音は、撮っている間にゲームが鳴らそうとした音を動画の時刻つきで控え、撮り終わりに1本の音（<名前>-se.wav）へ組み立てて送る。
+// 動画そのものに音は入らない（あとで ffmpeg で、効果音と曲を付ける。手順は README の「紹介動画を撮る」）。
+// 例: await import('/tools/trailer.js'); await trailerStart('trailer-a'); そのあと await trailerStep() を、done が true になるまで繰り返す。
 // 画面の取り出しと送信は、待ちの入らない形（toDataURL と同期の送信）にしてある。タブが裏にあると、待ちの入る処理は1コマに1秒以上かかるため。
 // 撮っている間は、記録（レベル・金貨・図鑑など）を控えておき、終わったら元へ戻す。
 const REC = 'http://127.0.0.1:4899';
@@ -163,11 +165,30 @@ function shot(canvas) {
   x.send(u8);
   if (x.status !== 200) throw new Error(`frame: ${x.status} ${x.responseText}`);
 }
-function post(path) {
+// AudioBuffer を、16ビットの WAV にする（左右2チャンネル）。
+function toWav(buf) {
+  const n = buf.length, ch = Math.min(2, buf.numberOfChannels), rate = buf.sampleRate;
+  const out = new DataView(new ArrayBuffer(44 + n * ch * 2));
+  const str = (o, t) => { for (let i = 0; i < t.length; i += 1) out.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, 'RIFF'); out.setUint32(4, 36 + n * ch * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, ch, true); out.setUint32(24, rate, true);
+  out.setUint32(28, rate * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true);
+  str(36, 'data'); out.setUint32(40, n * ch * 2, true);
+  const d = []; for (let c = 0; c < ch; c += 1) d.push(buf.getChannelData(c));
+  let o = 44, peak = 0;
+  for (let i = 0; i < n; i += 1) for (let c = 0; c < ch; c += 1) {
+    const v = Math.max(-1, Math.min(1, d[c][i]));
+    if (Math.abs(v) > peak) peak = Math.abs(v);
+    out.setInt16(o, Math.round(v * 32767), true); o += 2;
+  }
+  return { bytes: new Uint8Array(out.buffer), peak };
+}
+function post(path, data, type) {
   const x = new XMLHttpRequest();
   x.open('POST', `${REC}${path}`, false);
+  if (type) x.setRequestHeader('Content-Type', type);
   // 受け口が動いていないと、送信が例外になる
-  try { x.send(); } catch (e) { return { ok: false, status: 0, body: { error: `受け口（${REC}）へつながらない。tools/frame-receiver.mjs を起動する。` } }; }
+  try { x.send(data); } catch (e) { return { ok: false, status: 0, body: { error: `受け口（${REC}）へつながらない。tools/frame-receiver.mjs を起動する。` } }; }
   let body = null;
   try { body = JSON.parse(x.responseText); } catch { body = { raw: x.responseText }; }
   return { ok: x.status === 200, status: x.status, body };
@@ -176,6 +197,7 @@ function post(path) {
 let rec = null; // 撮っている間の状態
 
 // 撮り始める。name：できあがるファイルの名前（英数字）。plan：撮る中身。opt.fps（既定30。60 を割り切れる整数だけ）、opt.scale（1280×720 の何倍で描くか。既定1.5）。
+// opt.sfx：false で、効果音を控えない（既定は控える。2026-12-22 ユーザー指定：ムービーには効果音も入れる）。
 window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   if (rec) throw new Error('すでに撮っている');
   const app = window.__app, canvas = document.getElementById('game');
@@ -220,6 +242,11 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   sessionStorage.setItem(BAK, JSON.stringify(bak));
   // opt.allSkills：技をすべて覚えた状態で撮る（撮り終わると、控えから元へ戻る）
   if (opt.allSkills) { const SM = await import('/src/save.js'); for (const sk of SM.SKILLS) SV.data.skills[sk.id] = sk.max; }
+  // 効果音の控え。ticks：動画に入った進行の回数（1回＝60分の1秒）。seOn：動画に入る進行の間だけ true（場面の準備で鳴る音は入れない）。
+  const se = [];
+  let ticks = 0, seOn = false;
+  const wantSe = opt.sfx !== false;
+  if (wantSe) app.audio.record(se, () => (seOn ? ticks / 60 : null));
   const freeze0 = window.__freeze;
   window.__freeze = true;
   canvas.width = Math.round(1280 * scale); canvas.height = Math.round(720 * scale); app.renderScale = canvas.width / 1280;
@@ -232,7 +259,9 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
     try {
       for (let i = 0; i < n; i += 1) {
         if (bot) bot.step();
-        window.__tick(1);
+        seOn = true;
+        try { window.__tick(1); } finally { seOn = false; }
+        ticks += 1;
         if (i % every === every - 1) {
           // 見出しは、はじめの0.3秒で出て、2.4秒から消える
           if (cap && i < 168) caption(canvas, cap, Math.min(i / 18, (168 - i) / 24), !!bot);
@@ -252,6 +281,7 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
     const n = Math.round(c.sec * 60);
     for (let i = 0; i < n; i += 1) {
       if (i % every === every - 1) { drawStill(canvas, c.still, i / 60, c.sec, imgs); shot(canvas); st.frames += 1; }
+      ticks += 1;
       yield;
     }
   }
@@ -298,7 +328,18 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
       st.log.push([c.stage || 'daily', app.sceneName, Math.round(p.hp)]);
     }
   }
+  // 控えた効果音を1本の音にして、受け口へ送る（<名前>-se.wav）。長さは動画と同じ。
+  const sendAudio = async () => {
+    if (!wantSe) return { skipped: true };
+    const sec = st.frames / fps;
+    if (!se.length || sec <= 0) return { events: se.length };
+    const wav = toWav(await app.audio.renderSfx(se, sec));
+    const r = post(`/audio`, wav.bytes, 'audio/wav');
+    return { events: se.length, seconds: sec, peak: Math.round(wav.peak * 1000) / 1000, ok: r.ok, ...r.body };
+  };
   const finish = () => {
+    // 効果音を、ふだんどおり鳴る状態へ戻す
+    app.audio.record(null);
     // 押したままのキーが残っていれば離す（途中で止まったとき）。記録を元へ戻し、画面の細かさも戻す
     if (curBot) { curBot.release(); curBot = null; }
     restore();
@@ -307,15 +348,16 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
     window.__freeze = freeze0; // 止めていた進行を、撮る前の状態へ戻す
     rec = null;
   };
-  rec = { it: script(), st, finish };
+  rec = { it: script(), st, finish, sendAudio };
   return st;
 };
 
 // 続きを撮る。budgetMs ミリ秒ぶん進めて、進み具合を返す。done が true になるまで、1回ずつ順に呼ぶ。
 // 1回が30秒を超えると、呼び出した道具の側で打ち切られて撮影が壊れるので、既定は24秒。
+// 最後の1回だけは、効果音を組み立てて送るのを待つので、Promise を返す（いつも await trailerStep() で呼べば良い）。
 window.trailerStep = (budgetMs = 24000) => {
   if (!rec) return JSON.stringify({ done: true, st: window.__trailer || null });
-  const { it, st, finish } = rec;
+  const { it, st, finish, sendAudio } = rec;
   // 送信の待ちの間に、次の呼び出しが割り込むことがある。重なったら何もしないで返す。
   if (rec.busy) return JSON.stringify({ done: false, busy: true, frames: st.frames });
   rec.busy = true;
@@ -323,10 +365,14 @@ window.trailerStep = (budgetMs = 24000) => {
   try {
     while (performance.now() - t0 < budgetMs) {
       if (it.next().done) {
-        const r1 = post('/end');
-        st.result = r1.body; st.state = r1.ok ? 'done' : 'error';
-        finish();
-        return JSON.stringify({ done: true, st });
+        // 撮り終わり。効果音を送ってから、動画を閉じる（busy のままにして、重ねて呼ばれても何もしない）
+        return (async () => {
+          try { st.audio = await sendAudio(); } catch (e) { st.audio = { ok: false, error: String((e && e.message) || e) }; }
+          const r1 = post('/end');
+          st.result = r1.body; st.state = r1.ok ? 'done' : 'error';
+          finish();
+          return JSON.stringify({ done: true, st });
+        })();
       }
     }
   } catch (e) {

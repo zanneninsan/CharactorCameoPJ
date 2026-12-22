@@ -33,7 +33,10 @@ const st = {
   player: null, // 再生中のBGMプレイヤー
   visHooked: false,
   hiddenSuspended: false,
+  rec: null, // 撮影用：効果音の記録先（audio.record を参照）
 };
+// 音量の初期値（撮影用の音の組み立ては、遊ぶ人の設定でなく、この値で行う）
+const DEFAULT_VOL = { master: 0.8, sfx: 0.8 };
 
 // ---------------------------------------------------------------------------
 // 小物
@@ -732,17 +735,36 @@ function playSfxBuffer(buf, vol, rate) {
   autoDisconnect(s, g); // バッファの末尾で自然に止まる
 }
 
+// 撮影用：鳴らそうとした効果音を、撮影の時計で控える（鳴らし方の決まりは sfx と同じ。同名の連打は間引く）。
+function recordSfx(name, opts) {
+  const r = st.rec;
+  const t = r.clock();
+  if (t == null) return; // 動画に入らない間（場面の準備中など）
+  if (!st.files.sfx.get(name) && !SFX[name]) return;
+  const last = r.last.get(name);
+  if (last !== undefined && t - last < SFX_GAP) return;
+  r.last.set(name, t);
+  const vol = clamp(finite(opts && opts.vol, 1), 0, 4);
+  const rate = clamp(finite(opts && opts.rate, 1), 0.25, 4);
+  if (vol <= 0) return;
+  r.list.push({ t: Math.round(t * 1000) / 1000, name, vol, rate });
+}
+
 // ---------------------------------------------------------------------------
 // ノード構成とタブの表示状態
 // ---------------------------------------------------------------------------
+function makeComp(ctx) {
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -14;
+  comp.knee.value = 10;
+  comp.ratio.value = 4;
+  comp.attack.value = 0.003;
+  comp.release.value = 0.2;
+  return comp;
+}
 function buildGraph() {
   const ctx = st.ctx;
-  st.comp = ctx.createDynamicsCompressor();
-  st.comp.threshold.value = -14;
-  st.comp.knee.value = 10;
-  st.comp.ratio.value = 4;
-  st.comp.attack.value = 0.003;
-  st.comp.release.value = 0.2;
+  st.comp = makeComp(ctx);
   st.master = ctx.createGain();
   st.sfxBus = ctx.createGain();
   st.bgmBus = ctx.createGain();
@@ -805,6 +827,8 @@ export const audio = {
   // 効果音。opts = { vol = 1, rate = 1 }。未知の名前・unlock 前は何もしない
   sfx(name, opts) {
     try {
+      // 撮影中は、鳴らさずに控えるだけ（撮影は実時間より遅く進むので、そのまま鳴らすと音がずれる）
+      if (st.rec) { recordSfx(name, opts); return; }
       const ctx = st.ctx;
       if (!ctx || ctx.state !== 'running') return;
       const file = st.files.sfx.get(name);
@@ -886,6 +910,55 @@ export const audio = {
     const entry = { url, buffer: null, loading: null };
     st.files[kind].set(name, entry);
     if (st.ctx && kind === 'sfx') loadFile(entry);
+  },
+
+  // 撮影用（tools/trailer.js）：効果音を鳴らさずに、list へ { t, name, vol, rate } を足していく。
+  // clock は動画の時刻（秒）を返す関数。null を返す間は控えない。list を渡さなければ、控えるのをやめて、ふだんどおり鳴らす。
+  record(list, clock) { st.rec = list ? { list, clock, last: new Map() } : null; },
+
+  // 撮影用：控えた効果音を、1本の音（左右2チャンネルの AudioBuffer）に組み立てる。seconds は全体の長さ。
+  // 本番と同じつなぎ（効果音のまとめ → 全体の音量 → コンプレッサー）で、実時間を待たずに作る。曲は入らない。
+  async renderSfx(events, seconds, sampleRate = 48000) {
+    const OAC = typeof window !== 'undefined' && (window.OfflineAudioContext || window.webkitOfflineAudioContext);
+    if (!OAC) throw new Error('OfflineAudioContext が無い');
+    const off = new OAC(2, Math.max(1, Math.ceil(seconds * sampleRate)), sampleRate);
+    // ファイルの効果音は、先に読んでおく（組み立ての途中では待てない）
+    const bufs = new Map();
+    for (const name of new Set(events.map((e) => e.name))) {
+      const f = st.files.sfx.get(name);
+      if (!f) continue;
+      let b = f.buffer;
+      if (!b) {
+        try { b = await off.decodeAudioData(await (await fetch(f.url)).arrayBuffer()); } catch (_) { b = null; }
+      }
+      if (b) bufs.set(name, b);
+    }
+    const bus = off.createGain();
+    bus.gain.value = DEFAULT_VOL.sfx * DEFAULT_VOL.master;
+    const comp = makeComp(off);
+    bus.connect(comp); comp.connect(off.destination);
+    // 合成の部品は st.ctx を使うので、並べる間だけ差し替える（途中で待たない）
+    const live = st.ctx, liveNoise = st.noiseBuf;
+    st.ctx = off; st.noiseBuf = null;
+    try {
+      for (const e of events) {
+        if (!(e.t >= 0) || e.t >= seconds) continue;
+        const g = off.createGain();
+        g.gain.value = e.vol;
+        g.connect(bus);
+        const b = bufs.get(e.name);
+        if (b) {
+          const src = off.createBufferSource();
+          src.buffer = b; src.playbackRate.value = e.rate;
+          src.connect(g); src.start(e.t);
+        } else if (SFX[e.name]) {
+          SFX[e.name](makeKit(g, e.t + 0.005, e.rate));
+        }
+      }
+    } finally {
+      st.ctx = live; st.noiseBuf = liveNoise;
+    }
+    return off.startRendering();
   },
 
   // 確認ページ用：名前の一覧

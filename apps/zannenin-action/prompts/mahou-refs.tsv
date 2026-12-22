@@ -11,3 +11,8 @@ mahou-cutin-tea	SETTEI
 mahou-cutin-ultimate	SETTEI
 mahou-result-clear	SETTEI
 mahou-result-over	SETTEI
+mahou-p-idle	SETTEI imagegen/mahou-p-move-d/image.png
+mahou-p-glide	SETTEI imagegen/mahou-p-move-d/image.png
+mahou-p-wand	SETTEI imagegen/mahou-p-special-c/image.png
+mahou-p-wand2	SETTEI imagegen/mahou-p-attack-c/image.png
+mahou-p-wand3	SETTEI imagegen/mahou-p-attack-c/image.png

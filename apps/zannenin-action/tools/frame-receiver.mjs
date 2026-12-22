@@ -3,6 +3,7 @@
 // 使い方: node tools/frame-receiver.mjs [出力フォルダ]   （既定は <リポジトリ>/outputs/zannenin-action-trailer）
 //   POST /start?name=<名前>&fps=30   撮り始める（<出力フォルダ>/<名前>.mp4 を作る。同じ名前があれば断る）
 //   POST /frame                      画面1枚（image/png）
+//   POST /audio                      効果音（audio/wav。<出力フォルダ>/<名前>-se.wav に置く。撮り終える前に1回だけ）
 //   POST /end                        撮り終える
 // このPCの中（127.0.0.1）からだけ受ける。送り元は、ゲームの確認用サーバー（既定 http://localhost:4821）に限る。
 import http from 'node:http';
@@ -16,6 +17,7 @@ const OUT = path.resolve(process.argv[2] || path.join(here, '..', '..', '..', 'o
 const PORT = Number(process.env.PORT) || 4899;
 const ORIGIN = process.env.TRAILER_ORIGIN || 'http://localhost:4821';
 const MAX_FRAME = 16 * 1024 * 1024;
+const MAX_AUDIO = 256 * 1024 * 1024;
 
 let job = null; // { ff, file, frames, err, exited, done }
 
@@ -89,13 +91,29 @@ const server = http.createServer(async (req, res) => {
       reply(res, 200, { ok: true, frames: j.frames });
       return;
     }
+    if (url.pathname === '/audio') {
+      if (!job) { reply(res, 409, { error: '撮り始めていない' }); return; }
+      const j = job;
+      const buf = await readBody(req, MAX_AUDIO);
+      // WAV の頭（RIFF … WAVE）を確かめる
+      if (buf.length < 44 || buf.toString('latin1', 0, 4) !== 'RIFF' || buf.toString('latin1', 8, 12) !== 'WAVE') { reply(res, 400, { error: 'wav ではない' }); return; }
+      const wav = j.file.replace(/\.mp4$/, '-se.wav');
+      // 上書きしない（同じ名前があれば、書く所で断る）
+      try { fs.writeFileSync(wav, buf, { flag: 'wx' }); } catch (e) {
+        if (e && e.code === 'EEXIST') { reply(res, 409, { error: '同じ名前のファイルがある', file: wav }); return; }
+        throw e;
+      }
+      j.audio = wav;
+      reply(res, 200, { ok: true, file: wav, size: buf.length });
+      return;
+    }
     if (url.pathname === '/end') {
       if (!job) { reply(res, 409, { error: '撮り始めていない' }); return; }
       const j = job; job = null;
       j.ff.stdin.end();
       const code = await j.done;
       const size = fs.existsSync(j.file) ? fs.statSync(j.file).size : 0;
-      reply(res, code === 0 ? 200 : 500, { ok: code === 0, file: j.file, frames: j.frames, size, err: j.err.slice(-400) });
+      reply(res, code === 0 ? 200 : 500, { ok: code === 0, file: j.file, frames: j.frames, size, audio: j.audio || null, err: j.err.slice(-400) });
       return;
     }
     reply(res, 404, { error: 'not found' });

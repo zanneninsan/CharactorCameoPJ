@@ -41,12 +41,14 @@ const DATA = {
 
 // 自機1体ぶんの絵の名前（どのキャラも同じ名前・同じコマの並びで持つ）
 const CHAR_SHEETS = ['p-run', 'p-move', 'p-attack', 'p-attack2', 'p-attack3', 'p-special'];
+// 追加の動きの絵（持っているキャラだけ。characters.js の sheets に名前を書く。main.js が charSheets へ写す）。
+// 例：'p-idle'（待機）、'p-glide'（ふわり降下）。コマ数と並びは絵ごとに自由で、JSON の n と cols から読む。
 const CHAR_IMAGES = ['hud-face', 'cutin-special', 'cutin-pillar', 'cutin-tea', 'cutin-ultimate', 'result-clear'];
 // 持っているキャラだけが読む絵（characters.js の stills に名前を書く。main.js が charExtra へ写す）。
 // 例：'result-over'（ゲームオーバーの画面の絵）。無いキャラは、ゲームの側で代わりの見せ方をする。
 
 // 絵を差し替えたら、この文字を変える（ブラウザに古い絵が残らないようにするため）
-const ASSET_VER = '20261222e';
+const ASSET_VER = '20261222f';
 
 function loadImageOnce(url) {
   return new Promise((resolve) => {
@@ -80,9 +82,11 @@ export const assets = {
     const v = `?v=${ASSET_VER}`;
     const jobs = [];
     let done = 0;
-    const total = SHEETS.length + Object.keys(IMAGES).length + Object.keys(DATA).length;
+    // 残念院さん（接頭辞なし）の追加の動きの絵は、ここで一緒に読む
+    const sheetNames = [...SHEETS, ...(this.charSheets[''] || [])];
+    const total = sheetNames.length + Object.keys(IMAGES).length + Object.keys(DATA).length;
     const tick = () => { done += 1; if (onProgress) onProgress(done / total); };
-    for (const name of SHEETS) {
+    for (const name of sheetNames) {
       jobs.push((async () => {
         const meta = await loadJson(`assets/sprites/${name}.json${v}`);
         if (meta) {
@@ -114,6 +118,7 @@ export const assets = {
   // 選ばれたときに読み込む（使わないキャラの絵で、最初の読み込みを重くしない）。
   charState: {},
   charExtra: {},
+  charSheets: {},
   loadChar(key) {
     if (!key) return Promise.resolve(true);
     if (this.charState[key]) return this.charState[key].promise;
@@ -121,7 +126,9 @@ export const assets = {
     const st = { done: false, promise: null };
     this.charState[key] = st;
     const jobs = [];
-    for (const n of CHAR_SHEETS) {
+    // 追加の動きの絵も、技や待機で使うので、そろっていないと選べない
+    const names = [...CHAR_SHEETS, ...(this.charSheets[key] || [])];
+    for (const n of names) {
       jobs.push((async () => {
         const meta = await loadJson(`assets/sprites/${key}${n}.json${v}`);
         const img = meta ? await loadImage(`assets/sprites/${key}${n}.png${v}`) : null;
@@ -137,7 +144,7 @@ export const assets = {
     st.promise = Promise.all(jobs).then(() => {
       // 動きの絵が1枚でも読めなかったら失敗（回線が切れたときなど）。そのキャラは選べないままにして、
       // 次に選択画面を開いたときにもう一度読みにいけるようにする。
-      const ok = CHAR_SHEETS.every((n) => !!this.sheets[key + n]);
+      const ok = names.every((n) => !!this.sheets[key + n]);
       st.done = ok;
       if (!ok && this.charState[key] === st) delete this.charState[key];
       return ok;

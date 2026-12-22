@@ -307,6 +307,10 @@ python tools/slice-sheet.py imagegen/p-attack-b/image.png p-attack --cols 4 --ro
   - 同じ指示で2枚ずつ（c・d）作って選んだ。採用：`p-move`＝d（c は呼吸の2コマで体格の差が大きい）、`p-run`・`p-attack`・`p-attack2`・`p-attack3`・`p-special`＝c、`hud-face`＝d、`cutin-special`・`cutin-pillar`・`cutin-tea`＝c、`cutin-ultimate`＝d（c・d とも杖の柄が設定画より長め。短いほうの d）、`result-clear`＝d（c は袖が半袖で設定画と違う）、`result-over`＝c。c を採用した名前の d は、見比べていない
   - 切り出し：`python tools/slice-sheet.py imagegen/mahou-p-move-d/image.png p-move --cols 4 --rows 2 --despill-all --out assets/sprites/mahou`（ほかのシートも同じ。走りは `--cols 3 --rows 2 --keep-air --anchor-face --despill-all`）。`--out` を付け忘れると残念院さんの絵を上書きする
   - 顔・カットイン・結果の絵は `python tools/pack-ui.py mahou hud-face=imagegen/mahou-hud-face-d/image.png cutin-special=…` で JPEG にして `assets/ui/mahou/` へ置く（顔だけ 640×640 に縮める。ほかは大きさを変えない）
+  - **追加の動きの絵**（2026-12-22。ユーザー指定：ふわり降下・杖の動き・待機のコマを増やして、リッチにする）：`p-idle`（待機 8コマ）、`p-glide`（ふわり降下 8コマ。1〜2は開く動き）、`p-wand`（弾1・弾2を撃つ 各4コマ）、`p-wand2`（横払い・振り上げ 各4コマ）、`p-wand3`（突き・打ち上げ 各4コマ）。指示文は同じ `tools/build-prompts-mahou.mjs` が書き出す（`prompts/mahou-p-idle.md` など）。参照は、設定画と、この魔法少女の採用済みのシートの原本（待機・降下は `mahou-p-move-d`、弾は `mahou-p-special-c`、杖は `mahou-p-attack-c`）
+    - 採用は、5枚とも1回目（a）。見比べ用の2回目は、生成の側の混雑（HTTP 429）で3度失敗し、待機と降下だけ出た（d）。待機の d は a とほぼ同じ絵。降下の d は、くり返しの途中で前の髪が下りて形が変わるので、a のまま。杖の3枚は、見比べていない
+    - 切り出し：`python tools/slice-sheet.py imagegen/mahou-p-idle-a/image.png p-idle --cols 4 --rows 2 --despill-all --anchor-face --out assets/sprites/mahou`（降下も同じ。杖の3枚は `--anchor-face` なし）
+    - シートの倍率（`rel`）は、頭のてっぺんからあごまでの長さを、絵から測って決めた（待機 1、降下 0.96、弾 0.87、横払い・振り上げ 0.95、突き・打ち上げ 0.92）
 - 自機をもう1体増やすときに要る絵の一覧と決まり（ほかの人に絵を頼むときの発注書）は [docs/new-character-art-guide.md](docs/new-character-art-guide.md)。大きさと性能の型の決め方と、型が絵に出る所（背丈、当たり、届く距離、弾の出る高さ）、記入用の表も同じ文書の3章にある。
 
 ### 自機を増やす
@@ -326,6 +330,11 @@ python tools/slice-sheet.py imagegen/p-attack-b/image.png p-attack --cols 4 --ro
 - **奥義のカットインの寄せ**（`cutin.ultimate.fullY`。2026-12-22 追加）：奥義の絵は 3:2 を 16:9 の画面いっぱいに広げるので、上下が切れる。絵のどの高さを画面の中央へ寄せるかを 0〜1 で書く（書かなければ絵の中央。はみ出す分までしか寄らない）
 - **結晶の演出**（2026-12-22 追加）：`fx.motif: 'gem'` で、連撃4段目に結晶が散る。`fx.beam: 'gems'` で、光線に結晶が流れる。弾の見た目（`fx.shot1`・`fx.shot2`）は `'gem'`（大）と `'shard'`（小）が選べる
 - **技ごとの上書き**（`moves`）：技表（`src/player.js` の `MOVES`）の1つの技へ、書いた項目だけを重ねる（例：`a4: { hits: [{ dmg: 30 }] }`）。当たりの箱（`box`）も、ここで技ごとに変えられる。
+- **追加の動きの絵**（`sheets`・`anim`。2026-12-22 追加）：共通の6枚のほかに、動きごとの絵を持てる。コマ数は絵ごとに自由（切り出しの JSON の `n` と `cols` から読む）。書かないキャラは、今までどおり6枚で動く
+  - `sheets`：絵の名前の並び（例：`['p-idle', 'p-glide', 'p-wand']`）。置き場所は6枚と同じ。書いた絵が1枚でも読めないと、そのキャラは選べない
+  - `anim.idle`（待機）と `anim.glide`（ふわり降下）：`{ sheet, fps, loopFrom, from, n }`。`fps` は1秒に送るコマ数。`loopFrom` はくり返しの頭（それより前のコマは、入りの動きとして1回だけ出る）。`from`・`n` は、1枚の一部だけを使うとき。待機の絵は、キャラを選ぶ画面にも出る
+  - 技の絵は `moves` の `seq`（`[開始秒, コマ番号, シート名]` の並び）で差し替える。コマはいくつ並べても良い（例：`shot: { sheet: 'p-wand', seq: [[0, 0], [0.05, 1], [0.12, 2], [0.19, 3]] }`）。当たり・威力・技の長さは変わらない
+  - 追加の絵にも `rel` を書く。絵の決まりは [docs/new-character-art-guide.md](docs/new-character-art-guide.md) の5章の最後
 - **特長**（`traits`）：キャラを選ぶ画面に出す短い文（3行まで）。
 - 技表のもと（コマの並び、技のつながり）は全キャラ共通。レベル・金貨・覚えた技も共通。
 - 当たりを目で確かめるには、URL の末尾に `?box` を付けて開く（青＝地形との当たり、緑＝攻撃を受ける範囲、赤＝自機の攻撃と弾、黄＝敵が攻撃を受ける範囲）。
@@ -435,7 +444,9 @@ node apps/zannenin-action/tools/check-save.mjs
 
 ### 紹介動画を撮る（2026-12-21 追加）
 
-自動操作で遊んだ画面を、1コマずつ PNG で受け口へ送り、ffmpeg で MP4（1920×1080・30fps）にまとめる。音は入らないので、あとで曲を付ける。公開用のフォルダ（`_site/`）には入らない。
+自動操作で遊んだ画面を、1コマずつ PNG で受け口へ送り、ffmpeg で MP4（1920×1080・30fps）にまとめる。動画そのものに音は入らない。効果音は、撮っている間にゲームが鳴らそうとした音を控えて、別のファイル（`<名前>-se.wav`）に書き出すので、あとで曲と一緒に付ける（下の「効果音と曲を付ける」）。公開用のフォルダ（`_site/`）には入らない。
+
+**ムービーには、効果音も入れる**（2026-12-22 ユーザー指定：「次ムービー撮る時は効果音も入れてね」。曲だけの版を渡したあとの指摘）。
 
 ```bash
 node apps/zannenin-action/tools/serve.mjs            # ゲーム（http://localhost:4821/）
@@ -447,12 +458,21 @@ node apps/zannenin-action/tools/frame-receiver.mjs   # 受け口（127.0.0.1:489
 ```js
 await import('/tools/trailer.js');
 await trailerStart('trailer-a');   // 撮り始める → outputs/zannenin-action-trailer/trailer-a.mp4（同じ名前があると始まらない）
-trailerStep();                     // 24秒ぶん進める。done が true になるまで、1回ずつ順に呼ぶ
+await trailerStep();               // 24秒ぶん進める。done が true になるまで、1回ずつ順に呼ぶ（最後の1回は、効果音を書き出すのを待つ）
 ```
+
+- **効果音と曲を付ける**（2026-12-22 追加）：撮り終わると、動画と同じ長さの `<名前>-se.wav`（48kHz・2チャンネル）が動画の隣にできる。撮っている間は、ゲームは音を鳴らさずに「いつ・どの音を・どの大きさで」だけを控え（`src/audio.js` の `audio.record`）、撮り終わりに、本番と同じ音の作り方（合成・音量・コンプレッサー）で、実時間を待たずに1本へ組み立てる（`audio.renderSfx`）。撮影は実時間より遅く進むので、鳴った音をそのまま録ると、絵とずれる。場面の準備で鳴る音と、扉・締めの1枚絵の間は入らない。曲（BGM）は入らないので、ffmpeg で混ぜる（映像は作り直さない）：
+
+  ```bash
+  ffmpeg -i 名前.mp4 -i 名前-se.wav -i assets/audio/bgm-norm/rival.mp3 -filter_complex "[1:a]volume=-4dB[se];[2:a]volume=4dB,afade=t=in:st=0:d=0.15,afade=t=out:st=44:d=2.5[bgm];[se][bgm]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.891:level=0[a]" -map 0:v -map "[a]" -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart 名前-bgm.mp4
+  ```
+
+  - 上の音量（効果音 -4dB、曲 +4dB、頭打ち -1dB）は、魔法少女のムービーで使った値。効果音だけで約 -13 LUFS、曲だけ（`bgm-norm`）で約 -22 LUFS あり、混ぜた結果は約 -15 LUFS。釣り合いは数値で決めただけで、耳では聞いていない
+  - 効果音を控えずに撮るときは、`trailerStart` の3つめに `{ sfx: false }` を渡す
 
 - 撮る中身は `tools/trailer.js` の `PLAN`（題名 → 各話 → ボス → 生き残り戦 → 別のキャラ → 題名。合計およそ70秒）。`trailerStart(名前, 中身)` で差し替えられる。1つぶんの指定：`title`／`stage`（話）／`boss`（ボスの手前から）／`survival`／`daily`／`at`（始める列）／`char`（キャラ）／`sec`（秒）／`cap`（はじめの2秒あまり出す見出し。遊びの画面では左下、題名では右上）／`sp`（必殺技を出す時刻。秒。1回だけ）／`spUp`（↑を入れて出す）／`ult`（奥義を出す時刻）。必殺技と奥義は、指定したクリップでだけ出す（カットインが続くと見づらいため）
 - 2026-12-22 に足した指定：`still`（扉・締めの1枚絵。下に敷く絵・色面・重ねる絵と字を、ゲームの画面へじかに描く。絵そのものは変えない）／`chars`（キャラを選ぶ画面。`char` のキャラにカーソルが合う）／`special`（スペシャルステージ）／`ranged`（前の敵へ、立ち止まって弾を撃つ）／`glide`（跳んで、落ちる間はジャンプを押しつづける）／`noIntro`（話の題の帯を出さない）／`bannerMax`（ボスの「警告」の帯を縮める秒数）。`trailerStart` の3つめに `{ allSkills: true }` を渡すと、技をすべて覚えた状態で撮る（撮り終わると記録は元へ戻る）
-- **キャラの紹介ムービー**（2026-12-22。並び・見出し・秒数は仮）：魔法少女 残念院さんのものは `tools/trailer-mahou.js`。`await import('/tools/trailer.js'); await import('/tools/trailer-mahou.js'); await trailerMahou('名前');` のあと、`trailerStep()` を `done` まで繰り返す。扉（0.7.0 の告知バナーの絵と題字）→ キャラを選ぶ画面 → 弾 → ふわり降下 → 必殺技2種 → スペシャルステージで奥義 → 締め、で46.5秒。曲はゲームの対バンの曲（`rival.mp3`）を、5dB 上げて付けた（ゲーム用にそろえた音量のままだと、単体の動画としては小さい。約 -17 LUFS）：`ffmpeg -i 映像.mp4 -i assets/audio/bgm-norm/rival.mp3 -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -af "volume=5dB,afade=t=in:st=0:d=0.15,afade=t=out:st=44:d=2.5" -shortest -movflags +faststart 出力.mp4`。ゲームの効果音は入らない
+- **キャラの紹介ムービー**（2026-12-22。並び・見出し・秒数は仮）：魔法少女 残念院さんのものは `tools/trailer-mahou.js`。`await import('/tools/trailer.js'); await import('/tools/trailer-mahou.js'); await trailerMahou('名前');` のあと、`await trailerStep()` を `done` まで繰り返す。扉（0.7.0 の告知バナーの絵と題字）→ キャラを選ぶ画面 → 弾 → ふわり降下 → 必殺技2種 → スペシャルステージで奥義 → 締め、で46.5秒。曲はゲームの対バンの曲（`rival.mp3`）を、5dB 上げて付けた（ゲーム用にそろえた音量のままだと、単体の動画としては小さい。約 -17 LUFS）：`ffmpeg -i 映像.mp4 -i assets/audio/bgm-norm/rival.mp3 -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -af "volume=5dB,afade=t=in:st=0:d=0.15,afade=t=out:st=44:d=2.5" -shortest -movflags +faststart 出力.mp4`。この1本目（`…-2026-12-22-bgm.mp4`）は、ゲームの効果音が入っていない。同じ日に、動きのコマを増やした絵と、効果音入りで撮り直した（`…-2026-12-22-v2-bgm.mp4`。効果音は207件）
 - 画面の取り出しと送信は、待ちの入らない形（`toDataURL` と同期の送信）にしてある。タブが裏にあると、待ちの入る処理は1コマに1秒以上かかるため。裏のタブでは1秒におよそ4コマ進む（70秒ぶんで9分ほど）
 - 撮っている間は、ブラウザの記録（レベル・金貨・図鑑など）を控えておき、終わると元へ戻す。途中で止まったときは、次に `trailerStart` を呼んだ時に、控えから戻る
 - 自動操作は、右へ進んで近い敵をたたくだけ（穴は跳ぶ、木箱は壊す）。うまく進めない話は、`at` で始める場所をずらす
