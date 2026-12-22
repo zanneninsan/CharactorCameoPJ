@@ -1,6 +1,7 @@
 // 入力（キーボード・ゲームパッド・タッチ・マウス）を「動作の名前」にまとめる。
 // 動作: left right up down jump attack shot dash special ultimate pause ok cancel
 import { keyOpt, KEY_ACTIONS, MENU_FIXED, bindable } from './keys.js';
+import { padOpt, PAD_ACTIONS, PAD_MOVE } from './pad.js';
 
 // キー → 動作。割り当て（src/keys.js。設定の「キーの割り当て」で変えられる）から作る。1つのキーが、遊びの動作とメニューの動作の両方を持つことがある。
 // これとは別に、Esc はいつでもポーズと「戻る」、Enter はいつでも「決定」。メニューの間は、矢印キーもいつでも上下左右（step）。
@@ -16,7 +17,19 @@ function codeMap() {
   return keyMap;
 }
 
-const PAD_BUTTONS = { 0: 'jump', 2: 'attack', 1: 'shot', 3: 'special', 5: 'dash', 7: 'dash', 4: 'ultimate', 6: 'ultimate', 9: 'pause', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+// ゲームパッドのボタン → 動作。割り当て（src/pad.js。設定の「パッドの割り当て」で変えられる）から作る。移動（十字キーと左スティック）は固定。
+let padRev = -1, padMap = new Map();
+function padButtons() {
+  if (padRev === padOpt.rev) return padMap;
+  padRev = padOpt.rev; padMap = new Map();
+  for (const [i, a] of Object.entries(PAD_MOVE)) padMap.set(Number(i), [a]);
+  for (const a of PAD_ACTIONS) for (const b of padOpt.get(a.id)) {
+    if (b == null) continue;
+    if (!padMap.has(b)) padMap.set(b, []);
+    padMap.get(b).push(a.id);
+  }
+  return padMap;
+}
 
 // 移動スティックの寸法（拡大前の px）。css/game.css の .stick と合わせる。
 const STICK_R = 75;      // 見える土台の半径
@@ -55,9 +68,13 @@ export const mouseOpt = {
 };
 
 // タッチ操作の設定（タッチ端末だけ）。ブラウザに覚えさせる。2026-12-22 追加。
-//   move：stick 移動スティック／dpad 十字キー
-//   btns：full 動作のボタン6つ／compact 3つ（跳・攻・技。攻は押しつづけると弾、技は押しつづけると奥義、同じ向きへ2回でダッシュ）
+//   move：stick 移動スティック／dpad 十字キー／combo スティックの先（上下左右の4か所）に十字のボタンが付いた形（2026-12-23 追加）
+//   btns：full 動作のボタン6つ（よくばり）
+//         lite 4つ（ほどほど。跳・攻・技・避。攻は押しつづけると弾、技は押しつづけると奥義。2026-12-23 追加）
+//         compact 3つ（ひかえめ。跳・攻・技。lite と同じ押し方で、ダッシュは同じ向きへ2回）
 const TOUCH_KEY = 'zannenin-action-touch';
+const TOUCH_MOVES = ['stick', 'dpad', 'combo'];
+const TOUCH_BTNS = ['full', 'lite', 'compact'];
 export const TOUCH_CAPABLE = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 let touchSet = null;
 function touchLoad() {
@@ -65,20 +82,27 @@ function touchLoad() {
   touchSet = { move: 'stick', btns: 'full' };
   try {
     const raw = JSON.parse(localStorage.getItem(TOUCH_KEY) || 'null');
-    if (raw && raw.move === 'dpad') touchSet.move = 'dpad';
-    if (raw && raw.btns === 'compact') touchSet.btns = 'compact';
+    if (raw && TOUCH_MOVES.includes(raw.move)) touchSet.move = raw.move;
+    if (raw && TOUCH_BTNS.includes(raw.btns)) touchSet.btns = raw.btns;
   } catch { /* 読めなければ、はじめの設定 */ }
   return touchSet;
 }
 function touchStore() { try { localStorage.setItem(TOUCH_KEY, JSON.stringify(touchSet)); } catch { /* 保存できなくても動かす */ } input._applyTouch(); }
 export const touchOpt = {
   get move() { return touchLoad().move; },
-  set move(v) { touchLoad().move = v === 'dpad' ? 'dpad' : 'stick'; touchStore(); },
+  set move(v) { touchLoad().move = TOUCH_MOVES.includes(v) ? v : 'stick'; touchStore(); },
   get btns() { return touchLoad().btns; },
-  set btns(v) { touchLoad().btns = v === 'compact' ? 'compact' : 'full'; touchStore(); },
+  set btns(v) { touchLoad().btns = TOUCH_BTNS.includes(v) ? v : 'full'; touchStore(); },
+  // 次の設定へ（設定の画面で、押すたびに回す）
+  nextMove() { this.move = TOUCH_MOVES[(TOUCH_MOVES.indexOf(this.move) + 1) % TOUCH_MOVES.length]; },
+  nextBtns() { this.btns = TOUCH_BTNS[(TOUCH_BTNS.indexOf(this.btns) + 1) % TOUCH_BTNS.length]; },
+  // few：ボタンを減らした配置か（4つ・3つ。攻と技の押し方が変わる）。compact：3つの配置か（ダッシュが、同じ向きへ2回になる）
+  get few() { return touchLoad().btns !== 'full'; },
   get compact() { return touchLoad().btns === 'compact'; },
+  get moveName() { return { stick: 'スティック', dpad: '十字キー', combo: 'スティック＋十字' }[this.move]; },
+  get btnsName() { return { full: 'よくばり（6つ）', lite: 'ほどほど（4つ）', compact: 'ひかえめ（3つ）' }[this.btns]; },
 };
-// ボタン3つの配置の、時間の決まり（コマ＝1/60秒）
+// ボタンを減らした配置の、時間の決まり（コマ＝1/60秒）
 const HOLD_SHOT = 14;   // 「攻」をこれより長く押すと、弾に変わる
 const SHOT_REPEAT = 9;  // 押しつづけている間、このコマ数ごとに弾を撃ち直す
 const HOLD_ULT = 24;    // 「技」をこれだけ押しつづけると、奥義（ゲージが満タンのときだけ）
@@ -103,6 +127,9 @@ export const input = {
   // 同じ向きへ2回でダッシュ：_flickDir 前に入れた向き、_flickAt その時刻、_flickCur いま入っている向き、_flickNeutral その後いちど離したか
   _flickDir: 0, _flickAt: 0, _flickCur: 0, _flickNeutral: true,
   _capture: null,
+  // ゲームパッド：_padPrev 前のコマに押していたボタン、_padCapture 割り当ての画面が次のボタンを待っているか、
+  // _padMute 割り当てに使ったボタンを離すまで、パッドのボタンを読まない、padHeld いま押しているボタン（割り当ての画面に出す）
+  _padPrev: new Set(), _padCapture: null, _padMute: false, padHeld: [],
   init() {
     for (const a of ACTIONS) { this.now[a] = false; this.prev[a] = false; }
     window.addEventListener('keydown', (e) => {
@@ -185,12 +212,15 @@ export const input = {
     const el = this._touchEl;
     if (!el) return;
     el.classList.toggle('dpad', touchOpt.move === 'dpad');
+    el.classList.toggle('combo', touchOpt.move === 'combo');
+    el.classList.toggle('few', touchOpt.few);
+    el.classList.toggle('lite', touchOpt.btns === 'lite');
     el.classList.toggle('compact', touchOpt.compact);
     const sp = el.querySelector('.b-sp');
-    if (sp) sp.textContent = touchOpt.compact ? '技' : '必';
+    if (sp) sp.textContent = touchOpt.few ? '技' : '必';
     if (this._stickRelease) this._stickRelease();
   },
-  // 奥義を出せるか（ゲージが満タンか）。ボタン3つの配置で、「技」の押し方を決めるのに使う。play.js が毎コマ入れる。
+  // 奥義を出せるか（ゲージが満タンか）。ボタンを減らした配置で、「技」の押し方を決めるのに使う。play.js が毎コマ入れる。
   setUltReady(v) {
     v = !!v;
     if (v === this.ultReady) return;
@@ -200,6 +230,9 @@ export const input = {
   // キーの割り当ての画面用：次に押されたキーを cb(code, key) へ渡す。null で取りやめ。
   captureKey(cb) { this._capture = cb || null; },
   get capturing() { return !!this._capture; },
+  // パッドの割り当ての画面用：次に押されたボタンの番号を cb(番号) へ渡す。null で取りやめ。
+  // 待っている間と、そのボタンを離すまでは、パッドのボタンを動作にしない（割り当てに使った押下で、メニューが動かないように）。
+  capturePad(cb) { this._padCapture = cb || null; },
   // 直前にマウスで出した動作か（押してから少しの間だけ真。攻撃の先行入力や「止め」の持ち越しをまたいで分かるように）
   byMouse(a) { return this._mouseOn && this.mouseT[a] <= 14; },
   // 移動スティック。指の向きを 8 方向（左右・上下・ななめ）に読み替えて left/right/up/down にする。
@@ -279,7 +312,7 @@ export const input = {
       for (const b of el.querySelectorAll('button.on')) b.classList.remove('on');
     }
   },
-  // ボタン3つの配置（跳・攻・技）の読み替え。touches（このコマに入っている動作）を書きかえる。
+  // ボタンを減らした配置（4つ・3つ）の読み替え。touches（このコマに入っている動作）を書きかえる。
   //   攻：押してすぐ打撃。押しつづけると、弾を撃ちつづける。
   //   技：ゲージが満タンでなければ、押してすぐ必殺技。満タンのときは、短く押して離すと必殺技、押しつづけると奥義。
   _compactStep(touches) {
@@ -327,7 +360,7 @@ export const input = {
     for (const a of this._menuLatch) if (menu) n[a] = true;
     this._menuLatch.clear();
     const touches = new Set([...this._touch, ...this._touchLatch, ...this._stick]);
-    if (touchOpt.compact && !menu) this._compactStep(touches);
+    if (touchOpt.few && !menu) this._compactStep(touches);
     this._touchLatch.clear();
     for (const a of touches) n[a] = true;
     // マウス
@@ -343,17 +376,34 @@ export const input = {
       if (on) { n[a] = true; this.mouseT[a] = 0; }
     }
     this._mouseLatch.clear();
+    // ゲームパッド（つないである全部を、1つとして読む）
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const held = new Set();
     for (const p of pads) {
       if (!p) continue;
-      for (const [i, a] of Object.entries(PAD_BUTTONS)) if (p.buttons[i] && p.buttons[i].pressed) { n[a] = true; this._any = true; }
+      p.buttons.forEach((b, i) => { if (b && b.pressed) held.add(i); });
       if (p.axes[0] < -0.4) n.left = true;
       if (p.axes[0] > 0.4) n.right = true;
       if (p.axes[1] < -0.55) n.up = true;
       if (p.axes[1] > 0.55) n.down = true;
-      if (p.buttons[0] && p.buttons[0].pressed) n.ok = true;
-      if (p.buttons[1] && p.buttons[1].pressed) n.cancel = true;
     }
+    if (held.size) this._any = true;
+    if (this._padCapture) {
+      // 割り当ての画面が待っている：このコマで新しく押されたボタンを1つ渡す
+      for (const i of held) {
+        if (this._padPrev.has(i)) continue;
+        const cb = this._padCapture; this._padCapture = null; this._padMute = true;
+        cb(i);
+        break;
+      }
+    } else if (this._padMute) {
+      if (!held.size) this._padMute = false;
+    } else {
+      const pmap = padButtons();
+      for (const i of held) { const acts = pmap.get(i); if (acts) for (const a of acts) n[a] = true; }
+    }
+    this._padPrev = held;
+    this.padHeld = [...held];
     this.now = n;
     this.anyPressed = !!this._any;
     this._any = false;

@@ -55,14 +55,20 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
 #touch.menu .btns, #touch.menu .b-pause { display: none; }
 #touch .b-ok { right: 0; bottom: 0; width: 100px; height: 100px; font-size: 24px; }
 #touch .b-cancel { right: 112px; bottom: 8px; width: 84px; height: 84px; font-size: 20px; }
-/* ボタン3つの配置（#touch.compact）：跳・攻・技。弾・避・超のボタンは出さない */
-#touch.compact .b-shot, #touch.compact .b-dash, #touch.compact .b-ult { display: none; }
+/* ボタンを減らした配置（#touch.few）：弾・超のボタンは出さない（攻・技の長押しで出す）。
+   ひかえめ（#touch.compact）：跳・攻・技の3つ。避も出さない（同じ向きへ2回でダッシュ）。
+   ほどほど（#touch.lite）：跳・攻・技・避の4つ。 */
+#touch.few .b-shot, #touch.few .b-ult, #touch.compact .b-dash { display: none; }
+#touch.lite .b-jump { right: 0; bottom: 0; width: 92px; height: 92px; font-size: 26px; }
+#touch.lite .b-atk { right: 102px; bottom: 10px; width: 86px; height: 86px; font-size: 26px; }
+#touch.lite .b-sp { right: 98px; bottom: 108px; width: 74px; height: 74px; font-size: 24px; }
+#touch.lite .b-dash { right: 10px; bottom: 104px; width: 70px; height: 70px; font-size: 22px; }
 #touch.compact .b-jump { right: 0; bottom: 0; width: 96px; height: 96px; font-size: 26px; }
 #touch.compact .b-atk { right: 108px; bottom: 12px; width: 90px; height: 90px; font-size: 26px; }
 #touch.compact .b-sp { right: 30px; bottom: 112px; width: 76px; height: 76px; font-size: 24px; }
 /* 奥義を出せるとき：「技」が金に光る。押しつづけている間は、輪が広がる */
-#touch.compact.ult .b-sp { border-color: #ffd84a; color: #ffd84a; box-shadow: 0 0 16px rgba(255,216,74,0.85); }
-#touch.compact.ult.charging .b-sp { animation: za-charge 0.4s linear forwards; }
+#touch.few.ult .b-sp { border-color: #ffd84a; color: #ffd84a; box-shadow: 0 0 16px rgba(255,216,74,0.85); }
+#touch.few.ult.charging .b-sp { animation: za-charge 0.4s linear forwards; }
 @keyframes za-charge { from { box-shadow: 0 0 0 0 rgba(255,216,74,0.9); } to { box-shadow: 0 0 0 22px rgba(255,216,74,0.15); } }
 /* 十字キー（#touch.dpad）：スティックの土台とつまみの代わりに、4つの腕を出す。指の読み方はスティックと同じ（8方向） */
 #touch .stick .arms { display: none; }
@@ -81,6 +87,24 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
 #touch.dpad:not(.portrait) .stick .arms i, #touch.dpad:not(.portrait) .stick .arms::before { background: rgba(21,18,23,0.36); border-color: rgba(212,167,44,0.55); }
 /* 押している腕を光らせる（上の行の地色より強く効くよう、#touch.dpad を重ねて書く） */
 #touch.dpad.dpad .stick[data-dir~="up"] .arms i.au, #touch.dpad.dpad .stick[data-dir~="down"] .arms i.ad, #touch.dpad.dpad .stick[data-dir~="left"] .arms i.al, #touch.dpad.dpad .stick[data-dir~="right"] .arms i.ar { background: rgba(212,167,44,0.72); color: #1a1408; }
+/* スティック＋十字（#touch.combo）：スティックはそのまま（土台を少し小さく）、その先の上下左右4か所に十字のボタンを出す。
+   指の読み方はスティックと同じなので、十字のボタンを押せばその向き、あいだを押せばななめ。押している向きのボタンが光る */
+#touch.combo .stick::before { inset: 34px; }
+#touch.combo .stick .knob { width: 58px; height: 58px; margin: -29px 0 0 -29px; }
+#touch.combo .stick .arms { display: block; position: absolute; inset: 0; pointer-events: none; }
+#touch.combo .stick .arms i {
+  position: absolute; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 16px; box-sizing: border-box;
+  color: rgba(255,243,196,0.85); border: 2px solid rgba(212,167,44,0.8); background: rgba(21,18,23,0.45); border-radius: 10px;
+}
+#touch.combo .stick .arms .au, #touch.combo .stick .arms .ad { left: calc(50% - 30px); width: 60px; height: 32px; }
+#touch.combo .stick .arms .al, #touch.combo .stick .arms .ar { top: calc(50% - 30px); width: 32px; height: 60px; }
+#touch.combo .stick .arms .au { top: 0; }
+#touch.combo .stick .arms .ad { bottom: 0; }
+#touch.combo .stick .arms .al { left: 0; }
+#touch.combo .stick .arms .ar { right: 0; }
+#touch.combo.portrait .stick .arms i { background: rgba(36,29,20,0.92); }
+#touch.combo:not(.portrait) .stick .arms i { background: rgba(21,18,23,0.36); border-color: rgba(212,167,44,0.55); }
+#touch.combo.combo .stick[data-dir~="up"] .arms i.au, #touch.combo.combo .stick[data-dir~="down"] .arms i.ad, #touch.combo.combo .stick[data-dir~="left"] .arms i.al, #touch.combo.combo .stick[data-dir~="right"] .arms i.ar { background: rgba(212,167,44,0.72); color: #1a1408; }
 #touch .b-pause { right: calc(10px + env(safe-area-inset-right, 0px)); top: 10px; width: 44px; height: 44px; font-size: 16px; }
 #touch.portrait .b-pause { top: calc(var(--gb) + 10px); }
 /* 全画面ボタン。横持ちはポーズの下（画面右上の金貨・時間の表示にかぶせない）、縦持ちはポーズの左。
