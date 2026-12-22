@@ -23,6 +23,9 @@
 <div>rate <input id="rate" type="range" min="0.5" max="2" step="0.05" value="1"> <span id="rateV">1</span></div>
 <div id="sfx"></div>
 
+<h2>ボイス（残念院さん）</h2>
+<div id="voice"></div>
+
 <h2>BGM</h2>
 <div id="bgm"></div>
 <div>
@@ -46,6 +49,23 @@ for (const name of audio.sfxNames) {
   b.addEventListener('click', () => { audio.unlock(); audio.sfx(name, { rate: Number(rate.value) }); });
   sfxBox.appendChild(b);
 }
+
+// 声（assets/audio/manifest.json の voice）。台詞は tools/voice-lines.mjs
+(async () => {
+  const box = document.getElementById('voice');
+  if (!box) return;
+  try {
+    const m = await (await fetch('assets/audio/manifest.json', { cache: 'no-cache' })).json();
+    for (const [name, url] of Object.entries(m.voice || {})) {
+      audio.registerFile('voice', name, url);
+      const b = document.createElement('button');
+      b.textContent = name;
+      // はじめの1回は、読み込みを待ってから鳴らす
+      b.addEventListener('click', () => { audio.unlock(); if (!audio.voice(name, { pri: 9 })) setTimeout(() => audio.voice(name, { pri: 9 }), 500); });
+      box.appendChild(b);
+    }
+  } catch { /* 一覧が無ければ、何も出さない */ }
+})();
 
 const bgmBox = document.getElementById('bgm');
 for (const name of audio.bgmNames) {

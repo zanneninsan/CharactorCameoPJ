@@ -17,6 +17,7 @@ import { drawControls } from './play.js';
 import { mouseOpt, MOUSE_CAPABLE } from './input.js';
 import { playerScale, idleFrame } from './player.js';
 import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, charById } from './characters.js';
+import { say, voiceOpt } from './voice.js';
 
 export const GAME_TITLE = '残念院さんアクション';
 
@@ -71,6 +72,8 @@ export function createTitleScene(app) {
         it.label = volLabel();
       } },
       { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
+      // 自機の声（声を持つキャラだけ鳴る）
+      { label: `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { voiceOpt.on = !voiceOpt.on; if (!voiceOpt.on) app.audio.stopVoice(); it.label = `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`; } },
       // 舞台ごとの飾り（ほこり・雨・かもめ・泡）。遊びには関わらない
       { label: `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { ambientOpt.on = !ambientOpt.on; it.label = `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`; } },
       // 難しさ：敵から受ける傷・敵の体力・残機が変わる。ルナティックは、敵の増援と撃ち返しも付く（save.js の DIFFS）
@@ -84,7 +87,8 @@ export function createTitleScene(app) {
       { label: '記録の引っこし', sub: '書き出す・読み込む', onPick: () => buildPort() },
       { label: 'もどる', onPick: back },
     ];
-    menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: items.length > 6 ? 43 : 49, onCancel: back });
+    // 行が多いときは、下の操作の案内に重ならないよう、行を詰める
+    menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: items.length > 7 ? 38 : items.length > 6 ? 43 : 49, onCancel: back });
   }
   // 記録の引っこし（別のブラウザ・端末へ移す）。書き出した文字を、移す先の「記録を読み込む」に貼り付ける。
   // 文字の受け渡しは、ブラウザの入力の窓（prompt）を使う。窓を閉じたあと、押したままになったキーを忘れさせる（blur と同じ扱い）。
@@ -264,7 +268,7 @@ export function createShopScene(app) {
           if (full) { note = 'もう覚えている。'; app.audio.sfx('ui_cancel'); return; }
           if (save.data.coins < sk.price) { note = '金貨が足りない。'; app.audio.sfx('ui_cancel'); return; }
           save.data.coins -= sk.price; save.data.skills[sk.id] = have + 1; save.store();
-          app.audio.sfx('levelup'); note = `「${skillName(currentChar(assets), sk)}」を授かった。`;
+          app.audio.sfx('levelup'); say(currentChar(assets), 'buy'); note = `「${skillName(currentChar(assets), sk)}」を授かった。`;
           medalNote();
           build(menu.index);
         },
@@ -316,7 +320,7 @@ export function createCharsScene(app) {
       c,
       onPick: () => {
         if (!assets.charReady(c.key)) { note = 'まだ絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
-        setChar(c.id); app.go('title');
+        setChar(c.id); say(c, 'select'); app.go('title');
       },
     }));
     items.push({ label: 'もどる', onPick: () => app.go('title') });
@@ -413,6 +417,7 @@ export function createResultScene(app) {
   return {
     enter(params) {
       p = params; t = 0; bgmOn = false; rankOn = false; medalOn = false;
+      say(currentChar(assets), 'result'); // 声：見出しの言葉
       const items = [];
       if (p.from === 'story') {
         const i = STAGES.findIndex((s) => s.id === p.stageId);

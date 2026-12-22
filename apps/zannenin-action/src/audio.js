@@ -27,7 +27,10 @@ const st = {
   duckGain: null,
   noiseBuf: null,
   vol: { master: 0.8, bgm: 0.6, sfx: 0.8 },
-  files: { sfx: new Map(), bgm: new Map() }, // name -> { url, buffer, loading }
+  files: { sfx: new Map(), bgm: new Map(), voice: new Map() }, // name -> { url, buffer, loading }
+  voiceBus: null,
+  voiceNow: null, // いま鳴っている声 { src, g }
+  voiceGate: { until: 0, pri: 0, last: new Map() }, // 声の重なりの決まり（voiceGate を参照）
   lastSfx: new Map(), // name -> 最後に鳴らした ctx.currentTime
   wantBgm: null, // 鳴らしたい曲名（unlock 前の予約もここ）
   player: null, // 再生中のBGMプレイヤー
@@ -72,6 +75,7 @@ function applyVolume() {
   st.master.gain.setTargetAtTime(st.vol.master, t, 0.02);
   st.bgmBus.gain.setTargetAtTime(st.vol.bgm, t, 0.02);
   st.sfxBus.gain.setTargetAtTime(st.vol.sfx, t, 0.02);
+  st.voiceBus.gain.setTargetAtTime(st.vol.sfx, t, 0.02); // 声の大きさは、効果音の設定に合わせる
 }
 
 // 鳴り終わったノードを切り離す（溜まり続けないように）
@@ -735,6 +739,20 @@ function playSfxBuffer(buf, vol, rate) {
   autoDisconnect(s, g); // バッファの末尾で自然に止まる
 }
 
+// 声の重なりの決まり。g = { until, pri, last }、t は今の時刻、dur は声の長さ（秒）。鳴らして良ければ、g を進めて true。
+//   gap：同じ group の声を、この秒数は続けて鳴らさない。polite：何か鳴っていれば鳴らさない。
+//   pri：鳴っている声より弱ければ鳴らさない（同じか強ければ、前の声を止めて鳴らす）。
+function voiceGate(g, t, name, pri, opts, dur) {
+  const group = (opts && typeof opts.group === 'string' && opts.group) || name;
+  const gap = Math.max(0, finite(opts && opts.gap, 0));
+  const last = g.last.get(group);
+  if (last !== undefined && t - last < gap) return false;
+  if (t < g.until && ((opts && opts.polite) || pri < g.pri)) return false;
+  g.last.set(group, t); g.until = t + dur; g.pri = pri;
+  return true;
+}
+const VOICE_DUR = 1.2; // まだ読めていない声の、長さの見つもり（秒）
+
 // 撮影用：鳴らそうとした効果音を、撮影の時計で控える（鳴らし方の決まりは sfx と同じ。同名の連打は間引く）。
 function recordSfx(name, opts) {
   const r = st.rec;
@@ -774,6 +792,9 @@ function buildGraph() {
   st.bgmBus.gain.value = st.vol.bgm;
   st.duckGain.gain.value = 1;
   st.sfxBus.connect(st.master);
+  st.voiceBus = ctx.createGain();
+  st.voiceBus.gain.value = st.vol.sfx;
+  st.voiceBus.connect(st.master);
   st.duckGain.connect(st.bgmBus);
   st.bgmBus.connect(st.master);
   st.master.connect(st.comp);
@@ -811,6 +832,7 @@ export const audio = {
         hookVisibility();
         // 登録済みのファイルを読み込み始める
         for (const e of st.files.sfx.values()) loadFile(e);
+        for (const e of st.files.voice.values()) loadFile(e);
         // BGM は長いので、鳴らすときに読み込む（先に全部読むとメモリを使いすぎる）
       }
       if (typeof document !== 'undefined' && document.hidden) st.hiddenSuspended = true;
@@ -903,18 +925,72 @@ export const audio = {
     return kind in st.vol ? st.vol[kind] : 0;
   },
 
-  // 音声ファイルの登録。kind: 'sfx' | 'bgm'
+  // 音声ファイルの登録。kind: 'sfx' | 'bgm' | 'voice'
   registerFile(kind, name, url) {
-    if (kind !== 'sfx' && kind !== 'bgm') return;
+    if (kind !== 'sfx' && kind !== 'bgm' && kind !== 'voice') return;
     if (typeof name !== 'string' || typeof url !== 'string') return;
     const entry = { url, buffer: null, loading: null };
     st.files[kind].set(name, entry);
-    if (st.ctx && kind === 'sfx') loadFile(entry);
+    if (st.ctx && kind !== 'bgm') loadFile(entry);
+  },
+
+  // 声（キャラのボイス）。登録されたファイルだけが鳴る（合成の代わりは無い）。同時に鳴るのは1つ。
+  // opts: { vol, pri, polite, gap, group, delay }（重なりの決まりは voiceGate）。鳴らした（鳴らす予約をした）ら true。
+  voice(name, opts) {
+    try {
+      const file = st.files.voice.get(name);
+      if (!file) return false;
+      const pri = finite(opts && opts.pri, 1);
+      const vol = clamp(finite(opts && opts.vol, 1), 0, 2);
+      const delay = clamp(finite(opts && opts.delay, 0), 0, 5);
+      if (vol <= 0) return false;
+      const dur = file.buffer ? file.buffer.duration : VOICE_DUR;
+      // 撮影中は、鳴らさずに控えるだけ（効果音と同じ）
+      if (st.rec) {
+        const t0 = st.rec.clock();
+        if (t0 == null) return false;
+        if (!voiceGate(st.rec.gate, t0 + delay, name, pri, opts, dur)) return false;
+        st.rec.list.push({ t: Math.round((t0 + delay) * 1000) / 1000, name, vol, rate: 1, voice: true });
+        return true;
+      }
+      const ctx = st.ctx;
+      if (!ctx || ctx.state !== 'running') return false;
+      if (!file.buffer) { loadFile(file); return false; } // 読めていない間は、鳴らさない
+      const at = ctx.currentTime + delay;
+      if (!voiceGate(st.voiceGate, at, name, pri, opts, dur)) return false;
+      // 前の声は、短く絞って止める
+      const prev = st.voiceNow;
+      if (prev) {
+        try { prev.g.gain.setTargetAtTime(0, at, 0.015); prev.src.stop(at + 0.1); } catch (_) { /* もう止まっていてもよい */ }
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = file.buffer;
+      const g = ctx.createGain();
+      g.gain.value = vol;
+      src.connect(g); g.connect(st.voiceBus);
+      src.start(at);
+      const now = { src, g };
+      st.voiceNow = now;
+      src.onended = () => {
+        try { src.disconnect(); g.disconnect(); } catch (_) { /* 既に切れていてもよい */ }
+        if (st.voiceNow === now) st.voiceNow = null;
+      };
+      return true;
+    } catch (e) {
+      if (typeof console !== 'undefined') console.warn('[audio] voice 失敗', name, e);
+      return false;
+    }
+  },
+  // 鳴っている声を止める（場面が変わるときなど）
+  stopVoice() {
+    const v = st.voiceNow;
+    st.voiceNow = null; st.voiceGate.until = 0;
+    if (v && st.ctx) { try { v.g.gain.setTargetAtTime(0, st.ctx.currentTime, 0.015); v.src.stop(st.ctx.currentTime + 0.1); } catch (_) { /* もう止まっていてもよい */ } }
   },
 
   // 撮影用（tools/trailer.js）：効果音を鳴らさずに、list へ { t, name, vol, rate } を足していく。
   // clock は動画の時刻（秒）を返す関数。null を返す間は控えない。list を渡さなければ、控えるのをやめて、ふだんどおり鳴らす。
-  record(list, clock) { st.rec = list ? { list, clock, last: new Map() } : null; },
+  record(list, clock) { st.rec = list ? { list, clock, last: new Map(), gate: { until: 0, pri: 0, last: new Map() } } : null; },
 
   // 撮影用：控えた効果音を、1本の音（左右2チャンネルの AudioBuffer）に組み立てる。seconds は全体の長さ。
   // 本番と同じつなぎ（効果音のまとめ → 全体の音量 → コンプレッサー）で、実時間を待たずに作る。曲は入らない。
@@ -923,15 +999,20 @@ export const audio = {
     if (!OAC) throw new Error('OfflineAudioContext が無い');
     const off = new OAC(2, Math.max(1, Math.ceil(seconds * sampleRate)), sampleRate);
     // ファイルの効果音は、先に読んでおく（組み立ての途中では待てない）
+    // 声（voice: true）は、効果音と名前が重なっても良いよう、頭に 'voice:' を付けて持つ
     const bufs = new Map();
-    for (const name of new Set(events.map((e) => e.name))) {
-      const f = st.files.sfx.get(name);
+    const keyOf = (e) => (e.voice ? 'voice:' : '') + e.name;
+    for (const e of events) {
+      const key = keyOf(e);
+      if (bufs.has(key)) continue;
+      bufs.set(key, null);
+      const f = (e.voice ? st.files.voice : st.files.sfx).get(e.name);
       if (!f) continue;
       let b = f.buffer;
       if (!b) {
         try { b = await off.decodeAudioData(await (await fetch(f.url)).arrayBuffer()); } catch (_) { b = null; }
       }
-      if (b) bufs.set(name, b);
+      bufs.set(key, b);
     }
     const bus = off.createGain();
     bus.gain.value = DEFAULT_VOL.sfx * DEFAULT_VOL.master;
@@ -940,14 +1021,24 @@ export const audio = {
     // 合成の部品は st.ctx を使うので、並べる間だけ差し替える（途中で待たない）
     const live = st.ctx, liveNoise = st.noiseBuf;
     st.ctx = off; st.noiseBuf = null;
+    let prevVoice = null;
     try {
-      for (const e of events) {
+      // 声を止める所が前後しないよう、時刻の順に並べる
+      for (const e of events.slice().sort((a, b) => a.t - b.t)) {
         if (!(e.t >= 0) || e.t >= seconds) continue;
         const g = off.createGain();
         g.gain.value = e.vol;
         g.connect(bus);
-        const b = bufs.get(e.name);
-        if (b) {
+        const b = bufs.get(keyOf(e));
+        if (e.voice) {
+          // 声は、同時に1つ。次の声が始まる所で、前の声を絞って止める（本番と同じ）
+          if (!b) continue;
+          if (prevVoice) { prevVoice.g.gain.setTargetAtTime(0, e.t, 0.015); prevVoice.src.stop(e.t + 0.1); }
+          const src = off.createBufferSource();
+          src.buffer = b;
+          src.connect(g); src.start(e.t);
+          prevVoice = { src, g };
+        } else if (b) {
           const src = off.createBufferSource();
           src.buffer = b; src.playbackRate.value = e.rate;
           src.connect(g); src.start(e.t);
@@ -963,6 +1054,7 @@ export const audio = {
 
   // 確認ページ用：名前の一覧
   get sfxNames() { return Object.keys(SFX); },
+  get voiceNames() { return [...st.files.voice.keys()]; },
   get bgmNames() { return Object.keys(SONGS); },
 };
 

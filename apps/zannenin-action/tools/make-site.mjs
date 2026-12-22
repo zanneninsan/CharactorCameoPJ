@@ -70,7 +70,7 @@ export function buildActionSite(outDir) {
   if (fs.existsSync(path.join(root, manifestRel))) {
     copyFile(manifestRel);
     const m = JSON.parse(fs.readFileSync(path.join(root, manifestRel), 'utf8'));
-    for (const kind of ['sfx', 'bgm']) for (const url of Object.values(m[kind] || {})) copyFile(url);
+    for (const kind of ['sfx', 'bgm', 'voice']) for (const url of Object.values(m[kind] || {})) copyFile(url);
   }
 
   // バージョン番号を上げたのに、OGPの絵を作り直していないとき（index.html の絵のURLが前の番号のまま）は知らせる。公開は止めない。
