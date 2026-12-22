@@ -81,8 +81,8 @@ export function createGameOverScene(app) {
         gr.addColorStop(0, 'rgba(96,118,180,0.55)'); gr.addColorStop(1, 'rgba(5,6,12,0)');
         g.fillStyle = gr; g.fillRect(480, 0, 800, H);
         g.fillStyle = 'rgba(120,140,200,0.16)'; g.beginPath(); g.ellipse(930, 632, 250, 26, 0, 0, Math.PI * 2); g.fill();
-        const sh = assets.sheet(`${C.key}p-move`);
-        if (sh) drawFrame(g, `${C.key}p-move`, 7, 930, 632, 500 / sh.ch);
+        const sh = assets.sheet(`${C.skey}p-move`);
+        if (sh) drawFrame(g, `${C.skey}p-move`, 7, 930, 632, 500 / sh.ch);
         g.restore();
       }
       // ほこり

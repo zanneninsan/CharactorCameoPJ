@@ -7,8 +7,9 @@ import { save } from './save.js';
 import { loadCutinVideos } from './cutin.js';
 import { createPlayScene } from './play.js';
 import { createKeysScene, createPadScene } from './keyconfig.js';
+import { createFeatsScene } from './featscene.js';
 import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene, createDexScene } from './menus.js';
-import { charById, CHARACTERS } from './characters.js';
+import { charById, CHARACTERS, colorOf } from './characters.js';
 import { createEditorScene } from './editor.js';
 import { createGameOverScene } from './gameover.js';
 import { decodeShare } from './userlevels.js';
@@ -150,6 +151,7 @@ for (const c of CHARACTERS) { assets.charExtra[c.key] = c.stills || []; assets.c
 app.scenes.title = createTitleScene(app);
 app.scenes.select = createSelectScene(app);
 app.scenes.chars = createCharsScene(app);
+app.scenes.feats = createFeatsScene(app);
 app.scenes.shop = createShopScene(app);
 app.scenes.userlevels = createUserLevelsScene(app);
 app.scenes.result = createResultScene(app);
@@ -218,10 +220,16 @@ window.__tick = (n = 1) => {
   app.scene.draw(g);
 };
 
+// 前に選んだ色ちがいの絵（解放済みの色を選んでいるときだけ。読めなければ、元の色で始まる）
+function loadSkinNow() {
+  const c = charById(save.data.char), col = colorOf(c);
+  return col ? assets.loadSkin(col.key, c.key) : Promise.resolve(true);
+}
+
 (async () => {
   requestAnimationFrame(frame);
   // 前に選んだキャラが追加キャラなら、その絵も最初に読む（読めなければ残念院さんで始まる）
-  await Promise.all([assets.loadAll((k) => { loadK = k; }), assets.loadChar(charById(save.data.char).key), loadCutinVideos(), loadAudioFiles(), loadFonts().then(() => { fontsReady = true; }), bootCheck()]);
+  await Promise.all([assets.loadAll((k) => { loadK = k; }), assets.loadChar(charById(save.data.char).key), loadSkinNow(), loadCutinVideos(), loadAudioFiles(), loadFonts().then(() => { fontsReady = true; }), bootCheck()]);
   gameStarted();
   // 共有コードつきの URL（#lv=…）なら、そのステージを直接遊ぶ
   const m = /[#&]lv=([^&]+)/.exec(location.hash);

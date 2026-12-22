@@ -361,7 +361,7 @@ export function drawEntIcon(g, type, px, py, size = TILE) {
     }
   }
   if (type === 'start') {
-    const key = currentChar(assets).key; // 開始位置の印は、いま選んでいるキャラの立ち姿
+    const key = currentChar(assets).skey; // 開始位置の印は、いま選んでいるキャラの立ち姿（色ちがいなら、その色）
     const s = assets.sheet(`${key}p-move`);
     if (s) { const bb = s.bbox[0]; drawFrame(g, `${key}p-move`, 0, px, py, (size * 2.6) / bb.h, false); return; }
   }

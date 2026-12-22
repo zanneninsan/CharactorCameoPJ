@@ -753,7 +753,7 @@ export function createPlayScene(app) {
     const w = world;
     const stats = {
       name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: 1, dmg: Math.round(w.dmgTaken),
-      par: 0, bosses: [], diff: w.diff.id, wave: w.survival.wave,
+      par: 0, bosses: [], diff: w.diff.id, wave: w.survival.wave, char: w.player.char.id,
     };
     const rec = recordSurvival(stats);
     app.go('result', { stats, rec, from: 'survival', onExit: params.onExit, retry: () => app.go('play', params) });
@@ -790,7 +790,7 @@ export function createPlayScene(app) {
       name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: w.deaths, dmg: Math.round(w.dmgTaken),
       par: params.par || parTime(w.level, w.bossCount), bosses: w.bossKilled.slice(), diff: w.diff.id, foes: w.foes, foeKills: Math.min(w.foes, w.foeKills),
       seals: w.seals.length ? { got: w.seals.filter((s) => s.got).length, all: w.seals.length } : null,
-      seed: params.seed,
+      seed: params.seed, char: w.player.char.id,
     };
     // ランク・最高記録・称号（ものがたりの話だけ記録に残す。自作ステージなどは、その場のランクだけ出す）
     const rec = recordClear(params.stageId || null, stats);
