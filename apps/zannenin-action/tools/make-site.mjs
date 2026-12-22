@@ -2,12 +2,29 @@
 // 使い方: node tools/make-site.mjs [出力先フォルダ]   （省略時は _site/）
 // サイト全体のビルド（scripts/build.mjs）からは buildActionSite(出力先) を呼ぶ。
 // 出力先は毎回作り直す。作るだけで、どこにも送信しない。
+//
+// 更新のお知らせ（README「更新のお知らせ」）のために、公開物の中身から決まる目印（build）を作って、
+//   index.html …… 目印を書きこみ、ゲーム本体の読み先を src-<目印>/main.js に、CSSの読み先を ?v=<目印> つきにする
+//   src-<目印>/ …… src/ と同じ中身。中身が変わると置き場所の名前が変わるので、ブラウザに残った古いファイルが使われない
+//   version.json … { build, v, date }。動いているページが、新しい版が出ていないかを確かめるのに読む
+// を出す。src/ も今までどおり出す（この仕組みを入れる前の index.html が端末に残っている人のため）。
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { VERSION } from '../src/version.js';
+import { VERSION, VERSION_DATE } from '../src/version.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// index.html を公開用にする（目印を入れ、読み先を目印つきにする）。index.html の形が変わっていて入れられないときは null。
+export function stampIndex(html, build) {
+  let out = html, ok = true;
+  const rep = (re, to, n) => { let c = 0; out = out.replace(re, (...m) => { c += 1; return to(...m); }); if (c !== n) ok = false; };
+  rep(/var BUILD = '';/g, () => `var BUILD = '${build}';`, 1);
+  rep(/<script type="module" src="src\/main\.js"><\/script>/g, () => `<script type="module" src="src-${build}/main.js"></script>`, 1);
+  rep(/(<link rel="stylesheet" href="css\/[\w-]+\.css)"/g, (m, a) => `${a}?v=${build}"`, 2);
+  return ok ? out : null;
+}
 
 export function buildActionSite(outDir) {
   const out = path.resolve(outDir);
@@ -17,13 +34,16 @@ export function buildActionSite(outDir) {
   fs.mkdirSync(out, { recursive: true });
 
   let count = 0, bytes = 0;
+  const sums = []; // 写したファイルと、その中身の要約（目印を作るのに使う）
   function copyFile(rel) {
     const src = path.join(root, rel);
     if (!fs.existsSync(src)) { console.warn('見つからない:', rel); return; }
     const dst = path.join(out, rel);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
-    fs.copyFileSync(src, dst);
-    count += 1; bytes += fs.statSync(src).size;
+    const buf = fs.readFileSync(src);
+    fs.writeFileSync(dst, buf);
+    sums.push(`${rel}\0${crypto.createHash('sha1').update(buf).digest('hex')}`);
+    count += 1; bytes += buf.length;
   }
   function copyDir(rel, filter = () => true) {
     const dir = path.join(root, rel);
@@ -56,14 +76,27 @@ export function buildActionSite(outDir) {
   // バージョン番号を上げたのに、OGPの絵を作り直していないとき（index.html の絵のURLが前の番号のまま）は知らせる。公開は止めない。
   if (!fs.readFileSync(path.join(root, 'index.html'), 'utf8').includes(`assets/ui/ogp.jpg?v=${VERSION}"`)) console.warn(`OGPの絵のURLが、いまの番号（${VERSION}）になっていない。python tools/make-ogp.py を実行する。`);
 
+  // 更新のお知らせ：中身から目印を作り、index.html・src-<目印>/・version.json を出す（この道具の頭の説明）。
+  // 並び順は環境で変わるので、名前順にそろえてから要約する。
+  const build = crypto.createHash('sha1').update(sums.sort().join('\n')).digest('hex').slice(0, 10);
+  const stamped = stampIndex(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), build);
+  let stampedOk = false;
+  if (stamped == null) console.warn('index.html に目印を入れられなかった（形が変わっている）。更新のお知らせなしで出す。tools/make-site.mjs の stampIndex と index.html を合わせる。');
+  else {
+    fs.writeFileSync(path.join(out, 'index.html'), stamped);
+    fs.cpSync(path.join(out, 'src'), path.join(out, `src-${build}`), { recursive: true });
+    fs.writeFileSync(path.join(out, 'version.json'), `${JSON.stringify({ build, v: VERSION, date: VERSION_DATE })}\n`);
+    stampedOk = true;
+  }
+
   // GitHub Pages で _ で始まるフォルダなどをそのまま配るための印
   fs.writeFileSync(path.join(out, '.nojekyll'), '');
-  return { out, count, bytes };
+  return { out, count, bytes, build: stampedOk ? build : '' };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     const r = buildActionSite(process.argv[2] || path.join(root, '_site'));
-    console.log(`${r.out}\n${r.count} ファイル、${(r.bytes / 1e6).toFixed(1)} MB`);
+    console.log(`${r.out}\n${r.count} ファイル、${(r.bytes / 1e6).toFixed(1)} MB、目印 ${r.build || 'なし'}`);
   } catch (e) { console.error(e.message); process.exit(1); }
 }
