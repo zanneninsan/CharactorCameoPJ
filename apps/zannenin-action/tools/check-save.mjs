@@ -38,6 +38,20 @@ save.store(); save.load();
 const A = now();
 ok('育てた記録が、保存と読み直しで変わらない', JSON.parse(A).lv === 12 && JSON.parse(A).best.s1.rank === 'A' && JSON.parse(A).seals.s1 === 5);
 
+// 難しさ「ルナティック」と、ルナティックで終えた旗（2026-12-22 追加）が、保存と読み直しで残る
+{
+  const keep = now();
+  save.data.diff = 'lunatic'; save.data.best.s1.luna = true; save.data.best.s1.hard = true; save.data.best.s2 = { time: 50, maxCombo: 4, rank: 'B', luna: 'yes' };
+  save.store(); save.load();
+  ok('難しさ「ルナティック」が残る', save.data.diff === 'lunatic' && save.diff().luna === true && save.diff().lives === 1);
+  ok('ルナティックで終えた旗が残る', save.data.best.s1.luna === true && save.data.best.s1.hard === true);
+  ok('旗は true だけを受ける（ほかの値は捨てる）', !('luna' in save.data.best.s2));
+  save.data.diff = 'nightmare'; save.store(); save.load();
+  ok('知らない難しさは「ふつう」として扱う', save.diff().id === 'normal');
+  save.data = JSON.parse(keep); save.store(); save.load();
+  ok('もとの記録へ戻る', now() === keep);
+}
+
 const text = save.exportText();
 ok('書き出した文字は目印で始まる', text.startsWith(HEAD));
 ok('書き出した文字は1行で、目印のあとは base64 だけ', /^[A-Za-z0-9+/]+={0,2}$/.test(text.slice(HEAD.length)));

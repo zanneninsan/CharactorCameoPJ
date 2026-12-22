@@ -180,7 +180,7 @@ export function createPlayer(world, x, y) {
     world.fx.text(p.x, p.y - 150 * K, `-${Math.round(dmg)}`, { color: '#ff6b6b', size: 28 });
     const dir = fromX != null ? Math.sign(p.x - fromX) || -p.facing : -p.facing;
     p.vx = dir * 320; p.vy = -420; p.onGround = false;
-    if (p.hp <= 0) { p.hp = 0; p.dead = true; setState('down'); world.app.audio.sfx('gameover'); world.say('dead', 6); } else { setState('hurt'); world.say(p.hp / p.maxHp < 0.3 ? 'low' : 'hurt', 2); }
+    if (p.hp <= 0) { p.hp = 0; p.dead = true; setState('down'); world.app.audio.sfx(world.lastLife && !world.lastLife() ? 'miss' : 'gameover'); world.say('dead', 6); } else { setState('hurt'); world.say(p.hp / p.maxHp < 0.3 ? 'low' : 'hurt', 2); }
     return true;
   };
 

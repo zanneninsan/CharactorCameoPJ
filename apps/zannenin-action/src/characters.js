@@ -1,6 +1,7 @@
 // 自機ごとの設定。絵の場所、背丈、当たりの大きさ、性能、技名、カットイン、文字や弾の演出を、ここ1か所で持つ。
 // 技の中身（技表）のもとは全キャラ共通で、src/player.js の MOVES。キャラごとの差は、ここの stats（全体の性能）と moves（技ごとの上書き）で付ける。
 // 絵のコマの並びは全キャラ共通（docs/new-character-art-guide.md）。
+// stills：持っていれば読む絵の名前（例：['result-over']＝ゲームオーバーの画面の絵）。残念院さんの絵は、はじめから読む。
 // 名前・数値・文言はすべて仮。
 import { save } from './save.js';
 // 残念院さん以外の自機（src/characters-guest.js）。公開の了承が取れているキャラだけをリポジトリへ入れる。
@@ -76,6 +77,7 @@ export const CHARACTERS = [
       clear: '満足',               // クリアの瞬間に出る字（null なら出さない）
       bossKill: '滅',              // ボスを倒したときの弾幕の掛け声（null なら出さない）
       resultWord: '満足。',        // 結果画面の見出し
+      overWord: '残念。',          // ゲームオーバーの画面の見出し（書かなければ「ゲームオーバー」）
       shot1: 'nen',                // 弾1の見た目
       shot2: 'tarako',             // 弾2の見た目
       shot1Color: '#ffd84a',

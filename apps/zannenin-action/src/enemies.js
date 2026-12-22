@@ -2,6 +2,7 @@
 // 残念院さんの「苦手なもの：ぬるぬる、軟体生物」から、ぬるぬるした生き物を敵にしている。
 import { drawFrame, assets } from './assets.js';
 import { TILE } from './level.js';
+import { foeHp } from './balance.js';
 
 const GRAV = 2400;
 
@@ -48,9 +49,11 @@ function scaleOf(def) {
 export function createEnemy(world, type, x, y) {
   const def = DEFS[type];
   if (!def) return null;
+  // 体力：難しさ × 話ごとの強さ。「むずかしい」以上は、自機の攻撃力に合わせた下限つき（balance.js）
+  const hp0 = foeHp(def.hp, { diff: world.diff, tough: world.tough, atk: world.atk });
   const e = {
     type: def.base || type, variant: type, def, x, y, vx: 0, vy: 0, w: def.w, h: def.h, facing: -1, onGround: false,
-    hp: Math.round(def.hp * ((world.diff && world.diff.hp) || 1) * (world.tough || 1)), maxHp: Math.round(def.hp * ((world.diff && world.diff.hp) || 1) * (world.tough || 1)), state: 'idle', st: 0, animT: Math.random() * 3,
+    hp: hp0, maxHp: hp0, state: 'idle', st: 0, animT: Math.random() * 3,
     stun: 0, flash: 0, dead: false, deadT: 0, guard: false, frame: 0, t0: Math.random() * 2,
     homeX: x, homeY: y, timer: 0.5 + Math.random(), pattern: 0, dizzy: 0, hitstunAcc: 0,
     isBoss: !!def.boss, fly: !!def.fly, fixed: !!def.fixed, scale: scaleOf(def), squash: 1,

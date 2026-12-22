@@ -1,0 +1,16 @@
+{
+  "kv": { "zoom": 0.82, "fx": 1, "fy": 0.25 },
+  "veil": [22, 6, 34],
+  "veilAlpha": 0.8,
+  "edge": 0.42,
+  "ink": [26, 10, 36],
+  "accent": [224, 36, 60],
+  "logoW": 300,
+  "newsW": 580,
+  "newsX": 16,
+  "newsY": 170,
+  "subW": 560,
+  "tagX": 326,
+  "tagY": 70,
+  "thumbs": ["assets/ui/result-over.jpg"]
+}

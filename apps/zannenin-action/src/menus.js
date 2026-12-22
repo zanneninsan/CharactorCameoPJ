@@ -7,6 +7,7 @@ import { danmakuOpt } from './danmaku.js';
 import { ambientOpt } from './ambient.js';
 import { createMenu } from './ui.js';
 import { save, SKILLS, DIFFS } from './save.js';
+import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
 import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, nextGoal } from './records.js';
 import { drawSealPip } from './seals.js';
@@ -47,7 +48,7 @@ export function createTitleScene(app) {
   let menu = null, t = 0, comp = null, goal = String();
   function volLabel() { const v = app.audio.getVolume('master'); const hit = VOLS.reduce((a, b) => (Math.abs(b[1] - v) < Math.abs(a[1] - v) ? b : a)); return `音量：${hit[0]}`; }
   const mouseLabel = () => `操作：${mouseOpt.on ? 'マウス＋キーボード' : 'キーボード'}`;
-  const DIFF_NOTE = { easy: '傷が浅い', normal: '', hard: '敵が強い' };
+  const DIFF_NOTE = { easy: '傷が浅い・残機4', normal: '残機2', hard: '敵が強い・残機2', lunatic: '増援つき・残機1' };
   const diffLabel = () => `難しさ：${save.diff().name}`;
   // 自作ステージ（つくる・あそぶ）。題名のメニューが長くなるので、1つにまとめて中で分ける。
   function buildWorkshop() {
@@ -72,7 +73,7 @@ export function createTitleScene(app) {
       { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
       // 舞台ごとの飾り（ほこり・雨・かもめ・泡）。遊びには関わらない
       { label: `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { ambientOpt.on = !ambientOpt.on; it.label = `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`; } },
-      // 難しさ：敵から受ける傷と、敵の体力が変わる（save.js の DIFFS）
+      // 難しさ：敵から受ける傷・敵の体力・残機が変わる。ルナティックは、敵の増援と撃ち返しも付く（save.js の DIFFS）
       { label: diffLabel(), sub: DIFF_NOTE[save.diff().id], onPick: (it) => {
         const i = DIFFS.findIndex((x) => x.id === save.diff().id);
         save.data.diff = DIFFS[(i + 1) % DIFFS.length].id; save.store();
@@ -210,7 +211,7 @@ export function createSelectScene(app) {
         const b = save.data.best[s.id];
         return {
           label: lv.name,
-          sub: save.data.cleared[s.id] ? `${b && b.hard ? '苦行　' : ''}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : `${THEMES[lv.theme].name}${s.tough > 1 ? '　敵が手ごわい' : ''}`,
+          sub: save.data.cleared[s.id] ? `${b && b.luna ? '荒行　' : (b && b.hard ? '苦行　' : '')}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : `${THEMES[lv.theme].name}${s.tough > 1 ? '　敵が手ごわい' : ''}`,
           seals: sealsOf(s.id),
           onPick: () => app.go('play', { level: stageLevel(s.id), from: 'story', stageId: s.id, onExit: () => app.go('select') }),
         };
@@ -474,7 +475,7 @@ export function createResultScene(app) {
         if (p.stageId && rec.newBest) marks.push('最速を更新');
         if (s.wave != null && rec.newBest) marks.push('記録を更新');
         if (p.stageId && rec.newRank) marks.push('ランクを更新');
-        if (s.diff && s.diff !== 'normal') marks.push(s.diff === 'hard' ? 'むずかしい' : 'やさしい');
+        if (s.diff && s.diff !== 'normal') marks.push((DIFFS.find((x) => x.id === s.diff) || {}).name || '');
         if (t > 1.2 && marks.length) outlined(g, marks.join('　'), 600, 424, '#9dffb0', 5);
       }
       if (rec && rec.parts && t > 1.1) drawRankParts(g, s, rec, Math.min(1, (t - 1.1) / 0.25));
@@ -725,7 +726,7 @@ export function createChallengeScene(app) {
           const d = new Date();
           app.go('play', { level: dailyLevel(d), from: 'challenge', stageId: 'daily', seed: dailySeed(d), onExit: back });
         } },
-        { label: '気まぐれの道', sub: '入るたびに変わる', onPick: () => app.go('play', { level: randomLevel(Math.floor(Math.random() * 2147483647)), from: 'challenge', onExit: back }) },
+        { label: '気まぐれの道', sub: '入るたびに変わる', onPick: () => app.go('play', { level: randomLevel(Math.floor(Math.random() * 2147483647)), from: 'challenge', power: MODE_POWER.random, onExit: back }) },
         { label: 'もどる', onPick: () => app.go('title') },
       ];
       menu = createMenu(app, items, { x: 90, y: 150, w: 720, lineH: 58, onCancel: () => app.go('title') });

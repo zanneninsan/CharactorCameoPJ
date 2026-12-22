@@ -5,7 +5,9 @@ import { createFx, MINCHO, drawNote } from './fx.js';
 import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
 import { createEnemy } from './enemies.js';
-import { stageTough } from './levels.js';
+import { stageTough, stagePower } from './levels.js';
+import { hitDamage } from './balance.js';
+import { reinforce } from './lunatic.js';
 import { save } from './save.js';
 import { parTime, recordClear, recordSurvival } from './records.js';
 import { sealSpots, drawSeal, drawSealPip } from './seals.js';
@@ -25,6 +27,10 @@ const Z = ZOOM, VW = W / Z, VH = H / Z;
 const ITEM_FRAME = { ramen: 0, drink: 1, tea: 2, tarako: 3, coin: 4, kiku: 5 };
 // 墨の噴き出し口が噴く高さ（口の上から）
 const GEYSER_H = T * 3;
+// ルナティックの撃ち返し：倒した敵がこの距離より近ければ、撃ち返さない
+const REVENGE_NEAR = 220;
+// ゲームオーバーの演出の長さ（秒）
+const OVER_DUR = 2.9;
 // スイッチの高さ（当たりの上端）。立ったまま撃った弾（足もとから124の高さ）が当たるよう、胸の高さまである。
 const SWITCH_H = 120;
 // 当たりの表示（調整用）。URL に ?box を付けるか、コンソールで window.__boxes = true。
@@ -53,6 +59,10 @@ export function createPlayScene(app) {
 
   function build(p) {
     const level = normalizeLevel(p.level);
+    const diff = save.diff();
+    // ルナティック：ステージそのものも強くする（敵の増援。src/lunatic.js）。ものがたりと、うでだめしだけ。
+    // 修行場・生き残り戦・自作ステージ（作った人の並べたとおりに遊ぶ）には足さない。
+    if (diff.luna && (p.from === 'story' || p.from === 'challenge')) reinforce(level);
     const fx = createFx();
     const w = {
       app, level, fx, cutin: createCutin(app), player: null,
@@ -63,7 +73,9 @@ export function createPlayScene(app) {
       checkpoint: null, lastSafe: null, safeT: 0, bossBanner: 0, msg: null, carry: {},
       viewW: VW, viewH: VH, lvToast: 0, danmaku: createDanmaku(W, currentChar(assets).danmaku),
       tough: stageTough(p.stageId), // 話ごとの強さの倍率（levels.js の STAGES）。敵の体力は enemies.js、受ける傷（敵・トゲ・穴）と稼ぎはこのファイルで掛ける
-      diff: save.diff(), bossKilled: [], bossCount: 0, // bossCount：このステージに出たボスの数（倒すと bosses からは消えるので、別に数える）
+      power: p.power || stagePower(p.stageId), // 話の進みで強くなる、敵の攻めの倍率（balance.js）
+      lives: 0, lifeFlash: 0, over: null, // lives：残機（下で決める）。over：ゲームオーバーの演出中（{ t }）
+      diff, bossKilled: [], bossCount: 0, // bossCount：このステージに出たボスの数（倒すと bosses からは消えるので、別に数える）
     };
     // 弾幕コメント（見ている人たちの声）
     w.say = (type, n = 3) => w.danmaku.emit(type, n);
@@ -194,12 +206,15 @@ export function createPlayScene(app) {
         if (!rect || (s.x > rect.x && s.x < rect.x + rect.w && s.y > rect.y && s.y < rect.y + rect.h)) { s.dead = true; fx.spark(s.x, s.y, '#fff3c4', 5); }
       }
     };
+    // 受ける傷。難しさ・話の進み・話ごとの強さ・生き残り戦の波・自機の体力の上限から決める（balance.js）。
+    // hazard：穴とトゲ（敵ではないしかけ）。
+    w.dmgOf = (base, hazard = false) => hitDamage(base, { diff: w.diff, power: w.power, tough: w.tough, scale: hazard ? 1 : w.dmgScale, maxHp: w.player.maxHp, hazard });
     w.hitPlayer = (rect, dmg, fromX) => {
       const p = w.player;
       if (p.dead || p.inv > 0) return false;
       const ph = p.crouch ? p.crouchH : p.h; // しゃがんでいる間は、受ける範囲が低い
       if (rect.x < p.x + p.w / 2 && rect.x + rect.w > p.x - p.w / 2 && rect.y < p.y && rect.y + rect.h > p.y - ph) {
-        const d = Math.max(1, Math.round(dmg * w.diff.dmg * w.dmgScale * w.tough)); // 難しさ（と、生き残り戦の波、話ごとの強さ）で、敵から受ける傷が変わる
+        const d = w.dmgOf(dmg);
         if (p.damage(d, fromX)) { w.dmgTaken += d; return true; }
       }
       return false;
@@ -220,7 +235,7 @@ export function createPlayScene(app) {
     };
     w.fireEnemyShot = (o) => { w.eshots.push({ life: 4, t: 0, ...o }); };
     // とげを立てた敵を、じかにたたいたときの痛み
-    w.prick = (dmg, fromX) => { const d = Math.max(1, Math.round(dmg * w.diff.dmg * w.dmgScale * w.tough)); if (w.player.damage(d, fromX)) w.dmgTaken += d; };
+    w.prick = (dmg, fromX) => { const d = w.dmgOf(dmg); if (w.player.damage(d, fromX)) w.dmgTaken += d; };
     w.spawnEnemy = (type, x, y) => { const e = createEnemy(w, type, x, y); if (e) { w.enemies.push(e); if (e.isBoss) { w.bosses.push(e); w.bossCount += 1; if (!w.boss) w.boss = e; } } return e; };
     w.spawnItem = (type, x, y, vx = 0, vy = 0, placed = false) => { w.items.push({ type, x, y, vx, vy, placed, t: Math.random() * 6, age: 0 }); };
     w.comboBreak = () => { w.combo = 0; w.comboT = 0; };
@@ -237,9 +252,15 @@ export function createPlayScene(app) {
       const [c0, c1] = e.def.coins;
       const n = Math.round((c0 + Math.floor(Math.random() * (c1 - c0 + 1))) * w.diff.gain * w.tough);
       for (let i = 0; i < n; i += 1) w.spawnItem('coin', e.x, e.y - e.h / 2, (Math.random() - 0.5) * 460, -300 - Math.random() * 380);
-      const r = Math.random();
-      if (r < 0.1) w.spawnItem('ramen', e.x, e.y - e.h / 2, 0, -480);
-      else if (r < 0.24) w.spawnItem('tarako', e.x, e.y - e.h / 2, 0, -480);
+      // 回復（ラーメン）の出やすさは、難しさで変わる（ルナティックでは落とさない）
+      const r = Math.random(), pr = 0.1 * w.diff.drop;
+      if (r < pr) w.spawnItem('ramen', e.x, e.y - e.h / 2, 0, -480);
+      else if (r < pr + 0.14) w.spawnItem('tarako', e.x, e.y - e.h / 2, 0, -480);
+      // ルナティック：離れた所から倒すと、倒れぎわに墨を撃ち返す。近くで倒せば出ない（打撃で倒すほうが安全）。
+      if (w.diff.luna && !e.isBoss && !w.training) {
+        const pl = w.player, cx = e.x, cy = e.y - e.h / 2, dx = pl.x - cx, dy = (pl.y - pl.h * 0.5) - cy, d = Math.hypot(dx, dy);
+        if (!pl.dead && d > REVENGE_NEAR && d < 900) w.fireEnemyShot({ kind: 'ink', x: cx, y: cy, vx: (dx / d) * 330, vy: (dy / d) * 330, g: 0, r: 15, dmg: 8, life: 3 });
+      }
       app.audio.sfx(e.isBoss ? 'explode' : 'enemy_die');
       fx.debris(e.x, e.y - e.h / 2, e.def.color, e.isBoss ? 30 : 8, e.isBoss ? 700 : 380);
       if (e.isBoss) { w.hitstop = 0.6; fx.flash('#fff', 0.9, 0.8); fx.shake(20, 1.5); app.audio.stopBgm(1.5); fx.kanji(640, 300, '滅', { screen: true, size: 300, life: 1.4 }); }
@@ -330,6 +351,11 @@ export function createPlayScene(app) {
     w.dark = null;
     w.setDark = (dur) => { w.dark = { t: 0, dur }; };
     w.dmgScale = 1; // 敵から受ける傷の倍率（生き残り戦で、波が進むと上がる）
+    // 残機：やられても、中間地点からやり直せる回数（難しさで決まる）。使い切ってやられると、ゲームオーバー。
+    // 修行場と、エディタの試し遊びは、何度でもやり直せる。生き残り戦は、もともと1回やられたら終わり。
+    w.lives = (w.training || w.survival || p.from === 'editor') ? Infinity : w.diff.lives;
+    // つぎにやられたら、そこで終わりか（やられたときの音を変える）
+    w.lastLife = () => !!w.survival || w.lives <= 0;
     w.player = createPlayer(w, start.x, start.y);
     w.player.gauge = 100;
     w.checkpoint = { ...start };
@@ -373,7 +399,7 @@ export function createPlayScene(app) {
 
     // 落下
     if (p.y > level.h * T + 160 && !p.dead) {
-      const fd = Math.round(20 * w.tough); // 穴に落ちた傷。難しさの設定では変わらないが、話ごとの強さ（tough）は掛かる
+      const fd = w.dmgOf(20, true); // 穴に落ちた傷
       p.inv = 0; p.damage(fd, null); w.dmgTaken += fd;
       if (!p.dead) { const s = w.safeSpot(w.lastSafe.x, w.lastSafe.y); w.lastSafe = s; p.x = s.x; p.y = s.y; p.vx = 0; p.vy = 0; p.inv = 1.5; }
     }
@@ -381,18 +407,24 @@ export function createPlayScene(app) {
     // トゲ
     if (!p.dead && p.inv <= 0) {
       const tx = Math.floor(p.x / T), ty = Math.floor((p.y - 4) / T);
-      const sd = Math.round(12 * w.tough); // トゲの傷。穴と同じく、話ごとの強さだけ掛かる
+      const sd = w.dmgOf(12, true); // トゲの傷
       if (tileAt(level, tx, ty) === '^' && (p.y - ty * T) > 24) { if (p.damage(sd, p.x - p.facing * 10)) { w.dmgTaken += sd; p.vy = -620; } }
     }
-    // やられたら中間地点から
+    // やられたら、残機を1つ使って中間地点から。残機が無ければ、ゲームオーバー。
+    if (w.lifeFlash > 0) w.lifeFlash -= dt;
     if (p.dead) {
       w.deadT += dt;
       // 生き残り戦は、やられた所で終わり
       if (w.survival) { if (w.deadT > 1.7 && !w.done) { w.done = true; finishSurvival(); return; } }
-      else if (w.deadT > 1.7) { w.deadT = 0; w.deaths += 1; w.checkpoint = w.safeSpot(w.checkpoint.x, w.checkpoint.y); w.lastSafe = { ...w.checkpoint }; p.respawn(w.checkpoint.x, w.checkpoint.y); w.eshots.length = 0; app.audio.sfx('heal'); fx.flash('#000', 0.9, 0.5); }
+      // 残機なし：演出（ゆっくりになり、自機へ向かって丸く暗くなる）のあと、ゲームオーバーの画面へ。進め方は update。
+      // （クリアの演出に入ったあとは、ゲームオーバーにしない。勝ちのポーズ中は無敵だが、足場ごと穴へ落ちることはありうる）
+      else if (w.lives <= 0 && !w.cleared) { if (!w.over) { w.over = { t: 0 }; app.audio.stopBgm(1.4); fx.shake(10, 0.5); } }
+      else if (w.deadT > 1.7) { w.deadT = 0; w.deaths += 1; w.lives = Math.max(0, w.lives - 1); w.lifeFlash = 1.6; w.checkpoint = w.safeSpot(w.checkpoint.x, w.checkpoint.y); w.lastSafe = { ...w.checkpoint }; p.respawn(w.checkpoint.x, w.checkpoint.y); w.eshots.length = 0; app.audio.sfx('heal'); fx.flash('#000', 0.9, 0.5); }
     }
 
-    for (const e of w.enemies) e.update(dt);
+    // 敵と敵の弾は、難しさで速くなる（ルナティック）。時間の進みごと速めるので、動きも攻めの間隔も詰まる。
+    const edt = dt * (w.diff.speed || 1);
+    for (const e of w.enemies) e.update(edt);
     w.enemies = w.enemies.filter((e) => !e.remove);
     // ボスは複数置ける（自作ステージでは2種を1体ずつ）。全員いなくなって初めて「ボスを倒した」とする。
     // w.boss は画面に出す相手：目を覚まして生きているボス → まだ生きているボス → 倒れる途中のボス、の順に選ぶ。
@@ -449,8 +481,8 @@ export function createPlayScene(app) {
 
     // 敵の弾
     for (const s of w.eshots) {
-      s.t += dt; s.life -= dt;
-      s.vy += (s.g || 0) * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+      s.t += edt; s.life -= edt;
+      s.vy += (s.g || 0) * edt; s.x += s.vx * edt; s.y += s.vy * edt;
       if (s.life <= 0) s.dead = true;
       if (s.kind === 'wave') {
         const tx = Math.floor((s.x + Math.sign(s.vx) * 30) / T), ty = Math.floor((s.y - 10) / T);
@@ -460,7 +492,7 @@ export function createPlayScene(app) {
       } else {
         // 飛ぶ弾（墨・トゲ・泡）。壁か自機に当たると消える。泡は、ゆらゆら漂う。
         const col = s.kind === 'needle' ? '#f4f0e0' : (s.kind === 'bubble' || s.kind === 'jet' ? '#bfe8ff' : (s.kind === 'orb' ? '#ffe9a0' : '#1a1f4a'));
-        if (s.kind === 'bubble') s.y += Math.sin(s.t * 4 + (s.ph || 0)) * 46 * dt;
+        if (s.kind === 'bubble') s.y += Math.sin(s.t * 4 + (s.ph || 0)) * 46 * edt;
         if (w.shotSolid(Math.floor(s.x / T), Math.floor(s.y / T))) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
         if (!s.dead && w.hitPlayer({ x: s.x - s.r * 0.7, y: s.y - s.r * 0.7, w: s.r * 1.4, h: s.r * 1.4 }, s.dmg, s.x - s.vx)) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
       }
@@ -675,6 +707,13 @@ export function createPlayScene(app) {
     if (n > 1 && n % 4 === 0) w.spawnItem('drink', level.w * T / 2 + 60, w.camY - 20);
   }
 
+  // 残機を使い切った：ゲームオーバーの画面へ。稼いだ経験値と金貨は、そのまま残る（その場で記録に入れてある）。
+  function gameOver() {
+    const w = world;
+    const stats = { name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, diff: w.diff.id };
+    app.go('gameover', { stats, from: params.from, stageId: params.stageId, onExit: params.onExit, retry: () => app.go('play', params) });
+  }
+
   function finishSurvival() {
     const w = world;
     const stats = {
@@ -880,12 +919,28 @@ export function createPlayScene(app) {
     drawHud(g);
     fx.drawScreen(g, W, H);
     w.cutin.draw(g);
+    if (w.over) drawOver(g, w);
     if (w.paused && pauseMenu) {
       g.fillStyle = 'rgba(8,6,12,0.72)'; g.fillRect(0, 0, W, H);
       g.font = `800 60px ${DISP}`; g.textAlign = 'center'; tracking(g, 14); outlined(g, 'ひとやすみ', W / 2 + 7, 190, '#ffd84a', 8); tracking(g, 0);
       pauseMenu.draw(g);
       drawControls(g, 170, 580);
     }
+  }
+
+  // ゲームオーバーの演出：画面が青黒く沈み、自機へ向かって丸く閉じていく。
+  function drawOver(g, w) {
+    const p = w.player, t = w.over.t;
+    const ease = (k) => 1 - (1 - k) ** 3;
+    g.save();
+    g.fillStyle = `rgba(10,12,28,${0.5 * Math.min(1, t / 0.5)})`; g.fillRect(0, 0, W, H);
+    // 丸の半径：画面いっぱい → 自機のまわり（少し止める） → 閉じる
+    const hold = 120, full = Math.hypot(W, H);
+    const r = t < 0.4 ? full : (t < 1.8 ? full + (hold - full) * ease((t - 0.4) / 1.4) : (t < 2.3 ? hold : hold * Math.max(0, 1 - ease((t - 2.3) / 0.45))));
+    const cx = Math.max(0, Math.min(W, (p.x - w.camX) * Z)), cy = Math.max(0, Math.min(H, (p.y - p.h * 0.5 - w.camY) * Z));
+    g.fillStyle = '#05060c';
+    g.beginPath(); g.rect(0, 0, W, H); g.arc(cx, cy, Math.max(0, r), 0, Math.PI * 2, true); g.fill('evenodd');
+    g.restore();
   }
 
   function drawProp(g, pr, w) {
@@ -1033,6 +1088,26 @@ export function createPlayScene(app) {
     g.fillStyle = '#ffd84a'; g.font = `900 ${save.data.lv >= 10 ? 14 : 17}px ${NUM}`; g.textAlign = 'center'; g.fillText(save.data.lv, 98, 104);
     g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(118, 86, 200, 7);
     g.fillStyle = '#9dffb0'; g.fillRect(118, 86, 200 * Math.min(1, save.data.exp / save.expNext()), 7);
+    // 残機（やられても、中間地点からやり直せる回数）。小さな顔を並べる。減った直後は、減ったぶんを点滅させる。
+    if (Number.isFinite(w.lives)) {
+      const n = w.lives, lost = w.lifeFlash > 0 ? 1 : 0;
+      const x0 = 336, y0 = 100;
+      g.textAlign = 'left'; g.font = `800 15px ${DISP}`; outlined(g, '残機', x0, y0 + 5, n > 0 ? '#fff3c4' : '#ff9c8a', 4);
+      const face = (x, alpha) => {
+        g.save(); g.globalAlpha = alpha;
+        g.fillStyle = '#151217'; g.beginPath(); g.arc(x, y0, 12, 0, Math.PI * 2); g.fill();
+        if (faces) { const cs = faces.width / 2; g.save(); g.beginPath(); g.arc(x, y0, 10, 0, Math.PI * 2); g.clip(); g.fillStyle = '#3a2f4a'; g.fillRect(x - 10, y0 - 10, 20, 20); g.drawImage(faces, cs * 0.17, cs * 0.1, cs * 0.66, cs * 0.66, x - 10, y0 - 10, 20, 20); g.restore(); }
+        else { g.fillStyle = '#ffd84a'; g.beginPath(); g.arc(x, y0, 6, 0, Math.PI * 2); g.fill(); }
+        g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.beginPath(); g.arc(x, y0, 11, 0, Math.PI * 2); g.stroke();
+        g.restore();
+      };
+      if (n > 5) { face(x0 + 52, 1); g.font = `900 18px ${NUM}`; outlined(g, `×${n}`, x0 + 68, y0 + 7, '#fff', 4); }
+      else {
+        for (let i = 0; i < n; i += 1) face(x0 + 52 + i * 28, 1);
+        if (lost && Math.floor(w.lifeFlash * 10) % 2) face(x0 + 52 + n * 28, 0.6);
+        if (n <= 0 && !lost) { g.font = `900 16px ${NUM}`; outlined(g, '×0', x0 + 44, y0 + 6, '#ff9c8a', 4); }
+      }
+    }
     // 右上：金貨、たらこ、時間
     // 数字は碑文の書体、品目は絵で示す
     const its = assets.sheet('items');
@@ -1156,6 +1231,13 @@ export function createPlayScene(app) {
       const input = app.input;
       if (!world) return;
       if (world.paused) { if (pauseMenu) pauseMenu.update(input); return; }
+      // ゲームオーバーの演出中：ゆっくり進める。ポーズは受けない。終わったら、ゲームオーバーの画面へ。
+      if (world.over) {
+        world.over.t += dt;
+        if (world.over.t > OVER_DUR) { gameOver(); return; }
+        step(dt * 0.4, input);
+        return;
+      }
       if (input.pressed('pause') && !world.cleared && !world.cutin.active) { setPaused(true); return; }
       step(dt, input);
     },
