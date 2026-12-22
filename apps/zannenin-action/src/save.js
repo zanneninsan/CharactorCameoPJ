@@ -15,11 +15,21 @@ export const SKILLS = [
   { id: 'gaugeUp', name: 'ゲージのたまり＋25%', desc: '', price: 45, max: 3 },
 ];
 
-// 難しさ。dmg：敵から受ける傷の倍率、hp：敵の体力の倍率、gain：経験値と金貨の倍率。数字は仮。
+// 難しさ。数字はすべて仮。
+//   dmg：敵から受ける傷の倍率。
+//   floor：1発の重さの下限。標準の一撃（balance.js の STD_HIT）が、体力の上限のこの割合を下回らない。
+//          育って体力が増えても、「むずかしい」より上では、1発がそれ以上は軽くならない（やさしいは下限なし）。
+//   hp：敵の体力の倍率。gain：経験値と金貨の倍率。
+//   foe：敵の体力の下限。敵の体力の倍率が「自機の攻撃力 × この値」を下回らない（balance.js の foeHp）。
+//        育って攻撃力が増えても、「むずかしい」より上では、敵がそれ以上は早く倒れなくなる。
+//   lives：残機（やられても、中間地点からやり直せる回数。使い切ってやられると、ゲームオーバー）。
+//   drop：倒した敵が回復（ラーメン）を落とす出やすさの倍率。speed：敵と敵の弾の速さの倍率。
+//   luna：ルナティックだけの強化（敵の増援、離れて倒すと撃ち返す。src/lunatic.js と play.js）。
 export const DIFFS = [
-  { id: 'easy', name: 'やさしい', dmg: 0.6, hp: 0.8, gain: 1 },
-  { id: 'normal', name: 'ふつう', dmg: 1, hp: 1, gain: 1 },
-  { id: 'hard', name: 'むずかしい', dmg: 1.5, hp: 1.3, gain: 1.3 },
+  { id: 'easy', name: 'やさしい', dmg: 0.8, floor: 0, hp: 0.8, foe: 0, gain: 1, lives: 4, drop: 1.5, speed: 1 },
+  { id: 'normal', name: 'ふつう', dmg: 1.4, floor: 0.07, hp: 1, foe: 0, gain: 1, lives: 2, drop: 1, speed: 1 },
+  { id: 'hard', name: 'むずかしい', dmg: 2.0, floor: 0.17, hp: 1.3, foe: 0.6, gain: 1.3, lives: 2, drop: 0.6, speed: 1 },
+  { id: 'lunatic', name: 'ルナティック', dmg: 2.6, floor: 0.25, hp: 1.5, foe: 0.75, gain: 1.6, lives: 1, drop: 0, speed: 1.2, luna: true },
 ];
 
 function fresh() {
@@ -41,7 +51,7 @@ function clean(src) {
       const b = d.best[k];
       if (!b || typeof b !== 'object' || !Number.isFinite(b.time)) { delete d.best[k]; continue; }
       // ランクは S/A/B/C だけ。知らない値は「まだ無い」として扱う。
-      d.best[k] = { time: b.time, maxCombo: num(b.maxCombo, 0, 0), ...(['S', 'A', 'B', 'C'].includes(b.rank) ? { rank: b.rank } : {}), ...(b.hard === true ? { hard: true } : {}), ...(Number.isFinite(b.score) ? { score: Math.max(0, Math.floor(b.score)) } : {}), ...(Number.isFinite(b.wave) ? { wave: Math.max(0, Math.floor(b.wave)) } : {}), ...(Number.isFinite(b.seed) ? { seed: Math.max(0, Math.floor(b.seed)) } : {}) };
+      d.best[k] = { time: b.time, maxCombo: num(b.maxCombo, 0, 0), ...(['S', 'A', 'B', 'C'].includes(b.rank) ? { rank: b.rank } : {}), ...(b.hard === true ? { hard: true } : {}), ...(b.luna === true ? { luna: true } : {}), ...(Number.isFinite(b.score) ? { score: Math.max(0, Math.floor(b.score)) } : {}), ...(Number.isFinite(b.wave) ? { wave: Math.max(0, Math.floor(b.wave)) } : {}), ...(Number.isFinite(b.seed) ? { seed: Math.max(0, Math.floor(b.seed)) } : {}) };
     }
     d.diff = DIFFS.some((x) => x.id === src.diff) ? src.diff : 'normal';
     const md = obj(src.medals);

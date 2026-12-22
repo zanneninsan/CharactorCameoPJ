@@ -118,6 +118,7 @@ export const MEDALS = [
   { id: 'lv10', name: '修行の成果', desc: 'レベル10になる', test: (d) => d.lv >= 10 },
   { id: 'hard', name: '苦行', desc: '「むずかしい」で話を終える', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].hard) },
   { id: 'hardAll', name: '大苦行', desc: '「むずかしい」ですべての話を終える', test: (d) => allStages(d, (b) => !!b.hard) },
+  { id: 'luna', name: '荒行', desc: '「ルナティック」で話を終える', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].luna) },
 ];
 
 // いまの記録で取れている称号を数え直し、新しく取れたものを返す。
@@ -166,13 +167,16 @@ export function recordClear(stageId, stats) {
     const dailySeed = stageId === 'daily' && Number.isFinite(stats.seed) ? Math.floor(stats.seed) : null;
     if (dailySeed != null && !(d.best.daily && d.best.daily.seed === dailySeed)) { delete d.best.daily; d.total.daily = (d.total.daily || 0) + 1; }
     const b = d.best[stageId];
-    const hard = stats.diff === 'hard';
-    if (!b) { d.best[stageId] = { time: stats.time, maxCombo: stats.maxCombo, rank: r.rank, ...(hard ? { hard: true } : {}) }; out.newBest = true; out.newRank = true; }
+    // ルナティックで終えた話は、「むずかしい」で終えた扱いにもする（上の難しさなので）
+    const luna = stats.diff === 'lunatic';
+    const hard = stats.diff === 'hard' || luna;
+    if (!b) { d.best[stageId] = { time: stats.time, maxCombo: stats.maxCombo, rank: r.rank, ...(hard ? { hard: true } : {}), ...(luna ? { luna: true } : {}) }; out.newBest = true; out.newRank = true; }
     else {
       if (stats.time < b.time) { b.time = stats.time; out.newBest = true; }
       b.maxCombo = Math.max(b.maxCombo || 0, stats.maxCombo);
       if (!b.rank || rankValue(r.rank) > rankValue(b.rank)) { b.rank = r.rank; out.newRank = true; }
       if (hard) b.hard = true;
+      if (luna) b.luna = true;
     }
     if (dailySeed != null) d.best.daily.seed = dailySeed;
   }

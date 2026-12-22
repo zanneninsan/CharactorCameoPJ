@@ -54,11 +54,17 @@ def title(job, name, width):
     print(name, arr.shape[1], arr.shape[0])
 
 
-def words(job, names, cols, rows, height):
+def words(job, names, cols, rows, height, extras=()):
+    """extras：1枚に1個だけ描いたロゴ（あとから足した言葉）。[(ジョブ名, 言葉), ...]。並びの最後に足す。"""
     rgba = keyed(os.path.join(ROOT, 'imagegen', job, 'image.png'))
     frames, dropped, _ = ss.group_frames(rgba, cols, rows)
     assert all(f is not None for f in frames), '空のコマがある'
     frames = [resize_rgba(f, height / f.shape[0]) for f in frames]
+    names = list(names)
+    for ejob, ename in extras:
+        arr = trim(keyed(os.path.join(ROOT, 'imagegen', ejob, 'image.png')))
+        frames.append(resize_rgba(arr, height / arr.shape[0]))
+        names.append(ename)
     pad = 4
     W = max(f.shape[1] for f in frames) + pad * 2
     H = sum(f.shape[0] + pad * 2 for f in frames)
@@ -99,7 +105,8 @@ def kanji(job, names, cols, rows, cell, out='fx-kanji'):
 
 if __name__ == '__main__':
     title('logo-title-a', 'logo-title', 1100)
-    words('logo-skills-a', ['満足波', '昇天十字', 'お茶の時間', '大満足', '満足。', '警告'], 2, 3, 200)
+    # 「残念。」はゲームオーバーの画面の見出し（2026-12-22 追加。指示文は prompts/logo-over.md）
+    words('logo-skills-a', ['満足波', '昇天十字', 'お茶の時間', '大満足', '満足。', '警告'], 2, 3, 200, extras=[('logo-over-a', '残念。')])
     kanji('logo-kanji-a', ['喝', '滅', '満足', '念'], 2, 2, 512)
     # 攻撃のエフェクト（斬撃の弧・強い斬撃・打撃の閃光・衝撃の輪）
     kanji('fx-anime-a', ['slash', 'slash2', 'hit', 'ring'], 2, 2, 512, 'fx-anime')

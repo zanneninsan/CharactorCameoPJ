@@ -1,6 +1,7 @@
 // はじめから入っているステージ。小さな組み立て関数で地形を書く（エディタと同じデータ形式になる）。
 // ステージ名・文章はすべて仮。
 import { reachable } from './seals.js';
+import { powerOfIndex, MODE_POWER } from './balance.js';
 
 function builder(name, theme, h = 14, baseGround = 12) {
   const cols = [];
@@ -611,6 +612,7 @@ export const STAGES = [
   { id: 's14', make: stage14 },
   { id: 's15', make: stage15 },
   // tough：その話だけ、敵の体力・受ける傷（敵・トゲ・穴）・もらえる経験値と金貨に掛ける倍率（2026-12-21 追加。数字は仮）。
+  // 受ける傷には、これとは別に、話の進みの倍率（stagePower）も掛かる（2026-12-22）。
   // 育った自機には、これまでと同じ敵を並べるだけでは歯ごたえが出ないので、終わりの3話は敵そのものを強くする。
   { id: 's16', make: stage16, tough: 1.4 },
   { id: 's17', make: stage17, tough: 1.5 },
@@ -620,6 +622,11 @@ export const STAGES = [
 export function stageTough(id) {
   const s = STAGES.find((x) => x.id === id);
   return (s && s.tough) || 1;
+}
+// その話の、敵の攻めの強さ（balance.js）。ものがたりは話が進むほど強い。ボス連戦・日替わりは決まった値、それ以外は 1。
+export function stagePower(id) {
+  const i = STAGES.findIndex((x) => x.id === id);
+  return i >= 0 ? powerOfIndex(i) : (MODE_POWER[id] || 1);
 }
 export function stageLevel(id) {
   const s = STAGES.find((x) => x.id === id);

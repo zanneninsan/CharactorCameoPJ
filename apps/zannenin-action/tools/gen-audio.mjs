@@ -56,6 +56,9 @@ const SFX = [
   ['lamp', 0.9, 'magical glowing lantern shimmer, soft rising sparkle chime, short'],
   ['dark', 1.1, 'lights going out, low power-down whoosh with a deep dull thud, short'],
   ['relic', 1.0, 'bright mystical pickup chime, small bell and sparkle, treasure found'],
+  // 2026-12-22 追加（残機・ゲームオーバー）
+  ['miss', 1.0, 'short soft two-note descending chime on a small bell, losing one life in an arcade game, gentle, no voice'],
+  ['over_stamp', 1.5, 'single deep dull taiko drum hit with a low dark temple gong tail, heavy stamp impact, somber, no voice'],
 ];
 // [名前, 秒, 指示]
 const BGM = [
@@ -69,6 +72,7 @@ const BGM = [
   ['harbor', 96, 'Breezy energetic morning seaside action game stage music at a small fishing harbor at dawn. Bright ska-flavored jazz fusion: upstroke guitar, punchy brass section, marimba and steel pan melody, walking slap bass, lively drums, 148 bpm, major key with a touch of adventure. Instrumental only, no vocals, seamless loop.'],
   ['survival', 90, 'Relentless high-energy arena battle music for an endless wave survival mode in an anime action game. Driving taiko drums, fast harpsichord and pipe organ ostinato, electric guitar power chords, rising tension, 160 bpm, minor key. Instrumental only, no vocals, seamless loop.'],
   ['aquarium', 96, 'Mysterious cool night aquarium action game stage music. Liquid electric piano arpeggios, glassy bells and vibraphone melody, deep sub bass, crisp funky breakbeat drums, dreamy pads like underwater light, 132 bpm, minor key with a wondrous mood. Instrumental only, no vocals, seamless loop.'],
+  ['gameover', 48, 'Quiet melancholic game over screen music for an anime action game, gentle and resigned rather than tragic, with a faint wry humor. Slow solo music box and soft harpsichord melody over low sustained pipe organ pads and sparse deep bell tolls, lots of space, 66 bpm, minor key. Instrumental only, no vocals, seamless loop.'],
   ['editor', 80,'Calm unobtrusive lo-fi background music for a level editor. Soft electric piano, gentle beat, warm bass, minimal melody, 90 bpm. Instrumental only, no vocals, seamless loop.'],
 ];
 

@@ -22,6 +22,7 @@ const IMAGES = {
   'cutin-pillar': 'assets/ui/cutin-pillar.jpg',
   'cutin-tea': 'assets/ui/cutin-tea.jpg',
   'result-clear': 'assets/ui/result-clear.jpg',
+  'result-over': 'assets/ui/result-over.jpg',
   'title-kv': 'assets/ui/title-kv.jpg',
   'logo-title': 'assets/ui/logo-title.png',
   'logo-words': 'assets/ui/logo-words.png',
@@ -39,9 +40,11 @@ const DATA = {
 // 自機1体ぶんの絵の名前（どのキャラも同じ名前・同じコマの並びで持つ）
 const CHAR_SHEETS = ['p-run', 'p-move', 'p-attack', 'p-attack2', 'p-attack3', 'p-special'];
 const CHAR_IMAGES = ['hud-face', 'cutin-special', 'cutin-pillar', 'cutin-tea', 'cutin-ultimate', 'result-clear'];
+// 持っているキャラだけが読む絵（characters.js の stills に名前を書く。main.js が charExtra へ写す）。
+// 例：'result-over'（ゲームオーバーの画面の絵）。無いキャラは、ゲームの側で代わりの見せ方をする。
 
 // 絵を差し替えたら、この文字を変える（ブラウザに古い絵が残らないようにするため）
-const ASSET_VER = '20261221c';
+const ASSET_VER = '20261222a';
 
 function loadImageOnce(url) {
   return new Promise((resolve) => {
@@ -108,6 +111,7 @@ export const assets = {
   // スプライトは assets/sprites/<key>p-*.png、顔・カットイン・クリア絵は assets/ui/<key>*.jpg に置く。
   // 選ばれたときに読み込む（使わないキャラの絵で、最初の読み込みを重くしない）。
   charState: {},
+  charExtra: {},
   loadChar(key) {
     if (!key) return Promise.resolve(true);
     if (this.charState[key]) return this.charState[key].promise;
@@ -122,7 +126,7 @@ export const assets = {
         if (img) this.sheets[key + n] = { img, ...meta };
       })());
     }
-    for (const n of CHAR_IMAGES) {
+    for (const n of [...CHAR_IMAGES, ...(this.charExtra[key] || [])]) {
       jobs.push((async () => {
         const img = await loadImage(`assets/ui/${key}${n}.jpg${v}`);
         if (img) this.images[key + n] = img;

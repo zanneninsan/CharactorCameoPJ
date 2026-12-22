@@ -7,8 +7,9 @@ import { save } from './save.js';
 import { loadCutinVideos } from './cutin.js';
 import { createPlayScene } from './play.js';
 import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene, createDexScene } from './menus.js';
-import { charById } from './characters.js';
+import { charById, CHARACTERS } from './characters.js';
 import { createEditorScene } from './editor.js';
+import { createGameOverScene } from './gameover.js';
 import { decodeShare } from './userlevels.js';
 import { loadFonts, DISP } from './fonts.js';
 
@@ -118,6 +119,8 @@ input.init();
   }
 }
 save.load();
+// キャラごとの「持っていれば読む絵」を、絵の読み込みへ知らせる
+for (const c of CHARACTERS) assets.charExtra[c.key] = c.stills || [];
 
 app.scenes.title = createTitleScene(app);
 app.scenes.select = createSelectScene(app);
@@ -129,6 +132,7 @@ app.scenes.medals = createMedalsScene(app);
 app.scenes.challenge = createChallengeScene(app);
 app.scenes.dex = createDexScene(app);
 app.scenes.play = createPlayScene(app);
+app.scenes.gameover = createGameOverScene(app);
 app.scenes.editor = createEditorScene(app);
 
 // 音声ファイル（assets/audio/manifest.json にある物は、合成音の代わりに使う）

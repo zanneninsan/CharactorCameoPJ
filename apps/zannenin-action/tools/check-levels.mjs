@@ -3,6 +3,8 @@
 // 見るもの：
 //   ものがたりの全話 …… ゴールまで足場がつながるか、金の印が3つ置かれて、どれも行ける床の上にあるか
 //   日替わり・気まぐれの道 …… 種を300個ためして、どれもゴールまでつながるか
+//   ルナティックの増援 …… ものがたりの全話・ボス連戦で、足した敵が壁・トゲ・ほかの配置物に重ならず、スタートの近くにも無いか。
+//                         足したあとも、敵を4割倒せば S に届くか（2026-12-22）
 //   図鑑 …… 載せる敵すべてに説明があるか、ものがたりに出ない敵はどれか
 //   ランク …… ものがたりの全話・ボス連戦・きょうの日替わりの道で、連撃が0でも「傷なし・やられなし・めやすの時間内・置かれた敵をすべて倒す」なら S になるか
 //              （連撃だけで決めていたころ、敵の並びと育ち方によって S に届かない話があった。2026-12-21）
@@ -10,6 +12,8 @@
 import { STAGES, stageLevel, randomLevel, dailyLevel, rushLevel } from '../src/levels.js';
 import { reachable, sealSpots, SEALS_PER_STAGE } from '../src/seals.js';
 import { DEX, DEX_NOTE, dexStagesOf, rankOf, parTime, foeCount } from '../src/records.js';
+import { normalizeLevel, ENT_DEFS, tileAt } from '../src/level.js';
+import { reinforce } from '../src/lunatic.js';
 
 const T = 64;
 const bad = [];
@@ -62,11 +66,35 @@ for (const s of STAGES) rankReach(s.id, stageLevel(s.id));
 rankReach('rush', rushLevel());
 rankReach('daily', dailyLevel());
 
+// ---- ルナティックの増援（src/lunatic.js）----
+let lunaAdded = 0;
+function lunaCheck(id, raw) {
+  const lv = normalizeLevel(raw);
+  const before = lv.ents.length;
+  const n = reinforce(lv);
+  lunaAdded += n;
+  const start = lv.ents.find((e) => e.t === 'start');
+  const boxOf = (e) => { const d = ENT_DEFS[e.t]; return { x0: e.x, x1: e.x + d.w - 1, y0: e.y - d.h + 1, y1: e.y }; };
+  lv.ents.slice(before).forEach((e) => {
+    const d = ENT_DEFS[e.t], b = boxOf(e);
+    for (let x = b.x0; x <= b.x1; x += 1) for (let y = b.y0; y <= b.y1; y += 1) if (tileAt(lv, x, y) !== '.') bad.push(`${id}: 増援の ${e.t}（${e.x}列）が、壁やトゲに重なる`);
+    if (start && Math.abs(e.x - start.x) < 10) bad.push(`${id}: 増援の ${e.t}（${e.x}列）が、スタートに近すぎる`);
+    if (lv.ents.some((o) => o !== e && ENT_DEFS[o.t] && (() => { const c = boxOf(o); return b.x0 <= c.x1 && b.x1 >= c.x0 && b.y0 <= c.y1 && b.y1 >= c.y0; })())) bad.push(`${id}: 増援の ${e.t}（${e.x}列）が、ほかの配置物に重なる`);
+    if (d.group !== 'enemy' || e.t.startsWith('boss') || e.t.startsWith('big')) bad.push(`${id}: 増援に ${e.t} が入っている`);
+  });
+  const small = raw.ents.filter((e) => ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy' && !e.t.startsWith('boss') && !e.t.startsWith('big')).length;
+  if (small >= 6 && n < Math.floor(small / 4)) bad.push(`${id}: 増援が ${n} 体しか足せない（小さい敵は ${small} 体）`);
+  rankReach(`${id}（ルナティック）`, lv);
+}
+for (const s of STAGES) lunaCheck(s.id, stageLevel(s.id));
+lunaCheck('rush', rushLevel());
+lunaCheck('daily', dailyLevel());
+
 const noNote = DEX.filter((e) => !DEX_NOTE[e.id]).map((e) => e.id);
 if (noNote.length) bad.push(`図鑑の説明が無い: ${noNote.join(', ')}`);
 const noStage = DEX.filter((e) => !dexStagesOf(e.id).length).map((e) => e.id);
 
-console.log(`ものがたり ${STAGES.length} 話、気まぐれの道 ${N} 個（横幅の平均 ${Math.round(widths / N)} 列）、図鑑 ${DEX.length} 種を見た。`);
+console.log(`ものがたり ${STAGES.length} 話、気まぐれの道 ${N} 個（横幅の平均 ${Math.round(widths / N)} 列）、図鑑 ${DEX.length} 種を見た。ルナティックの増援は、合わせて ${lunaAdded} 体。`);
 if (noStage.length) console.log(`ものがたりに出ない敵: ${noStage.join(', ')}`);
 if (bad.length) { console.log(`だめな所 ${bad.length} 件:`); for (const b of bad) console.log(`  ${b}`); process.exit(1); }
 console.log('だめな所は無い。');
