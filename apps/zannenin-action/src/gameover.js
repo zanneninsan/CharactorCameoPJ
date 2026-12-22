@@ -7,6 +7,7 @@ import { save, DIFFS } from './save.js';
 import { createMenu } from './ui.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
 import { currentChar } from './characters.js';
+import { say } from './voice.js';
 
 // 画面の下に1つ出す手引き
 const HINTS = [
@@ -51,7 +52,7 @@ export function createGameOverScene(app) {
       t += dt;
       for (const d of dust) { d.y += d.v * dt; if (d.y > H + 4) { d.y = -4; d.x = 640 + Math.random() * 620; } }
       // 見出しが押される音 → 少しして、静かな曲
-      if (!stamped && t > 0.7) { stamped = true; app.audio.sfx('over_stamp'); }
+      if (!stamped && t > 0.7) { stamped = true; app.audio.sfx('over_stamp'); say(C, 'over'); }
       if (!bgmOn && t > 1.3 && app.sceneName === 'gameover') { bgmOn = true; app.audio.bgm('gameover'); }
       // 押しっぱなしのボタンで、出たとたんに選んでしまわないよう、少し待ってから受ける
       if (t > 1.4) menu.update(app.input);

@@ -1,0 +1,49 @@
+// 自機のボイス。キャラの voice（characters.js）に書いた場面だけ、声を鳴らす（書いていないキャラ・場面は、何も鳴らない）。
+// 音声は assets/audio/voice/ にあり、assets/audio/manifest.json の voice に載っている名前だけが鳴る。
+// 台詞と演出は tools/voice-lines.mjs（ゲームの中だけの仮。公式の配役ではない）。
+import { audio } from './audio.js';
+
+const KEY = 'zanact.voice';
+export const voiceOpt = {
+  get on() { try { return localStorage.getItem(KEY) !== '0'; } catch { return true; } },
+  set on(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch { /* 保存できなくても動かす */ } },
+};
+
+// 場面ごとの鳴らし方。
+//   pri：強さ。鳴っている声より弱い声は、鳴らさない（同じか強ければ、前の声を止めて鳴らす）。
+//   polite：何か鳴っていれば、鳴らさない。
+//   gap：同じ場面の声を、この秒数は続けて鳴らさない。
+//   delay：この秒数だけ遅らせて鳴らす（効果音と重ならないように）。
+const KIND = {
+  atk: { pri: 1, polite: true, gap: 1.6, vol: 0.85 }, // 打撃の掛け声は、ときどきだけ
+  heavy: { pri: 2, gap: 0.4 },
+  beam: { pri: 4 }, pillar: { pri: 4 }, tea: { pri: 4 }, ultimate: { pri: 5 },
+  combo: { pri: 3 },
+  hurt: { pri: 3, gap: 0.5 },
+  pinch: { pri: 3 },
+  down: { pri: 6 }, over: { pri: 6, delay: 0.15 }, retry: { pri: 3, delay: 0.45 },
+  start: { pri: 3, delay: 0.6 },
+  boss: { pri: 4, delay: 0.9 }, bossKill: { pri: 5, delay: 0.2 },
+  clear: { pri: 6, delay: 0.35 }, result: { pri: 6, delay: 0.4 },
+  ramen: { pri: 2, gap: 3 }, icetea: { pri: 2, gap: 3 }, tarako: { pri: 2, gap: 3 },
+  levelup: { pri: 3, delay: 0.25 },
+  select: { pri: 3 }, buy: { pri: 3, gap: 1 },
+};
+const lastPick = new Map(); // 場面 -> 前に選んだ声（同じ声が続かないように）
+
+// c：キャラ（characters.js の1件）。key：場面（'atk'、'hurt'、'combo20' など）。鳴らしたら true。
+export function say(c, key, extra) {
+  if (!voiceOpt.on) return false;
+  const v = c && c.voice && c.voice[key];
+  if (!v) return false;
+  let name = v;
+  if (Array.isArray(v)) {
+    if (!v.length) return false;
+    const pool = v.length > 1 ? v.filter((n) => n !== lastPick.get(key)) : v;
+    name = pool[Math.floor(Math.random() * pool.length)];
+  }
+  const kind = KIND[key] || (key.startsWith('combo') ? KIND.combo : { pri: 2 });
+  const ok = audio.voice(name, { ...kind, group: key, ...extra });
+  if (ok) lastPick.set(key, name);
+  return ok;
+}

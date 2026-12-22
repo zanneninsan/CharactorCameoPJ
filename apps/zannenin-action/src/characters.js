@@ -8,6 +8,8 @@
 //         fps は1秒に送るコマ数、loopFrom はくり返しの頭（それより前のコマは、入りの動きとして1回だけ出る）。
 //   技の絵は moves の seq（[開始秒, コマ番号, シート名] の並び）で差し替える。コマはいくつ並べても良い。
 //   追加の絵にも、rel（頭の大きさが p-move と合う比率）を書く。
+// voice：声（2026-12-22 追加。書かなければ、声は鳴らない）。場面 → 音声の名前（並びにすると、その中から選ぶ）。
+//        場面の名前と鳴らし方は src/voice.js、台詞は tools/voice-lines.mjs、音声は assets/audio/voice/。
 // stills：持っていれば読む絵の名前（例：['result-over']＝ゲームオーバーの画面の絵）。残念院さんの絵は、はじめから読む。
 // 名前・数値・文言はすべて仮。
 import { save } from './save.js';
@@ -44,6 +46,16 @@ export function charStats(c) {
   return out;
 }
 
+// 残念院さんの声（魔法少女の衣装でも、技名のほかは同じ台詞）
+const ZAN_VOICE = {
+  atk: ['atk1', 'atk2', 'atk3'], heavy: 'heavy',
+  beam: 'beam', pillar: 'pillar', tea: 'tea', ultimate: 'ultimate',
+  combo5: 'combo5', combo10: 'combo10', combo20: 'combo20', combo30: 'combo30', combo50: 'combo50',
+  hurt: ['hurt1', 'hurt2', 'hurt3'], pinch: 'pinch', down: 'down', over: 'over', retry: 'retry',
+  start: ['start1', 'start2'], boss: 'boss', bossKill: 'bosskill', clear: 'clear', result: 'result',
+  ramen: 'ramen', icetea: 'icetea', tarako: 'tarako', levelup: 'levelup', select: 'select', buy: 'buy',
+};
+
 export const CHARACTERS = [
   {
     id: 'zannenin',
@@ -62,6 +74,7 @@ export const CHARACTERS = [
     },
     // キャラを選ぶ画面に出す特長
     traits: ['小柄で、当たりにくい', '一撃が重い（連撃のしめ・弾）', '光の柱が強い'],
+    voice: ZAN_VOICE,
     // シートごとの倍率（頭の大きさが p-move と合う比率）
     rel: { 'p-move': 1, 'p-attack': 0.98, 'p-attack2': 0.98, 'p-attack3': 0.96, 'p-run': 0.88, 'p-special': 0.88 },
     color: null,                   // 斬撃・輪の色。null は金（絵のエフェクトを使う）
@@ -134,6 +147,8 @@ export const CHARACTERS = [
       up: { sheet: 'p-wand3', seq: [[0, 4], [0.025, 5], [0.05, 6], [0.18, 7]] },
     },
     traits: ['弾が敵を貫き、遠くまで届く（打撃は軽い）', 'ゲージがたまりやすく、必殺技が強い', 'ジャンプ長押しで、ふわりと降りる'],
+    // 声は残念院さんと同じ。技名と、連撃 20 の字が違う所だけ差し替える。連撃のしめの「喝」と、ボスを倒したときの「滅」は、字を出さないので声も無い
+    voice: { ...ZAN_VOICE, heavy: null, bossKill: null, beam: 'm_beam', pillar: 'm_pillar', tea: 'm_tea', ultimate: 'm_ultimate', combo20: 'm_combo20' },
     // 残念院さんのシートを見本に描いたので、シートどうしの大きさの比も同じ
     // 追加の絵は、立ち姿の高さ（待機・弾）と、頭の大きさ（てっぺんからあごまで。降下・杖）を p-move と比べて決めた
     rel: {

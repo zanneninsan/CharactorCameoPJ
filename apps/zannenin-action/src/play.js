@@ -17,6 +17,7 @@ import { DISP, POP, BODY, NUM, HIT, tracking, outlined, drawWord, wordSize, draw
 import { createDanmaku, danmakuOpt } from './danmaku.js';
 import { currentChar, charText } from './characters.js';
 import { mouseOpt, MOUSE_CAPABLE } from './input.js';
+import { say, voiceOpt } from './voice.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
 const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
@@ -177,7 +178,7 @@ export function createPlayScene(app) {
         if (e.takeHit(spec, spec.dir || 1)) {
           n += 1;
           w.combo += 1; w.comboT = 2.4; w.maxCombo = Math.max(w.maxCombo, w.combo);
-          for (const [c, word] of w.player.char.fx.comboWords) if (w.combo === c) { fx.text(w.player.x, w.player.y - 230 * w.player.k, word + '！', { size: 40, color: '#ffd84a', life: 1.0 }); app.audio.sfx('levelup', { vol: 0.5 }); w.say(c >= 20 ? 'combobig' : 'combo', c >= 20 ? 7 : 4); break; }
+          for (const [c, word] of w.player.char.fx.comboWords) if (w.combo === c) { fx.text(w.player.x, w.player.y - 230 * w.player.k, word + '！', { size: 40, color: '#ffd84a', life: 1.0 }); app.audio.sfx('levelup', { vol: 0.5 }); say(w.player.char, `combo${c}`); w.say(c >= 20 ? 'combobig' : 'combo', c >= 20 ? 7 : 4); break; }
           if (!spec.special) w.player.addGauge(5);
         }
       }
@@ -250,6 +251,7 @@ export function createPlayScene(app) {
       w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; w.bossRival = rival;
       app.audio.bgm(rival && app.audio.hasBgm('rival') ? 'rival' : 'boss');
       w.say(e && e.variant !== 'boss' ? e.variant : 'boss', 7);
+      say(w.player.char, 'boss');
     };
     w.onEnemyKilled = (e) => {
       w.kills += 1;
@@ -258,7 +260,7 @@ export function createPlayScene(app) {
       if (!(ENT_DEFS[e.variant] && ENT_DEFS[e.variant].hidden)) save.data.dex[e.variant] = (save.data.dex[e.variant] || 0) + 1;
       const rival = !!e.def.rival; // ゲストとの対決：爆発も「滅」も出さない（勝負がついただけ）
       if (e.isBoss) { w.bossKilled.push(e.variant); if (w.bosses.some((b) => b !== e && !b.dead)) w.bgmBack = 3.2; }
-      if (e.isBoss) { w.say(e.variant === 'boss' ? 'bosskill' : `bosskill${e.variant.slice(4)}`, 10); if (!rival && w.player.char.fx.bossKill) w.shout(w.player.char.fx.bossKill, '#ffd84a'); } else if (Math.random() < 0.3) w.say('kill', 1);
+      if (e.isBoss) { w.say(e.variant === 'boss' ? 'bosskill' : `bosskill${e.variant.slice(4)}`, 10); if (!rival && w.player.char.fx.bossKill) { w.shout(w.player.char.fx.bossKill, '#ffd84a'); say(w.player.char, 'bossKill'); } } else if (Math.random() < 0.3) w.say('kill', 1);
       w.player.addGauge(12);
       gainExp(Math.round(e.def.exp * w.diff.gain * w.tough), e.x, e.y - e.h);
       const [c0, c1] = e.def.coins;
@@ -291,6 +293,7 @@ export function createPlayScene(app) {
         const p = w.player;
         p.maxHp = save.maxHp(); p.hp = p.maxHp; w.atk = save.atk();
         app.audio.sfx('levelup'); fx.flash('#fff3c4', 0.35, 0.4);
+        say(p.char, 'levelup');
         w.lvToast = 2.2; w.say('levelup', 2); // レベルの知らせは、画面中央の演出と重ならないよう HUD の所に出す
         fx.ring(p.x, p.y - 80, { r1: 220, life: 0.5, width: 14 });
       }
@@ -382,6 +385,7 @@ export function createPlayScene(app) {
     w.camX = Math.max(0, Math.min(level.w * T - VW, start.x - VW / 2));
     w.camY = Math.max(0, Math.min(level.h * T - VH, start.y - VH * 0.76));
     w.say('start', 6);
+    say(w.player.char, 'start');
     return w;
   }
 
@@ -678,10 +682,10 @@ export function createPlayScene(app) {
     it.dead = true;
     switch (it.type) {
       case 'coin': save.data.coins += 1; w.coinsGot += 1; a.sfx('coin', { vol: 0.6 }); fx.spark(it.x, it.y, '#ffd84a', 4, 200); break;
-      case 'ramen': p.heal(p.maxHp * 0.35); a.sfx('heal'); fx.text(it.x, it.y - 30, 'ラーメン！', { color: '#9dffb0' }); w.say('ramen', 2); break;
-      case 'tea': p.heal(p.maxHp); a.sfx('heal'); fx.text(it.x, it.y - 30, 'アイスティー！全回復', { color: '#9dffb0' }); break;
+      case 'ramen': p.heal(p.maxHp * 0.35); a.sfx('heal'); say(p.char, 'ramen'); fx.text(it.x, it.y - 30, 'ラーメン！', { color: '#9dffb0' }); w.say('ramen', 2); break;
+      case 'tea': p.heal(p.maxHp); a.sfx('heal'); say(p.char, 'icetea'); fx.text(it.x, it.y - 30, 'アイスティー！全回復', { color: '#9dffb0' }); break;
       case 'drink': p.addGauge(100); a.sfx('pickup'); fx.text(it.x, it.y - 30, 'ゲージ＋1', { color: '#6fb7ff' }); break;
-      case 'tarako': p.ammo = Math.min(99, p.ammo + 12); a.sfx('pickup'); fx.text(it.x, it.y - 30, 'たらこ ×12', { color: '#ff8fb0' }); break;
+      case 'tarako': p.ammo = Math.min(99, p.ammo + 12); a.sfx('pickup'); say(p.char, 'tarako'); fx.text(it.x, it.y - 30, 'たらこ ×12', { color: '#ff8fb0' }); break;
       case 'kiku': a.sfx('pickup'); w.gainExp(30, it.x, it.y - 30); break;
       default: break;
     }
@@ -692,6 +696,7 @@ export function createPlayScene(app) {
     w.cleared = true; w.clearT = 0;
     w.player.setWin();
     app.audio.sfx('goal'); app.audio.bgm('clear');
+    say(w.player.char, 'clear');
     w.fx.flash('#fff3c4', 0.6, 0.5);
     if (w.player.char.fx.clear) w.fx.kanji(640, 280, w.player.char.fx.clear, { screen: true, size: 220, life: 2.2, grow: 0.15 });
     w.say('clear', 12);
@@ -1274,6 +1279,7 @@ export function createPlayScene(app) {
         { label: 'つづける', onPick: () => setPaused(false) },
         ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.on = !mouseOpt.on; it.label = mouseLabel(); } }] : []),
         { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
+        { label: `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { voiceOpt.on = !voiceOpt.on; if (!voiceOpt.on) app.audio.stopVoice(); it.label = `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`; } },
         { label: '最初からやり直す', onPick: () => app.go('play', params) },
         { label: params.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => exitToCaller() },
       ];

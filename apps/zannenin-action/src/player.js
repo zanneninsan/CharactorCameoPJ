@@ -5,6 +5,7 @@ import { save } from './save.js';
 import { TILE } from './level.js';
 import { BODY } from './fonts.js';
 import { currentChar, charStats, BASE_STAND_H } from './characters.js';
+import { say } from './voice.js';
 
 const RUN = 380, ACC_G = 4200, ACC_A = 2600, ACC_SLIP = 640, GRAV = 2700, JUMP = 930, DJUMP = 820, MAXFALL = 1300;
 // ふわり降下でブレーキが掛かる強さ（落下の加速より強く、すぐ遅くなる）
@@ -142,6 +143,7 @@ export function createPlayer(world, x, y) {
     state: 'idle', st: 0, animT: 0,
     // idleT・glideT：待機・ふわり降下が始まってからの秒数（追加の動きの絵のコマ送りに使う）
     idleT: 0, glideT: 0,
+    pinchSaid: false, // 体力が残り少ないときの声を、もう言ったか
     hp: save.maxHp(), maxHp: save.maxHp(), gauge: 0, ammo: 0, inv: 0,
     move: null, moveId: '', moveT: 0, hitSets: null, fired: false, shotAim: null, fxDone: false, lunged: false, hitConfirm: false,
     bufJump: 0, bufAtk: 0, coyote: 0, jumps: 0, airDashUsed: false, dashCd: 0, dashT: 0, shotCd: 0, airAtk: 0,
@@ -157,6 +159,8 @@ export function createPlayer(world, x, y) {
     p.hitSets = m.hits ? m.hits.map(() => new Set()) : [];
     p.fired = false; p.fxDone = false; p.lunged = false; p.hitConfirm = false;
     if (m.sfx) world.app.audio.sfx(m.sfx);
+    // 声：打撃の掛け声（ときどき）。連撃のしめは、その声を持つキャラだけ専用の声
+    if (m.hits) { if (id !== 'a4' || !say(C, 'heavy')) say(C, 'atk'); }
     if (m.lunge && !m.lungeAt && p.onGround) { p.vx = p.facing * m.lunge; p.lunged = true; }
     if (id === 'dive') { p.vx = p.facing * 560; p.vy = 1250; }
     if (id === 'akick') { p.vx = p.facing * 720; p.vy = 500; }
@@ -177,7 +181,7 @@ export function createPlayer(world, x, y) {
   }
   function endMove() { p.move = null; p.moveId = ''; setState(p.onGround ? 'idle' : 'fall'); }
 
-  p.heal = (n) => { p.hp = Math.min(p.maxHp, p.hp + n); };
+  p.heal = (n) => { p.hp = Math.min(p.maxHp, p.hp + n); if (p.hp / p.maxHp >= 0.5) p.pinchSaid = false; };
   p.addGauge = (n) => {
     const before = p.gauge;
     p.gauge = Math.min(GAUGE_MAX, p.gauge + n * save.gaugeRate() * S.gauge);
@@ -203,6 +207,11 @@ export function createPlayer(world, x, y) {
     world.fx.text(p.x, p.y - 150 * K, `-${Math.round(dmg)}`, { color: '#ff6b6b', size: 28 });
     const dir = fromX != null ? Math.sign(p.x - fromX) || -p.facing : -p.facing;
     p.vx = dir * 320; p.vy = -420; p.onGround = false;
+    // 声：やられた／体力が残り少なくなった（1回だけ。回復すると、また言う）／ふつうの被弾
+    // （最後の残機でやられたときは、ここでは言わない。ゲームオーバーの見出しの声 over が続くので）
+    if (p.hp <= 0) { if (!(world.lastLife && world.lastLife())) say(C, 'down'); }
+    else if (p.hp / p.maxHp < 0.3 && !p.pinchSaid) { p.pinchSaid = true; if (!say(C, 'pinch')) say(C, 'hurt'); }
+    else say(C, 'hurt');
     if (p.hp <= 0) { p.hp = 0; p.dead = true; setState('down'); world.app.audio.sfx(world.lastLife && !world.lastLife() ? 'miss' : 'gameover'); world.say('dead', 6); } else { setState('hurt'); world.say(p.hp / p.maxHp < 0.3 ? 'low' : 'hurt', 2); }
     return true;
   };
@@ -224,6 +233,7 @@ export function createPlayer(world, x, y) {
     if (kind === 'pillar') { a.sfx('special_start'); cut({ kind: 'band', image: `${C.key}cutin-pillar`, alt: `${C.key}cutin-special`, videoKey: `${C.key}pillar` }); }
     if (kind === 'ultimate') { a.sfx('ultimate'); cut({ kind: 'full', image: `${C.key}cutin-ultimate`, videoKey: `${C.key}ultimate` }); }
     if (kind === 'tea') { a.sfx('heal'); cut({ kind: 'band', image: `${C.key}cutin-tea`, videoKey: `${C.key}tea`, dur: 0.8 }); }
+    say(C, kind); // 声：技名
   }
 
   function updateSpecial(dt) {
@@ -564,7 +574,9 @@ export function createPlayer(world, x, y) {
   p.setWin = () => { p.move = null; p.moveId = ''; p.spec = null; setState('win'); p.inv = 99; };
   p.respawn = (x, y) => {
     p.x = x; p.y = y; p.vx = 0; p.vy = 0; p.hp = p.maxHp; p.dead = false; p.inv = 2; p.move = null; p.moveId = ''; p.spec = null; p.ride = null;
+    p.pinchSaid = false;
     setState('idle');
+    say(C, 'retry');
   };
   return p;
 }
