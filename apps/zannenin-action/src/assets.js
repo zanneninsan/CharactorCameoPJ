@@ -10,6 +10,7 @@ const SHEETS = [
   'tiles-shimokita', 'tiles-neosaitama', 'tiles-cathedral',
   'tiles-harbor', 'e-star', 'e-urchin', 'boss-crab',
   'tiles-aquarium', 'e-seahorse', 'e-clione', 'boss-angler',
+  'tiles-livehouse',
 ];
 const IMAGES = {
   'bg-shimokita': 'assets/bg/bg-shimokita.jpg',
@@ -17,6 +18,7 @@ const IMAGES = {
   'bg-cathedral': 'assets/bg/bg-cathedral.jpg',
   'bg-harbor': 'assets/bg/bg-harbor.jpg',
   'bg-aquarium': 'assets/bg/bg-aquarium.jpg',
+  'bg-livehouse': 'assets/bg/bg-livehouse.jpg',
   'cutin-special': 'assets/ui/cutin-special.jpg',
   'cutin-ultimate': 'assets/ui/cutin-ultimate.jpg',
   'cutin-pillar': 'assets/ui/cutin-pillar.jpg',
@@ -44,7 +46,7 @@ const CHAR_IMAGES = ['hud-face', 'cutin-special', 'cutin-pillar', 'cutin-tea', '
 // 例：'result-over'（ゲームオーバーの画面の絵）。無いキャラは、ゲームの側で代わりの見せ方をする。
 
 // 絵を差し替えたら、この文字を変える（ブラウザに古い絵が残らないようにするため）
-const ASSET_VER = '20261222a';
+const ASSET_VER = '20261222b';
 
 function loadImageOnce(url) {
   return new Promise((resolve) => {

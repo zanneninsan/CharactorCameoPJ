@@ -19,14 +19,15 @@ const NORMAL_DMG = 1.4;
 // ものがたりの話の順（0 始まり）から、敵の攻めの強さ。1話ごとに 8% ずつ増す。
 export const powerOfIndex = (i) => 1 + 0.08 * Math.max(0, i);
 // ものがたり以外の遊び方の、敵の攻めの強さ（stageId か、play へ渡す power で選ぶ）
-export const MODE_POWER = { rush: 1.8, daily: 1.5, random: 1.5 };
+export const MODE_POWER = { rush: 1.8, daily: 1.5, random: 1.5, special1: 1.6 };
 
-// 敵の体力。base：敵の元の体力。o：{ diff, tough, atk }。atk：自機の攻撃力（save.atk()。レベル1・強化なしで 1）。
+// 敵の体力。base：敵の元の体力。o：{ diff, tough, atk, min }。atk：自機の攻撃力（save.atk()。レベル1・強化なしで 1）。
+//   min：その敵だけの下限（スペシャルステージのライバル。どの難しさでも、育ちきった自機に一瞬で倒されないように）。
 //   難しさの倍率 × 話ごとの強さ。ただし、自機の攻撃力 × 下限（DIFFS の foe）を下回らない。
 //   下限 0.75 なら、どれだけ育っても、敵を倒すのに要る手数が「レベル1で、ふつうの敵を倒す手数」の 75% より減らない。
 export function foeHp(base, o) {
   const d = o.diff || {};
-  const m = Math.max((d.hp || 1) * (o.tough || 1), (o.atk || 1) * (d.foe || 0));
+  const m = Math.max((d.hp || 1) * (o.tough || 1), (o.atk || 1) * Math.max(d.foe || 0, o.min || 0));
   return Math.max(1, Math.round(base * m));
 }
 

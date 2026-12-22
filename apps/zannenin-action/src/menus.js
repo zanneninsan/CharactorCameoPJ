@@ -11,7 +11,7 @@ import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
 import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, nextGoal } from './records.js';
 import { drawSealPip } from './seals.js';
-import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel } from './levels.js';
+import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { drawControls } from './play.js';
 import { mouseOpt, MOUSE_CAPABLE } from './input.js';
@@ -707,12 +707,17 @@ export function createChallengeScene(app) {
     'ゴールの無い広場で、敵の波をしのぐ。やられた所で終わり。\n波が進むと、数と種類が増える。進んだ波の数が残る。',
     'その日だけのステージ。日付が変わると、形も敵も入れ替わる。\nきょうのランクと最速が残る。',
     '入るたびに形が変わるステージ。記録は残らない。\n「もう一度」なら、同じ形でやり直せる。',
+    'ゲストのエリセ・ヴーガと、ライブハウスで1対1。相手は、こちらと同じ技を使う。\n体力が減ると覚醒して、動きが変わる。ランクと最速が残る。',
     '',
   ];
+  // スペシャルステージ：相手（ゲスト）と、メニューの何行めか。相手の絵は、この画面に入ったときに読みはじめる
+  // （残念院さんで遊んでいる間は、まだ読んでいないため）。読めるまでは入れない。
+  const GUEST = charById('erise'), SPECIAL_IX = 4;
+  let loadNote = '';
   let shownSeed = 0;
   // メニューを組む。日替わりの表示は、組んだ時点の日付のもの（shownSeed）。
   function build() {
-      const br = save.data.best.rush, bs = save.data.best.survival;
+      const br = save.data.best.rush, bs = save.data.best.survival, bx = save.data.best.special1;
       // 日替わりの道：きょうの種の記録だけを見せる（前の日の記録は、きょう終えたときに入れ替わる）
       const seed = dailySeed(), days = save.data.total.daily || 0;
       shownSeed = seed;
@@ -727,12 +732,20 @@ export function createChallengeScene(app) {
           app.go('play', { level: dailyLevel(d), from: 'challenge', stageId: 'daily', seed: dailySeed(d), onExit: back });
         } },
         { label: '気まぐれの道', sub: '入るたびに変わる', onPick: () => app.go('play', { level: randomLevel(Math.floor(Math.random() * 2147483647)), from: 'challenge', power: MODE_POWER.random, onExit: back }) },
+        { label: 'スペシャル　対バン！エリセ・ヴーガ', sub: bx ? `${bx.rank ? `ランク${bx.rank}　` : ''}${fmtTime(bx.time)}` : 'まだ', onPick: () => {
+          if (!assets.charReady(GUEST.key)) {
+            app.audio.sfx('ui_cancel'); loadNote = '相手の絵を読み込んでいる。少し待ってから、もう一度。';
+            assets.loadChar(GUEST.key).then((ok) => { if (app.sceneName === 'challenge') loadNote = ok ? '' : '相手の絵を読み込めなかった。通信を確かめて、もう一度。'; });
+            return;
+          }
+          app.go('play', { level: specialLevel(), from: 'challenge', stageId: 'special1', par: SPECIAL_PAR, onExit: back });
+        } },
         { label: 'もどる', onPick: () => app.go('title') },
       ];
       menu = createMenu(app, items, { x: 90, y: 150, w: 720, lineH: 58, onCancel: () => app.go('title') });
   }
   return {
-    enter() { build(); app.audio.bgm('title'); },
+    enter() { build(); app.audio.bgm('title'); loadNote = ''; assets.loadChar(GUEST.key); },
     exit() {},
     update() {
       // 画面を開いたまま日付が変わったら、日替わりの表示を作り直す（選んでいる行はそのまま）
@@ -744,9 +757,14 @@ export function createChallengeScene(app) {
       heading(g, 'うでだめし', `難しさ ${save.diff().name}　レベル ${save.data.lv}`);
       menu.draw(g);
       g.fillStyle = '#fff3c4'; g.font = `700 19px ${BODY}`; g.textAlign = 'left';
-      (NOTES[menu.index] || '').split('\n').forEach((ln, i) => g.fillText(ln, 96, 488 + i * 30));
+      const special = menu.index === SPECIAL_IX;
+      ((special && loadNote) || NOTES[menu.index] || '').split('\n').forEach((ln, i) => g.fillText(ln, 96, 530 + i * 30));
       const C = currentChar(assets);
-      drawFrame(g, `${C.key}p-special`, 7, 1040, 660, playerScale('p-special', C) * 2.4 * menuFit(C));
+      if (special && assets.charReady(GUEST.key)) {
+        // スペシャルステージを選んでいる間は、相手と向かい合わせに立たせる
+        drawFrame(g, `${C.key}p-special`, 7, 930, 660, playerScale('p-special', C) * 2.1 * menuFit(C));
+        drawFrame(g, `${GUEST.key}p-move`, 0, 1150, 660, playerScale('p-move', GUEST) * 2.1 * menuFit(GUEST), true);
+      } else drawFrame(g, `${C.key}p-special`, 7, 1040, 660, playerScale('p-special', C) * 2.4 * menuFit(C));
     },
   };
 }

@@ -3,6 +3,7 @@
 import { drawFrame, assets } from './assets.js';
 import { TILE } from './level.js';
 import { foeHp } from './balance.js';
+import { setupRival } from './rival.js';
 
 const GRAV = 2400;
 
@@ -38,6 +39,11 @@ const DEFS = {
   // 3体目のボス：横歩きで間合いを取り、はさみ・泡・突進を使い分ける（名前は仮）
   boss3: { sheet: 'boss-crab', ref: 0, th: 240, w: 300, h: 190, hp: 2400, contact: 14, exp: 700, coins: [50, 50], color: '#b02a2a', boss: true, title: '大はさみ' },
   boss4: { sheet: 'boss-angler', ref: 0, th: 300, w: 280, h: 240, hp: 2800, contact: 14, exp: 900, coins: [60, 60], color: '#3a2f6a', boss: true, fly: true, title: '大あんこう' },
+  // スペシャルステージのライバル（ゲストのエリセ・ヴーガ）。自機と同じ体・同じ技で動く。中身は rival.js。
+  // char：動かすキャラ（characters.js）。rival：rival.js の作りで動かす。dizzyAt：目を回すまでにたたく量（体力に対する割合）。
+  // foeMin：体力の下限（自機の攻撃力に対する割合。balance.js の foeHp）。どの難しさでも掛かる。
+  // arena：動ける範囲（置いた所から左・右へのマス数）。体当たりの傷は無い。倒しても消えない（ひざをついて、立ち上がる）。
+  boss5: { char: 'erise', sheet: 'erise/p-move', ref: 0, th: 240, w: 46, h: 168, hp: 4000, foeMin: 0.9, contact: 0, exp: 1200, coins: [70, 70], color: '#6ff0ea', boss: true, rival: true, title: 'エリセ・ヴーガ', dizzyAt: 0.2, arena: [16, 5] },
 };
 
 function scaleOf(def) {
@@ -50,7 +56,7 @@ export function createEnemy(world, type, x, y) {
   const def = DEFS[type];
   if (!def) return null;
   // 体力：難しさ × 話ごとの強さ。「むずかしい」以上は、自機の攻撃力に合わせた下限つき（balance.js）
-  const hp0 = foeHp(def.hp, { diff: world.diff, tough: world.tough, atk: world.atk });
+  const hp0 = foeHp(def.hp, { diff: world.diff, tough: world.tough, atk: world.atk, min: def.foeMin });
   const e = {
     type: def.base || type, variant: type, def, x, y, vx: 0, vy: 0, w: def.w, h: def.h, facing: -1, onGround: false,
     hp: hp0, maxHp: hp0, state: 'idle', st: 0, animT: Math.random() * 3,
@@ -77,6 +83,8 @@ export function createEnemy(world, type, x, y) {
     if (e.dead) return false;
     const fx = world.fx, audio = world.app.audio;
     const cx = e.x, cy = e.y - e.h * 0.55;
+    // よけている間・演出の間は当たらない（ライバル）。ゲージを使う必殺技は、よけでは抜けられない。
+    if (e.inv > 0 && (!spec.special || e.invAll)) { if (e.onDodge) e.onDodge(cx, cy); return false; }
     // 攻撃の進む向き（放射状の技は、中心から外へ）。正面から来た攻撃＝敵の向きと逆へ進む攻撃。
     const adir = spec.radial != null ? (Math.sign(e.x - spec.radial) || dir) : dir;
     // とげを立てている間は、じかにたたくと、たたいた側が痛い（弾・重い一撃・必殺は通る）
@@ -86,7 +94,8 @@ export function createEnemy(world, type, x, y) {
       return false;
     }
     if ((e.guard || (e.guardFront && adir === -e.facing)) && !spec.heavy) {
-      audio.sfx('guard'); fx.spark(cx, cy, '#cfe6ff', 6, 300); fx.text(cx, cy - 40, 'かたい！', { size: 18, color: '#cfe6ff' });
+      audio.sfx('guard'); fx.spark(cx, cy, '#cfe6ff', 6, 300); fx.text(cx, cy - 40, e.onGuard ? 'ガード' : 'かたい！', { size: 18, color: '#cfe6ff' });
+      if (e.onGuard) e.onGuard(spec);
       return false;
     }
     const dmg = Math.max(1, Math.round(spec.dmg * world.atk * (0.9 + Math.random() * 0.2)));
@@ -97,7 +106,8 @@ export function createEnemy(world, type, x, y) {
     if (e.isBoss) {
       // ボスは吹き飛ばない。一定量たたくと目を回す。
       e.hitstunAcc += dmg;
-      if (e.hitstunAcc > 260 && e.dizzy <= 0 && e.hp > 0) { e.hitstunAcc = 0; e.dizzy = 2.2; set('dizzy'); fx.text(e.x, e.y - e.h - 40, 'ふらふら！', { size: 30, color: '#ffd84a' }); }
+      if (e.hitstunAcc > (def.dizzyAt ? e.maxHp * def.dizzyAt : 260) && e.dizzy <= 0 && e.hp > 0 && !e.noDizzy) { e.hitstunAcc = 0; e.dizzy = 2.2; set('dizzy'); fx.text(e.x, e.y - e.h - 40, 'ふらふら！', { size: 30, color: '#ffd84a' }); }
+      if (e.onHit && e.hp > 0) e.onHit(dmg, spec, adir);
     } else if (e.fixed) {
       // 動かない敵は、その場でひるむだけ
       e.vx = 0; e.vy = 0; e.stun = Math.min(spec.stun || 0.4, 0.3);
@@ -109,7 +119,7 @@ export function createEnemy(world, type, x, y) {
       set('hurt');
     }
     if (e.hp <= 0) {
-      e.dead = true; e.deadT = e.isBoss ? 2.4 : 0.55;
+      e.dead = true; e.deadT = e.isBoss ? (def.rival ? 2.6 : 2.4) : 0.55;
       if (!e.isBoss && !e.fixed) { e.vy = Math.min(e.vy, -420); e.vx = (e.vx || dir * 200) * 1.2; }
       world.onEnemyKilled(e);
     }
@@ -830,6 +840,8 @@ export function createEnemy(world, type, x, y) {
         if (e.st > 1.0) { e.summoned = false; set('idle'); e.timer = 1.0; }
       } else set('idle');
     },
+    // ライバル（rival.js）
+    boss5(dt) { e.ai(dt); },
   };
 
   e.update = (dt) => {
@@ -837,6 +849,7 @@ export function createEnemy(world, type, x, y) {
     if (e.flash > 0) e.flash -= dt;
     e.squash += (1 - e.squash) * Math.min(1, dt * 12);
     if (e.dead) {
+      if (e.deadUpdate) { e.deadUpdate(dt); return; }
       e.deadT -= dt;
       if (e.isBoss) {
         e.frame = 5;
@@ -868,6 +881,7 @@ export function createEnemy(world, type, x, y) {
   };
 
   e.draw = (g) => {
+    if (e.drawSelf) { e.drawSelf(g); return; }
     const flip = e.facing > 0; // 絵は左向き
     g.save();
     g.translate(e.x, e.y); g.scale(1 / e.squash, e.squash); g.translate(-e.x, -e.y);
@@ -918,6 +932,7 @@ export function createEnemy(world, type, x, y) {
       g.fillStyle = '#ff5a5a'; g.fillRect(x, y, bw * Math.max(0, e.hp / e.maxHp), 5);
     }
   };
+  if (def.rival) setupRival(e, world);
   return e;
 }
 

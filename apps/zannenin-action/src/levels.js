@@ -489,6 +489,20 @@ export function rushLevel() {
   b.ground(4).ent('goal', -2).ground(2);
   return b.done();
 }
+// スペシャルステージ（2026-12-22 追加。名前・並び・立て札の文は仮）：ゲストのエリセ・ヴーガと、1対1で戦う。
+// 手前に短い通路（中間の鐘と回復）、奥がステージ（両わきに足場、右端は壁）。ゴールは置かない（勝てばクリア）。
+// 相手の中身は src/rival.js、動ける範囲は enemies.js の boss5 の arena（置いた所から左へ16マス、右へ5マス）。
+export const SPECIAL_PAR = 200; // めやすの時間（秒）。ほかのボス（1体45秒）より、ずっと長くかかる相手なので、別に決める
+export function specialLevel() {
+  const b = builder('スペシャルステージ　対バン！', 'livehouse');
+  b.ent('start', 2).ent('sign', 5, 0, { text: 'この先のステージで、ゲストが待っている。\n相手は、こちらと同じ技を使う。\n音符の弾は、跳ぶか、しゃがんでよける。' });
+  b.ground(9).coins(-3, 1, 3);
+  b.ground(8).ent('checkpoint', -6).ent('ramen', -4, 1).ent('drink', -3, 1);
+  b.ent('sign', -1, 0, { text: '地面を走る声の波は、跳びこすか、ダッシュ（Shift）ですり抜ける。\n足もとが光ったら、光の柱が立つ。光の外へ。\n相手が大技をためはじめたら、たたいて止めよう。' });
+  b.ground(24).ent('boss5', -7).plat(-22, 3, 4).plat(-8, 3, 4);
+  b.ground(2).box(-2, 1, 2, 11, '#');
+  return b.done();
+}
 // 生き残り戦：ゴールの無い広場。敵は play.js が波ごとに出す。
 export function survivalLevel() {
   const b = builder('生き残り戦', 'harbor');
