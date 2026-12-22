@@ -21,6 +21,12 @@ html, body {
    縦持ち（.portrait）ではゲーム画面を上に寄せ、その下の黒い所にボタンを並べる。 */
 #touch { position: fixed; inset: 0; pointer-events: none; z-index: 20; --ts: 1; --tb: 12px; --gb: 0px; }
 #touch[hidden] { display: none; }
+/* しばらく操作が無いと、操作のためのUIを隠す（スクリーンショット用。src/idle.js が html に .ui-idle を付ける）。
+   隠れている間は押せない（見えないボタンを押してしまわないように）。カーソルも隠す。 */
+#touch { opacity: 1; transition: opacity 0.12s linear; }
+html.ui-idle #touch { opacity: 0; transition-duration: 0.4s; }
+html.ui-idle #touch button, html.ui-idle #touch .stick { pointer-events: none; }
+html.ui-idle, html.ui-idle * { cursor: none !important; }
 #touch button {
   pointer-events: auto; position: absolute; border: 2px solid rgba(212,167,44,0.8); background: rgba(21,18,23,0.45);
   color: #fff3c4; font-size: 22px; font-family: "Kaisei Tokumin", serif; border-radius: 50%; width: 64px; height: 64px; padding: 0;
