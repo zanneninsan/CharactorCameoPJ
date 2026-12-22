@@ -33,7 +33,7 @@ export const DIFFS = [
 ];
 
 function fresh() {
-  return { lv: 1, exp: 0, coins: 0, skills: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {} };
+  return { lv: 1, exp: 0, coins: 0, skills: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {} };
 }
 
 // 読み込んだ記録を、1つずつ確かめて取り込む（欄が欠けている・型が違う記録でも起動できるように）。知らない欄は捨てる。
@@ -63,6 +63,18 @@ function clean(src) {
     for (const k of Object.keys(sl)) { const v = num(sl[k], 0, 0) & 7; if (v) d.seals[k.slice(0, 32)] = v; }
     const dx = obj(src.dex);
     for (const k of Object.keys(dx)) { const v = Math.min(9999999, num(dx[k], 0, 0)); if (v) d.dex[k.slice(0, 32)] = v; }
+    // キャラ別の実績の元になる数（src/feats.js）。キャラのID → { st: 終えた話, kills, combo, boss, s, nd, hard, sp }
+    const ft = obj(src.feats);
+    for (const k of Object.keys(ft).slice(0, 16)) {
+      const f = obj(ft[k]), fs = obj(f.st), st = {};
+      for (const s of Object.keys(fs).slice(0, 64)) if (fs[s] === true) st[s.slice(0, 32)] = true;
+      const o = { st, kills: Math.min(9999999, num(f.kills, 0, 0)), combo: Math.min(9999, num(f.combo, 0, 0)), boss: Math.min(999999, num(f.boss, 0, 0)) };
+      for (const flag of ['s', 'nd', 'hard', 'sp']) if (f[flag] === true) o[flag] = true;
+      d.feats[k.slice(0, 32)] = o;
+    }
+    // 選んでいる色ちがい（キャラのID → 色のID）。知らない色・まだ解放していない色は、characters.js が元の色として扱う。
+    const cl = obj(src.colors);
+    for (const k of Object.keys(cl).slice(0, 16)) if (typeof cl[k] === 'string' && cl[k]) d.colors[k.slice(0, 32)] = cl[k].slice(0, 16);
   }
   return d;
 }
@@ -119,7 +131,7 @@ export const save = {
       return true;
     } catch { return false; }
   },
-  // 記録を消す。使うキャラと難しさ（遊び方の設定）は残す。
+  // 記録を消す。使うキャラと難しさ（遊び方の設定）は残す。キャラ別の実績も消えるので、色ちがいは元の色へ戻る。
   reset() { const ch = this.data.char, df = this.data.diff; this.data = fresh(); this.data.char = ch; this.data.diff = df; this.store(); },
   diff() { return DIFFS.find((x) => x.id === this.data.diff) || DIFFS[1]; },
   skill(id) { return this.data.skills[id] || 0; },

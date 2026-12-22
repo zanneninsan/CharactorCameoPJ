@@ -18,7 +18,7 @@ export function setRunAnim(cycle, start) { if (cycle) RUN_CYCLE = cycle; if (sta
 // 見た目の大きさ。立ち姿（p-move の 0 コマ目）の高さをキャラの背丈（standH）に合わせ、ほかのシートは頭の大きさが合う比率（rel）を掛ける。
 // 背丈と比率はキャラごとに src/characters.js で持つ。
 export function playerScale(sheet, c = currentChar(assets)) {
-  const base = assets.sheet(`${c.key}p-move`);
+  const base = assets.sheet(`${c.skey}p-move`);
   const s0 = base && base.bbox && base.bbox[0] ? c.standH / base.bbox[0].h : 0.45;
   return s0 * (c.rel[sheet] || 1);
 }
@@ -28,7 +28,7 @@ export function setSheetRel(rel) { Object.assign(currentChar(assets).rel, rel); 
 // コマ数は絵の JSON（n）から取るので、何コマの絵でも良い。loopFrom より前のコマは、はじめの1回だけ出る（入りの動き）。
 // from・n は、1枚のシートの一部だけを使うとき。絵を持っていないキャラでは null を返す（呼ぶ側が、基本のコマで描く）。
 export function animFrame(c, a, t) {
-  const sh = a && assets.sheet(c.key + a.sheet);
+  const sh = a && assets.sheet(c.skey + a.sheet);
   if (!sh) return null;
   const from = Math.min(a.from || 0, sh.n - 1);
   const n = Math.max(1, Math.min(a.n || sh.n, sh.n - from));
@@ -129,7 +129,7 @@ export function createPlayer(world, x, y) {
   const MV = buildMoves(C, S);
   const RUN_C = RUN * S.run, JUMP_C = JUMP * S.jump, DJUMP_C = DJUMP * S.jump;
   // しゃがんだときの、攻撃を受ける範囲の高さ。絵の「しゃがんだ姿 ÷ 立ち姿」の比から出す（キャラごとの絵に合う）。
-  const mvSheet = assets.sheet(`${C.key}p-move`), bb = mvSheet && mvSheet.bbox;
+  const mvSheet = assets.sheet(`${C.skey}p-move`), bb = mvSheet && mvSheet.bbox;
   const crouchRatio = bb && bb[0] && bb[4] ? Math.min(0.8, Math.max(0.5, bb[4].h / bb[0].h)) : 0.66;
   const p = {
     char: C, k: K, fk: K * S.reach, stats: S,
@@ -378,7 +378,7 @@ export function createPlayer(world, x, y) {
     }
     if (p.state === 'dash') {
       p.dashT -= dt; p.vy = 0; p.vx = p.facing * 900;
-      if (Math.floor(p.st * 60) % 2 === 0) fx.ghost(`${C.key}p-move`, 5, p.x, p.y, playerScale('p-move', C), p.facing < 0, C.ghost);
+      if (Math.floor(p.st * 60) % 2 === 0) fx.ghost(`${C.skey}p-move`, 5, p.x, p.y, playerScale('p-move', C), p.facing < 0, C.ghost);
       world.moveBody(p, dt);
       p.sheet = 'p-move'; p.frame = 5;
       // ダッシュは攻撃・ジャンプで中断できる
@@ -539,7 +539,7 @@ export function createPlayer(world, x, y) {
     } else if (Math.abs(p.vx) > 40) {
       // 走りのコマは、時間でなく進んだ距離で送る（速さとコマ送りが合い、足がすべって見えない）。
       // 走り始めは蹴り出しのコマから入る。
-      const rs = assets.sheet(`${C.key}p-run`), rn = rs ? rs.n : 6;
+      const rs = assets.sheet(`${C.skey}p-run`), rn = rs ? rs.n : 6;
       if (p.state !== 'run') p.runD = RUN_CYCLE * (RUN_START / rn);
       p.runD = (p.runD || 0) + Math.abs(p.vx) * dt;
       p.state = 'run'; p.sheet = 'p-run'; p.frame = Math.floor(p.runD / RUN_CYCLE * rn) % rn;
@@ -560,7 +560,7 @@ export function createPlayer(world, x, y) {
     const sc = playerScale(p.sheet, C);
     g.save();
     g.translate(p.x, p.y); g.scale(1 / p.squash, p.squash); g.translate(-p.x, -p.y);
-    const ok = drawFrame(g, C.key + p.sheet, p.frame, p.x, p.y + 2, sc, p.facing < 0);
+    const ok = drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, p.facing < 0);
     g.restore();
     if (!ok) {
       // 画像が無いときの仮の姿

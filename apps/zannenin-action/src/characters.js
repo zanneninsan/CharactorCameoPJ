@@ -15,6 +15,7 @@
 import { save } from './save.js';
 // 残念院さん以外の自機（src/characters-guest.js）。公開の了承が取れているキャラだけをリポジトリへ入れる。
 import GUESTS from './characters-guest.js';
+import { featCount } from './feats.js';
 
 // 基準の背丈（残念院さんの立ち姿の高さ）。技表の当たり判定・演出の位置は、この背丈で作ってある。
 export const BASE_STAND_H = 208;
@@ -203,11 +204,43 @@ export const CHARACTERS = [
   ...GUESTS,
 ];
 
+// skey：動きの絵（スプライト）の接頭辞。ふつうは key と同じで、色ちがいのときだけ替わる。
+// 顔・カットイン・クリア絵（assets/ui/）は、色ちがいでも key（元のキャラ）のものを使う。
+for (const c of CHARACTERS) c.skey = c.key;
+
 export function charById(id) { return CHARACTERS.find((c) => c.id === id) || CHARACTERS[0]; }
+
+// 色ちがい（2026-12-23 追加）。キャラの colors：[{ id, label（'2P' など）, name（色の名前）, key（絵の接頭辞）, need（解放に要る実績の数） }]。
+// 色のほかは、元のキャラとまったく同じ。選んでいる色は save.data.colors[キャラのID]。
+export const colorsOf = (c) => c.colors || [];
+// その色を選べるか（そのキャラの実績が need 個たまっているか）
+export const colorOpen = (c, col) => featCount(c.id) >= col.need;
+// いま選んでいる色ちがい（元の色・まだ解放していない色なら null）
+export function colorOf(c) {
+  const id = save.data.colors && save.data.colors[c.id];
+  const col = id ? colorsOf(c).find((x) => x.id === id) : null;
+  return col && colorOpen(c, col) ? col : null;
+}
+export function setColor(c, colorId) {
+  if (!save.data.colors) save.data.colors = {};
+  if (colorId && colorsOf(c).some((x) => x.id === colorId)) save.data.colors[c.id] = colorId;
+  else delete save.data.colors[c.id];
+  save.store();
+}
+// 色ちがいのキャラ（元のキャラの写しで、skey だけが違う）。同じ色には、いつも同じ写しを返す。
+const skins = new Map();
+function skinned(c, col) {
+  const k = `${c.id}:${col.id}`;
+  if (!skins.has(k)) skins.set(k, { ...c, skey: col.key, colorId: col.id });
+  return skins.get(k);
+}
 // いま選ばれているキャラ。絵がまだ読めていないときは、残念院さんで進める（落ちないように）。
+// 色ちがいを選んでいて、その絵が読めていれば、色ちがいのキャラを返す（読めていなければ、元の色）。
 export function currentChar(assets) {
   const c = charById(save.data.char);
-  return assets && !assets.charReady(c.key) ? CHARACTERS[0] : c;
+  if (assets && !assets.charReady(c.key)) return CHARACTERS[0];
+  const col = colorOf(c);
+  return col && (!assets || assets.charReady(col.key)) ? skinned(c, col) : c;
 }
 export function setChar(id) { save.data.char = charById(id).id === 'zannenin' ? '' : id; save.store(); }
 // 説明の文（立て札・操作説明）に出てくる必殺技の名前を、そのキャラの呼び名へ置き換える。

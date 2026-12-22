@@ -16,7 +16,8 @@ import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { drawControls } from './play.js';
 import { mouseOpt, MOUSE_CAPABLE, touchOpt, TOUCH_CAPABLE } from './input.js';
 import { playerScale, idleFrame } from './player.js';
-import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, charById } from './characters.js';
+import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, charById, colorsOf, colorOpen, colorOf, setColor } from './characters.js';
+import { FEATS, featCount } from './feats.js';
 import { say, voiceOpt } from './voice.js';
 import { uiIdle } from './idle.js';
 
@@ -119,12 +120,13 @@ export function createTitleScene(app) {
     // 残念院さんに固定されるため（currentChar は、絵がそろっていないキャラを残念院さんとして扱う）。
     const swapped = (m, label) => {
       comp = completion(); goal = nextGoal();
-      const key = charById(save.data.char).key;
-      if (assets.charReady(key)) { buildPort(m, label); return; }
+      // 色ちがいを選んである記録なら、その色の絵も読む（読めなければ、元の色で遊べる）
+      const c0 = charById(save.data.char), key = c0.key, col = colorOf(c0);
+      if (assets.charReady(key) && (!col || assets.charReady(col.key))) { buildPort(m, label); return; }
       const wait = createMenu(app, [{ label: 'キャラクターの絵を読み込んでいる…', disabled: true }], { x: 90, y: 318, w: 430, lineH: 49 });
       menu = wait;
       // 読めなかったとき（回線が切れたなど）は、起動のときと同じく残念院さんで遊べる。キャラクターの画面を開くと、もう一度読みにいく。
-      assets.loadChar(key).then((ok) => { if (menu === wait) buildPort(ok ? m : '絵は読めず', label); });
+      Promise.all([assets.loadChar(key), col ? assets.loadSkin(col.key, key) : true]).then(([ok]) => { if (menu === wait) buildPort(ok ? m : '絵は読めず', label); });
     };
     const items = [
       { label: '記録を書き出す', sub: 'コピーする', onPick: (it) => {
@@ -264,7 +266,7 @@ export function createSelectScene(app) {
         for (let k = 0; k < 3; k += 1) drawSealPip(g, menu.x + menu.w + 26 + k * 24, y, 8, k < it.seals);
       }
       const C = currentChar(assets);
-      drawFrame(g, `${C.key}p-special`, 7, 1040, 660, playerScale('p-special', C) * 2.4 * menuFit(C));
+      drawFrame(g, `${C.skey}p-special`, 7, 1040, 660, playerScale('p-special', C) * 2.4 * menuFit(C));
     },
   };
 }
@@ -324,7 +326,7 @@ export function createShopScene(app) {
       g.fillText(it && it.sk ? it.sk.desc : '', 794, 214);
       g.fillStyle = '#9dffb0'; g.fillText(note, 794, 300);
       const C = currentChar(assets);
-      drawFrame(g, `${C.key}p-special`, 6, 1000, 690, playerScale('p-special', C) * 1.9 * menuFit(C));
+      drawFrame(g, `${C.skey}p-special`, 6, 1000, 690, playerScale('p-special', C) * 1.9 * menuFit(C));
     },
   };
 }
@@ -332,7 +334,23 @@ export function createShopScene(app) {
 // キャラクターを選ぶ画面。左で名前を選ぶと、右に立ち姿と紹介が出る。決めると題名へ戻る。
 // 追加キャラの絵は、この画面を開いたときに読み込む（読めるまで「読み込み中」と出し、決められない）。
 export function createCharsScene(app) {
-  let menu = null, t = 0, note = '';
+  let menu = null, t = 0, note = '', last = CHARACTERS[0];
+  const pick = {}; // この画面で見ている色（キャラのID → 色ちがいのID。'' は元の色）
+  const openColors = (c) => colorsOf(c).filter((col) => colorOpen(c, col));
+  const picked = (c) => colorsOf(c).find((x) => x.id === pick[c.id]) || null;
+  const COL = { x: 300, w: 336, h: 30 }; // 色の行（押すと、色を進める）。上端は、描くときに決まる
+  let colY = -1;
+  // 色を1つ進める（元の色 → 色ちがい → … → 元の色）。解放した色が無ければ、何もしない
+  function cycle(c, dir) {
+    const list = ['', ...openColors(c).map((col) => col.id)];
+    if (list.length < 2) return false;
+    const i = Math.max(0, list.indexOf(pick[c.id] || ''));
+    pick[c.id] = list[(i + dir + list.length) % list.length];
+    const col = picked(c);
+    if (col) assets.loadSkin(col.key, c.key);
+    app.audio.sfx('ui_move');
+    return true;
+  }
   function build() {
     const cur = currentChar(assets);
     const items = CHARACTERS.map((c) => ({
@@ -341,37 +359,62 @@ export function createCharsScene(app) {
       c,
       onPick: () => {
         if (!assets.charReady(c.key)) { note = 'まだ絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
-        setChar(c.id); say(c, 'select'); app.go('title');
+        const col = picked(c);
+        if (col && !assets.charReady(col.key)) { note = 'まだ色ちがいの絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
+        setChar(c.id); setColor(c, col ? col.id : ''); say(c, 'select'); app.go('title');
       },
     }));
+    items.push({ label: '実績を見る', sub: 'キャラ別', onPick: () => app.go('feats', { char: last.id }) });
     items.push({ label: 'もどる', onPick: () => app.go('title') });
-    menu = createMenu(app, items, { x: 90, y: 150, w: 470, lineH: 58, onCancel: () => app.go('title') });
+    menu = createMenu(app, items, { x: 90, y: 150, w: 470, lineH: 46, onCancel: () => app.go('title') });
     menu.index = Math.max(0, CHARACTERS.findIndex((c) => c.id === cur.id));
   }
   return {
-    enter() {
-      t = 0; note = ''; build(); app.audio.bgm('title');
-      for (const c of CHARACTERS) assets.loadChar(c.key).then((ok) => { if (!ok && app.sceneName === 'chars') note = `${c.name}の絵を読み込めなかった。通信を確かめて、もう一度この画面を開いてください。`; });
+    // p.char：実績の画面から戻ったとき。そのキャラの行に合わせる
+    enter(p) {
+      t = 0; note = ''; colY = -1;
+      for (const c of CHARACTERS) { const col = colorOf(c); pick[c.id] = col ? col.id : ''; }
+      build();
+      if (p && p.char) menu.index = Math.max(0, CHARACTERS.findIndex((c) => c.id === p.char));
+      last = CHARACTERS[Math.min(menu.index, CHARACTERS.length - 1)];
+      app.audio.bgm('title');
+      for (const c of CHARACTERS) {
+        assets.loadChar(c.key).then((ok) => { if (!ok && app.sceneName === 'chars') note = `${c.name}の絵を読み込めなかった。通信を確かめて、もう一度この画面を開いてください。`; });
+        for (const col of openColors(c)) assets.loadSkin(col.key, c.key);
+      }
     },
     exit() {},
-    update(dt) { t += dt; menu.update(app.input); },
+    update(dt) {
+      t += dt;
+      const it = menu.items[menu.index], c = it && it.c;
+      if (c) {
+        last = c;
+        if (app.input.pressed('left')) cycle(c, -1);
+        else if (app.input.pressed('right')) cycle(c, 1);
+        const p = app.pointer;
+        if (p.clicked && colY >= 0 && p.x >= COL.x && p.x <= COL.x + COL.w && p.y >= colY && p.y <= colY + COL.h && cycle(c, 1)) p.clicked = false;
+      }
+      menu.update(app.input);
+    },
     draw(g) {
       backdrop(g);
       heading(g, 'キャラクター');
       menu.draw(g);
       const it = menu.items[menu.index];
       const c = it && it.c;
+      colY = -1;
       if (c) {
-        // 立ち姿（ゲームの中と同じ背丈の比で見せる）
+        // 立ち姿（ゲームの中と同じ背丈の比で見せる）。色ちがいを見ているときは、その色
         const ready = assets.charReady(c.key);
+        const col = picked(c), sk = col && assets.charReady(col.key) ? col.key : c.key;
         const fy = 660, zoom = 2.1;
         g.fillStyle = 'rgba(21,18,23,0.6)'; g.beginPath(); g.ellipse(960, fy + 4, 150, 16, 0, 0, Math.PI * 2); g.fill();
-        if (ready) { const f = idleFrame(c, t); drawFrame(g, c.key + f.sheet, f.frame, 960, fy, playerScale(f.sheet, c) * zoom); }
+        if (ready) { const f = idleFrame(c, t); drawFrame(g, sk + f.sheet, f.frame, 960, fy, playerScale(f.sheet, c) * zoom); }
         else { g.fillStyle = '#fff3c4'; g.font = `700 20px ${BODY}`; g.textAlign = 'center'; g.fillText('読み込み中…', 960, 420); }
         g.textAlign = 'left';
-        // 紹介と特長（特長は characters.js の traits。性能の差を、言葉で見せる）
+        // 紹介と特長（特長は characters.js の traits。性能の差を、言葉で見せる）。いちばん下の行に、実績の数と色ちがい
         const traits = c.traits || [];
-        const top = 384, ph = 106 + traits.length * 28 + (traits.length ? 10 : 0);
+        const top = 380, ph = 106 + traits.length * 28 + (traits.length ? 10 : 0) + 34;
         g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(90, top, 560, ph);
         g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(90, top, 560, ph);
         g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, 114, top + 44); tracking(g, 0);
@@ -382,9 +425,26 @@ export function createCharsScene(app) {
           g.fillStyle = '#d4a72c'; g.fillRect(116, ty - 11, 8, 8);
           g.fillStyle = '#ffe9a8'; g.fillText(tr, 136, ty);
         });
+        const ry = top + ph - 22, n = featCount(c.id), cols = colorsOf(c);
+        g.font = `700 17px ${BODY}`; g.fillStyle = '#9dffb0'; g.fillText(`実績 ${n} / ${FEATS.length}`, 114, ry);
+        if (cols.length) {
+          const open = openColors(c);
+          if (open.length) {
+            // 色の行（左右のキーか、この行を押すと、色が替わる）
+            colY = ry - 21;
+            g.fillStyle = 'rgba(212,167,44,0.18)'; g.beginPath(); g.roundRect(COL.x, colY, COL.w, COL.h, 6); g.fill();
+            g.strokeStyle = '#d4a72c'; g.lineWidth = 1.2; g.stroke();
+            g.fillStyle = '#ffd84a'; g.textAlign = 'center';
+            g.fillText(`◀　カラー：${col ? `${col.label}（${col.name}）` : '1P'}　▶`, COL.x + COL.w / 2, ry);
+            g.textAlign = 'left';
+          } else {
+            const next = cols[0];
+            g.fillStyle = 'rgba(255,243,196,0.8)'; g.fillText(`${next.label}カラー：実績あと ${next.need - n} つで解放`, COL.x + 8, ry);
+          }
+        }
       }
-      g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 632);
-      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベル・金貨・覚えた技は、どのキャラでも共通。', 90, 680);
+      g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 640);
+      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベル・金貨・覚えた技は、どのキャラでも共通。実績は、キャラごとに数える。', 90, 680);
     },
   };
 }
@@ -505,20 +565,26 @@ export function createResultScene(app) {
         if (t > 1.2 && marks.length) outlined(g, marks.join('　'), 600, 424, '#9dffb0', 5);
       }
       if (rec && rec.parts && t > 1.1) drawRankParts(g, s, rec, Math.min(1, (t - 1.1) / 0.25));
-      if (rec && rec.medals.length && t > 1.5) {
-        // 新しく取れた称号
+      // 新しく取れたもの：色ちがいの解放、称号、キャラ別の実績（この順に、4件まで出す）
+      const gains = rec ? [
+        ...(rec.colors || []).map((c) => ({ name: `${c.label}カラー解放！` })),
+        ...rec.medals,
+        ...(rec.feats || []).map((f) => ({ name: `実績「${f.name}」` })),
+      ] : [];
+      if (gains.length && t > 1.5) {
         const k = Math.min(1, (t - 1.5) / 0.25);
-        const n = Math.min(4, rec.medals.length), x0 = 540, y0 = 452, hh = 46 + n * 34 + (rec.medals.length > n ? 26 : 0);
+        const n = Math.min(4, gains.length), x0 = 540, y0 = 452, hh = 46 + n * 34 + (gains.length > n ? 26 : 0);
+        const title = rec.medals.length ? ((rec.feats || []).length ? '称号・実績を得た' : '称号を得た') : '実績を得た';
         g.save(); g.globalAlpha = k;
         g.fillStyle = 'rgba(21,18,23,0.86)'; g.fillRect(x0, y0, 330, hh);
         g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x0, y0, 330, hh);
-        g.textAlign = 'left'; g.font = `800 18px ${DISP}`; g.fillStyle = '#d4a72c'; tracking(g, 3); g.fillText('称号を得た', x0 + 18, y0 + 30); tracking(g, 0);
+        g.textAlign = 'left'; g.font = `800 18px ${DISP}`; g.fillStyle = '#d4a72c'; tracking(g, 3); g.fillText(title, x0 + 18, y0 + 30); tracking(g, 0);
         for (let i = 0; i < n; i += 1) {
           const yy = y0 + 64 + i * 34;
           g.fillStyle = '#ffd84a'; g.fillRect(x0 + 24, yy - 19, 4, 22); g.fillRect(x0 + 17, yy - 13, 18, 4);
-          g.font = `800 22px ${DISP}`; g.fillStyle = '#fff3c4'; g.fillText(rec.medals[i].name, x0 + 46, yy);
+          g.font = `800 22px ${DISP}`; g.fillStyle = '#fff3c4'; g.fillText(gains[i].name, x0 + 46, yy, 270);
         }
-        if (rec.medals.length > n) { g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(`ほか ${rec.medals.length - n} 件`, x0 + 46, y0 + 60 + n * 34); }
+        if (gains.length > n) { g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(`ほか ${gains.length - n} 件`, x0 + 46, y0 + 60 + n * 34); }
         g.restore();
       }
       menu.draw(g);
@@ -788,9 +854,9 @@ export function createChallengeScene(app) {
       const C = currentChar(assets);
       if (special && assets.charReady(GUEST.key)) {
         // スペシャルステージを選んでいる間は、相手と向かい合わせに立たせる
-        drawFrame(g, `${C.key}p-special`, 7, 930, 660, playerScale('p-special', C) * 2.1 * menuFit(C));
+        drawFrame(g, `${C.skey}p-special`, 7, 930, 660, playerScale('p-special', C) * 2.1 * menuFit(C));
         drawFrame(g, `${GUEST.key}p-move`, 0, 1150, 660, playerScale('p-move', GUEST) * 2.1 * menuFit(GUEST), true);
-      } else drawFrame(g, `${C.key}p-special`, 7, 1040, 660, playerScale('p-special', C) * 2.4 * menuFit(C));
+      } else drawFrame(g, `${C.skey}p-special`, 7, 1040, 660, playerScale('p-special', C) * 2.4 * menuFit(C));
     },
   };
 }

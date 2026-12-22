@@ -2,6 +2,8 @@
 import { save, SKILLS } from './save.js';
 import { STAGES, stageLevel, dailySeed } from './levels.js';
 import { ENT_DEFS } from './level.js';
+import { recordFeats, featCount, setStories } from './feats.js';
+import { charById, colorsOf } from './characters.js';
 
 export const RANK_ORDER = ['C', 'B', 'A', 'S'];
 export const RANK_COLOR = { S: '#ffd84a', A: '#ff7a6b', B: '#7ecbff', C: '#c9c2b0' };
@@ -154,11 +156,22 @@ export function nextGoal(d = save.data, today = dailySeed()) {
   return 'すべて達成！';
 }
 
-// ステージを終えたときの記録。ランクを決め、最高記録・合計・称号を更新する。結果画面へ渡す中身を返す。
+setStories(STAGES.map((s) => s.id));
+
+// キャラ別の実績（src/feats.js）を数え、新しく取れた実績と、それで解放された色ちがいを out へ入れる。
+function addFeats(out, stageId, stats, rank) {
+  const c = charById(stats.char || save.data.char);
+  const n0 = featCount(c.id);
+  out.feats = recordFeats(c.id, stageId, stats, rank);
+  const n1 = featCount(c.id);
+  out.colors = colorsOf(c).filter((col) => n0 < col.need && n1 >= col.need).map((col) => ({ id: col.id, label: col.label, name: col.name }));
+}
+
+// ステージを終えたときの記録。ランクを決め、最高記録・合計・称号・キャラ別の実績を更新する。結果画面へ渡す中身を返す。
 export function recordClear(stageId, stats) {
   const d = save.data;
   const r = rankOf(stats, save.maxHp());
-  const out = { rank: r.rank, score: r.score, parts: r.parts, newBest: false, newRank: false, medals: [] };
+  const out = { rank: r.rank, score: r.score, parts: r.parts, newBest: false, newRank: false, medals: [], feats: [], colors: [] };
   // 自作ステージなどは、その場のランクだけ出して、記録・合計・称号には数えない
   if (!stageId) return out;
   d.total.kills += stats.kills; d.total.coins += stats.coins;
@@ -182,6 +195,7 @@ export function recordClear(stageId, stats) {
     if (dailySeed != null) d.best.daily.seed = dailySeed;
   }
   out.medals = checkMedals({ stats, stageId, rank: r.rank }).map((m) => ({ id: m.id, name: m.name, desc: m.desc }));
+  addFeats(out, stageId, stats, r.rank);
   save.store();
   return out;
 }
@@ -190,7 +204,7 @@ export function recordClear(stageId, stats) {
 export function recordSurvival(stats) {
   const d = save.data, wv = stats.wave;
   const rank = wv >= 20 ? 'S' : (wv >= 12 ? 'A' : (wv >= 6 ? 'B' : 'C'));
-  const out = { rank, score: wv, label: `第 ${wv} 波まで`, newBest: false, newRank: false, medals: [] };
+  const out = { rank, score: wv, label: `第 ${wv} 波まで`, newBest: false, newRank: false, medals: [], feats: [], colors: [] };
   d.total.kills += stats.kills; d.total.coins += stats.coins;
   const b = d.best.survival;
   if (!b || wv > (b.wave || 0)) {
@@ -198,6 +212,7 @@ export function recordSurvival(stats) {
     d.best.survival = { time: stats.time, maxCombo: Math.max(stats.maxCombo, (b && b.maxCombo) || 0), rank, wave: wv };
   } else b.maxCombo = Math.max(b.maxCombo || 0, stats.maxCombo);
   out.medals = checkMedals({ stats }).map((m) => ({ id: m.id, name: m.name, desc: m.desc }));
+  addFeats(out, 'survival', stats, rank);
   save.store();
   return out;
 }

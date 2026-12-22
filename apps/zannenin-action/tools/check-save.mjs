@@ -111,6 +111,28 @@ ok('おかしな値の入った記録も読める', save.importText(HEAD + b64(J
 }
 ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === true && save.data.lv === 999);
 
+// キャラ別の実績と、選んでいる色ちがい（src/feats.js、src/characters.js）
+{
+  const src = {
+    lv: 2,
+    feats: {
+      erise: { st: { s1: true, s2: 'yes', s3: 1 }, kills: 120.7, combo: -3, boss: 'x', s: true, nd: 'yes', hard: true, sp: 0, extra: 9 },
+      zannenin: 'こわれた', nobody: null,
+    },
+    colors: { erise: '2p', zannenin: 7, mahou: '' },
+  };
+  ok('キャラ別の実績の入った記録を読める', save.importText(HEAD + b64(JSON.stringify(src))) === true);
+  const f = save.data.feats, e = f.erise;
+  ok('終えた話は true の物だけ残る', e && e.st.s1 === true && !('s2' in e.st) && !('s3' in e.st));
+  ok('実績の数は、0以上の整数になる', e.kills === 120 && e.combo === 0 && e.boss === 0);
+  ok('実績の旗は true の物だけ残り、知らない欄は捨てる', e.s === true && e.hard === true && !('nd' in e) && !('sp' in e) && !('extra' in e));
+  ok('壊れたキャラの実績は、空の形になる', f.zannenin && f.zannenin.kills === 0 && Object.keys(f.zannenin.st).length === 0 && f.nobody && f.nobody.boss === 0);
+  ok('色ちがいは、文字の物だけ残る', save.data.colors.erise === '2p' && !('zannenin' in save.data.colors) && !('mahou' in save.data.colors));
+  const again = save.exportText();
+  ok('実績と色ちがいは、書き出して読み直しても同じ', save.importText(again) === true && JSON.stringify(save.data.feats) === JSON.stringify(f) && save.data.colors.erise === '2p');
+  ok('実績の欄が無い古い記録は、空で始まる', save.importText(HEAD + b64('{"lv":3}')) === true && Object.keys(save.data.feats).length === 0 && Object.keys(save.data.colors).length === 0);
+}
+
 // 起動のとき：保存の中身が壊れていても、はじめの記録で始まる
 store.set(KEY, '{こわれた');
 save.load();

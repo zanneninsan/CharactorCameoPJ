@@ -119,7 +119,8 @@ export const assets = {
   charState: {},
   charExtra: {},
   charSheets: {},
-  loadChar(key) {
+  // opt.sheets：追加の動きの絵の名前（省くと、そのキャラのもの）。opt.spritesOnly：動きの絵だけ読む（色ちがい用）。
+  loadChar(key, opt = {}) {
     if (!key) return Promise.resolve(true);
     if (this.charState[key]) return this.charState[key].promise;
     const v = `?v=${ASSET_VER}`;
@@ -127,7 +128,7 @@ export const assets = {
     this.charState[key] = st;
     const jobs = [];
     // 追加の動きの絵も、技や待機で使うので、そろっていないと選べない
-    const names = [...CHAR_SHEETS, ...(this.charSheets[key] || [])];
+    const names = [...CHAR_SHEETS, ...(opt.sheets || this.charSheets[key] || [])];
     for (const n of names) {
       jobs.push((async () => {
         const meta = await loadJson(`assets/sprites/${key}${n}.json${v}`);
@@ -135,7 +136,7 @@ export const assets = {
         if (img) this.sheets[key + n] = { img, ...meta };
       })());
     }
-    for (const n of [...CHAR_IMAGES, ...(this.charExtra[key] || [])]) {
+    for (const n of (opt.spritesOnly ? [] : [...CHAR_IMAGES, ...(this.charExtra[key] || [])])) {
       jobs.push((async () => {
         const img = await loadImage(`assets/ui/${key}${n}.jpg${v}`);
         if (img) this.images[key + n] = img;
@@ -151,6 +152,9 @@ export const assets = {
     });
     return st.promise;
   },
+  // 色ちがいの絵。動きの絵だけを、assets/sprites/<key>p-*.png から読む（顔・カットイン・クリア絵は、元のキャラのものを使う）。
+  // key は色ちがいの接頭辞、base は元のキャラの接頭辞（追加の動きの絵の名前を、元のキャラから引く）。
+  loadSkin(key, base) { return this.loadChar(key, { sheets: this.charSheets[base] || [], spritesOnly: true }); },
   // 動きの絵が全部そろっているときだけ、そのキャラを使える
   charReady(key) { return !key || !!(this.charState[key] && this.charState[key].done); },
   img(name) { return this.images[name] || null; },
