@@ -43,12 +43,14 @@ function makeBot(mode = 'run', o = {}) {
   let spG = null, spDone = false;
   const down = new Set();
   const set = (k, v) => { if (v && !down.has(k)) { kd(k); down.add(k); } else if (!v && down.has(k)) { ku(k); down.delete(k); } };
-  let i = 0, wallT = 0;
+  let i = 0, wallT = 0, gT = 0, gPhase = 0, gRel = 0;
   return {
     step() {
       const w = world();
       if (!w || window.__app.sceneName !== 'play') { for (const k of [...down]) set(k, false); return; }
       const p = w.player;
+      // bannerMax：ボスの「警告」の帯を、この秒数までに縮める（帯が長いと、技のカットインと重なるため）
+      if (o.bannerMax != null && w.bossBanner > o.bannerMax) w.bossBanner = o.bannerMax;
       let near = null, nd = 1e9;
       for (const e of w.enemies) { if (e.dead) continue; const d = Math.abs(e.x - p.x) + (mode === 'fight' ? Math.abs(e.y - p.y) * 0.5 : 0); if (d < nd && (mode === 'fight' || Math.abs(e.y - p.y) < 260)) { nd = d; near = e; } }
       const dx = near ? near.x - p.x : 0;
@@ -56,11 +58,13 @@ function makeBot(mode = 'run', o = {}) {
       const fight = !!near && Math.abs(dx) < reach;
       const dir = mode === 'fight' ? (near ? Math.sign(dx) || 1 : 0) : (fight ? Math.sign(dx) || 1 : 1);
       const close = fight && Math.abs(dx) < 90;
-      set('ArrowRight', dir > 0 && !close); set('ArrowLeft', dir < 0 && !close);
+      // ranged：前に敵が見えたら、立ち止まって弾を撃つ（近づかれたら打撃）
+      const shoot = !!o.ranged && !!near && dx > 0 && Math.abs(dx) < 640 && !fight;
+      set('ArrowRight', dir > 0 && !close && !shoot); set('ArrowLeft', dir < 0 && !close);
       // 壁（木箱など）で止まったら、たたいて壊す
       wallT = p.hitWall !== 0 ? wallT + 1 : 0;
       set('KeyX', (fight || wallT > 12) && i % 9 < 3);
-      set('KeyC', !fight && !!near && Math.abs(dx) < 600 && i % 30 < 3);
+      set('KeyC', shoot ? i % 18 < 3 : (!fight && !!near && Math.abs(dx) < 600 && i % 30 < 3));
       // 必殺技は1回だけ：ゲージが減ったら「出た」と見る
       if (spG != null && p.gauge < spG - 50) spDone = true;
       const sp = spAt >= 0 && i >= spAt && !spDone && !!near && Math.abs(dx) < 500 && p.gauge >= 100;
@@ -71,8 +75,14 @@ function makeBot(mode = 'run', o = {}) {
       const tx = Math.floor((p.x + p.facing * 50) / 64), ty = Math.floor((p.y + 10) / 64);
       const hole = mode === 'run' && !w.solidOrPlat(tx, ty) && !w.solidOrPlat(tx, ty + 1) && !w.solidOrPlat(tx, ty + 2);
       const above = !!near && near.y < p.y - 90 && Math.abs(dx) < 280;
-      set('KeyZ', (hole || (mode === 'run' && p.hitWall !== 0 && wallT <= 12) || (!p.onGround && p.vy < 0) || above) && i % 40 < 30);
-      set('ShiftLeft', mode === 'run' && !fight && i % 97 === 0);
+      if (o.glide) {
+        // ふわり降下を見せる：跳ぶ → てっぺんで押し直す（二段跳びを覚えていれば、もう一段）→ 落ちる間は押しつづける
+        let z;
+        if (p.onGround) { gT += 1; gPhase = 0; z = gT > 8; }
+        else { gT = 0; if (gPhase === 0 && p.vy >= -40) { gPhase = 1; gRel = 3; } if (gRel > 0) { gRel -= 1; z = false; } else z = true; }
+        set('KeyZ', z);
+      } else set('KeyZ', (hole || (mode === 'run' && p.hitWall !== 0 && wallT <= 12) || (!p.onGround && p.vy < 0) || above) && i % 40 < 30);
+      set('ShiftLeft', mode === 'run' && !fight && !shoot && !o.glide && i % 97 === 0);
       i += 1;
     },
     release() { for (const k of [...down]) ku(k); down.clear(); },
@@ -80,6 +90,8 @@ function makeBot(mode = 'run', o = {}) {
 }
 
 // 撮る中身。sec は秒。stage：ものがたりの話。boss：ボスの手前から始める。survival：生き残り戦。char：使うキャラ。cap：はじめの2秒あまり出す見出し。
+// 2026-12-22 追加：still（扉・締めの1枚絵。drawStill を参照）、chars（キャラを選ぶ画面）、special（スペシャルステージ）、
+// ranged（弾を主に使う）、glide（跳んで、ふわり降下を見せる）、noIntro（話の題の帯を出さない）、bannerMax（ボスの警告の帯を縮める秒数）。キャラの紹介用の中身は tools/trailer-mahou.js。
 // sp / spUp / ult：必殺技・奥義を出す時刻（makeBot を参照）。カットインが続くと見づらいので、出すクリップをしぼってある。
 const PLAN = [
   { title: true, sec: 3 },
@@ -95,6 +107,49 @@ const PLAN = [
   { stage: 's5', char: 'erise', sec: 6, ult: 2.4, cap: 'キャラクター　エリセ' },
   { title: true, sec: 3, cap: 'ブラウザで遊べます（開発中）' },
 ];
+
+// 扉・締めの1枚絵を描く（still）。t：その場面が始まってからの秒、sec：場面の長さ、imgs：先に読んでおいた絵。
+// s.img：下に敷く絵（画面を覆う大きさで、zoom0 → zoom1 へゆっくり寄る。fx・fy は切り出しの寄せ 0〜1）
+// s.veil：左から掛ける色面（'r,g,b'。字を読みやすくする）、s.layers：重ねるもの（絵 {img,x,y,w,at} ／ 字 {text,x,y,size,at,color}。x・y は中心、at は出る時刻）
+// s.fadeOut：終わりに黒へ消える秒数。絵そのものは変えない（切り出し・拡大・重ねるだけ）。
+function drawStill(canvas, s, t, sec, imgs) {
+  const g = canvas.getContext('2d'), k = canvas.width / 1280;
+  g.save(); g.setTransform(k, 0, 0, k, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#0c1030'; g.fillRect(0, 0, 1280, 720);
+  const im = imgs[s.img];
+  const z0 = s.zoom0 || 1, z1 = s.zoom1 || 1.08, z = z0 + (z1 - z0) * (t / sec);
+  const sc = Math.max(1280 / im.width, 720 / im.height) * z, dw = im.width * sc, dh = im.height * sc;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(im, (1280 - dw) * (s.fx == null ? 0.5 : s.fx), (720 - dh) * (s.fy == null ? 0.5 : s.fy), dw, dh);
+  if (s.veil) {
+    const grad = g.createLinearGradient(0, 0, 820, 0);
+    grad.addColorStop(0, `rgba(${s.veil},0.9)`); grad.addColorStop(0.55, `rgba(${s.veil},0.6)`); grad.addColorStop(1, `rgba(${s.veil},0)`);
+    g.fillStyle = grad; g.fillRect(0, 0, 820, 720);
+  }
+  for (const L of s.layers || []) {
+    const u = (t - (L.at || 0)) / 0.3;
+    if (u <= 0) continue;
+    const e = Math.min(1, u), pop = 1 + 0.25 * (1 - e) * (1 - e);   // 少し大きく出て、落ち着く
+    g.save(); g.globalAlpha = e; g.translate(L.x, L.y); g.scale(pop, pop);
+    if (L.img) {
+      const li = imgs[L.img], w = L.w, h = w * li.height / li.width;
+      g.shadowColor = 'rgba(6,8,30,0.7)'; g.shadowBlur = 18; g.shadowOffsetY = 5;
+      g.drawImage(li, -w / 2, -h / 2, w, h);
+    } else {
+      g.font = `800 ${L.size || 40}px ${DISP}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineJoin = 'round'; g.lineWidth = Math.max(4, (L.size || 40) * 0.2); g.strokeStyle = '#141a44'; g.strokeText(L.text, 0, 0);
+      g.fillStyle = L.color || '#ffffff'; g.fillText(L.text, 0, 0);
+    }
+    g.restore();
+  }
+  // はじめは白から入り、fadeOut があれば黒へ消える
+  if (t < 0.3) { g.fillStyle = `rgba(255,255,255,${1 - t / 0.3})`; g.fillRect(0, 0, 1280, 720); }
+  if (s.fadeOut && t > sec - s.fadeOut) { g.fillStyle = `rgba(0,0,0,${Math.min(1, (t - (sec - s.fadeOut)) / s.fadeOut)})`; g.fillRect(0, 0, 1280, 720); }
+  g.restore();
+}
+function loadImg(url) {
+  return new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = () => reject(new Error(`絵を読めない: ${url}`)); im.src = url; });
+}
 
 // 画面1枚を PNG にして送る（待ちの入らない形）。
 function shot(canvas) {
@@ -149,13 +204,22 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   post('/end'); // 前の撮りかけが開いたままなら閉じる（無ければ何も起きない）
   const every = 60 / fps, scale = opt.scale || 1.5;
   // 使うキャラの絵を、先に読んでおく（撮っている間は待てないので）
-  const chars = [...new Set(plan.map((c) => c.char || 'zannenin'))].map((id) => CH.CHARACTERS.find((x) => x.id === id) || CH.CHARACTERS[0]);
+  const ids = plan.map((c) => c.char || 'zannenin');
+  if (plan.some((c) => c.special)) ids.push('erise'); // 対バンの相手の絵
+  const chars = [...new Set(ids)].map((id) => CH.CHARACTERS.find((x) => x.id === id) || CH.CHARACTERS[0]);
   for (const ch of chars) await AS.loadChar(ch.key);
+  // 扉・締めの絵も、先に読んでおく
+  const imgs = {};
+  try {
+    for (const c of plan) if (c.still) for (const u of [c.still.img, ...(c.still.layers || []).map((l) => l.img)]) if (u && !imgs[u]) imgs[u] = await loadImg(u);
+  } catch (e) { st.state = 'error'; st.error = String(e.message || e); return st; }
   // 先に受け口へ知らせる。断られたら（同じ名前がある・動いていない）、何も変えずに返す。
   const r0 = post(`/start?name=${encodeURIComponent(name)}&fps=${fps}`);
   if (!r0.ok) { st.state = 'error'; st.error = JSON.stringify(r0.body); if (left != null) restore(); return st; }
   // ここから先は記録が変わる。控えを sessionStorage に置く（ページを読み直しても、次の trailerStart で戻せる）。
   sessionStorage.setItem(BAK, JSON.stringify(bak));
+  // opt.allSkills：技をすべて覚えた状態で撮る（撮り終わると、控えから元へ戻る）
+  if (opt.allSkills) { const SM = await import('/src/save.js'); for (const sk of SM.SKILLS) SV.data.skills[sk.id] = sk.max; }
   const freeze0 = window.__freeze;
   window.__freeze = true;
   canvas.width = Math.round(1280 * scale); canvas.height = Math.round(720 * scale); app.renderScale = canvas.width / 1280;
@@ -183,13 +247,37 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
     }
     window.__tick(1);
   }
+  // 扉・締めの1枚絵。ゲームは進めず、画面へじかに描く。
+  function* runStill(c) {
+    const n = Math.round(c.sec * 60);
+    for (let i = 0; i < n; i += 1) {
+      if (i % every === every - 1) { drawStill(canvas, c.still, i / 60, c.sec, imgs); shot(canvas); st.frames += 1; }
+      yield;
+    }
+  }
   function* script() {
     for (const c of plan) {
       st.clip += 1;
       const ch = CH.CHARACTERS.find((x) => x.id === (c.char || 'zannenin')) || CH.CHARACTERS[0];
       if (CH.currentChar(AS).id !== ch.id) CH.setChar(ch.id);
+      if (c.still) { yield* runStill(c); continue; }
       if (c.title) { app.go('title'); yield* run(c.sec, null, c.cap); continue; }
+      // キャラを選ぶ画面（char のキャラにカーソルが合った状態で開く）
+      if (c.chars) { app.go('chars'); yield* run(c.sec, null, c.cap); continue; }
       const back = () => app.go('title');
+      if (c.special) {
+        // スペシャルステージ（対バン）。at：始める列（書かなければ、相手の近く）
+        app.go('play', { level: L.specialLevel(), from: 'challenge', stageId: 'special1', par: L.SPECIAL_PAR, onExit: back });
+        window.__tick(30);
+        const w = world(), p = w.player;
+        p.x = (c.at != null ? c.at : 18) * 64 + 32; p.y = 12 * 64; p.vx = 0; p.vy = 0; w.camX = Math.max(0, p.x - 640);
+        window.__tick(20);
+        p.gauge = c.gauge != null ? c.gauge : (c.ult != null ? 300 : 200);
+        if (c.skip) window.__tick(Math.round(c.skip * 60));
+        yield* run(c.sec, makeBot('fight', c), c.cap);
+        st.log.push(['special', app.sceneName, Math.round(p.hp)]);
+        continue;
+      }
       if (c.survival) {
         app.go('play', { level: L.survivalLevel(), from: 'survival', bgm: 'survival', onExit: back });
         window.__tick(2);
@@ -201,6 +289,7 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
       app.go('play', { level: c.daily ? L.dailyLevel() : L.stageLevel(c.stage), from: c.daily ? 'challenge' : 'story', stageId: c.daily ? null : c.stage, onExit: back });
       window.__tick(2);
       const w = world(), p = w.player;
+      if (c.noIntro) w.introT = 0; // 話の題の帯を出さない
       if (c.at != null) { p.x = c.at * 64 + 32; p.vx = 0; p.vy = 0; const s = w.safeSpot ? w.safeSpot(p.x, p.y) : null; if (s) { p.x = s.x; p.y = s.y; } w.camX = Math.max(0, p.x - 400); }
       if (c.boss && w.boss) { p.x = w.boss.x - 640; p.y = w.boss.y; p.vx = 0; p.vy = 0; w.camX = Math.max(0, p.x - 400); window.__tick(1); }
       p.gauge = c.gauge != null ? c.gauge : (c.ult != null ? 300 : 200);
