@@ -75,6 +75,16 @@ html, body {
 }
 .zui-btn:hover, .zui-btn:focus { background: #d4a72c; color: #151217; outline: none; }
 .zui-btn[disabled] { opacity: 0.4; cursor: default; }
+/* 更新のお知らせ（src/update.js）。題名の画面の上、題字の右の空いている所（顔・タッチのボタンに重ならない位置）。全体が1つのボタン */
+.za-update {
+  position: absolute; left: 608px; top: 20px; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 18px 12px;
+  background: rgba(21,18,23,0.9); color: #fff3c4; border: 2px solid #d4a72c; border-radius: 12px; box-shadow: 0 6px 22px rgba(0,0,0,0.55);
+  font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.za-update[hidden] { display: none; }
+.za-update-go { background: #d4a72c; color: #151217; border-radius: 20px; padding: 6px 26px; font-size: 20px; font-family: "Kaisei Tokumin", serif; font-weight: 800; }
+.za-update:hover .za-update-go { background: #ffd84a; }
+.za-update[disabled] { cursor: default; opacity: 0.85; }
 .zui-row { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
 .zui-list { max-height: 420px; overflow-y: auto; }
 .zui-input { background: #0d0b0f; color: #fff3c4; border: 1px solid #756b5e; border-radius: 4px; min-height: 34px; padding: 4px 8px; font-size: 15px; font-family: inherit; }

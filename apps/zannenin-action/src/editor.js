@@ -720,7 +720,7 @@ export function createEditorScene(app) {
   function ensureCss() {
     if (document.querySelector('link[data-ze-css]')) return;
     const href = new URL('../css/editor.css', import.meta.url).href;
-    if ([...document.querySelectorAll('link[rel=stylesheet]')].some((l) => l.href === href)) return;
+    if ([...document.querySelectorAll('link[rel=stylesheet]')].some((l) => l.href.split('?')[0] === href)) return; // 公開物では index.html 側に ?v=… が付く
     document.head.append(el('link', { rel: 'stylesheet', href, 'data-ze-css': '1' }));
   }
 

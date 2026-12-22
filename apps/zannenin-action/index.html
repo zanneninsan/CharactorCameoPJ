@@ -13,7 +13,7 @@
   <meta property="og:title" content="残念院さんアクション（仮）" />
   <meta property="og:description" content="残念院さんが主役の横スクロールアクション。ブラウザでそのまま遊べる、開発中の試作。" />
   <meta property="og:url" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/" />
-  <meta property="og:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.6.0" />
+  <meta property="og:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.6.1" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:type" content="image/jpeg" />
@@ -21,7 +21,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="残念院さんアクション（仮）" />
   <meta name="twitter:description" content="残念院さんが主役の横スクロールアクション。ブラウザでそのまま遊べる、開発中の試作。" />
-  <meta name="twitter:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.6.0" />
+  <meta name="twitter:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.6.1" />
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="css/game.css" />
   <link rel="stylesheet" href="css/editor.css" />
@@ -52,6 +52,40 @@
     <button data-act="pause" class="b-pause">Ⅱ</button>
     <div class="hint">横向きにすると画面が大きくなります</div>
   </div>
+  <!-- 更新のお知らせ（README「更新のお知らせ」）。開いた直後に公開先の版を確かめ、古ければ読み直す。
+       BUILD は、公開用に組むとき（tools/make-site.mjs）に入る。手元では空で、何もしない。
+       ゲーム本体（モジュール）が読めないときにも動くように、ここに直に書いてある。開いたあとの確認は src/update.js。 -->
+  <script>
+    (function () {
+      var BUILD = '';
+      var Z = window.__za = { build: BUILD, latest: null, stuck: false, ready: false, boot: null };
+      // 読み直しのときに付けた目印（?u=…）を覚えて、アドレスからは消す（ほかの ?box などは残す）
+      var came = (/[?&]u=([^&#]*)/.exec(location.search) || [])[1] || '';
+      var rest = function () { return location.search.replace(/([?&])u=[^&]*(&|$)/, function (m, a, b) { return b ? a : ''; }); };
+      try { if (came) history.replaceState(null, '', location.pathname + rest() + location.hash); } catch (e) { /* 消せなくても困らない */ }
+      // 新しい版へ読み直す。目印を付けた別のアドレスで開き直すので、端末や配信の途中に残った古い index.html を使わない。
+      Z.apply = function (j) {
+        var mark = encodeURIComponent(j.build) + (Z.stuck ? '.' + Date.now().toString(36) : '');
+        var q = rest();
+        location.replace(location.pathname + q + (q ? '&' : '?') + 'u=' + mark + location.hash);
+      };
+      Z.fetch = function () {
+        return fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (j) { return j && typeof j.build === 'string' && /^[0-9a-f]{6,40}$/.test(j.build) ? j : null; });
+      };
+      if (!BUILD || !window.fetch) return;
+      Z.boot = Z.fetch().then(function (j) {
+        if (!j || j.build === BUILD) return null;
+        Z.latest = j;
+        // 読み直して来たのに古いまま（まだ届いていない）なら、くり返さない。ゲームが始まったあとなら、だまって読み直さない。
+        if (came.split('.')[0] === j.build) Z.stuck = true;
+        else if (!Z.ready) { Z.apply(j); return new Promise(function () {}); }
+        window.dispatchEvent(new Event('za-update'));
+        return j;
+      }).catch(function () { return null; }); // 通信できないときは、そのまま遊べる
+    })();
+  </script>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

@@ -7,12 +7,15 @@
 //                     （version.js を書きかえたあと、絵を作り直し忘れていないか）
 //   告知バナーの絵 … 告知（headline）のある版ごとに、その更新のために描き起こした絵（tools/ogp-art/<番号>/kv.jpg）があるか。
 //                     いまのOGPが、いまの告知の版の絵で組まれているか。ほかの版の絵や、題名画面の絵の使いまわしでないか
+//   更新のお知らせ … 公開用に組むとき（tools/make-site.mjs）に、index.html へ目印を入れられる形になっているか。
+//                     ゲーム本体が src/update.js を読んでいるか（README「更新のお知らせ」）
 // 絵の中身（字が読めるか、顔や手に重なっていないか、キャラが設定どおりか）は見ない。作り直したら、絵を目で見ること。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HISTORY, VERSION, VERSION_DATE, currentNews } from '../src/version.js';
+import { stampIndex } from './make-site.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bad = [];
@@ -79,6 +82,21 @@ if (fs.existsSync(artDir)) {
     if (seen.has(h)) bad.push(`tools/ogp-art/${v}/kv.jpg が、${seen.get(h)} と同じ絵（使いまわしはしない。その更新のために描き起こす）`);
     else seen.set(h, `tools/ogp-art/${v}/kv.jpg`);
   }
+}
+
+// 更新のお知らせ：公開用の index.html に目印を入れられるか（入れられないと、公開物が「お知らせなし」になる）
+{
+  const mark = '0123456789';
+  const stamped = stampIndex(html, mark);
+  if (stamped == null) bad.push('index.html に、更新のお知らせの目印を入れられない（tools/make-site.mjs の stampIndex が探す3か所：var BUILD = \'\'; ／ <script type="module" src="src/main.js"> ／ CSSの <link> 2つ）');
+  else {
+    if (!stamped.includes(`var BUILD = '${mark}';`) || !stamped.includes(`src="src-${mark}/main.js"`) || stamped.includes('src="src/main.js"')) bad.push('index.html に目印を入れた結果が、思った形でない');
+    if (stamped.split(`.css?v=${mark}"`).length !== 3) bad.push('index.html のCSSの読み先に、目印が2つ付いていない');
+  }
+  if (!/window\.__za\b/.test(html) || !/version\.json/.test(html)) bad.push('index.html に、開いた直後の確認（window.__za と version.json）が無い');
+  const main = fs.readFileSync(path.join(root, 'src/main.js'), 'utf8');
+  if (!fs.existsSync(path.join(root, 'src/update.js'))) bad.push('src/update.js が無い');
+  for (const name of ['initUpdate', 'bootCheck', 'gameStarted']) if (!new RegExp(`\\b${name}\\(`).test(main)) bad.push(`src/main.js が ${name}() を呼んでいない（更新のお知らせ）`);
 }
 
 console.log(`バージョン ${VERSION}（${VERSION_DATE}）、履歴 ${HISTORY.length} 件、OGPの告知「${want.headline || 'なし'}」を見た。`);

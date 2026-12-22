@@ -12,6 +12,7 @@ import { createEditorScene } from './editor.js';
 import { createGameOverScene } from './gameover.js';
 import { decodeShare } from './userlevels.js';
 import { loadFonts, DISP } from './fonts.js';
+import { initUpdate, bootCheck, gameStarted } from './update.js';
 
 const canvas = document.getElementById('game');
 const ui = document.getElementById('ui');
@@ -35,6 +36,8 @@ const app = {
     this.scene = next; this.sceneName = name;
     input.setTouchVisible(name !== 'editor');
     next.enter(params);
+    // 更新のお知らせ（題名の画面でだけ出す。題名に来たときに、新しい版が出ていないか確かめる）
+    if (this.update) { this.update.sync(); if (name === 'title') this.update.check(); }
   },
 };
 window.__app = app; // 動作確認用
@@ -119,6 +122,7 @@ input.init();
   }
 }
 save.load();
+app.update = initUpdate(app);
 // キャラごとの「持っていれば読む絵」を、絵の読み込みへ知らせる
 for (const c of CHARACTERS) assets.charExtra[c.key] = c.stills || [];
 
@@ -192,7 +196,8 @@ window.__tick = (n = 1) => {
 (async () => {
   requestAnimationFrame(frame);
   // 前に選んだキャラが追加キャラなら、その絵も最初に読む（読めなければ残念院さんで始まる）
-  await Promise.all([assets.loadAll((k) => { loadK = k; }), assets.loadChar(charById(save.data.char).key), loadCutinVideos(), loadAudioFiles(), loadFonts().then(() => { fontsReady = true; })]);
+  await Promise.all([assets.loadAll((k) => { loadK = k; }), assets.loadChar(charById(save.data.char).key), loadCutinVideos(), loadAudioFiles(), loadFonts().then(() => { fontsReady = true; }), bootCheck()]);
+  gameStarted();
   // 共有コードつきの URL（#lv=…）なら、そのステージを直接遊ぶ
   const m = /[#&]lv=([^&]+)/.exec(location.hash);
   if (m) {
