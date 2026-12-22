@@ -6,7 +6,7 @@ import { audio } from './audio.js';
 import { save } from './save.js';
 import { loadCutinVideos } from './cutin.js';
 import { createPlayScene } from './play.js';
-import { createKeysScene } from './keyconfig.js';
+import { createKeysScene, createPadScene } from './keyconfig.js';
 import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene, createDexScene } from './menus.js';
 import { charById, CHARACTERS } from './characters.js';
 import { createEditorScene } from './editor.js';
@@ -160,6 +160,7 @@ app.scenes.play = createPlayScene(app);
 app.scenes.gameover = createGameOverScene(app);
 app.scenes.editor = createEditorScene(app);
 app.scenes.keys = createKeysScene(app);
+app.scenes.pad = createPadScene(app);
 
 // 音声ファイル（assets/audio/manifest.json にある物は、合成音の代わりに使う）
 async function loadAudioFiles() {

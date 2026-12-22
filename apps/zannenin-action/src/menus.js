@@ -94,15 +94,15 @@ export function createTitleScene(app) {
   function buildControls(at) {
     const back = () => { buildSettings(); menu.index = menu.items.findIndex((i) => i.label === '操作の設定'); };
     const mouseLabel = () => `操作：${mouseOpt.label}`;
-    const moveLabel = () => `移動：${touchOpt.move === 'dpad' ? '十字キー' : 'スティック'}`;
-    const btnsLabel = () => `ボタン：${touchOpt.compact ? '3つ' : '6つ'}`;
-    const BTNS_NOTE = { full: '', compact: '攻 長押しで弾・技 長押しで奥義' };
+    const moveLabel = () => `移動：${touchOpt.moveName}`;
+    const btnsLabel = () => `ボタン：${touchOpt.btnsName}`;
     const items = [
       { label: 'キーの割り当て', sub: 'キーボード', onPick: () => app.go('keys') },
+      { label: 'パッドの割り当て', sub: 'ゲームパッド', onPick: () => app.go('pad') },
       ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.next(); it.label = mouseLabel(); } }] : []),
       ...(TOUCH_CAPABLE ? [
-        { label: moveLabel(), onPick: (it) => { touchOpt.move = touchOpt.move === 'dpad' ? 'stick' : 'dpad'; it.label = moveLabel(); } },
-        { label: btnsLabel(), sub: BTNS_NOTE[touchOpt.btns], onPick: (it) => { touchOpt.btns = touchOpt.compact ? 'full' : 'compact'; it.label = btnsLabel(); it.sub = BTNS_NOTE[touchOpt.btns]; } },
+        { label: moveLabel(), onPick: (it) => { touchOpt.nextMove(); it.label = moveLabel(); } },
+        { label: btnsLabel(), onPick: (it) => { touchOpt.nextBtns(); it.label = btnsLabel(); } },
       ] : []),
       { label: 'もどる', onPick: back },
     ];
@@ -163,7 +163,7 @@ export function createTitleScene(app) {
   }
   return {
     // p.open === 'controls'：キーの割り当ての画面から戻ったとき。操作の設定を開いた形で始める
-    enter(p) { t = 0; build(); if (p && p.open === 'controls') buildControls('キーの割り当て'); comp = completion(); goal = nextGoal(); app.audio.bgm('title'); },
+    enter(p) { t = 0; build(); if (p && p.open === 'controls') buildControls(p.at || 'キーの割り当て'); comp = completion(); goal = nextGoal(); app.audio.bgm('title'); },
     exit() {},
     update(dt) { t += dt; menu.update(app.input); },
     draw(g) {

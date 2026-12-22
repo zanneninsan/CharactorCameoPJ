@@ -1343,10 +1343,10 @@ const MOUSE_DEF = { left: 'A', right: 'D', up: 'W', down: 'S', jump: 'Space', da
 const MK = (a) => (keyOpt.isDefault(a) && MOUSE_DEF[a] ? MOUSE_DEF[a] : K(a));
 const SIGN_ACT = { Shift: 'dash', Z: 'jump', X: 'attack', C: 'shot', V: 'special', B: 'ultimate' };
 // 物語ステージの立て札に書いたキー名を、画面のボタンの字に読み替える（自作ステージの文は変えない）。
-// ボタン3つの配置では、弾・ダッシュ・奥義の出し方が違う。
+// ボタンを減らした配置（4つ・3つ）では、弾・奥義の出し方が違う。3つでは、ダッシュの出し方も違う。
 function touchSignText(s) {
-  const c = touchOpt.compact, pad = touchOpt.move === 'dpad' ? '十字キー' : 'スティック';
-  const T = { Shift: c ? '同じ向きへ2回' : '「避」', Z: '「跳」', X: '「攻」', C: c ? '「攻」長押し' : '「弾」', V: c ? '「技」' : '「必」', B: c ? '「技」長押し' : '「超」' };
+  const c = touchOpt.compact, f = touchOpt.few, pad = touchOpt.move === 'dpad' ? '十字キー' : 'スティック';
+  const T = { Shift: c ? '同じ向きへ2回' : '「避」', Z: '「跳」', X: '「攻」', C: f ? '「攻」長押し' : '「弾」', V: f ? '「技」' : '「必」', B: f ? '「技」長押し' : '「超」' };
   return s.replace(/\b(Shift|Z|X|C|V|B)\b/g, (m) => T[m]).replace(/←→/g, pad).replace(/↑/g, `${pad}上`).replace(/↓/g, `${pad}下`);
 }
 // キーボード：割り当てを変えてあれば、立て札のキー名を、割り当てたキーに読み替える。
@@ -1367,8 +1367,8 @@ export function drawControls(g, x, y) {
   const MOUSE_UI = mouseOpt.on;
   const padName = touchOpt.move === 'dpad' ? '十字キー' : 'スティック';
   const items = TOUCH_UI
-    ? (touchOpt.compact
-      ? [['移動', [padName]], ['しゃがみ', ['真下']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['攻 長押し']], ['ダッシュ', ['同じ向きへ2回']], ['必殺', ['技']], ['奥義', ['技 長押し']], ['ポーズ', ['Ⅱ']]]
+    ? (touchOpt.few
+      ? [['移動', [padName]], ['しゃがみ', ['真下']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['攻 長押し']], ['ダッシュ', [touchOpt.compact ? '同じ向きへ2回' : '避']], ['必殺', ['技']], ['奥義', ['技 長押し']], ['ポーズ', ['Ⅱ']]]
       : [['移動', [padName]], ['しゃがみ', ['真下']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['弾']], ['ダッシュ', ['避']], ['必殺', ['必']], ['奥義', ['超']], ['ポーズ', ['Ⅱ']]])
     : MOUSE_UI ? [['移動', [MK('left'), MK('right')]], ['しゃがみ', [MK('down')]], ['ジャンプ', [MK('jump')]], ['攻撃', ['左クリック']], ['弾', ['右クリック']], ['ダッシュ', [MK('dash')]], ['必殺', [MK('special')]], ['奥義', [MK('ultimate')]], ['ポーズ', [MK('pause')]], ['戻る', ['右クリック']]]
     : [['移動', [K('left'), K('right')]], ['しゃがみ', [K('down')]], ['ジャンプ', [K('jump')]], ['攻撃', [K('attack')]], ['弾', [K('shot')]], ['ダッシュ', [K('dash')]], ['必殺', [K('special')]], ['奥義', [K('ultimate')]], ['ポーズ', [K('pause')]], ['決定', [K('ok')]], ['戻る', [K('cancel')]]];
@@ -1403,7 +1403,7 @@ export function drawControls(g, x, y) {
   const A = K('attack'), U = K('up'), D = K('down'), LR = pair(K('left'), K('right')), SP = K('special');
   const mU = MK('up'), mD = MK('down'), mLR = `${MK('left')} ${MK('right')}`, mSP = MK('special');
   g.fillText(TOUCH_UI
-    ? (touchOpt.compact
+    ? (touchOpt.few
       ? '攻 連打で連撃、押しつづけると弾　／　ななめ上＋攻 突き上げ　／　空中でななめ下＋攻 飛び蹴り　／　技は、ゲージが満タンのとき押しつづけると奥義'
       : '攻 連打で連撃　／　ななめ上＋攻 突き上げ　／　空中でななめ下＋攻 飛び蹴り　／　弾は上下・ななめにも撃てる、しゃがむと低く出る')
     : MOUSE_UI ? (mouseOpt.aim
@@ -1414,7 +1414,7 @@ export function drawControls(g, x, y) {
   const C = currentChar(assets);
   const nm = (id, base) => (C.skillNames && C.skillNames[id]) || base;
   const up = nm('launcher', '打ち上げ'), dn = nm('dive', '急降下'), pl = C.cutin.pillar.title, te = C.cutin.tea.title;
-  const tSp = touchOpt.compact ? '技' : '必';
+  const tSp = touchOpt.few ? '技' : '必';
   g.fillText(TOUCH_UI
     ? `覚えた技：真上＋攻 ${up}・空中で真下＋攻 ${dn}・上＋${tSp} ${pl}・下＋${tSp} ${te}`
     : MOUSE_UI ? `覚えた技：${mU}＋左クリック ${up}・空中で ${mD}＋左クリック ${dn}（${mLR} は入れない）・${mU}＋${mSP} ${pl}・${mD}＋${mSP} ${te}　／　必殺は中クリックでも出せる`
