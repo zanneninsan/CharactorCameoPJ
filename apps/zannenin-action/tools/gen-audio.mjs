@@ -59,10 +59,15 @@ const SFX = [
   // 2026-12-22 追加（残機・ゲームオーバー）
   ['miss', 1.0, 'short soft two-note descending chime on a small bell, losing one life in an arcade game, gentle, no voice'],
   ['over_stamp', 1.5, 'single deep dull taiko drum hit with a low dark temple gong tail, heavy stamp impact, somber, no voice'],
+  // 2026-12-22 追加（スペシャルステージ：ライブハウスの歓声）
+  ['cheer', 2.4, 'excited crowd cheering and clapping in a small indoor live music club, quick swell then fading, no music, no single distinct voice'],
 ];
 // [名前, 秒, 指示]
 const BGM = [
   ['title', 70, 'Solemn yet playful gothic anime game title theme. Pipe organ, harpsichord and soft choir pads over a slow elegant groove in a minor key, mysterious and noble with a hint of mischief. Instrumental only, no vocals, seamless loop.'],
+  // 2026-12-22 追加（スペシャルステージ：ライブハウスでの対決）
+  ['livehouse', 80, 'Backstage of a small live music club before the show, action game stage music. Laid-back funky groove, muted palm guitar chops, warm electric bass riff, tight light drums with rimshots, soft electric piano chords, a little anticipation and excitement building, 118 bpm, major key, cool and stylish. Instrumental only, no vocals, seamless loop.'],
+  ['rival', 100, 'High-energy anime idol pop-rock battle theme for a one-on-one rival duel on a live concert stage in an action game. Sparkling bright synth lead melody, driving four-on-the-floor kick with fast hi-hats, slap bass, crunchy electric guitar riffs, hand claps and bright stabs, 168 bpm, mostly major key with a tense dramatic bridge, catchy and competitive, heroic and fun. Instrumental only, no vocals, seamless loop.'],
   ['shimokita', 96, 'Upbeat stylish Japanese city pop funk instrumental for a side-scrolling action game stage at sunset in a Tokyo backstreet shopping district. Slap bass, bright electric piano, tight drums, brass stabs, catchy lead melody, 124 bpm. Instrumental only, no vocals, seamless loop.'],
   ['neosaitama', 96, 'Fast synthwave cyberpunk action game stage music on neon-lit megacity rooftops at night. Driving bass arpeggios, punchy electronic drums, heroic lead synth melody, 150 bpm, minor key. Instrumental only, no vocals, seamless loop.'],
   ['cathedral', 96, 'Dark gothic action game stage music inside a black and gold cathedral. Pipe organ and harpsichord melodies over driving rock drums and bass, dramatic strings, baroque flourishes, 132 bpm, minor key. Instrumental only, no vocals, seamless loop.'],

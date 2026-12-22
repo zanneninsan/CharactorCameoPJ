@@ -73,6 +73,33 @@ function gulls(g, t, cx, o) {
   }
 }
 
+// 舞台の照明：上から差す光の帯が、ゆっくり左右に振れる。
+function spots(g, t, cx, o) {
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < o.n; i += 1) {
+    const x0 = wrap((i + 0.5) * (W / o.n) * 1.25 - cx * o.par, W * 1.25) - W * 0.125;
+    const a = Math.sin(t * (0.5 + rnd(i, 3) * 0.5) + i * 1.9) * 0.36;
+    const x1 = x0 + Math.tan(a) * H, half = o.w * (0.8 + rnd(i, 4) * 0.5);
+    const gr = g.createLinearGradient(x0, 0, x1, H);
+    const c = o.cols[i % o.cols.length];
+    gr.addColorStop(0, `rgba(${c},${o.alpha})`); gr.addColorStop(1, `rgba(${c},0)`);
+    g.fillStyle = gr;
+    g.beginPath(); g.moveTo(x0 - 8, -10); g.lineTo(x0 + 8, -10); g.lineTo(x1 + half, H); g.lineTo(x1 - half, H); g.fill();
+  }
+}
+// 客席のペンライト：画面のいちばん下で、光の点が左右に揺れる。
+function penlights(g, t, cx, o) {
+  g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+  for (let i = 0; i < o.n; i += 1) {
+    const x = wrap(rnd(i, 1) * (W + 60) - cx * o.par, W + 60) - 30;
+    const y = H - 6 - rnd(i, 2) * 26;
+    const sw = Math.sin(t * (3.2 + rnd(i, 3) * 1.4) + rnd(i, 4) * 6.28) * 0.5;
+    const len = 20 + rnd(i, 5) * 10;
+    g.strokeStyle = `rgba(${o.cols[i % o.cols.length]},${o.alpha})`; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(sw) * len, y - Math.cos(sw) * len); g.stroke();
+  }
+}
+
 // 舞台ごとの中身。数・色・速さはすべて見た目の好みで決めたもの。
 const DRAW = {
   // 下北沢の夕方：西日に光る、あたたかい色のほこり
@@ -94,6 +121,14 @@ const DRAW = {
     if (front) return;
     gulls(g, t, cx, { n: 4, col: '#3c3246', alpha: 0.5 });
     motes(g, t, cx, cy, { n: 14, col: '#ffffff', par: 0.3, rise: 3, drift: 22, size: 1.5, alpha: 0.5 });
+  },
+  // ライブハウス：振れる照明と光の粒。手前の下に、客席のペンライト
+  livehouse(g, t, cx, cy, front) {
+    if (!front) {
+      spots(g, t, cx, { n: 5, par: 0.2, w: 90, alpha: 0.2, cols: ['111,240,234', '255,159,214', '190,170,255'] });
+      g.globalCompositeOperation = 'source-over';
+      motes(g, t, cx, cy, { n: 22, col: '#dff8ff', par: 0.3, rise: 8, drift: 6, size: 1.8, alpha: 0.6 });
+    } else penlights(g, t, cx, { n: 34, par: 0.6, alpha: 0.7, cols: ['111,240,234', '255,159,214', '255,236,150'] });
   },
   // 夜の水族館：のぼる泡
   aquarium(g, t, cx, cy, front) {

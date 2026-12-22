@@ -50,6 +50,8 @@ DEFAULT_LAYOUT = {
     'newsX': 22, 'newsY': 168,  # 題字ロゴの左上
     'tagX': 330, 'tagY': 62,   # 番号の札の左上
     'thumbs': [],              # 新しい舞台などの小さな絵（3枚まで。プロジェクトからの相対パス）。帯の下に並べる
+    'thumbScale': 1.0,         # 小さな絵の大きさ（1 で 120×72）
+    'thumbFocus': [],          # 小さな絵ごとの、切り出す位置 [fx, fy]（0＝左／上、1＝右／下）。無ければ [0.5, 0.45]
 }
 
 
@@ -254,10 +256,10 @@ def sub_strip(sub, ink, accent, max_w):
     return im.rotate(TILT, resample=Image.BICUBIC, expand=True)
 
 
-def thumb_row(paths, ink):
-    """小さな絵を横に並べる（斜めに切った白い枠つき）。"""
+def thumb_row(paths, ink, scale=1.0, focus=()):
+    """小さな絵を横に並べる（斜めに切った白い枠つき）。scale：大きさ。focus：絵ごとの切り出す位置 [fx, fy]。"""
     S = 3
-    tw, th, sk, gap = 120 * S, 72 * S, 13 * S, 14 * S
+    tw, th, sk, gap = round(120 * S * scale), round(72 * S * scale), round(13 * S * scale), 14 * S
     n = len(paths)
     im = Image.new('RGBA', (n * tw + (n - 1) * gap + sk + 16 * S, th + 16 * S), (0, 0, 0, 0))
     for i, p in enumerate(paths):
@@ -266,7 +268,8 @@ def thumb_row(paths, ink):
         src = Image.open(p).convert('RGB')
         k = max((tw + sk) / src.width, th / src.height)
         src = src.resize((round(src.width * k), round(src.height * k)), Image.LANCZOS)
-        cx, cy = (src.width - tw - sk) // 2, round((src.height - th) * 0.45)
+        fx, fy = focus[i] if i < len(focus) else (0.5, 0.45)
+        cx, cy = round((src.width - tw - sk) * fx), round((src.height - th) * fy)
         src = src.crop((cx, cy, cx + tw + sk, cy + th))
         mask = Image.new('L', im.size, 0)
         ImageDraw.Draw(mask).polygon(poly, fill=255)
@@ -347,7 +350,7 @@ def build(info, adir=None):
 
     # 新しい舞台などの小さな絵（帯の下。帯に書いた順に並べる）
     if L['thumbs']:
-        row = shadowed(pad(thumb_row([os.path.join(ROOT, t) for t in L['thumbs'][:3]], ink), 14), (0, 0, 0), 6, (3, 4), 0.6)
+        row = shadowed(pad(thumb_row([os.path.join(ROOT, t) for t in L['thumbs'][:3]], ink, L['thumbScale'], L['thumbFocus']), 14), (0, 0, 0), 6, (3, 4), 0.6)
         out.alpha_composite(row, (hx + 12 - 14, sy - 14))
 
     # きらめき（置き場所は番号から決める。作り直しても同じ絵になる）

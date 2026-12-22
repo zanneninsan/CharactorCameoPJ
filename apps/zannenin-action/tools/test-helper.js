@@ -103,3 +103,89 @@ window.sbot = (steps) => {
   const w = window.W();
   return JSON.stringify({ scene: window.__app.sceneName, err, log, hp: w ? Math.round(w.player.hp) : null, kills: w ? w.kills : null, t: w ? Math.round(w.time) : null });
 };
+
+// ---- スペシャルステージ（ライバル） ----
+// 相手の絵を読んでから入る。near：true なら、広間の手前まで自機を運ぶ。
+window.startSpecial = async (near = true, skip = 30) => {
+  const A = await import('/src/assets.js');
+  await A.assets.loadChar('erise/');
+  window.__app.go('play', { level: levels.specialLevel(), from: 'challenge', stageId: 'special1', par: levels.SPECIAL_PAR, onExit: () => window.__app.go('challenge') });
+  window.__tick(skip);
+  if (near) window.warp(18, 12);
+  return 'ok';
+};
+// ライバル戦のボット。skill（0〜1）：危ない合図を見て、よけられる割合。steps ステップ進める。snapEvery ごとに画面を残す。
+// 返すもの：かかった秒数、やられた回数、受けた傷、相手の残り体力、相手が選んだ行動の回数（acts）、自機が当てた回数。
+window.duelBot = (steps, skill = 0.6, snapEvery = 0) => {
+  const down = new Set();
+  const set = (k, v) => { if (v && !down.has(k)) { kd(k); down.add(k); } else if (!v && down.has(k)) { ku(k); down.delete(k); } };
+  let err = null; const acts = {}; let lastAct = '';
+  let dodge = 0, jumpT = 0, dashT = 0, awakeAt = null, ultAt = null, ultStopped = 0, ultFired = 0, minHpPct = 1;
+  const seen = new WeakSet();
+  let i = 0;
+  for (; i < steps; i += 1) {
+    const w = window.W(); if (!w || window.__app.sceneName !== 'play') break;
+    const p = w.player, b = w.enemies.find((e) => e.rv);
+    if (!b) break;
+    const R = b.rv;
+    if (R.act !== lastAct) { acts[R.act] = (acts[R.act] || 0) + 1; if (R.act === 'ult') ultAt = Math.round(w.time); if (lastAct === 'ult' && R.act === 'dizzy') ultStopped += 1; if (R.act === 'ultfire') ultFired += 1; lastAct = R.act; }
+    if (R.phase === 2 && awakeAt == null) awakeAt = Math.round(w.time);
+    minHpPct = Math.min(minHpPct, p.hp / p.maxHp);
+    if (w.cleared || b.dead) { window.__tick(1); if (w.cleared && w.clearT > 1) break; continue; }
+    const dx = b.x - p.x, d = Math.abs(dx), dir = Math.sign(dx) || 1;
+    // 危ない合図（見てから、skill の割合でよける）
+    let wantJump = false, wantDash = false, wantAway = 0;
+    for (const s of w.eshots) {
+      if (seen.has(s)) continue;
+      const toward = Math.sign(s.vx) === Math.sign(p.x - s.x), ds = Math.abs(s.x - p.x);
+      if (!toward || ds > (s.kind === 'sonic' ? 250 : 170)) continue;
+      seen.add(s);
+      if (Math.random() < skill) wantJump = true;
+    }
+    if ((R.act === 'windup' || (R.move && R.moveT < 0.05)) && d < 240 && !seen.has(R.o)) { seen.add(R.o); if (Math.random() < skill * 0.6) wantDash = true; }
+    for (const m of R.marks) if (!m.hit && Math.abs(m.x - p.x) < 80) wantAway = Math.sign(p.x - m.x) || 1;
+    if (R.act === 'ult' && R.t > R.o.dur - 0.12 && Math.random() < skill) wantDash = true;
+    if (wantJump && p.onGround) jumpT = 14;
+    if (wantDash) dashT = 3;
+    const fight = d < 185 && Math.abs(b.y - p.y) < 190;
+    const low = p.hp < p.maxHp * 0.3;
+    let mx = 0;
+    if (wantAway && Math.random() < skill + 0.3) mx = wantAway;
+    else if (!fight) mx = dir;
+    else if (d < 70) mx = 0;
+    set('ArrowRight', mx > 0); set('ArrowLeft', mx < 0);
+    set('KeyX', fight && i % 9 < 3 && dashT <= 0);
+    set('KeyC', !fight && d < 700 && i % 34 < 3);
+    set('KeyV', d < 620 && p.gauge >= 100 && p.gauge < 300 && Math.abs(b.y - p.y) < 60 && i % 90 < 3);
+    set('KeyB', p.gauge >= 300 && i % 20 < 3);
+    set('KeyZ', jumpT > 0 || (b.y < p.y - 120 && d < 200 && i % 50 < 20));
+    set('ShiftLeft', dashT > 0);
+    set('ArrowDown', false);
+    if (jumpT > 0) jumpT -= 1;
+    if (dashT > 0) dashT -= 1;
+    try { window.__tick(1); } catch (e) { err = String(e && e.stack || e); break; }
+    if (snapEvery && i % snapEvery === snapEvery - 1) window.snap(`t=${Math.round(i / 60)}s ${R.act} hp=${Math.round((b.hp / b.maxHp) * 100)}%`);
+  }
+  for (const k of [...down]) ku(k);
+  const w = window.W(); const b = w && w.enemies.find((e) => e.rv);
+  return JSON.stringify({ scene: window.__app.sceneName, err, sec: Math.round(i / 60), t: w ? Math.round(w.time) : null, cleared: !!(w && w.cleared), deaths: w ? w.deaths : null, lives: w ? w.lives : null, dmg: w ? Math.round(w.dmgTaken) : null, php: w ? Math.round(w.player.hp) : null, pmax: w ? w.player.maxHp : null, minHpPct: Math.round(minHpPct * 100), boss: b ? `${Math.round(b.hp)}/${b.maxHp}` : null, awakeAt, ultAt, ultStopped, ultFired, combo: w ? w.maxCombo : null, acts });
+};
+// ライバル戦の内訳：相手の行動ごとの時間と、その間に相手が受けた傷の割合（どこで削れているかを見る）。
+window.duelDiag = async (skill = 0.6, maxSec = 400) => {
+  await window.startSpecial(true);
+  const frames = {}, lost = {};
+  const orig = window.__tick;
+  window.__tick = (n = 1) => {
+    for (let i = 0; i < n; i += 1) {
+      const w = window.W(); const b = w && w.enemies.find((e) => e.rv);
+      const act = b ? (b.rv.move ? 'move' : b.rv.act) : '?', hp0 = b ? b.hp : 0;
+      orig(1);
+      if (b) { frames[act] = (frames[act] || 0) + 1; if (hp0 > b.hp) lost[act] = (lost[act] || 0) + hp0 - b.hp; }
+    }
+  };
+  let r;
+  try { r = JSON.parse(window.duelBot(60 * maxSec, skill, 0)); } finally { window.__tick = orig; }
+  const tot = Object.values(frames).reduce((a, c) => a + c, 0), totL = Object.values(lost).reduce((a, c) => a + c, 0) || 1;
+  const rows = Object.keys(frames).sort((a, c) => frames[c] - frames[a]).filter((k) => frames[k] > 30).map((k) => `${k} ${(frames[k] / 60).toFixed(1)}s/${Math.round((100 * frames[k]) / tot)}%/傷${Math.round((100 * (lost[k] || 0)) / totL)}%`);
+  return JSON.stringify({ skill, t: r.t, cleared: r.cleared, scene: r.scene, deaths: r.deaths, dmg: r.dmg, pmax: r.pmax, boss: r.boss, awakeAt: r.awakeAt, ultAt: r.ultAt, ultStopped: r.ultStopped, ultFired: r.ultFired, err: r.err, rows: rows.join(' | ') });
+};

@@ -34,6 +34,8 @@ export const THEMES = {
   // 2026-12-21 追加（名前は仮）
   harbor: { name: '朝の港', bg: 'bg-harbor', bgm: 'harbor', sky: ['#ffd9b8', '#f3b7c4', '#7fb6e6'] },
   aquarium: { name: '夜の水族館', bg: 'bg-aquarium', bgm: 'aquarium', sky: ['#050a1e', '#0a2a4a', '#0e4a6a'] },
+  // 2026-12-22 追加（スペシャルステージの舞台。名前は仮）
+  livehouse: { name: 'ライブハウス', bg: 'bg-livehouse', bgm: 'livehouse', sky: ['#3a1650', '#1a1040', '#0a0616'] },
 };
 
 // 配置物。x, y はタイル座標（左下のタイル）。w, h はタイル数（エディタでの大きさの目安）。
@@ -70,6 +72,8 @@ export const ENT_DEFS = {
   boss2: { name: 'ボス：大ぬめぬめ', group: 'enemy', w: 4, h: 4, unique: true, color: '#2c3f9a', sheet: 'boss-squid', frame: 0 },
   boss3: { name: 'ボス：大はさみ', group: 'enemy', w: 5, h: 3, unique: true, color: '#b02a2a', sheet: 'boss-crab', frame: 0 },
   boss4: { name: 'ボス：大あんこう', group: 'enemy', w: 5, h: 4, unique: true, color: '#3a2f6a', sheet: 'boss-angler', frame: 0 },
+  // スペシャルステージのライバル（ゲスト）。hidden：エディタの一覧と図鑑には出さない（絵を、その場面に入るときにだけ読み込むため）。
+  boss5: { name: 'ゲスト：エリセ・ヴーガ', group: 'enemy', w: 1, h: 3, unique: true, hidden: true, color: '#6ff0ea', sheet: 'erise/p-move', frame: 0 },
   coin: { name: '金貨', group: 'item', w: 1, h: 1, color: '#ffd84a', sheet: 'items', frame: 4 },
   ramen: { name: 'ラーメン（回復）', group: 'item', w: 1, h: 1, color: '#ff9d5c', sheet: 'items', frame: 0 },
   drink: { name: 'エナドリ（ゲージ）', group: 'item', w: 1, h: 1, color: '#6fb7ff', sheet: 'items', frame: 1 },

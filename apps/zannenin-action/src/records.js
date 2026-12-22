@@ -47,7 +47,7 @@ export const SEAL_TOTAL = STAGES.length * 3;
 export const sealsOf = (stageId, d = save.data) => bits3(d.seals[stageId] || 0);
 export const sealCount = (d = save.data) => STAGES.reduce((n, s) => n + bits3(d.seals[s.id] || 0), 0);
 // 図鑑に載せる敵（エディタの敵の一覧と同じ並び）。名前は、頭の「ボス：」と、うしろの説明を外して出す。
-export const DEX = Object.keys(ENT_DEFS).filter((k) => ENT_DEFS[k].group === 'enemy').map((k) => ({
+export const DEX = Object.keys(ENT_DEFS).filter((k) => ENT_DEFS[k].group === 'enemy' && !ENT_DEFS[k].hidden).map((k) => ({
   id: k, name: ENT_DEFS[k].name.replace(/^ボス：/, '').replace(/（.*）$/, ''), sheet: ENT_DEFS[k].sheet, frame: ENT_DEFS[k].frame, boss: k.startsWith('boss'), big: k.startsWith('big'),
 }));
 export const dexCount = (d = save.data) => DEX.filter((e) => d.dex[e.id] > 0).length;
@@ -97,6 +97,7 @@ export const MEDALS = [
   { id: 'boss2', name: 'ぬめぬめ鎮め', desc: '「大ぬめぬめ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss2')) },
   { id: 'boss3', name: 'はさみ鎮め', desc: '「大はさみ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss3')) },
   { id: 'boss4', name: '提灯鎮め', desc: '「大あんこう」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss4')) },
+  { id: 'special1', name: '対バン成立', desc: 'スペシャルステージで「エリセ・ヴーガ」に勝つ', test: (d) => !!d.best.special1 },
   { id: 'rush', name: '連戦鎮め', desc: 'うでだめし「ボス連戦」を終える', test: (d) => !!d.best.rush },
   { id: 'daily', name: '日々の修行', desc: 'うでだめし「日替わりの道」を終える', test: (d) => !!d.best.daily },
   { id: 'wave10', name: '十波しのぎ', desc: '「生き残り戦」で第10波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 10) },

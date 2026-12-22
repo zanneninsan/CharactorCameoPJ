@@ -579,7 +579,7 @@ export function createEditorScene(app) {
     const ents = L().ents;
     const out = [];
     if (!ents.some((e) => e.t === 'start')) out.push('スタートがありません（左端の地面の上から始まります）');
-    if (!ents.some((e) => e.t === 'goal' || e.t === 'boss' || e.t === 'boss2' || e.t === 'boss3' || e.t === 'boss4')) out.push(ents.some((e) => ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy') ? 'ゴールもボスもありません（敵を全部たおすとクリアになります）' : 'ゴールもボスも敵もありません（クリアできません）');
+    if (!ents.some((e) => e.t === 'goal' || e.t.startsWith('boss'))) out.push(ents.some((e) => ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy') ? 'ゴールもボスもありません（敵を全部たおすとクリアになります）' : 'ゴールもボスも敵もありません（クリアできません）');
     return out;
   }
   // テストプレイ。注意があれば少しだけ見せてから始める（止めはしない）。
@@ -704,7 +704,7 @@ export function createEditorScene(app) {
     };
     section('タイル', TILE_DEFS.map((t) => ({ kind: 'tile', key: t.ch, name: t.name })));
     for (const [g, label] of ENT_GROUPS) {
-      section(label, Object.entries(ENT_DEFS).filter(([, d]) => d.group === g).map(([k, d]) => ({ kind: 'ent', key: k, name: d.name + (d.unique ? '（1つ）' : '') })));
+      section(label, Object.entries(ENT_DEFS).filter(([, d]) => d.group === g && !d.hidden).map(([k, d]) => ({ kind: 'ent', key: k, name: d.name + (d.unique ? '（1つ）' : '') })));
     }
     pal.append(el('div', { class: 'ze-help', text: '右ドラッグ・スペース＋ドラッグ・矢印/WASD：移動　ホイール：拡大縮小　Delete：選んだ物を消す' }));
 

@@ -36,6 +36,9 @@ const SWITCH_H = 120;
 // 当たりの表示（調整用）。URL に ?box を付けるか、コンソールで window.__boxes = true。
 // 青＝地形との当たり、緑＝攻撃を受ける範囲、赤＝自機の攻撃と弾、黄＝敵が攻撃を受ける範囲。
 const SHOW_BOXES = typeof location !== 'undefined' && /[?&]box\b/.test(location.search);
+// 声の波（ライバルの必殺技）の高さ。ひと跳び（およそ160）で越えられる低さにしてある。
+const SONIC_H = 110;
+
 function drawBoxes(g, w) {
   const p = w.player;
   g.save(); g.lineWidth = 2;
@@ -47,6 +50,8 @@ function drawBoxes(g, w) {
   for (const s of w.shots) g.strokeRect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
   g.strokeStyle = '#ffe24a';
   for (const e of w.enemies) { if (e.dead) continue; const b = e.box(); g.strokeRect(b.x, b.y, b.w, b.h); }
+  g.strokeStyle = '#ff9f4a';
+  for (const e of w.enemies) if (e.rv && !e.dead) for (const r of e.rv.rects) g.strokeRect(r.x, r.y, r.w, r.h);
   g.restore();
 }
 // 連撃の合いの手・弾の見た目・クリアの字・顔アイコンは、キャラごと（src/characters.js）。
@@ -197,8 +202,8 @@ export function createPlayScene(app) {
     };
     w.hitShots = (rect) => {
       for (const s of w.eshots) {
-        if (s.dead || (s.kind !== 'ink' && s.kind !== 'needle' && s.kind !== 'bubble' && s.kind !== 'orb')) continue;
-        if (s.x > rect.x - s.r && s.x < rect.x + rect.w + s.r && s.y > rect.y - s.r && s.y < rect.y + rect.h + s.r) { s.dead = true; fx.spark(s.x, s.y, '#8fa8ff', 8); fx.debris(s.x, s.y, '#1a1f4a', 5); w.player.addGauge(3); app.audio.sfx('hit1', { vol: 0.6 }); }
+        if (s.dead || (s.kind !== 'ink' && s.kind !== 'needle' && s.kind !== 'bubble' && s.kind !== 'orb' && s.kind !== 'note')) continue;
+        if (s.x > rect.x - s.r && s.x < rect.x + rect.w + s.r && s.y > rect.y - s.r && s.y < rect.y + rect.h + s.r) { s.dead = true; fx.spark(s.x, s.y, s.col || '#8fa8ff', 8); if (!s.col) fx.debris(s.x, s.y, '#1a1f4a', 5); w.player.addGauge(3); app.audio.sfx('hit1', { vol: 0.6 }); }
       }
     };
     w.clearEnemyShots = (rect) => {
@@ -239,14 +244,21 @@ export function createPlayScene(app) {
     w.spawnEnemy = (type, x, y) => { const e = createEnemy(w, type, x, y); if (e) { w.enemies.push(e); if (e.isBoss) { w.bosses.push(e); w.bossCount += 1; if (!w.boss) w.boss = e; } } return e; };
     w.spawnItem = (type, x, y, vx = 0, vy = 0, placed = false) => { w.items.push({ type, x, y, vx, vy, placed, t: Math.random() * 6, age: 0 }); };
     w.comboBreak = () => { w.combo = 0; w.comboT = 0; };
-    w.bossIntro = (e) => { w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; app.audio.bgm('boss'); w.say(e && e.variant !== 'boss' ? e.variant : 'boss', 7); };
+    w.bossIntro = (e) => {
+      // ライバル（ゲストとの対決）は、「警告」ではなく「登場」の帯と、対決の曲
+      const rival = !!(e && e.def.rival);
+      w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; w.bossRival = rival;
+      app.audio.bgm(rival && app.audio.hasBgm('rival') ? 'rival' : 'boss');
+      w.say(e && e.variant !== 'boss' ? e.variant : 'boss', 7);
+    };
     w.onEnemyKilled = (e) => {
       w.kills += 1;
       if (e.placed) w.foeKills += 1;
       // 図鑑：種類ごとの倒した数（修行場・自作ステージでも数える）
-      save.data.dex[e.variant] = (save.data.dex[e.variant] || 0) + 1;
+      if (!(ENT_DEFS[e.variant] && ENT_DEFS[e.variant].hidden)) save.data.dex[e.variant] = (save.data.dex[e.variant] || 0) + 1;
+      const rival = !!e.def.rival; // ゲストとの対決：爆発も「滅」も出さない（勝負がついただけ）
       if (e.isBoss) { w.bossKilled.push(e.variant); if (w.bosses.some((b) => b !== e && !b.dead)) w.bgmBack = 3.2; }
-      if (e.isBoss) { w.say(e.variant === 'boss' ? 'bosskill' : `bosskill${e.variant.slice(4)}`, 10); if (w.player.char.fx.bossKill) w.shout(w.player.char.fx.bossKill, '#ffd84a'); } else if (Math.random() < 0.3) w.say('kill', 1);
+      if (e.isBoss) { w.say(e.variant === 'boss' ? 'bosskill' : `bosskill${e.variant.slice(4)}`, 10); if (!rival && w.player.char.fx.bossKill) w.shout(w.player.char.fx.bossKill, '#ffd84a'); } else if (Math.random() < 0.3) w.say('kill', 1);
       w.player.addGauge(12);
       gainExp(Math.round(e.def.exp * w.diff.gain * w.tough), e.x, e.y - e.h);
       const [c0, c1] = e.def.coins;
@@ -260,6 +272,13 @@ export function createPlayScene(app) {
       if (w.diff.luna && !e.isBoss && !w.training) {
         const pl = w.player, cx = e.x, cy = e.y - e.h / 2, dx = pl.x - cx, dy = (pl.y - pl.h * 0.5) - cy, d = Math.hypot(dx, dy);
         if (!pl.dead && d > REVENGE_NEAR && d < 900) w.fireEnemyShot({ kind: 'ink', x: cx, y: cy, vx: (dx / d) * 330, vy: (dy / d) * 330, g: 0, r: 15, dmg: 8, life: 3 });
+      }
+      if (rival) {
+        app.audio.sfx('hit_heavy'); app.audio.sfx('cheer');
+        fx.notes(e.x, e.y - e.h * 0.6, 10, e.def.color, 1); fx.notes(e.x, e.y - e.h * 0.6, 10, e.def.color, -1);
+        w.hitstop = 0.6; fx.flash('#fff', 0.8, 0.7); fx.shake(14, 0.8); app.audio.stopBgm(1.5);
+        fx.word(640, 300, '勝負あり', { h: 170, life: 1.6, color: '#fff3c4' });
+        return;
       }
       app.audio.sfx(e.isBoss ? 'explode' : 'enemy_die');
       fx.debris(e.x, e.y - e.h / 2, e.def.color, e.isBoss ? 30 : 8, e.isBoss ? 700 : 380);
@@ -429,7 +448,8 @@ export function createPlayScene(app) {
     // ボスは複数置ける（自作ステージでは2種を1体ずつ）。全員いなくなって初めて「ボスを倒した」とする。
     // w.boss は画面に出す相手：目を覚まして生きているボス → まだ生きているボス → 倒れる途中のボス、の順に選ぶ。
     if (w.bosses.length) {
-      w.bosses = w.bosses.filter((b) => !b.remove);
+      // ライバルは、倒れても姿を残す（gone）。ボスとしては、そこで終わり。
+      w.bosses = w.bosses.filter((b) => !b.remove && !b.gone);
       if (!w.bosses.length) { w.bossDead = true; w.boss = null; }
       else w.boss = w.bosses.find((b) => b.awake && !b.dead) || w.bosses.find((b) => !b.dead) || w.bosses[0];
     }
@@ -489,9 +509,13 @@ export function createPlayScene(app) {
         if (w.solid(tx, ty) || !w.solidOrPlat(tx, ty + 1)) s.dead = true;
         w.hitPlayer({ x: s.x - 34, y: s.y - 64, w: 68, h: 64 }, s.dmg, s.x - s.vx);
         if (Math.random() < 0.4) fx.debris(s.x, s.y, '#6a4a9a', 1, 200);
+      } else if (s.kind === 'sonic') {
+        // 声の波（ライバル）：地面を走る、背の低い波。壁で消える。跳びこすか、ダッシュですり抜ける（しゃがんでも当たる）。
+        if (w.solid(Math.floor((s.x + Math.sign(s.vx) * 30) / T), Math.floor((s.y - 10) / T))) s.dead = true;
+        w.hitPlayer({ x: s.x - 34, y: s.y - SONIC_H, w: 68, h: SONIC_H }, s.dmg, s.x - s.vx);
       } else {
-        // 飛ぶ弾（墨・トゲ・泡）。壁か自機に当たると消える。泡は、ゆらゆら漂う。
-        const col = s.kind === 'needle' ? '#f4f0e0' : (s.kind === 'bubble' || s.kind === 'jet' ? '#bfe8ff' : (s.kind === 'orb' ? '#ffe9a0' : '#1a1f4a'));
+        // 飛ぶ弾（墨・トゲ・泡・音符）。壁か自機に当たると消える。泡は、ゆらゆら漂う。
+        const col = s.col ? s.col : s.kind === 'needle' ? '#f4f0e0' : (s.kind === 'bubble' || s.kind === 'jet' ? '#bfe8ff' : (s.kind === 'orb' ? '#ffe9a0' : '#1a1f4a'));
         if (s.kind === 'bubble') s.y += Math.sin(s.t * 4 + (s.ph || 0)) * 46 * edt;
         if (w.shotSolid(Math.floor(s.x / T), Math.floor(s.y / T))) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
         if (!s.dead && w.hitPlayer({ x: s.x - s.r * 0.7, y: s.y - s.r * 0.7, w: s.r * 1.4, h: s.r * 1.4 }, s.dmg, s.x - s.vx)) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
@@ -753,7 +777,7 @@ export function createPlayScene(app) {
     const w = world;
     const stats = {
       name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: w.deaths, dmg: Math.round(w.dmgTaken),
-      par: parTime(w.level, w.bossCount), bosses: w.bossKilled.slice(), diff: w.diff.id, foes: w.foes, foeKills: Math.min(w.foes, w.foeKills),
+      par: params.par || parTime(w.level, w.bossCount), bosses: w.bossKilled.slice(), diff: w.diff.id, foes: w.foes, foeKills: Math.min(w.foes, w.foeKills),
       seals: w.seals.length ? { got: w.seals.filter((s) => s.got).length, all: w.seals.length } : null,
       seed: params.seed,
     };
@@ -871,7 +895,30 @@ export function createPlayScene(app) {
       g.restore();
     }
     for (const s of w.eshots) {
-      if (s.kind === 'needle') {
+      if (s.kind === 'note') {
+        // 音符の弾（ライバル）。自機の音符と同じ描き方に、赤い輪を足してある（同じキャラどうしでも、相手の弾と分かるように）。
+        g.save(); g.translate(s.x, s.y);
+        g.globalCompositeOperation = 'lighter';
+        const grad = g.createRadialGradient(0, 0, 2, 0, 0, 30);
+        grad.addColorStop(0, 'rgba(255,255,255,0.9)'); grad.addColorStop(0.45, `${s.col}aa`); grad.addColorStop(1, `${s.col}00`);
+        g.fillStyle = grad; g.beginPath(); g.arc(0, 0, 30, 0, Math.PI * 2); g.fill();
+        g.save(); g.rotate(Math.atan2(s.vy, s.vx)); g.fillStyle = `${s.col}66`; g.fillRect(-56, -3, 46, 6); g.restore();
+        g.globalCompositeOperation = 'source-over';
+        g.strokeStyle = 'rgba(255,70,110,0.9)'; g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, 24, 0, Math.PI * 2); g.stroke();
+        drawNote(g, 0, 0, s.variant ? 40 : 46, s.col, s.variant || 0, Math.sin(s.t * 10) * 0.25);
+        g.restore();
+      } else if (s.kind === 'sonic') {
+        // 声の波：進む向きへふくらむ弧を3枚重ねる
+        g.save(); g.translate(s.x, s.y); g.scale(Math.sign(s.vx) || 1, 1); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+        for (let i = 0; i < 3; i += 1) {
+          const k = 1 - i * 0.24, x = -i * 30 + Math.sin(s.t * 30 + i) * 3;
+          g.strokeStyle = i === 1 ? s.col2 : s.col; g.globalAlpha = 0.95 - i * 0.25; g.lineWidth = 12 - i * 3;
+          g.beginPath(); g.ellipse(x - 30, -SONIC_H * 0.5 * k - 2, 34, SONIC_H * 0.5 * k, 0, -1.25, 1.25); g.stroke();
+        }
+        g.globalAlpha = 0.35; g.fillStyle = s.col;
+        g.beginPath(); g.ellipse(-20, -3, 70, 7, 0, 0, Math.PI * 2); g.fill();
+        g.restore();
+      } else if (s.kind === 'needle') {
         g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx));
         g.fillStyle = '#3a2f20'; g.beginPath(); g.moveTo(22, 0); g.lineTo(-16, -6); g.lineTo(-16, 6); g.fill();
         g.fillStyle = '#fbf6e6'; g.beginPath(); g.moveTo(18, 0); g.lineTo(-14, -3.6); g.lineTo(-14, 3.6); g.fill();
@@ -1144,19 +1191,30 @@ export function createPlayScene(app) {
     if (w.boss && w.boss.awake && !w.boss.dead) {
       const bw = 760, x = (W - bw) / 2, y = H - 58;
       g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(x - 4, y - 4, bw + 8, 26);
-      g.fillStyle = w.boss.def.color || '#7a3bd0'; g.fillRect(x, y, bw * Math.max(0, w.boss.hp / w.boss.maxHp), 18);
+      // ライバル：覚醒すると色が変わる。覚醒の境（半分）と、奥義の境（4分の1）に目印。
+      const rv = w.boss.rv;
+      g.fillStyle = rv && rv.phase === 2 ? '#ff9fd6' : (w.boss.def.color || '#7a3bd0'); g.fillRect(x, y, bw * Math.max(0, w.boss.hp / w.boss.maxHp), 18);
+      if (rv) { g.fillStyle = 'rgba(21,18,23,0.8)'; g.fillRect(x + bw * 0.5 - 1.5, y - 2, 3, 22); g.fillRect(x + bw * 0.25 - 1.5, y - 2, 3, 22); }
       g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x - 4, y - 4, bw + 8, 26);
       g.font = `800 24px ${DISP}`; g.textAlign = 'left'; tracking(g, 4); outlined(g, w.boss.def.title || '大ぬるぬる', x, y - 12, '#fff3c4', 5); tracking(g, 0);
+      if (rv && rv.phase === 2) { g.textAlign = 'right'; outlined(g, '覚醒', x + bw, y - 12, '#ff9fd6', 5); g.textAlign = 'left'; }
     }
     if (w.bossBanner > 0) {
       const k = Math.min(1, w.bossBanner / 0.3, (2.6 - w.bossBanner) / 0.3);
       g.globalAlpha = Math.max(0, k);
-      g.fillStyle = 'rgba(122,20,30,0.75)'; g.fillRect(0, 250, W, 110);
-      if (wordSize('警告', 100)) {
+      if (w.bossRival) {
+        // ゲストとの対決：水色の帯に「登場」
+        g.fillStyle = 'rgba(14,74,96,0.82)'; g.fillRect(0, 250, W, 110);
+        g.fillStyle = 'rgba(255,159,214,0.9)'; g.fillRect(0, 250, W, 4); g.fillRect(0, 356, W, 4);
+        g.textAlign = 'center';
+        g.font = `800 24px ${DISP}`; tracking(g, 10); outlined(g, 'スペシャルステージ', W / 2, 288, '#ffd6ee', 5, '#0a2a36'); tracking(g, 0);
+        g.font = `800 56px ${DISP}`; tracking(g, 4); outlined(g, `${w.bossName} 登場`, W / 2, 342, '#fff', 8, '#0a2a36'); tracking(g, 0);
+      } else if (wordSize('警告', 100)) {
+        g.fillStyle = 'rgba(122,20,30,0.75)'; g.fillRect(0, 250, W, 110);
         const sh = Math.sin(w.time * 40) * 3;
         drawWord(g, '警告', W / 2 - 400 + sh, 356, 100);
         g.font = `800 60px ${DISP}`; g.textAlign = 'left'; tracking(g, 4); outlined(g, `${w.bossName || '大ぬるぬる'} 出現`, W / 2 - 170, 330, '#fff', 8, '#3a0a10'); tracking(g, 0);
-      } else { g.fillStyle = '#fff'; g.font = `800 72px ${DISP}`; g.textAlign = 'center'; g.fillText(`警告　${w.bossName || '大ぬるぬる'} 出現`, W / 2, 330); }
+      } else { g.fillStyle = 'rgba(122,20,30,0.75)'; g.fillRect(0, 250, W, 110); g.fillStyle = '#fff'; g.font = `800 72px ${DISP}`; g.textAlign = 'center'; g.fillText(`警告　${w.bossName || '大ぬるぬる'} 出現`, W / 2, 330); }
       g.globalAlpha = 1;
     }
     // 生き残り戦：いまの波と、のこりの敵
