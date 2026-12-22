@@ -23,6 +23,24 @@ export function playerScale(sheet, c = currentChar(assets)) {
 }
 export function setSheetRel(rel) { Object.assign(currentChar(assets).rel, rel); }
 
+// 追加の動き（キャラの anim。characters.js）のコマを選ぶ。a = { sheet, fps, loopFrom, from, n }、t は動きが始まってからの秒数。
+// コマ数は絵の JSON（n）から取るので、何コマの絵でも良い。loopFrom より前のコマは、はじめの1回だけ出る（入りの動き）。
+// from・n は、1枚のシートの一部だけを使うとき。絵を持っていないキャラでは null を返す（呼ぶ側が、基本のコマで描く）。
+export function animFrame(c, a, t) {
+  const sh = a && assets.sheet(c.key + a.sheet);
+  if (!sh) return null;
+  const from = Math.min(a.from || 0, sh.n - 1);
+  const n = Math.max(1, Math.min(a.n || sh.n, sh.n - from));
+  const lf = Math.min(a.loopFrom || 0, n - 1);
+  let i = Math.floor(Math.max(0, t) * (a.fps || 8));
+  if (i >= n) i = lf + ((i - lf) % (n - lf));
+  return { sheet: a.sheet, frame: from + i };
+}
+// 立って待っている姿（キャラを選ぶ画面でも使う）。待機の絵を持つキャラはその絵、持たないキャラは p-move の 1・2 コマ目を交互に。
+export function idleFrame(c, t) {
+  return animFrame(c, c.anim && c.anim.idle, t) || { sheet: 'p-move', frame: Math.floor(t * 1.6) % 2 };
+}
+
 // 演出の色（キャラごと）。金のキャラは絵のエフェクトをそのまま使う。
 const tint = (p, o = {}) => (p.char.color ? { ...o, color: p.char.color } : o);
 
@@ -122,6 +140,8 @@ export function createPlayer(world, x, y) {
     // crouch: しゃがんでいるか。地形との当たり（h）は立ちのまま変えず、攻撃を受ける高さだけ crouchH に下げる。
     crouch: false, crouchH: Math.round(C.body.h * crouchRatio),
     state: 'idle', st: 0, animT: 0,
+    // idleT・glideT：待機・ふわり降下が始まってからの秒数（追加の動きの絵のコマ送りに使う）
+    idleT: 0, glideT: 0,
     hp: save.maxHp(), maxHp: save.maxHp(), gauge: 0, ammo: 0, inv: 0,
     move: null, moveId: '', moveT: 0, hitSets: null, fired: false, shotAim: null, fxDone: false, lunged: false, hitConfirm: false,
     bufJump: 0, bufAtk: 0, coyote: 0, jumps: 0, airDashUsed: false, dashCd: 0, dashT: 0, shotCd: 0, airAtk: 0,
@@ -130,7 +150,7 @@ export function createPlayer(world, x, y) {
     dead: false,
   };
 
-  function setState(s) { p.state = s; p.st = 0; }
+  function setState(s) { p.state = s; p.st = 0; p.idleT = 0; }
   function startMove(id) {
     const m = MV[id];
     p.move = m; p.moveId = id; p.moveT = 0; p.state = 'attack'; p.st = 0;
@@ -433,6 +453,7 @@ export function createPlayer(world, x, y) {
       p.glideFx = (p.glideFx || 0) - dt;
       if (p.glideFx <= 0) { p.glideFx = 0.09; fx.spark(p.x + (Math.random() - 0.5) * 70 * K, p.y - (20 + Math.random() * 60) * K, C.fx.shot1Color, 1, 90); }
     }
+    p.glideT = p.glide ? (wasGlide ? p.glideT + dt : 0) : 0;
     world.moveBody(p, dt);
     if (!wasGround && p.onGround) {
       p.squash = 0.84;
@@ -492,13 +513,17 @@ export function createPlayer(world, x, y) {
     if (p.crouch && !wasCrouch) p.squash = Math.min(p.squash, 0.93);
 
     // --- 見た目のコマ ---
+    const idleT = p.idleT;
+    p.idleT = 0;
     if (p.move) {
       let f = p.move.seq[0];
       for (const s of p.move.seq) if (p.moveT >= s[0]) f = s;
       p.frame = f[1]; p.sheet = f[2] || p.move.sheet;
     } else if (!p.onGround) {
       p.state = p.vy < 0 ? 'jump' : 'fall';
-      p.sheet = 'p-move'; p.frame = p.vy < 80 ? 2 : 3;
+      // ふわり降下の絵を持つキャラは、降下の間その絵を送る（コマ数は絵しだい）
+      const ga = p.glide ? animFrame(C, C.anim && C.anim.glide, p.glideT) : null;
+      if (ga) { p.sheet = ga.sheet; p.frame = ga.frame; } else { p.sheet = 'p-move'; p.frame = p.vy < 80 ? 2 : 3; }
     } else if (p.crouch) {
       p.state = 'crouch'; p.sheet = 'p-move'; p.frame = 4; // 着地と同じ、深くしゃがんだコマ
     } else if (Math.abs(p.vx) > 40) {
@@ -509,7 +534,14 @@ export function createPlayer(world, x, y) {
       p.runD = (p.runD || 0) + Math.abs(p.vx) * dt;
       p.state = 'run'; p.sheet = 'p-run'; p.frame = Math.floor(p.runD / RUN_CYCLE * rn) % rn;
     } else {
-      p.state = 'idle'; p.sheet = 'p-move'; p.frame = p.st < 0.09 && p.squash < 0.95 ? 4 : Math.floor(p.animT * 1.6) % 2;
+      p.state = 'idle';
+      if (p.st < 0.09 && p.squash < 0.95) { p.sheet = 'p-move'; p.frame = 4; } // 着地した直後の、しゃがんだコマ
+      else {
+        // 待機の絵を持つキャラは、止まってからの時間で送る（毎回、はじめのコマから）。持たないキャラは、今までどおり2コマを交互に。
+        p.idleT = idleT + dt;
+        const ia = animFrame(C, C.anim && C.anim.idle, idleT);
+        if (ia) { p.sheet = ia.sheet; p.frame = ia.frame; } else { p.sheet = 'p-move'; p.frame = Math.floor(p.animT * 1.6) % 2; }
+      }
     }
   };
 

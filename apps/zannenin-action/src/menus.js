@@ -15,7 +15,7 @@ import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel, dailyLevel
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { drawControls } from './play.js';
 import { mouseOpt, MOUSE_CAPABLE } from './input.js';
-import { playerScale } from './player.js';
+import { playerScale, idleFrame } from './player.js';
 import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, charById } from './characters.js';
 
 export const GAME_TITLE = '残念院さんアクション';
@@ -341,7 +341,7 @@ export function createCharsScene(app) {
         const ready = assets.charReady(c.key);
         const fy = 660, zoom = 2.1;
         g.fillStyle = 'rgba(21,18,23,0.6)'; g.beginPath(); g.ellipse(960, fy + 4, 150, 16, 0, 0, Math.PI * 2); g.fill();
-        if (ready) drawFrame(g, `${c.key}p-move`, Math.floor(t * 1.6) % 2, 960, fy, playerScale('p-move', c) * zoom);
+        if (ready) { const f = idleFrame(c, t); drawFrame(g, c.key + f.sheet, f.frame, 960, fy, playerScale(f.sheet, c) * zoom); }
         else { g.fillStyle = '#fff3c4'; g.font = `700 20px ${BODY}`; g.textAlign = 'center'; g.fillText('読み込み中…', 960, 420); }
         g.textAlign = 'left';
         // 紹介と特長（特長は characters.js の traits。性能の差を、言葉で見せる）
