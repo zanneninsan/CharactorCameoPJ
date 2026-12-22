@@ -8,6 +8,8 @@ export default [
   {
     id: 'erise',
     key: 'erise/',
+    sheets: ['p-idle'],
+    anim: { idle: { sheet: 'p-idle', fps: 7 } },
     stills: ['cutin-defeat'],
     // 色ちがい（2026-12-23 追加。絵は作者のチームから受け取ったもの）。このキャラの実績が need 個たまると選べる（数は仮）。
     // 絵は assets/sprites/erise-2p/ に、元の絵と同じ名前・同じ切り出しで置く。顔・カットインは元の色のまま。
@@ -29,7 +31,7 @@ export default [
     },
     moves: {},
     traits: ['長身で、遠くまで届く（当たりやすい）', '手数が多い（技が速く、一発は軽い）', '足が速く、空中で4回まで攻撃できる'],
-    rel: { 'p-move': 1, 'p-run': 0.938, 'p-attack': 1.055, 'p-attack2': 1.012, 'p-attack3': 1.042, 'p-special': 0.995 },
+    rel: { 'p-move': 1, 'p-idle': 1, 'p-run': 0.938, 'p-attack': 1.055, 'p-attack2': 1.012, 'p-attack3': 1.042, 'p-special': 0.995 },
     color: '#6ff0ea',
     rgb: '111,240,234',
     core: '255,255,255',
