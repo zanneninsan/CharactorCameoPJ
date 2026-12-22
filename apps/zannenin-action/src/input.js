@@ -85,6 +85,7 @@ const HOLD_ULT = 24;    // 「技」をこれだけ押しつづけると、奥�
 const FLICK_MS = 320;   // 同じ向きへ、この時間のうちに2回入れると、ダッシュ
 
 const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'shot', 'dash', 'special', 'ultimate', 'pause', 'ok', 'cancel'];
+const MENU_ACTS = new Set(['left', 'right', 'up', 'down', 'ok', 'cancel']); // メニューで使う動作
 
 export const input = {
   now: {}, prev: {},
@@ -313,8 +314,11 @@ export const input = {
     const map = codeMap();
     const menu = this._ctx === 'menu';
     for (const code of codes) {
+      // メニューの間、いつでも効くキー（矢印・Enter・Esc）は、決まった意味だけにする。
+      // 割り当てで別のメニューの動作を持たせてあっても、そちらは出さない（Enter を「戻る」に、↑ を「下」に割り当てても、メニューが動かなくならないように）。
+      const fixed = menu ? MENU_FIXED[code] : null;
       const acts = map.get(code);
-      if (acts) for (const a of acts) n[a] = true;
+      if (acts) for (const a of acts) if (!fixed || !MENU_ACTS.has(a)) n[a] = true;
       // いつでも効くキー：Esc はポーズと「戻る」、Enter は「決定」。メニューの間は、矢印キーも上下左右
       if (code === 'Escape') { n.pause = true; n.cancel = true; }
       if (code === 'Enter') n.ok = true;

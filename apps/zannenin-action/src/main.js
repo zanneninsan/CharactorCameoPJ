@@ -84,7 +84,8 @@ window.addEventListener('resize', resize);
 resize();
 
 canvas.addEventListener('pointermove', (e) => { const p = app.toLogical(e); app.pointer.x = p.x; app.pointer.y = p.y; app.pointer.moved = true; });
-canvas.addEventListener('pointerdown', (e) => { const p = app.toLogical(e); app.pointer.x = p.x; app.pointer.y = p.y; app.pointer.clicked = true; });
+// 「押した」に数えるのは、主ボタン（左クリック・タッチ・ペン先）だけ。右クリックは、メニューでは「戻る」（src/input.js）なので、行を選ばせない
+canvas.addEventListener('pointerdown', (e) => { const p = app.toLogical(e); app.pointer.x = p.x; app.pointer.y = p.y; if (!e.button) app.pointer.clicked = true; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 const unlock = () => audio.unlock();
 window.addEventListener('pointerdown', unlock);
