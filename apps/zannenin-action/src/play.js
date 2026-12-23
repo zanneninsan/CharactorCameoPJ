@@ -1,7 +1,7 @@
 // プレイ画面。ステージの読み込み、当たり判定、アイテム、カメラ、HUD。
 import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawBackground } from './level.js';
 import { assets, drawFrame } from './assets.js';
-import { createFx, MINCHO, drawNote, drawGem } from './fx.js';
+import { createFx, MINCHO, drawNote, drawGem, drawCard } from './fx.js';
 import { drawDefeatCutin, RESPAWN_DELAY } from './defeat.js';
 import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
@@ -977,6 +977,14 @@ export function createPlayScene(app) {
         g.fillStyle = `${col}77`; g.beginPath(); g.moveTo(-8, -6); g.lineTo(-66, 0); g.lineTo(-8, 6); g.closePath(); g.fill();
         g.globalCompositeOperation = 'source-over';
         drawGem(g, 0, 0, skin === 'shard' ? 36 : 46, col, Math.PI / 2);
+      } else if (skin === 'card') {
+        // カードの弾（夜桜はなび）。回りながら飛び、後ろへ光の尾を引く。弾2は白い面。
+        const col = s.kind === 'tarako' ? p.char.fx.shot2Color : p.char.fx.shot1Color;
+        g.save(); g.rotate(Math.atan2(s.vy, s.vx));
+        g.globalCompositeOperation = 'lighter';
+        g.fillStyle = `${col}66`; g.beginPath(); g.moveTo(-6, -8); g.lineTo(-62, 0); g.lineTo(-6, 8); g.closePath(); g.fill();
+        g.restore();
+        drawCard(g, 0, 0, s.kind === 'tarako' ? 34 : 40, s.kind === 'tarako' ? '#fffaf0' : (p.char.fx.cardColor || col), s.rot * 1.7 * Math.sign(s.vx || 1));
       } else if (s.kind === 'tarako') {
         g.rotate(Math.atan2(s.vy, s.vx));
         g.fillStyle = '#ff8fb0'; g.beginPath(); g.ellipse(0, 0, 20, 11, 0, 0, Math.PI * 2); g.fill();
