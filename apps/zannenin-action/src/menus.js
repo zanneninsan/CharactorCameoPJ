@@ -22,6 +22,7 @@ import { say, voiceOpt } from './voice.js';
 import { uiIdle } from './idle.js';
 import { tutorialParams } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
+import { askText } from './dialog.js';
 
 export const GAME_TITLE = '残念院さんアクション';
 
@@ -50,7 +51,7 @@ export function heading(g, text, sub) {
 const VOLS = [['大', 1], ['中', 0.6], ['小', 0.3], ['なし', 0]];
 
 export function createTitleScene(app) {
-  let menu = null, t = 0, comp = null, goal = String();
+  let menu = null, t = 0, comp = null, goal = String(), live = false;   // live：この場面が出ている間だけ true（待っている入力の窓を、出たあとに開かないため）
   function volLabel() { const v = app.audio.getVolume('master'); const hit = VOLS.reduce((a, b) => (Math.abs(b[1] - v) < Math.abs(a[1] - v) ? b : a)); return `音量：${hit[0]}`; }
   const DIFF_NOTE = { easy: '傷が浅い・残機4', normal: '残機2', hard: '敵が強い・残機2', lunatic: '増援つき・残機1' };
   const diffLabel = () => `難しさ：${save.diff().name}`;
@@ -115,10 +116,11 @@ export function createTitleScene(app) {
     if (at) menu.index = Math.max(0, items.findIndex((i) => i.label === at));
   }
   // 記録の引っこし（別のブラウザ・端末へ移す）。書き出した文字を、移す先の「記録を読み込む」に貼り付ける。
-  // 文字の受け渡しは、ブラウザの入力の窓（prompt）を使う。窓を閉じたあと、押したままになったキーを忘れさせる（blur と同じ扱い）。
+  // 文字の受け渡しは、ブラウザの入力の窓を使う（dialog.js の askText。指とマウスのボタンが離れてから開き、
+  // 閉じたあと、押したままになったキーを忘れさせる）。待っている間に画面が変わっていたら、開かない。
   function buildPort(msg = '', at = 0) {
     const back = () => { buildSettings(); menu.index = menu.items.findIndex((i) => i.label === '記録の引っこし'); };
-    const ask = (text, value) => { let r = null; try { r = window.prompt(text, value); } catch { r = null; } window.dispatchEvent(new Event('blur')); return r; };
+    const ask = (text, value) => { const mine = menu; return askText(text, value, () => live && menu === mine); };
     // 記録が入れかわったあと：題名の札を数え直す。使うキャラの絵がまだ無いとき（そのキャラを使ったことのない
     // ブラウザへ移したとき）は、読み終わるまでこの画面から出さない。絵が無いまま話を始めると、その話のあいだ
     // 残念院さんに固定されるため（currentChar は、絵がそろっていないキャラを残念院さんとして扱う）。
@@ -135,12 +137,14 @@ export function createTitleScene(app) {
     const items = [
       { label: '記録を書き出す', sub: 'コピーする', onPick: (it) => {
         const text = save.exportText();
-        const show = () => { ask('この文字をすべてコピーして、移す先の「記録を読み込む」に貼り付ける', text); it.sub = '文字を出した'; };
+        const show = () => { ask('この文字をすべてコピーして、移す先の「記録を読み込む」に貼り付ける', text).then(() => { it.sub = '文字を出した'; }); };
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => { it.sub = 'コピーした'; }, show);
         else show();
       } },
-      { label: '記録を読み込む', sub: '貼り付ける', onPick: (it) => {
-        const text = ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '');
+      { label: '記録を読み込む', sub: '貼り付ける', onPick: async (it) => {
+        const mine = menu;
+        const text = await ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '');
+        if (!live || menu !== mine) return;
         if (text == null || !text.trim()) { it.sub = 'やめた'; return; }
         if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = '読み込めなかった'; app.audio.sfx('ui_cancel'); }
       } },
@@ -169,8 +173,8 @@ export function createTitleScene(app) {
   }
   return {
     // p.open === 'controls'：キーの割り当ての画面から戻ったとき。操作の設定を開いた形で始める
-    enter(p) { t = 0; build(); if (p && p.open === 'controls') buildControls(p.at || 'キーの割り当て'); comp = completion(); goal = nextGoal(); app.audio.bgm('title'); },
-    exit() {},
+    enter(p) { live = true; t = 0; build(); if (p && p.open === 'controls') buildControls(p.at || 'キーの割り当て'); comp = completion(); goal = nextGoal(); app.audio.bgm('title'); },
+    exit() { live = false; },
     update(dt) { t += dt; menu.update(app.input); },
     draw(g) {
       g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
@@ -280,7 +284,7 @@ export function createSelectScene(app) {
 }
 
 export function createShopScene(app) {
-  let menu = null, back = 'title', note = '';
+  let menu = null, back = 'title', note = '', asking = false;
   // 買いものや強化で取れた称号を、ひとことで知らせる
   function medalNote() {
     const got = checkMedals();
@@ -309,21 +313,29 @@ export function createShopScene(app) {
       for (const sk of SKILLS) save.data.skills[sk.id] = sk.max;
       save.store(); app.audio.sfx('levelup'); note = 'すべて授かった。'; medalNote(); build(menu.index);
     } });
-    items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: 'レベル・金貨・技・クリア記録をすべて消す。' }, onPick: () => {
-      if (!window.confirm('レベル・金貨・技・クリア記録をすべて消します。よろしいですか？')) return;
-      save.reset(); note = '記録を消した。'; build(menu.index);
-    } });
+    items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: 'レベル・金貨・技・クリア記録をすべて消す。\n選ぶと、確認の画面が出る。' }, onPick: () => askReset(menu.index) });
     items.push({ label: 'もどる', onPick: () => app.go(back) });
     menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: 45, onCancel: () => app.go(back) });
     if (keep != null) menu.index = keep;
   }
+  // 記録を消す前の確認。ブラウザのダイアログ（window.confirm）は使わない：全画面が解け、スマホでは、押している途中で
+  // 開くために「離した」が届かず、そのあと どこを触っても同じ確認が出つづけた（2026-12-23 の報告。src/dialog.js の頭の説明）。
+  // 「やめる」を先頭に置く：同じ場所をもう一度押しても（決定の二度押し・同じ行の二度タップ）、記録は消えない。
+  function askReset(at) {
+    const done = (msg) => { asking = false; note = msg; build(at); };
+    asking = true; note = '記録を消すと、元には戻せない。';
+    menu = createMenu(app, [
+      { label: 'やめる', sub: '記録を残す', sk: { name: '記録を消しますか？', desc: 'いまの記録を、このまま残す。' }, onPick: () => done('やめた。記録はそのまま。') },
+      { label: '記録をすべて消す', sub: '元に戻せない', sk: { name: '記録を消しますか？', desc: 'レベル・金貨・技・クリア記録をすべて消す。\n使うキャラと難しさは残る。' }, onPick: () => { save.reset(); done('記録を消した。'); } },
+    ], { x: 90, y: 118, w: 640, lineH: 45, onCancel: () => done('やめた。記録はそのまま。') });
+  }
   return {
-    enter(p) { back = (p && p.back) || 'title'; note = '敵を倒して集めた金貨で、技と力を授かる。'; build(); app.audio.bgm('shop'); },
+    enter(p) { back = (p && p.back) || 'title'; asking = false; note = '敵を倒して集めた金貨で、技と力を授かる。'; build(); app.audio.bgm('shop'); },
     exit() {},
     update() { menu.update(app.input); },
     draw(g) {
       backdrop(g);
-      heading(g, '布教所', `レベル ${save.data.lv}　金貨 ${save.data.coins}`);
+      heading(g, asking ? '布教所　記録を消す' : '布教所', `レベル ${save.data.lv}　金貨 ${save.data.coins}`);
       menu.draw(g);
       const it = menu.items[menu.index];
       g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(770, 130, 450, 200);
@@ -333,7 +345,7 @@ export function createShopScene(app) {
       g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`;
       // 技の説明（キャラごとに中身が違う技は、そのキャラの説明。\n で2行）
       (it && it.sk ? skillDesc(currentChar(assets), it.sk) : '').split('\n').forEach((ln, i) => g.fillText(ln, 794, 214 + i * 27));
-      g.fillStyle = '#9dffb0'; g.fillText(note, 794, 300);
+      g.fillStyle = asking ? '#ff9d8a' : '#9dffb0'; g.fillText(note, 794, 300);
       const C = currentChar(assets);
       drawFrame(g, `${C.skey}p-special`, 6, 1000, 690, playerScale('p-special', C) * 1.9 * menuFit(C));
     },
@@ -462,7 +474,7 @@ export function createCharsScene(app) {
 function menuFit(c) { return Math.sqrt(BASE_STAND_H / c.standH); }
 
 export function createUserLevelsScene(app) {
-  let menu = null, note = '';
+  let menu = null, note = '', live = false;   // live：この場面が出ている間だけ true
   function build() {
     const list = listUserLevels();
     const items = list.map((lv) => ({
@@ -474,8 +486,11 @@ export function createUserLevelsScene(app) {
       },
     }));
     items.push({ label: '共有コードを貼ってあそぶ', onPick: async () => {
-      const code = window.prompt('共有コード、または共有URLを貼ってください');
-      if (!code) return;
+      const mine = menu;
+      // 指を離す前に「戻る」で題名へ出たら、窓を開かない（exit では menu が変わらないので、live も見る）
+      const here = () => live && menu === mine;
+      const code = await askText('共有コード、または共有URLを貼ってください', '', here);
+      if (!code || !here()) return;
       try {
         const m = /lv=([^&\s]+)/.exec(code);
         const level = await decodeShare(decodeURIComponent(m ? m[1] : code.trim()));
@@ -488,8 +503,8 @@ export function createUserLevelsScene(app) {
     if (!list.length) note = 'まだ保存したステージがありません。「ステージをつくる」から作れます。';
   }
   return {
-    enter() { note = ''; build(); app.audio.bgm('title'); },
-    exit() {},
+    enter() { live = true; note = ''; build(); app.audio.bgm('title'); },
+    exit() { live = false; },
     update() { menu.update(app.input); },
     draw(g) {
       backdrop(g);
