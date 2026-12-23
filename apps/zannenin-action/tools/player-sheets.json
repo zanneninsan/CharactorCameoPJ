@@ -50,6 +50,47 @@
    "flags": [],
    "before": "imagegen/p-special-a/image.png"
   },
+  "p-idle": {
+   "src": "imagegen/zan-p-idle-a/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all",
+    "--anchor-face"
+   ]
+  },
+  "p-shot": {
+   "src": "imagegen/zan-p-shot-a/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ]
+  },
+  "p-palm": {
+   "src": "imagegen/zan-p-palm-a/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ]
+  },
+  "p-palm2": {
+   "src": "imagegen/zan-p-palm2-c/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ]
+  },
+  "p-kick": {
+   "src": "imagegen/zan-p-kick-b/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ]
+  },
   "mahou/p-move": {
    "src": "imagegen/lash-mahou-p-move-d/image.png",
    "cols": 4,

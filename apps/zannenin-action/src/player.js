@@ -117,7 +117,11 @@ const MOVES = {
 export function buildMoves(C, S) {
   const out = {};
   for (const [id, m] of Object.entries(MOVES)) {
-    const o = (C.moves && C.moves[id]) || {};
+    let o = (C.moves && C.moves[id]) || {};
+    // 技の絵を追加の絵へ差し替えているのに、その絵が読めていないとき（回線が切れたときなど）は、共通の絵のまま出す（当たり・威力の上書きは残す）
+    if (o.seq && [o.sheet || m.sheet, ...o.seq.map((s) => s[2])].some((n) => n && !assets.sheet(C.skey + n))) {
+      o = { ...o }; delete o.seq; delete o.sheet;
+    }
     const mv = { ...m, ...o };
     if (m.hits) mv.hits = m.hits.map((h, i) => ({ ...h, ...((o.hits && o.hits[i]) || {}) }));
     if (mv.hits && !mv.fixed && S.tempo !== 1) {
