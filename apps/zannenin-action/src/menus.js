@@ -361,6 +361,18 @@ export function createCharsScene(app) {
   const picked = (c) => colorsOf(c).find((x) => x.id === pick[c.id]) || null;
   const COL = { x: 300, w: 336, h: 30 }; // 色の行（押すと、色を進める）。上端は、描くときに決まる
   let colY = -1;
+  // メニューと説明の札を、縦に並べる（札をメニューに重ねない）。キャラが増えたら行を詰め、それでも入らなければ行を送る
+  const MENU_Y = 150, PANEL_END = 662, GAP = 12;
+  const panelH = (c) => { const n = (c.traits || []).length; return 106 + n * 28 + (n ? 10 : 0) + 34; };
+  let panelTop = 380;
+  function layout(n) {
+    const room = PANEL_END - Math.max(...CHARACTERS.map(panelH)) - GAP - MENU_Y; // メニューに使える高さ
+    const lineH = Math.max(36, Math.min(46, Math.floor((room + 8) / n)));
+    let rows = n, arrow = 0;
+    if (n * lineH - 8 > room) { arrow = 26; rows = Math.max(3, Math.floor((room - arrow + 8) / lineH)); } // ▼ のぶんを空ける
+    panelTop = MENU_Y + rows * lineH - 8 + arrow + GAP;
+    return { lineH, maxRows: rows };
+  }
   // 色を1つ進める（元の色 → 色ちがい → … → 元の色）。解放した色が無ければ、何もしない
   function cycle(c, dir) {
     const list = ['', ...openColors(c).map((col) => col.id)];
@@ -387,7 +399,7 @@ export function createCharsScene(app) {
     }));
     items.push({ label: '実績を見る', sub: 'キャラ別', onPick: () => app.go('feats', { char: last.id }) });
     items.push({ label: 'もどる', onPick: () => app.go('title') });
-    menu = createMenu(app, items, { x: 90, y: 150, w: 470, lineH: 46, onCancel: () => app.go('title') });
+    menu = createMenu(app, items, { x: 90, y: MENU_Y, w: 470, ...layout(items.length), onCancel: () => app.go('title') });
     menu.index = Math.max(0, CHARACTERS.findIndex((c) => c.id === cur.id));
   }
   return {
@@ -435,7 +447,7 @@ export function createCharsScene(app) {
         g.textAlign = 'left';
         // 紹介と特長（特長は characters.js の traits。性能の差を、言葉で見せる）。いちばん下の行に、実績の数と色ちがい
         const traits = c.traits || [];
-        const top = 380, ph = 106 + traits.length * 28 + (traits.length ? 10 : 0) + 34;
+        const top = panelTop, ph = panelH(c);
         g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(90, top, 560, ph);
         g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(90, top, 560, ph);
         g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, 114, top + 44); tracking(g, 0);
@@ -464,8 +476,8 @@ export function createCharsScene(app) {
           }
         }
       }
-      g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 640);
-      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベル・金貨・覚えた技は、どのキャラでも共通。実績は、キャラごとに数える。', 90, 680);
+      g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 708);
+      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベル・金貨・覚えた技は、どのキャラでも共通。実績は、キャラごとに数える。', 90, 682);
     },
   };
 }
