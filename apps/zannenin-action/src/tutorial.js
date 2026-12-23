@@ -19,7 +19,7 @@ import { K, MK } from './ctltext.js';
 import { GAUGE_MAX } from './player.js';
 import { say as voiceSay } from './voice.js';
 import { charById } from './characters.js';
-import { NOTE, PRAISE, WORDS, MISS, WAIT, CHAT, SEALS } from './tutorial-lines.js';
+import { NOTE, PRAISE, WORDS, CLAP, MISS, WAIT, CHAT, SEALS } from './tutorial-lines.js';
 
 const T = TILE;
 // 部屋の大きさ（マス）。両はしは壁、穴は無い。
@@ -140,13 +140,17 @@ export function createTutorial(w, app, opt = {}) {
     i: -1, L: null, s: {}, count: 0, need: 0, phase: 'run', t: 0, doneT: 0, toast: 0, toastText: '',
     leave: null,      // 'clear'｜'skip'｜'quit'：play.js が見て、画面を出る
     objs: [], dev: 'key', skipArm: 0, layT: 0, paused: false,
-    toastSub: '',
+    toastSub: '', toastMore: '', toastSeal: '', sealHit: false,
+    clapN: 0, clapT: 0,   // 「ほめられた回数」の横に出す「＋88」
+    fwLeft: 0, fwT: 0,    // 課を終えたときの、祝いの花火（残りの数と、次までの秒）
     missMsg: '', missT: 0, missLife: 0, missTone: 'miss', // 画面の札：やり直しの わけ（miss）と、進まないときの教祖のひとこと（wait）
     // 修了証に書く数（かかった秒数、ほめられた回数、割った的、跳んだ回数、やり直した回数）
-    stat: { time: 0, praise: 0, targets: 0, jumps: 0, retries: 0 },
+    stat: { time: 0, praise: 0, steps: 0, targets: 0, jumps: 0, retries: 0 },
     waitT: 0, waitI: 0, chatT: 4, air: false, doneN: 0, finT: 0, gradT: 0,
   };
-  const TOAST = 1.8; // ほめ言葉を出している秒数（そのあと、次の課へ）
+  const TOAST = 2.7; // ほめ言葉を出している秒数（そのあと、次の課へ）。大げさに ほめるぶん、長め
+  const SEAL_AT = 0.5; // 大きな字が出てから、はんこを押すまでの秒数
+  const CLAP_SEC = 1.1; // 「＋88」を出しておく秒数
 const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   // 見ている人の弾幕コメント（設定で切ってあれば、流れない）
   const chat = (list, n = 2, spread = 1.2) => { if (list && w.danmaku && w.danmaku.say) w.danmaku.say(list, n, spread); };
@@ -226,16 +230,37 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   // 頭の上に出す文字の x。half：文字の幅の半分。画面（カメラ）の内側へ寄せる。
   const inView = (x, half) => Math.max(w.camX + half, Math.min(w.camX + w.viewW - half, x));
   function later(sec, fn) { st.s.timers = st.s.timers || []; st.s.timers.push({ t: sec, fn }); }
+  // 「ほめられた回数」を足す（横に「＋n」を出す）
+  function clap(n) { st.stat.praise += n; st.clapN = n; st.clapT = CLAP_SEC; }
+  // 課を終えたときの、祝いの花火（画面のあちこちに、色ちがいの輪と火花）
+  const FW_COLORS = ['#ffd84a', '#ff9c8a', '#9fe8ff', '#c8ffb0', '#e2b8ff', '#fff3c4'];
+  function firework(dt) {
+    if (st.fwLeft <= 0) return;
+    st.fwT -= dt;
+    if (st.fwT > 0) return;
+    st.fwT = 0.13; st.fwLeft -= 1;
+    const x = w.camX + w.viewW * (0.08 + Math.random() * 0.84), y = w.camY + w.viewH * (0.1 + Math.random() * 0.5);
+    const c = FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)];
+    fx.ring(x, y, { r1: 80 + Math.random() * 70, life: 0.4, color: c, width: 6 });
+    fx.spark(x, y, c, 12, 520); fx.debris(x, y, c, 8, 420);
+  }
   function ok(n = 1) {
     if (st.phase !== 'run' || !st.need) return;
     st.count = Math.min(st.need, st.count + n);
-    st.stat.praise += 1; st.waitT = 0; st.waitI = 0;
-    // 1つ進むたびに、ほめる（世界一ていねいなので）
-    const word = WORDS[(st.stat.praise - 1) % WORDS.length];
+    st.stat.steps += 1; clap(CLAP.step); st.waitT = 0; st.waitI = 0;
+    // 1つ進むたびに、ほめる（世界一ていねいなので）。進むほど、言うことも 字も 大きくなる
+    const wi = st.stat.steps - 1;
+    const word = WORDS[wi < WORDS.length ? wi : WORDS.length - 10 + ((wi - WORDS.length) % 10)];
+    const big = Math.min(1, wi / 20);
     // 最後の1つは、まん中の大きな字（complete）に任せる（頭の上の字と重なるので）
-    if (st.count < st.need) fx.text(inView(p.x, 120), p.y - p.h - 44, `${st.count} / ${st.need}　${word}`, { size: 26, color: '#ffd84a', life: 0.9 });
+    if (st.count < st.need) {
+      const tx = `${st.count} / ${st.need}　${word}`, size = Math.round(26 + 8 * big);
+      fx.text(inView(p.x, Math.min(w.viewW / 2 - 4, tx.length * size * 0.5)), p.y - p.h - 44, tx, { size, color: '#ffd84a', life: 1.1 });
+      fx.ring(p.x, p.y - p.h * 0.5, { r1: 120 + 90 * big, life: 0.3, width: 6 });
+      fx.spark(p.x, p.y - p.h - 20, '#fff3c4', 6 + Math.round(8 * big), 380);
+    }
     audio.sfx('coin', { vol: 0.7 });
-    chat(CHAT.ok, 1, 0.5);
+    chat(CHAT.ok, 2, 0.6);
     renderPips();
     if (st.count >= st.need) complete();
   }
@@ -255,12 +280,18 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     else miss(MISS.crouchStand);
   }
   function complete() {
-    const pr = PRAISE[st.L.id] || ['できた！', ''];
-    st.phase = 'done'; st.doneT = TOAST; st.toast = TOAST; st.missT = 0; st.toastText = pr[0]; st.toastSub = pr[1];
+    const pr = PRAISE[st.L.id] || ['できた！', '', ''];
+    const stand = !!st.L.stand; // 「立つ」の課は、いちばん かんたんなので、いちばん 大げさに祝う
+    st.phase = 'done'; st.doneT = TOAST; st.toast = TOAST; st.missT = 0; st.toastText = pr[0]; st.toastSub = pr[1]; st.toastMore = pr[2] || '';
+    // はんこ（修了証に並ぶ印と同じ字）を、大きな字の横へ押す
+    st.toastSeal = SEALS[LESSONS.slice(0, st.i + 1).filter((l) => !l.pick && !l.free).length - 1] || ''; st.sealHit = false;
     voiceSay(guru, PRAISE_VOICE[st.doneN % PRAISE_VOICE.length]); st.doneN += 1;
-    chat(st.L.id === 'stand' ? CHAT.doneStand : CHAT.done, 4, 1.3);
-    audio.sfx('checkpoint'); fx.flash('#fff3c4', 0.22, 0.3);
+    clap(stand ? CLAP.stand : CLAP.done);
+    chat(st.L.id === 'stand2' ? CHAT.doneStand2 : (stand ? CHAT.doneStand : CHAT.done), stand ? 14 : 9, 2.0);
+    audio.sfx('checkpoint'); audio.sfx('cheer', { vol: 0.75 }); fx.flash('#fff3c4', 0.34, 0.4); fx.shake(5, 0.25);
     fx.ring(p.x, p.y - p.h * 0.5, { r1: 240, life: 0.45, width: 12 });
+    fx.ring(p.x, p.y - p.h * 0.5, { r1: 440, life: 0.7, width: 8 });
+    st.fwLeft = stand ? 16 : Math.min(12, 5 + Math.floor(st.doneN / 2)); st.fwT = 0;
     if (root) root.classList.add('ok');
   }
   function cleanup() {
@@ -271,6 +302,29 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   }
 
   // ---- おけいこの段 ----
+  // 「立つ」の課（何もしないで立つ。「動かない」も、ちゃんと判定する）。sec：立っている秒数。
+  // 1課目（2秒）と、忘れた頃の おさらい（5秒）で使う。
+  const standLesson = (id, title, sec, text, hint) => ({
+    id, title, need: 1, stand: sec, text: () => text, hint: () => hint,
+    setup() { st.s.still = 0; st.s.said = 0; st.s.half = false; },
+    update(dt) {
+      const s = st.s;
+      const calm = p.onGround && Math.abs(p.vx) < 4 && !p.move && !p.crouch && p.state === 'idle';
+      if (calm) {
+        s.still += dt;
+        if (sec >= 4 && !s.half && s.still >= sec / 2) { s.half = true; chat(CHAT.standHalf, 3, 1.2); }
+        if (s.still >= sec) ok();
+      } else {
+        if (s.still > 0.5 && s.said <= 0) {
+          s.said = 1.5;
+          const m = MISS[id] || MISS.stand;
+          miss(typeof m === 'function' ? m(Math.max(1, Math.ceil(sec - s.still))) : m);
+        }
+        s.still = 0; s.half = false;
+      }
+      if (s.said > 0) s.said -= dt;
+    },
+  });
   const N = (c, a) => c[a];
   const LESSONS = [
     {
@@ -280,20 +334,8 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
         : '遊び方を、<b>下の札</b>で えらびましょう。えらぶと、その場で切り替わります。そのまま動かして 試せます。'),
       hint: () => `おけいこの間は、いつでも 何度でも 切り替えられます。お急ぎの方は、右上の「${opt.first ? 'スキップ' : 'やめる'}」へ。`,
     },
-    {
-      // ていねいすぎる1課目：何もしないで立つ（「動かない」も、ちゃんと判定する）
-      id: 'stand', title: '立つ', need: 1,
-      text: () => 'まずは、立ちましょう。何も押さずに、<b>2秒</b>、じっと立っていてください。',
-      hint: () => '……もう、立てていますわね。その調子ですわ。',
-      setup() { st.s.still = 0; st.s.said = 0; },
-      update(dt) {
-        const s = st.s;
-        const calm = p.onGround && Math.abs(p.vx) < 4 && !p.move && !p.crouch && p.state === 'idle';
-        if (calm) { s.still += dt; if (s.still >= 2) ok(); }
-        else { if (s.still > 0.5 && s.said <= 0) { s.said = 1.5; miss(MISS.stand); } s.still = 0; }
-        if (s.said > 0) s.said -= dt;
-      },
-    },
+    // ていねいすぎる1課目：何もしないで立つ
+    standLesson('stand', '立つ', 2, 'まずは、立ちましょう。何も押さずに、<b>2秒</b>、じっと立っていてください。', '……もう、立てていますわね。その調子ですわ。'),
     {
       id: 'move', title: '左右にうごく', need: 2,
       text: (c) => `${c.lr} で、左右へ歩きます。光っている所まで、歩いていきましょう。`,
@@ -453,6 +495,8 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
         addTarget({ ...o, color: '#8fd0ff', accept: (spec) => !!spec.shot || '弾で', onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
       },
     },
+    // 忘れた頃に、もう一度「立つ」（今度は5秒）。派手な「必殺技」を待っている所へ置く
+    standLesson('stand2', 'もういちど、立つ', 5, 'ここで、おさらいです。何も押さずに、<b>5秒</b>、じっと立っていてください。', '1課目より、3秒 長くなっています。あせらず、どうぞ。'),
     {
       id: 'special', title: '必殺技', need: 3,
       text: (c) => `${c.special} で、必殺技（青いゲージを1本つかいます）。結界つきの的を、まとめて 割りましょう。`,
@@ -507,7 +551,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     st.i = i; st.L = LESSONS[i]; st.count = 0; st.need = st.L.need || 0; st.t = 0;
     st.phase = st.L.pick ? 'pick' : (st.L.free ? 'free' : 'run');
     st.waitT = 0; st.waitI = 0; st.missT = 0;
-    if (i === 0) { st.stat = { time: 0, praise: 0, targets: 0, jumps: 0, retries: 0 }; st.doneN = 0; }
+    if (i === 0) { st.stat = { time: 0, praise: 0, steps: 0, targets: 0, jumps: 0, retries: 0 }; st.doneN = 0; }
     if (root) root.classList.remove('ok', 'grad', 'fin');
     chat(CHAT.start[st.L.id], 3, 2.2);
     // 先に札を置く（的を出す高さを、札の下端から決めるため）
@@ -591,7 +635,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     const a = st.stat, sec = Math.max(1, Math.round(a.time));
     const rows = [
       ['かかった時間', `${Math.floor(sec / 60)}分${String(sec % 60).padStart(2, '0')}秒`, sec < 180 ? '手ぎわが よろしい' : 'ていねいで よろしい'],
-      ['ほめられた回数', `${a.praise}回`, 'ほめ足りませんわ'],
+      ['ほめられた回数', `${a.praise.toLocaleString('ja-JP')}回`, 'まだ ほめ足りませんわ'],
       ['割った的', `${a.targets}枚`, '的も 本望です'],
       ['跳んだ回数', `${a.jumps}回`, 'お元気で なにより'],
       ['やり直した回数', `${a.retries}回`, a.retries ? 'よくあることです' : 'お見事です'],
@@ -604,7 +648,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
         <p class="tg-to"><b>あなた</b> 殿<span>操作：${esc(schemeName())}</span></p>
         <p class="tg-body">あなたは、「立つ」に始まる 全${COUNTED}課を、<br><b>世界一 ていねいに</b> 修められました。<br>よって ここに、これを 証します。</p>
         <dl class="tg-stats">${rows.map(([k, v, n]) => `<div><dt>${k}</dt><dd>${esc(v)}<small>${n}</small></dd></div>`).join('')}</dl>
-        <div class="tg-seals">${SEALS.map((c, i) => `<i style="animation-delay:${(0.5 + i * 0.09).toFixed(2)}s">${c}</i>`).join('')}</div>
+        <div class="tg-seals">${SEALS.map((c, i) => `<i style="animation-delay:${(0.5 + i * 0.09).toFixed(2)}s">${c}</i>${i === 7 ? '<b class="tg-brk"></b>' : ''}`).join('')}</div>
         <p class="tg-sign"><span>満足教　教祖</span><i>満足</i></p>
         <p class="tg-note">※ この修了証に、効力は ありません。</p>
         <div class="tut-acts"><button type="button" tabindex="-1" data-act="go" class="go">${opt.first ? '本編へ すすむ' : '式を おえる'}${keyTag()}</button></div>
@@ -798,14 +842,14 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   function drawWorld(g) {
     const L = st.L, s = st.s;
     if (!L || st.phase === 'done') return;
-    if (L.id === 'stand' && st.phase === 'run') {
+    if (L.stand && st.phase === 'run') {
       // 頭の上で、立っていた秒数を数える
-      const k = Math.min(1, (s.still || 0) / 2), cx = p.x, cy = p.y - p.h - 50;
+      const k = Math.min(1, (s.still || 0) / L.stand), cx = p.x, cy = p.y - p.h - 50;
       g.save(); g.lineWidth = 7; g.lineCap = 'round';
       g.strokeStyle = 'rgba(21,18,23,0.75)'; g.beginPath(); g.arc(cx, cy, 24, 0, Math.PI * 2); g.stroke();
       g.strokeStyle = '#ffd84a'; g.beginPath(); g.arc(cx, cy, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); g.stroke();
       g.fillStyle = '#fff3c4'; g.font = `800 24px ${DISP}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(String(Math.max(1, Math.ceil(2 - (s.still || 0)))), cx, cy + 2);
+      g.fillText(String(Math.max(1, Math.ceil(L.stand - (s.still || 0)))), cx, cy + 2);
       g.restore();
     }
     if (L.id === 'move' && s.marks) {
@@ -885,7 +929,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     if (st.phase === 'grad' || st.phase === 'fin') return;
     // ほめられた回数（左上、体力の下）
     if (st.stat.praise > 0) {
-      const tx = `ほめられた回数　${st.stat.praise}`;
+      const tx = `ほめられた回数　${st.stat.praise.toLocaleString('ja-JP')}`;
       g.save();
       g.font = `800 20px ${DISP}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
       // 札にする（うしろを流れる弾幕コメントと重なっても読めるように）
@@ -893,6 +937,15 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
       g.fillStyle = 'rgba(21,18,23,0.82)'; g.strokeStyle = 'rgba(212,167,44,0.9)'; g.lineWidth = 1.5;
       g.beginPath(); g.roundRect(16, 143, tw + 22, 30, 15); g.fill(); g.stroke();
       g.fillStyle = '#ffd84a'; g.fillText(tx, 27, 159);
+      // 足された数（「＋88」）を、横に浮かべる
+      if (st.clapT > 0) {
+        const u = 1 - st.clapT / CLAP_SEC, bigN = st.clapN > 1;
+        g.globalAlpha = Math.min(1, (1 - u) * 3);
+        g.font = `800 ${bigN ? 30 : 20}px ${DISP}`;
+        const ax = 16 + tw + 22 + 10, ay = 159 - 10 * u;
+        g.lineWidth = 6; g.strokeStyle = '#151217'; g.strokeText(`＋${st.clapN}`, ax, ay);
+        g.fillStyle = bigN ? '#fff3c4' : '#ffd84a'; g.fillText(`＋${st.clapN}`, ax, ay);
+      }
       g.restore();
     }
     if (st.missT > 0 && st.missMsg) {
@@ -908,9 +961,16 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     }
     if (st.toast > 0) {
       const t = TOAST - st.toast, k = Math.min(1, t / 0.14), a = Math.min(1, st.toast / 0.25);
+      // うしろに後光（ゆっくり回る光の筋）
+      g.save();
+      g.globalAlpha = a * 0.17 * Math.min(1, t / 0.3);
+      g.translate(W / 2, 350); g.rotate(t * 0.45);
+      g.fillStyle = '#ffe9a0';
+      for (let i = 0; i < 12; i += 1) { g.rotate(Math.PI / 6); g.beginPath(); g.moveTo(0, 0); g.lineTo(-56, -780); g.lineTo(56, -780); g.closePath(); g.fill(); }
+      g.restore();
       g.save();
       g.globalAlpha = a; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-      const px = Math.round(96 * (1.5 - 0.5 * k));
+      const px = Math.round(108 * (1.5 - 0.5 * k));
       g.font = `400 ${px}px ${POP}`; g.lineJoin = 'round';
       g.lineWidth = 14; g.strokeStyle = '#151217'; g.strokeText(st.toastText, W / 2, 372);
       const tg = g.createLinearGradient(0, 280, 0, 372); tg.addColorStop(0, '#fff3c4'); tg.addColorStop(1, '#ffb52c');
@@ -922,13 +982,36 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
         g.lineWidth = 8; g.strokeStyle = '#151217'; g.strokeText(st.toastSub, W / 2, 430);
         g.fillStyle = '#fff3c4'; g.fillText(st.toastSub, W / 2, 430);
       }
+      // さらに下に、大げさな ひとこと
+      if (st.toastMore && t > 0.75) {
+        g.globalAlpha = a * Math.min(1, (t - 0.75) / 0.2);
+        g.font = `800 26px ${DISP}`;
+        g.lineWidth = 7; g.strokeStyle = '#151217'; g.strokeText(st.toastMore, W / 2, 474);
+        g.fillStyle = '#ffd84a'; g.fillText(st.toastMore, W / 2, 474);
+      }
+      // はんこ（どん、と押す）
+      if (st.toastSeal && t > SEAL_AT) {
+        const u = Math.min(1, (t - SEAL_AT) / 0.12), sc = 2.4 - 1.4 * u;
+        g.font = `400 108px ${POP}`;
+        const tw = g.measureText(st.toastText).width;
+        g.globalAlpha = a * u;
+        g.translate(Math.min(W - 64, W / 2 + tw / 2 + 52), 300); g.rotate(-0.2); g.scale(sc, sc);
+        g.fillStyle = 'rgba(255,246,224,0.94)'; g.strokeStyle = '#c8322c'; g.lineWidth = 6;
+        g.beginPath(); g.arc(0, 0, 44, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 35, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = '#c8322c'; g.font = `800 46px ${DISP}`; g.textBaseline = 'middle'; g.fillText(st.toastSeal, 0, 3);
+      }
       g.restore();
     }
   }
 
   function update(dt, input) {
     st.t += dt;
-    if (st.toast > 0) st.toast -= dt;
+    if (st.toast > 0) {
+      st.toast -= dt;
+      if (!st.sealHit && st.toastSeal && TOAST - st.toast >= SEAL_AT) { st.sealHit = true; audio.sfx('over_stamp', { vol: 0.7 }); fx.shake(4, 0.14); }
+    }
+    if (st.clapT > 0) st.clapT -= dt;
     if (st.missT > 0) st.missT -= dt;
     if (st.skipArm > 0) { st.skipArm -= dt; if (st.skipArm <= 0) renderHead(); }
     // おけいこなので、体力は減らない
@@ -960,6 +1043,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     if (s.timers) { for (const tm of s.timers) { tm.t -= dt; if (tm.t <= 0 && !tm.done) { tm.done = true; if (st.phase !== 'done') tm.fn(); } } s.timers = s.timers.filter((tm) => !tm.done); }
     if (st.phase === 'done') {
       st.doneT -= dt;
+      firework(dt);
       if (st.doneT <= 0) start(Math.min(LESSONS.length - 1, st.i + 1));
       return;
     }
