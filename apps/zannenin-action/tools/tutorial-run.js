@@ -17,6 +17,7 @@ const label = () => `${st().L.id}:${st().phase}:${st().count}/${st().need || 0}`
 const STEPS = {
   pick() { tap('Enter', 4); },
   stand() { until(() => st().phase !== 'run', 400); },
+  stand2() { until(() => st().phase !== 'run', 700); },
   move() { for (let i = 0; i < 2 && st().phase === 'run'; i += 1) { const m = st().s.marks[st().s.k]; if (m) goX(m.x, 20); tick(4); } },
   jump() { for (const o of st().s.orbs) { if (o.got) continue; goX(o.x); kd('KeyZ'); tick(36); ku('KeyZ'); until(() => P().onGround, 120); tick(6); } },
   crouch() { kd('ArrowDown'); until(() => st().phase !== 'run', 900); ku('ArrowDown'); },
@@ -77,7 +78,7 @@ window.tutRun = (stopAt = 'free') => {
       const done = id === 'pick' ? st().L.id !== 'pick' : st().phase === 'done' || st().L.id !== id;
       log.push(id === 'pick' ? `pick→${st().L.id}` : (st().L.id !== id ? `${id}:done` : label()) + (done ? '' : ' ✗'));
       if (!done) break;
-      until(() => st().L.id !== id, 200);
+      until(() => st().L.id !== id, 300);
     }
   } catch (e) { log.push(`ERR ${e && e.stack ? e.stack : e}`); }
   window.__freeze = was;
