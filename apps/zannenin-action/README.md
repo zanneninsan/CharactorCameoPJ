@@ -527,6 +527,15 @@ python tools/slice-sheet.py imagegen/p-attack-b/image.png p-attack --cols 4 --ro
     - 採用は、5枚とも1回目（a）。見比べ用の2回目は、生成の側の混雑（HTTP 429）で3度失敗し、待機と降下だけ出た（d）。待機の d は a とほぼ同じ絵。降下の d は、くり返しの途中で前の髪が下りて形が変わるので、a のまま。杖の3枚は、見比べていない
     - 切り出し：`python tools/slice-sheet.py imagegen/mahou-p-idle-a/image.png p-idle --cols 4 --rows 2 --despill-all --anchor-face --out assets/sprites/mahou`（降下も同じ。杖の3枚は `--anchor-face` なし）
     - シートの倍率（`rel`）は、頭のてっぺんからあごまでの長さを、絵から測って決めた（待機 1、降下 0.96、弾 0.87、横払い・振り上げ 0.95、突き・打ち上げ 0.92）
+- **まつ毛の色の直し**（2026-12-23、0.9.2。ユーザーの指摘：「残念院さんのまつ毛は髪色と一緒だよ。魔法少女も通常版も黒になっちゃってない？」）
+  - 残念院さんのまつ毛・目のふちは、髪と同じ色（`content/characters/zannenin/character.json`。設定画は白い毛束に細い輪郭線）。動きの絵は、通常版6枚・魔法少女11枚の17枚とも、目の上のふちが黒い太い線で出ていた。指示文には「グレーの細い線」と書いてあったが、顔が小さいシートでは効かなかった。顔アイコン・カットイン・クリアとゲームオーバーの絵（`assets/ui/`、`assets/ui/mahou/`）は、並べて見て、もとから白いまつ毛だったので直していない（題名の絵 `title-kv` は見ていない）
+  - 直し方：採用済みのシートの原本と設定画を渡して、「目のふちの線とまつ毛の色だけ直す。表情はコマごとにそのまま」と頼む描き直し（指示文 `prompts/lash-fix-b.md`。1回目は `prompts/lash-fix.md`）。画素の色を替える・目だけを切り貼りする、はしていない。出た絵は原本と同じ寸法で、同じ指定で切り出し直した（`python tools/reslice-player.py --apply`）
+  - 同じ指示でも出来に幅があった：線が濃いまま残る、目を閉じてしまう、口の形が変わる、まつ毛の毛束を細かく描きすぎて目もとが汚れる。1枚につき2〜5回作り、目もとを4倍に拡大して（`tools/face-zoom.py`）、線がいちばん薄く、表情が元のままの版を選んだ。設定画の顔の拡大（`imagegen/_refs/settei-face-z.png` など）を見本に渡す方式（`prompts/lash-fix-c.md`）は、毛束の描きすぎと閉じ目が増えたので、1枚も採用していない
+  - 採用（`imagegen/lash-<名前>-<版>/image.png`。一覧は `tools/player-sheets.json`）：通常版 `p-move`＝b、`p-run`＝a、`p-attack`＝b、`p-attack2`＝b、`p-attack3`＝a、`p-special`＝a。魔法少女 `p-move`＝d、`p-run`＝b、`p-attack`＝b、`p-attack2`＝e、`p-attack3`＝e、`p-special`＝e、`p-idle`＝d、`p-glide`＝b、`p-wand`＝e、`p-wand2`＝d、`p-wand3`＝d
+  - **コマ単位の描き直し**（2コマ）：通常版 `p-move` の7コマ目（のけぞり）は、どの版でも「歯を見せた苦しい口」が小さな閉じた口に変わった。魔法少女 `p-glide` の8コマ目は、どの版でも半分開いた伏し目が閉じ目に変わった。この2コマは、直す前の原本からそのコマだけを切り出して拡大し（`imagegen/_refs/lash-z-move-f6-src.png`、`lash-mahou-glide-f7-src.png`）、設定画と一緒に渡して描き直させ（指示文 `prompts/lash-frame-fix.md`。2枚ずつ作り、のけぞりは b、伏し目は a）、採用版のシートの同じ場所へ縮めて貼り戻した（`imagegen/lash-p-move-mix/image.png`、`imagegen/lash-mahou-p-glide-mix/image.png`）。人物の位置の差は1px以内。この2コマは、閉じた目・伏し目のまつ毛が白い毛束で描かれていて、ほかのコマ（薄いグレーの細い線）より設定画に近い描き方になっている
+  - 切り出し直したあとの差：コマの大きさ・足元の位置は0〜3px、体の枠は最大3px（`python tools/reslice-player.py --diff <仮に切り出したフォルダ>` で測った）。立ち・しゃがみの高さは、通常版は同じ、魔法少女は1pxの差。当たりや技の数字は変えていない
+  - 直す前の絵（切り出し済み）は `imagegen/_sprites-before-lash/` に控えてある（リポジトリには入れていない）
+  - 残っていること：直した線は「白」ではなく薄い〜中くらいのグレーの細い線で、シートによって濃さに幅がある（黒さの目安の数字で 0.4〜14.4。直す前は 17.9〜41.3）。遊ぶ大きさでは、黒い線には見えない所まで直した
 - 自機をもう1体増やすときに要る絵の一覧と決まり（ほかの人に絵を頼むときの発注書）は [docs/new-character-art-guide.md](docs/new-character-art-guide.md)。大きさと性能の型の決め方と、型が絵に出る所（背丈、当たり、届く距離、弾の出る高さ）、記入用の表も同じ文書の3章にある。
 
 ### 自機を増やす
@@ -715,6 +724,18 @@ node apps/zannenin-action/tools/check-tutorial.mjs
 ```
 
 `src/tutorial-flag.js` を、ブラウザなしで確かめる：まっさらは「まだ」、立てると「済み」、こわれた値は「まだ」、clear は skip で戻らない、保存できない環境でも落ちずにその回は「済み」、記録を消しても・引っこしても目印は動かない、題名とキー・パッドの割り当ては通してほかは回す。目印の決まりや、出す場面を変えたあとに走らせる。画面での通しの代わりにはならない。
+
+### まつ毛の色を点検する（2026-12-23 追加）
+
+残念院さん（通常版・魔法少女）の動きの絵を作り直したら、目のふちが黒い線になっていないかを確かめる（きっかけは「絵を作り直す」の「まつ毛の色の直し」）。
+
+```powershell
+python apps/zannenin-action/tools/check-lash.py
+```
+
+- `check-lash.py`：切り出し済みのシートのコマごとに、顔の中（肌色にかこまれた所）の黒に近い画素を数えて、肌の画素数で割る（千分率）。シートの中央値が 16 を超えると NG（測れなかったシートがあるときも、終了コード 1）。この線は、2026-12-23 の直しの前（17枚で 17.9〜41.3）と後（0.4〜14.4）の間に置いた。瞳孔・口・髪の毛束の線も数えるので、**数字は目安**。線に近いシートと、新しく作ったシートは、下の拡大で目でも見る。`--frames` でコマごとの数字、フォルダやファイルを渡すとそこだけ見る
+- `face-zoom.py`：原本（緑の背景のコマ割りシート）の、目のまわりだけを4倍に拡大して並べる。版ちがいを上下に並べられる。例：`python tools/face-zoom.py --cols 4 --rows 2 --out imagegen/_preview/zoom.png before=imagegen/p-move-a/image.png after=imagegen/lash-p-move-b/image.png`（名前は半角の英数字）。顔は肌色から探すので、見つからないコマは `--box` で場所を渡す
+- `reslice-player.py` と `player-sheets.json`：残念院さん（通常版・魔法少女）の17枚について、採用した原本と切り出しの指定（列・段・`--despill-all` など）の一覧と、その通りに切り出し直す道具。`--out <フォルダ>` で仮に切り出し、`--diff <フォルダ>` でいまの絵とのコマの大きさ・足元・体の枠の差を見てから、`--apply` で `assets/sprites/` へ書く。原本（`imagegen/`）はリポジトリに入れていないので、絵を作ったPCでだけ動く（3つの道具とも Python の numpy・Pillow・scipy が要る。`slice-sheet.py` と同じ）。指定は、直す前の絵を画素まで同じに切り出せることを確かめてある
 
 ### 紹介動画を撮る（2026-12-21 追加）
 

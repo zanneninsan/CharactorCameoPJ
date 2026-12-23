@@ -1,0 +1,157 @@
+{
+ "sheets": {
+  "p-move": {
+   "src": "imagegen/lash-p-move-mix/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [],
+   "before": "imagegen/p-move-a/image.png"
+  },
+  "p-run": {
+   "src": "imagegen/lash-p-run-a/image.png",
+   "cols": 3,
+   "rows": 2,
+   "flags": [
+    "--despill-all",
+    "--anchor-face",
+    "--keep-air"
+   ],
+   "before": "imagegen/p-run-c/image.png"
+  },
+  "p-attack": {
+   "src": "imagegen/lash-p-attack-b/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [],
+   "before": "imagegen/p-attack-a/image.png"
+  },
+  "p-attack2": {
+   "src": "imagegen/lash-p-attack2-b/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ],
+   "before": "imagegen/p-attack2-a/image.png"
+  },
+  "p-attack3": {
+   "src": "imagegen/lash-p-attack3-a/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ],
+   "before": "imagegen/p-attack3-a/image.png"
+  },
+  "p-special": {
+   "src": "imagegen/lash-p-special-a/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [],
+   "before": "imagegen/p-special-a/image.png"
+  },
+  "mahou/p-move": {
+   "src": "imagegen/lash-mahou-p-move-d/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ],
+   "before": "imagegen/mahou-p-move-d-fix/image.png"
+  },
+  "mahou/p-run": {
+   "src": "imagegen/lash-mahou-p-run-b/image.png",
+   "cols": 3,
+   "rows": 2,
+   "flags": [
+    "--despill-all",
+    "--anchor-face",
+    "--keep-air"
+   ],
+   "before": "imagegen/mahou-p-run-c/image.png"
+  },
+  "mahou/p-attack": {
+   "src": "imagegen/lash-mahou-p-attack-b/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ],
+   "before": "imagegen/mahou-p-attack-c/image.png"
+  },
+  "mahou/p-attack2": {
+   "src": "imagegen/lash-mahou-p-attack2-e/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ],
+   "before": "imagegen/mahou-p-attack2-c/image.png"
+  },
+  "mahou/p-attack3": {
+   "src": "imagegen/lash-mahou-p-attack3-e/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ],
+   "before": "imagegen/mahou-p-attack3-c/image.png"
+  },
+  "mahou/p-special": {
+   "src": "imagegen/lash-mahou-p-special-e/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ],
+   "before": "imagegen/mahou-p-special-c/image.png"
+  },
+  "mahou/p-idle": {
+   "src": "imagegen/lash-mahou-p-idle-d/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all",
+    "--anchor-face"
+   ],
+   "before": "imagegen/mahou-p-idle-a/image.png"
+  },
+  "mahou/p-glide": {
+   "src": "imagegen/lash-mahou-p-glide-mix/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all",
+    "--anchor-face"
+   ],
+   "before": "imagegen/mahou-p-glide-a/image.png"
+  },
+  "mahou/p-wand": {
+   "src": "imagegen/lash-mahou-p-wand-e/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ],
+   "before": "imagegen/mahou-p-wand-a/image.png"
+  },
+  "mahou/p-wand2": {
+   "src": "imagegen/lash-mahou-p-wand2-d/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ],
+   "before": "imagegen/mahou-p-wand2-a/image.png"
+  },
+  "mahou/p-wand3": {
+   "src": "imagegen/lash-mahou-p-wand3-d/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ],
+   "before": "imagegen/mahou-p-wand3-a/image.png"
+  }
+ }
+}
