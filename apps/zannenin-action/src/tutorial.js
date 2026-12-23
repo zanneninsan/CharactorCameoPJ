@@ -512,6 +512,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     chat(CHAT.start[st.L.id], 3, 2.2);
     // 先に札を置く（的を出す高さを、札の下端から決めるため）
     render(); layout();
+    if (p.clearEffects) p.clearEffects(); // 必殺技のあとに続く効果は、段が替わったら消す（次の段の的を、勝手に割らないように）
     if (st.L.setup) st.L.setup();
   }
 
