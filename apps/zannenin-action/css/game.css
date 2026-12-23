@@ -18,6 +18,8 @@ html, body {
 
 /* タッチ操作のボタン（タッチ端末だけ表示） */
 /* --ts（倍率）・--tb（下からの位置）・--gb（ゲーム画面の下端）は src/main.js の resize() が入れる。
+   --tbx・--gbx は、チュートリアルの縦持ちだけが入れる（src/tutorial.js の layout()）。--tbx：スティックとボタンを持ち上げる量（下に切り替えの札を置くぶん）。
+   --gbx：ポーズ・全画面のボタンを上げる量（低い画面で、手引きの札をゲーム画面へ はみ出させたぶん）。
    縦持ち（.portrait）ではゲーム画面を上に寄せ、その下の黒い所にボタンを並べる。
    見た目（2026-12-23 描き直し）：金縁の漆塗り。縁は金、盤は黒漆、内側に細い輪。動作ごとに差し色（--ac）を1つ持ち、
    内側の輪・盤の下の照り・字の光・押したときの色に使う。縦持ちは濃く（--fa・--sa・--ka が大きい）、
@@ -62,7 +64,7 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
 #touch .b-dash { --ac: 150,232,190; }
 #touch .b-sp { --ac: 214,160,255; }
 #touch .b-ult, #touch .b-ok { --ac: 255,216,74; }
-#touch .pad { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(var(--tb) + env(safe-area-inset-bottom, 0px)); width: 200px; height: 200px; transform: scale(var(--ts)); transform-origin: left bottom; }
+#touch .pad { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(var(--tb) + var(--tbx, 0px) + env(safe-area-inset-bottom, 0px)); width: 200px; height: 200px; transform: scale(var(--ts)); transform-origin: left bottom; }
 /* 移動スティック。指を置ける範囲は .pad の箱いっぱい（200×200）、見える土台はその内側の円（直径150）。
    つまみの位置は src/input.js が transform で動かす。数値（土台の半径75）は input.js の STICK_R と合わせる。
    土台は、黒漆の円（::before）に、金の飾り輪（.ring。index.html の SVG：外の縁・目盛り・上下左右の菱）を重ねる。 */
@@ -90,7 +92,7 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
   box-shadow: 0 0 0 1.5px rgba(21,18,23,0.9), 0 0 16px 2px rgba(255,216,74,0.7), inset 0 0 0 2.5px rgba(255,255,255,0.4);
 }
 #touch .stick.on .knob::before, #touch .stick.on .knob::after { background: #3a2a08; box-shadow: none; }
-#touch .btns { position: absolute; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(var(--tb) + env(safe-area-inset-bottom, 0px)); width: 220px; height: 220px; transform: scale(var(--ts)); transform-origin: right bottom; }
+#touch .btns { position: absolute; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(var(--tb) + var(--tbx, 0px) + env(safe-area-inset-bottom, 0px)); width: 220px; height: 220px; transform: scale(var(--ts)); transform-origin: right bottom; }
 #touch .b-jump { right: 0; bottom: 0; width: 80px; height: 80px; font-size: 26px; }
 #touch .b-atk { right: 88px; bottom: 16px; width: 76px; height: 76px; font-size: 25px; }
 #touch .b-dash { right: 4px; bottom: 90px; }
@@ -98,7 +100,7 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
 #touch .b-sp { right: 150px; bottom: 84px; }
 #touch .b-ult { right: 140px; bottom: 156px; width: 56px; height: 56px; font-size: 20px; }
 /* メニューの間（#touch.menu）：動作のボタンとポーズを隠し、「決定」「戻る」だけを出す */
-#touch .mbtns { display: none; position: absolute; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(var(--tb) + env(safe-area-inset-bottom, 0px)); width: 220px; height: 220px; transform: scale(var(--ts)); transform-origin: right bottom; }
+#touch .mbtns { display: none; position: absolute; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(var(--tb) + var(--tbx, 0px) + env(safe-area-inset-bottom, 0px)); width: 220px; height: 220px; transform: scale(var(--ts)); transform-origin: right bottom; }
 #touch.menu .mbtns { display: block; }
 #touch.menu .btns, #touch.menu .b-pause { display: none; }
 #touch .b-ok { right: 0; bottom: 0; width: 100px; height: 100px; font-size: 24px; }
@@ -154,12 +156,12 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
   background: linear-gradient(180deg, #fffbe8, #ffd84a 50%, #c9981f); color: #1a1408; text-shadow: none; border-color: #fff3c4; box-shadow: 0 0 12px rgba(255,216,74,0.7);
 }
 #touch .b-pause { right: calc(10px + env(safe-area-inset-right, 0px)); top: 10px; width: 44px; height: 44px; font-size: 16px; }
-#touch.portrait .b-pause { top: calc(var(--gb) + 10px); }
+#touch.portrait .b-pause { top: calc(var(--gb) + 10px - var(--gbx, 0px)); }
 /* 全画面ボタン。横持ちはポーズの下（画面右上の金貨・時間の表示にかぶせない）、縦持ちはポーズの左。
    全画面のあいだは、内向きの矢印（元に戻す）に替える。 */
 #touch .b-fs { right: calc(10px + env(safe-area-inset-right, 0px)); top: 62px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
 #touch .b-fs[hidden] { display: none; }
-#touch.portrait .b-fs { right: calc(62px + env(safe-area-inset-right, 0px)); top: calc(var(--gb) + 10px); }
+#touch.portrait .b-fs { right: calc(62px + env(safe-area-inset-right, 0px)); top: calc(var(--gb) + 10px - var(--gbx, 0px)); }
 #touch .b-fs .fs-out { display: none; }
 #touch.fs .b-fs .fs-in { display: none; }
 #touch.fs .b-fs .fs-out { display: inline; }
@@ -287,6 +289,21 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
 #tut.tight .tut-seg em { display: none; }
 #tut.tight .tut-seg button { min-height: 40px; }
 #tut.tight .tut-notes { display: none; }
+/* 縦持ち：切り替えの札は、詰めるときも同じ大きさのまま（高さが変わると、下に置くボタンの位置が段ごとに動く）。
+   下の端は、ホームの線（safe-area）をよける */
+#tut.portrait .tut-switch { font-size: 13px; margin-bottom: env(safe-area-inset-bottom, 0px); }
+@media (max-height: 720px) { #tut.portrait .tut-k { display: none; } } /* 低い画面（アドレスバーのあるブラウザなど）：組の名前（移動・ボタン）を省いて、札を低くする */
+#tut.portrait.tight .tut-seg em { display: block; }
+#tut.portrait.tight .tut-seg button { min-height: 44px; }
+/* もっと低い画面（小さな端末）：「いまの操作」の行と、ボタンの数の添え書きも省く（選んでいる形は、金色のボタンで分かる）。札1つぶん、ゲーム画面を隠さずに済む */
+@media (max-height: 600px) { #tut.portrait .tut-now, #tut.portrait .tut-seg em, #tut.portrait.tight .tut-seg em { display: none; } #tut.portrait .tut-seg button, #tut.portrait.tight .tut-seg button { min-height: 40px; } }
+/* もっとせまいとき（縦持ちで、手引きの札がボタンに重なる）：補足（◆の行）を隠し、間をさらに詰める。操作の説明とボタンは残す */
+#tut.min .tut-hint { display: none; }
+#tut.min .tut-card { padding: 0.3em 0.7em 0.4em; }
+#tut.min .tut-text { margin-top: 0.15em; line-height: 1.4; }
+#tut.min .tut-acts { margin-top: 0.3em; }
+#tut.min .tut-acts button { padding: 0.3em 1em; font-size: 1em; }
+#tut.min .tut-keys { margin-top: 0.3em; gap: 0.1em 1em; }
 /* ※の注意書き（世界一ていねいなので、言わなくてよいことまで言う。src/tutorial-lines.js の NOTE）。操作の説明より、一段ひかえめに */
 #tut .tut-aside { margin: 0.28em 0 0; font-size: 0.78em; font-weight: 700; color: rgba(255,243,196,0.5); letter-spacing: 0.02em; }
 #tut.land .tut-aside, #tut.tight .tut-aside { display: none; }
