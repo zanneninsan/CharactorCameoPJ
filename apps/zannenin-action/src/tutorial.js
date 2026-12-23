@@ -674,9 +674,10 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   function layoutSoon() { if (!layRaf && typeof requestAnimationFrame === 'function') layRaf = requestAnimationFrame(() => { layRaf = 0; layout(); }); }
   // 札の置き場所（画面の座標で、手引きの札と切り替えの札を1つずつ置く）。
   // PC・スマホ横：手引きは、体力の棒の右（画面の上）。切り替えは、床の下（画面の下。スマホ横は、スティックとボタンの間）。遊ぶ場所に重ねない。
-  // スマホ縦：手引きは、ゲーム画面のすぐ下。切り替えは、ボタンの下に空きがあればそこ、無ければボタンのすぐ上。
+  // スマホ縦：手引きは、ゲーム画面のすぐ下。切り替えは、ボタンの下（画面の下の端）。
   function layout() {
-    if (!root) return;
+    // 札が出ていない間（ポーズ中・修了式）は、置き直さない。高さ0の札から計算すると、ボタンを持ち上げる量（--tbx）が狂う。
+    if (!root || root.hidden || !card.offsetHeight || !sw.offsetHeight) return;
     const r = app.canvas.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
     const tEl = document.getElementById('touch');
     const portrait = TOUCH_CAPABLE && !!tEl && tEl.classList.contains('portrait');
@@ -699,18 +700,37 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
       return;
     }
     // タッチ：スティックと、出ているボタンの場所をよける
-    const stick = tEl && tEl.querySelector('.stick'), sr = stick ? stick.getBoundingClientRect() : { left: 0, right: 0, top: vh, bottom: vh, width: 0, height: 0 };
-    let bl = vw, bt = vh, bb = 0;
-    if (tEl) for (const b of tEl.querySelectorAll('.btns button')) { const q = b.getBoundingClientRect(); if (q.width > 0) { bl = Math.min(bl, q.left); bt = Math.min(bt, q.top); bb = Math.max(bb, q.bottom); } }
+    const stick = tEl && tEl.querySelector('.stick');
+    let sr, bl, bt, bb;
+    const measure = () => {
+      sr = stick ? stick.getBoundingClientRect() : { left: 0, right: 0, top: vh, bottom: vh, width: 0, height: 0 };
+      bl = vw; bt = vh; bb = 0;
+      if (tEl) for (const b of tEl.querySelectorAll('.btns button')) { const q = b.getBoundingClientRect(); if (q.width > 0) { bl = Math.min(bl, q.left); bt = Math.min(bt, q.top); bb = Math.max(bb, q.bottom); } }
+    };
+    root.classList.remove('min');
+    if (tEl) { tEl.style.removeProperty('--tbx'); tEl.style.removeProperty('--gbx'); }
+    measure();
     if (portrait) {
-      const top = r.bottom + 4, ctrlTop = Math.min(sr.top + sr.height * 0.1, bt) - 6, ctrlBottom = Math.max(sr.bottom - sr.height * 0.1, bb) + 6;
+      // 上から：ゲーム画面 → 手引きの札 → スティックとボタン → 切り替えの札（画面の下の端）。
+      // 切り替えの札は、いつもボタンの下。下の空きが足りない分だけ、ボタンを持ち上げる（--tbx。css/game.css）。
+      // 切り替えの札の高さは段で変えない（.tight・.min でも同じ）ので、持ち上げる量は、画面の大きさだけで決まる。
+      // 手引きの札は、ボタンに重なるなら、字と間を詰め（.tight）、それでも重なるなら補足を隠す（.min）。
+      // そこまでしても入らない小さな画面だけ、札をゲーム画面の下の端（床の絵）へ はみ出させる。
+      const top = r.bottom + 4;
       place(card, { left: 6, width: vw - 12, top });
       place(sw, { left: 6, width: vw - 12, bottom: 6 });
-      const fits = () => (vh - 6 - sw.offsetHeight >= ctrlBottom);
-      if (!fits()) {
-        // ボタンの下に入らない：ボタンのすぐ上（手引きの札の下）に置く。重なるなら、字と間を詰める。
-        place(sw, { left: 6, width: vw - 12, bottom: vh - ctrlTop });
-        if (top + card.offsetHeight + 6 > ctrlTop - sw.offsetHeight) root.classList.add('tight');
+      const ctrlBottom = Math.max(sr.bottom - sr.height * 0.1, bb) + 6;
+      const lift = Math.max(0, Math.ceil(ctrlBottom - sw.getBoundingClientRect().top));
+      if (lift > 0 && tEl) { tEl.style.setProperty('--tbx', `${lift}px`); measure(); }
+      const ctrlTop = Math.min(sr.top + sr.height * 0.1, bt) - 6;
+      const over = () => top + card.offsetHeight > ctrlTop;
+      if (over()) root.classList.add('tight');
+      if (over()) root.classList.add('min');
+      if (over()) {
+        // はみ出す量だけ、札を上へ。題の行の右に並ぶポーズ・全画面のボタンも、同じだけ上へ（--gbx）。札の中のボタンに重ねない。
+        const up = Math.min(top, Math.ceil(top + card.offsetHeight - ctrlTop));
+        place(card, { left: 6, width: vw - 12, top: top - up });
+        if (tEl) tEl.style.setProperty('--gbx', `${up}px`);
       }
     } else {
       const left = r.left + r.width * 0.34, right = Math.min(r.right, vw) - 62;
@@ -957,11 +977,13 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     setPaused(v) { st.paused = !!v; if (root) root.hidden = !!v; if (!v) layoutSoon(); },
     // 段を飛ばす（確かめ用）
     goto(id) { const i = LESSONS.findIndex((l) => l.id === id); if (i >= 0) start(i); },
+    // 札をいますぐ置き直す（確かめ用。ふだんは、次の描画の前に置き直す）
+    layout() { layout(); },
     destroy() {
       window.removeEventListener('resize', layoutSoon);
       if (layRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(layRaf);
       const tEl = document.getElementById('touch');
-      if (tEl) { tEl.classList.remove('tut'); delete tEl.dataset.need; }
+      if (tEl) { tEl.classList.remove('tut'); delete tEl.dataset.need; tEl.style.removeProperty('--tbx'); tEl.style.removeProperty('--gbx'); }
       if (root) root.remove();
       root = null;
     },
