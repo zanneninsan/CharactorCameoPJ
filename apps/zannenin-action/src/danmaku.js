@@ -82,16 +82,27 @@ export function createDanmaku(W, own = null) {
       if (!danmakuOpt.on) return;
       for (let i = 0; i < n; i += 1) pending.push({ at: time + 0.15 + Math.random() * spread, type });
     },
+    // 文言をじかに渡して流す（texts の中から、人数ぶん選ぶ）。チュートリアルのように、その場面だけの文言を持つ所が使う。
+    say(texts, n = 1, spread = 1.4) {
+      if (!danmakuOpt.on || !texts || !texts.length) return;
+      for (let i = 0; i < n; i += 1) {
+        let text = texts[Math.floor(Math.random() * texts.length)];
+        for (let k = 0; k < 5 && recent.includes(text); k += 1) text = texts[Math.floor(Math.random() * texts.length)];
+        recent.push(text); if (recent.length > 7) recent.shift();
+        pending.push({ at: time + 0.15 + Math.random() * spread, type: 'idle', text });
+      }
+    },
     // 画面の上に固定で出す大きなコメント
     shout(text, color = '#ff5a5a') {
       if (!danmakuOpt.on) return;
       fixed.push({ text, t: 0, life: 2.6, color, row: fixed.length % 2 });
     },
+    // mood：何も起きていない間に流すコメントの種類。null なら、何も起きていない間は流さない（呼び出し側が say で流す）
     update(dt, mood = 'idle') {
       time += dt;
       if (!danmakuOpt.on) { flows.length = 0; fixed.length = 0; pending.length = 0; return; }
       idleT -= dt;
-      if (idleT <= 0) { idleT = 2.2 + Math.random() * 3.2; pending.push({ at: time, type: mood }); }
+      if (idleT <= 0) { idleT = 2.2 + Math.random() * 3.2; if (mood) pending.push({ at: time, type: mood }); }
       for (let i = pending.length - 1; i >= 0; i -= 1) {
         if (pending[i].at > time) continue;
         if (!pending[i].text) pending[i].text = pick(pending[i].type);
