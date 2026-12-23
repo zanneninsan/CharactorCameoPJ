@@ -189,3 +189,26 @@ window.duelDiag = async (skill = 0.6, maxSec = 400) => {
   const rows = Object.keys(frames).sort((a, c) => frames[c] - frames[a]).filter((k) => frames[k] > 30).map((k) => `${k} ${(frames[k] / 60).toFixed(1)}s/${Math.round((100 * frames[k]) / tot)}%/傷${Math.round((100 * (lost[k] || 0)) / totL)}%`);
   return JSON.stringify({ skill, t: r.t, cleared: r.cleared, scene: r.scene, deaths: r.deaths, dmg: r.dmg, pmax: r.pmax, boss: r.boss, awakeAt: r.awakeAt, ultAt: r.ultAt, ultStopped: r.ultStopped, ultFired: r.ultFired, err: r.err, rows: rows.join(' | ') });
 };
+
+// 画面を原寸（1280×720）で記録して、frame-receiver（node tools/frame-receiver.mjs <出力フォルダ>）へ送る。
+// ブラウザの枠が狭くて showSnaps の画面が読めないときに使う。1コマ1秒の動画（<名前>.mp4）になるので、
+// ffmpeg -i <名前>.mp4 -vf tile=2x2 t%02d.jpg のように並べて見る。
+window.__shots = [];
+window.shot = (label = '') => {
+  const c = document.createElement('canvas'); c.width = 1280; c.height = 720;
+  const g = c.getContext('2d'); g.drawImage(document.getElementById('game'), 0, 0, 1280, 720);
+  g.fillStyle = '#000'; g.fillRect(0, 0, 360, 30); g.fillStyle = '#0f0'; g.font = '20px sans-serif'; g.fillText(label, 6, 22);
+  window.__shots.push(c);
+};
+window.sendShots = async (name, base = 'http://127.0.0.1:4899') => {
+  let r = await fetch(`${base}/start?name=${encodeURIComponent(name)}&fps=1`, { method: 'POST' });
+  if (!r.ok) return JSON.stringify(await r.json());
+  for (const c of window.__shots) {
+    const b = await new Promise((res) => c.toBlob(res, 'image/png'));
+    const fr = await fetch(`${base}/frame`, { method: 'POST', body: b, headers: { 'content-type': 'image/png' } });
+    if (!fr.ok) { await fetch(`${base}/end`, { method: 'POST' }); return JSON.stringify(await fr.json()); }
+  }
+  r = await fetch(`${base}/end`, { method: 'POST' });
+  const n = window.__shots.length; window.__shots = [];
+  return JSON.stringify({ n, end: await r.json() });
+};

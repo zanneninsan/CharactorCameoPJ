@@ -1,0 +1,15 @@
+hanabi-p-move	MIRROR imagegen/p-move-a/image.png
+hanabi-p-run	MIRROR imagegen/p-run-c/image.png
+hanabi-p-attack	MIRROR imagegen/p-attack-a/image.png
+hanabi-p-attack2	MIRROR imagegen/p-attack2-a/image.png
+hanabi-p-attack3	MIRROR imagegen/p-attack3-a/image.png
+hanabi-p-special	MIRROR imagegen/p-special-a/image.png
+hanabi-hud-face	SETTEI imagegen/hud-face-a/image.png
+hanabi-cutin-special	SETTEI
+hanabi-cutin-pillar	SETTEI
+hanabi-cutin-tea	SETTEI
+hanabi-cutin-ultimate	SETTEI
+hanabi-result-clear	SETTEI
+hanabi-result-over	SETTEI
+hanabi-p-idle	MIRROR imagegen/hanabi-p-move-a/image.png
+hanabi-p-card	MIRROR imagegen/hanabi-p-special-a/image.png

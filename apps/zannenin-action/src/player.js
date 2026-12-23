@@ -68,6 +68,7 @@ const MOVES = {
       // 強い一撃の飾り。字を持つキャラは字、持たないキャラは音符を散らす。
       if (p.char.fx.heavy) fx.kanji(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, p.char.fx.heavy, { size: 120, life: 0.45 });
       else if (p.char.fx.motif === 'gem') fx.gems(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 7, p.char.fx.shot1Color, p.facing);
+      else if (p.char.fx.motif === 'card') fx.cards(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 6, p.char.fx.cardColor || p.char.fx.shot1Color, p.facing);
       else fx.notes(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 6, p.char.color, p.facing);
       fx.shake(8, 0.2);
     } },
@@ -303,7 +304,8 @@ export function createPlayer(world, x, y) {
       const tc = sp.cfg('tea');
       p.heal(p.maxHp * (tc.heal == null ? 0.45 : tc.heal) * dt / 1.0);
       if (Math.random() < 0.5) fx.mote(p.x + (Math.random() - 0.5) * 80, p.y - Math.random() * 150 * K, '#9dffb0');
-      if (t >= 1.0) { p.spec = null; p.inv = 0.4; setState('idle'); if (tc.buff) sp.add(tc.buff, tc.sec || 10); }
+      // 効果を並びで書いたキャラは、その中からどれか1つ（引くまで分からない）
+      if (t >= 1.0) { p.spec = null; p.inv = 0.4; setState('idle'); const b = Array.isArray(tc.buff) ? tc.buff[Math.floor(Math.random() * tc.buff.length)] : tc.buff; if (b) sp.add(b, tc.sec || 10); }
       return;
     }
     p.vy = 0; // 空中で止まる

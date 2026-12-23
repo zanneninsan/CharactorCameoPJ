@@ -512,7 +512,10 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
       next() {
         const k = st.s.k, hi = k % 2 === 0;
         const side = k < 2 ? 1 : -1;
-        const o = hi ? { x: CX + side * 150, up: upTo(258, 36, 170), r: 36, label: '上' } : { x: clampX(CX + side * 420), up: 52, r: 26, label: '低' };
+        // 上の的は、真上へ撃った弾の出る高さより下へは下げない（画面が小さくて札が重なるときも）。
+        // 弾の出る高さは、背丈と shotH で変わる。的がそれより低いと、真下から撃った弾が的の上から出て、当たらない
+        const muzzle = (((p.char.shotH && p.char.shotH.nen) || 124) + 78) * KK;
+        const o = hi ? { x: CX + side * 150, up: upTo(258, 36, Math.max(170, muzzle - 26)), r: 36, label: '上' } : { x: clampX(CX + side * 420), up: 52, r: 26, label: '低' };
         addTarget({ ...o, color: '#8fd0ff', accept: (spec) => !!spec.shot || '弾で', onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
       },
     },

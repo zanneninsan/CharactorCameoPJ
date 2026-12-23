@@ -1,12 +1,13 @@
 // キャラごとの必殺技の中身と、しばらく続く効果（2026-12-23 追加）。
 // 必殺技の「枠」は3つで、全キャラ共通（beam＝そのまま必殺、pillar＝↑＋必殺、tea＝↓＋必殺）。カットイン・声・技名は枠ごとに持つ（characters.js）。
 // 枠の中身（type）と数値は、キャラの special に書く。書かなければ、もとの技（光線・光の柱・回復だけ）で動く。
-//   type：beam（光線）／volley（追いかける結晶の一斉射）／sonic（自分を中心に広がる声の輪）
-//         pillar（光の柱）／ascend（打ち上げて、しばらく空を飛ぶ）／stage（その場に照明の舞台を置く）
-//   tea：{ heal 回復する割合, buff 飲んだあとに付く効果, sec 効果の秒数 }
+//   type：beam（光線）／volley（追いかける結晶の一斉射）／sonic（自分を中心に広がる声の輪）／fan（貫いて戻ってくるカードの扇）
+//         pillar（光の柱）／ascend（打ち上げて、しばらく空を飛ぶ）／stage（その場に照明の舞台を置く）／firework（打ち上げ花火。火の粉が降りつづく）
+//   tea：{ heal 回復する割合, buff 飲んだあとに付く効果, sec 効果の秒数 }。buff を並び（['calm', 'charge']）にすると、その中からどれか1つ（引くまで分からない）
+// 効果の名前は、キャラごとに差し替えられる（characters.js の buffNames）。
 // しばらく続く効果（BUFFS）は、残り時間を画面の左上に出す（play.js の drawHud）。
 // 名前・数値・効果は、すべてゲームの中だけの仮。
-import { drawGem, drawNote } from './fx.js';
+import { drawCard, drawGem, drawNote } from './fx.js';
 import { TILE } from './level.js';
 import { DISP } from './fonts.js';
 
@@ -17,7 +18,10 @@ export const BUFFS = {
   charge: { name: 'まじかるチャージ', color: '#ffb8e6' }, // 弾が3方向になり、大きく、強く、速く撃てる
   encore: { name: 'アンコール', color: '#ff9fd6' },       // 足と技が速い。打撃を当てると音符が追い撃ちする
   stage: { name: 'スターライト・ステージ', color: '#6ff0ea' }, // 置いた舞台。中の敵に当たり続ける
+  bloom: { name: 'しだれ花火', color: '#ffb7d5' },        // 開いた花火。下へ火の粉が降りつづける
 };
+// 置いた物の残り時間（自機に付く効果ではない。終わっても「おわり」と出さない）
+const PLACED = new Set(['stage', 'bloom']);
 
 const TAU = Math.PI * 2;
 
@@ -30,7 +34,11 @@ export function createSpecials(p, world, C, S, K) {
   // 必殺技から出る弾（追いかける結晶・おともの弾・降る結晶）。ふつうの弾（play.js の w.shots）とは別に持つ。
   let shards = [];
   let stage = null;
+  let bloom = null;   // 開いた花火（火の粉が降る場所）
+  let shell = null;   // 打ち上げ中の花火玉
   let orbA = 0, orbT = 0, orbK = 0, rainT = 0, moteT = 0;
+  const card = C.fx.motif === 'card';
+  const nameOf = (id) => (C.buffNames && C.buffNames[id]) || BUFFS[id].name;
   // 技を出している間の一時的な値
   const cs = { ph: 0, n: 0, tick: 0 };
 
@@ -38,7 +46,7 @@ export function createSpecials(p, world, C, S, K) {
   function add(id, sec) {
     buffs[id] = { t: sec, max: sec };
     const b = BUFFS[id];
-    fx.text(p.x, p.y - 230 * K, `${b.name}！`, { size: 30, color: b.color, life: 1.2 });
+    fx.text(p.x, p.y - 230 * K, `${nameOf(id)}！`, { size: 30, color: b.color, life: 1.2 });
     fx.ring(p.x, p.y - 100 * K, { r1: 160, life: 0.35, color: b.color, width: 10 });
     audio.sfx('levelup', { vol: 0.45 });
   }
@@ -74,16 +82,33 @@ export function createSpecials(p, world, C, S, K) {
         }
       }
       if (s.grav) s.vy += s.grav * dt;
+      // 戻ってくる弾（カードの扇）：ret 秒たつと、自機の胸へ向かって戻る。戻りは壁をすり抜け、行きに当てた相手にもう一度当たる
+      if (s.ret != null && !s.back && s.t >= s.ret) { s.back = true; s.set = new Set(); }
+      if (s.back) {
+        const tx = p.x, ty = p.y - 118 * K;
+        const d = Math.hypot(tx - s.x, ty - s.y) || 1;
+        const v = Math.min(1500, Math.hypot(s.vx, s.vy) + 4200 * dt);
+        // 向きを、自機の方へ寄せていく（はじめは行きの勢いが残って、弧を描く）。
+        // 寄せる強さは、戻りはじめてからの時間で上げる（一定だと、速いカードが自機のまわりを回りつづけて、なかなか手に戻らない）
+        s.bt = (s.bt || 0) + dt;
+        const k = Math.min(1, dt * (9 + s.bt * 40));
+        s.vx += ((tx - s.x) / d * v - s.vx) * k; s.vy += ((ty - s.y) / d * v - s.vy) * k;
+        if (d < 46 * K + 30) { s.dead = true; if (s.onCatch) s.onCatch(s); continue; }
+      }
       s.x += s.vx * dt; s.y += s.vy * dt;
       if (s.life <= 0) { s.dead = true; continue; }
       if (world.shotSolid(Math.floor(s.x / TILE), Math.floor(s.y / TILE))) {
-        s.dead = true; fx.spark(s.x, s.y, s.color, 5);
         world.breakTiles({ x: s.x - 6, y: s.y - 6, w: 12, h: 12 });
-        continue;
+        // 戻ってくる弾は、行きに壁へ当たると、そこから戻る
+        if (s.ret != null) { if (!s.back) { s.back = true; s.set = new Set(); s.vx *= -0.3; s.vy *= -0.3; fx.spark(s.x, s.y, s.color, 4); } }
+        else { s.dead = true; fx.spark(s.x, s.y, s.color, 5); continue; }
       }
       const rect = { x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 };
       const n = world.hitEnemies(rect, { dmg: s.dmg, kb: s.kb || [160, -140], stun: s.stun || 0.4, special: true, heavy: !!s.heavy, quiet: !!s.quiet, chip: !!s.chip, dir: Math.sign(s.vx) || p.facing }, s.set);
-      if (n > 0) { s.dead = true; fx.gems(s.x, s.y, 4, s.color, Math.sign(s.vx) || 1); }
+      if (n > 0) {
+        if (s.skin === 'card') fx.cards(s.x, s.y, 2, s.body || s.color, Math.sign(s.vx) || 1, '#fffaf0'); else fx.gems(s.x, s.y, 4, s.color, Math.sign(s.vx) || 1);
+        if (!s.pierce) s.dead = true;   // 貫く弾（pierce）は、当たっても消えない（同じ相手には、行きと戻りで1回ずつ）
+      }
       world.hitShots(rect);
     }
     shards = shards.filter((s) => !s.dead);
@@ -127,6 +152,48 @@ export function createSpecials(p, world, C, S, K) {
       if (t < 0.18 + n * 0.045 + 0.22) return false;
       if (c.orbit) add('orbit', c.orbit);
       return true;
+    },
+    // カードの扇。n 枚を前へ扇に投げる。敵を貫いて飛び、戻ってくる（行きと戻りで1回ずつ当たる）。
+    // 戻ってきたカードを受け取ると、1枚につきゲージが少し戻る（back）。
+    fan(dt, t) {
+      const c = slot('beam');
+      p.sheet = 'p-special';
+      if (t < 0.2) { p.frame = 2; return false; }
+      p.frame = 0;
+      const n = c.n || 5;
+      if (cs.ph === 0) {
+        cs.ph = 1; audio.sfx('special_hit'); fx.shake(8, 0.35); fx.flash('#ffe6ef', 0.35, 0.22);
+        fx.ring(p.x + p.facing * 60 * K, p.y - 130 * K, { r1: 200, life: 0.32, color: col1, width: 12 });
+        for (let i = 0; i < n; i += 1) {
+          const a = (n > 1 ? i / (n - 1) - 0.5 : 0) * (c.spread || 0.95) - 0.06;
+          const v = c.speed || 1150;
+          shard({ x: p.x + p.facing * 60 * K, y: p.y - 130 * K, vx: p.facing * Math.cos(a) * v, vy: Math.sin(a) * v,
+            life: 3.2, ret: c.ret || 0.5, pierce: true, skin: 'card', spin: 16 * p.facing, dmg: c.dmg || 17, r: 22, size: 50, heavy: true,
+            color: i % 2 ? col2 : col1, body: i % 2 ? '#fffaf0' : (C.fx.cardColor || col1), kb: [260, -160], stun: 0.6,
+            onCatch(q) {
+              fx.spark(q.x, q.y, '#ffffff', 4, 200);
+              if (c.back) { p.addGauge(c.back); audio.sfx('coin', { vol: 0.35 }); }
+            } });
+        }
+        audio.sfx('shot', { vol: 0.6 });
+      }
+      return t >= 0.62;
+    },
+    // 打ち上げ花火。花火玉を前ななめ上へ打ち上げ、開いた所の敵をまとめて吹き飛ばす。
+    // そのあと sec 秒、開いた花火の下へ火の粉が降りつづける（1粒 rain）。
+    firework(dt, t) {
+      const c = slot('pillar');
+      p.sheet = 'p-special'; p.frame = 4;
+      if (cs.ph === 0 && t >= 0.12) {
+        cs.ph = 1; audio.sfx('shot'); fx.flash('#ffe6ef', 0.25, 0.15);
+        // 開く場所：前にいる、いちばん近い相手の上。いなければ、少し前
+        let tx = p.x + p.facing * (c.reach || 280);
+        const tg = nearest(p.x + p.facing * 300, p.y - 100 * K, 620, false);
+        if (tg) { const [cx] = centerOf(tg); if ((cx - p.x) * p.facing > -80) tx = cx; }
+        const ty = p.y - (c.h || 300);
+        shell = { x: p.x + p.facing * 30 * K, y: p.y - 200 * K, x0: p.x + p.facing * 30 * K, y0: p.y - 200 * K, tx, ty, t: 0, dur: 0.3 };
+      }
+      return t >= 0.6;
     },
     // 自分を中心に、声の輪が広がる。近いほど強く押し返す。敵の弾を消す。
     sonic(dt, t) {
@@ -227,10 +294,10 @@ export function createSpecials(p, world, C, S, K) {
     // 画面に出す、続いている効果の一覧
     list() {
       const out = [];
-      for (const id of Object.keys(BUFFS)) if (has(id)) out.push({ id, name: BUFFS[id].name, color: BUFFS[id].color, t: buffs[id].t, max: buffs[id].max });
+      for (const id of Object.keys(BUFFS)) if (has(id)) out.push({ id, name: nameOf(id), color: BUFFS[id].color, t: buffs[id].t, max: buffs[id].max });
       return out;
     },
-    clear() { for (const id of Object.keys(buffs)) delete buffs[id]; shards = []; stage = null; },
+    clear() { for (const id of Object.keys(buffs)) delete buffs[id]; shards = []; stage = null; bloom = null; shell = null; },
 
     // 毎コマ（やられ・必殺技の最中も進む）
     update(dt, flying) {
@@ -239,7 +306,7 @@ export function createSpecials(p, world, C, S, K) {
         if (b.t <= 0) continue;
         b.t -= dt;
         if (b.t <= 0) {
-          if (id !== 'stage') { fx.text(p.x, p.y - 210 * K, `${BUFFS[id].name} おわり`, { size: 18, color: '#cfd3dc', life: 0.9 }); audio.sfx('ui_cancel', { vol: 0.4 }); }
+          if (!PLACED.has(id)) { fx.text(p.x, p.y - 210 * K, `${nameOf(id)} おわり`, { size: 18, color: '#cfd3dc', life: 0.9 }); audio.sfx('ui_cancel', { vol: 0.4 }); }
         }
       }
       stepShards(dt);
@@ -276,8 +343,46 @@ export function createSpecials(p, world, C, S, K) {
       }
       if (has('charge') && tick && Math.random() < 0.6) fx.spark(p.x + p.facing * 44 * K + (Math.random() - 0.5) * 30, p.y - (150 + Math.random() * 30) * K, BUFFS.charge.color, 1, 120);
       if (has('calm') && tick && Math.random() < 0.5) fx.mote(p.x + (Math.random() - 0.5) * 90, p.y - Math.random() * 150 * K, '#ffe9a0');
-      if (has('encore') && tick && Math.random() < 0.35) fx.add({ kind: 'note', x: p.x + (Math.random() - 0.5) * 80, y: p.y - (60 + Math.random() * 130) * K, vx: 0, vy: -70, life: 0.6, size: 26, color: Math.random() < 0.5 ? col2 : col1, variant: Math.floor(Math.random() * 3), rot: (Math.random() - 0.5) * 0.5 });
+      if (has('encore') && card) { if (tick && Math.random() < 0.3) fx.add({ kind: 'card', x: p.x + (Math.random() - 0.5) * 80, y: p.y - (60 + Math.random() * 130) * K, vx: 0, vy: -70, life: 0.6, size: 22, color: Math.random() < 0.5 ? col2 : col1, rot: Math.random() * 6, spin: 5 }); }
+      else if (has('encore') && tick && Math.random() < 0.35) fx.add({ kind: 'note', x: p.x + (Math.random() - 0.5) * 80, y: p.y - (60 + Math.random() * 130) * K, vx: 0, vy: -70, life: 0.6, size: 26, color: Math.random() < 0.5 ? col2 : col1, variant: Math.floor(Math.random() * 3), rot: (Math.random() - 0.5) * 0.5 });
 
+      if (shell) {
+        // 花火玉が上がる（放物線ではなく、勢いよく上がって、上で止まる）
+        shell.t += dt;
+        const u = Math.min(1, shell.t / shell.dur), e = 1 - (1 - u) * (1 - u);
+        shell.x = shell.x0 + (shell.tx - shell.x0) * u; shell.y = shell.y0 + (shell.ty - shell.y0) * e;
+        fx.spark(shell.x, shell.y, '#ffe9a0', 1, 120);
+        if (u >= 1) {
+          const c = slot('pillar'), R = c.r || 300, sec = c.sec || 7;
+          audio.sfx('special_hit'); fx.shake(12, 0.5); fx.flash('#ffe6ef', 0.45, 0.25);
+          fx.firework(shell.tx, shell.ty, { r: R, colors: [col1, col2] });
+          fx.ring(shell.tx, shell.ty, { r1: R, life: 0.4, color: col1, width: 16 });
+          const rect = { x: shell.tx - R, y: shell.ty - R, w: R * 2, h: R * 2 + 120 };
+          world.hitEnemies(rect, { dmg: c.dmg || 34, kb: [520, -520], stun: 1.0, special: true, heavy: true, radial: shell.tx, dir: p.facing }, null);
+          world.clearEnemyShots(rect);
+          bloom = { x: shell.tx, y: shell.ty, r: R, t: sec, max: sec, tick: 0.2, age: 0, burst: 1.4 };
+          buffs.bloom = { t: sec, max: sec };
+          fx.text(shell.tx, shell.ty - R * 0.5, `${nameOf('bloom')}！`, { size: 30, color: BUFFS.bloom.color, life: 1.2 });
+          shell = null;
+        }
+      }
+      if (bloom) {
+        const c = slot('pillar');
+        bloom.t -= dt; bloom.age += dt; bloom.tick -= dt; bloom.burst -= dt;
+        if (bloom.tick <= 0) {
+          bloom.tick = 0.13;
+          // 火の粉：開いた所から、少し広がりながら落ちる
+          shard({ x: bloom.x + (Math.random() - 0.5) * bloom.r * 1.5, y: bloom.y + (Math.random() - 0.5) * 60, vx: (Math.random() - 0.5) * 90, vy: 180, grav: 900,
+            life: 1.5, dmg: c.rain || 6, r: 13, size: 22, skin: 'ember', quiet: true, chip: true, stun: 0.22, kb: [60, 60], color: Math.random() < 0.5 ? col2 : col1 });
+        }
+        // ときどき、小さな花火がもう一度開く（見た目だけ）
+        if (bloom.burst <= 0 && bloom.t > 0.8) {
+          bloom.burst = 1.1 + Math.random() * 0.6;
+          fx.firework(bloom.x + (Math.random() - 0.5) * bloom.r * 1.2, bloom.y + (Math.random() - 0.5) * 90, { r: bloom.r * (0.3 + Math.random() * 0.2), life: 0.8, n: 14, colors: Math.random() < 0.5 ? [col2, col1] : [col1, '#ffffff'] });
+          audio.sfx('shot', { vol: 0.2 });
+        }
+        if (bloom.t <= 0) bloom = null;
+      }
       if (stage) {
         const c = slot('pillar');
         stage.t -= dt; stage.age += dt; stage.tick -= dt;
@@ -327,7 +432,36 @@ export function createSpecials(p, world, C, S, K) {
     // 自機より手前に描くもの（体の前を回る結晶、必殺技の弾、鈍った敵の印）
     drawFront(g) {
       if (has('orbit')) for (const q of orbPts()) if (q.z >= 0) drawOrb(g, q, 1);
+      if (shell) {
+        g.save(); g.globalCompositeOperation = 'lighter';
+        const gr = g.createRadialGradient(shell.x, shell.y, 1, shell.x, shell.y, 22);
+        gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.4, 'rgba(255,233,160,0.8)'); gr.addColorStop(1, 'rgba(255,183,213,0)');
+        g.fillStyle = gr; g.beginPath(); g.arc(shell.x, shell.y, 22, 0, TAU); g.fill();
+        g.restore();
+      }
       for (const s of shards) {
+        if (s.skin === 'card') {
+          // カード：回りながら飛ぶ。後ろへ光の尾
+          g.save(); g.translate(s.x, s.y);
+          g.save(); g.rotate(Math.atan2(s.vy, s.vx)); g.globalCompositeOperation = 'lighter';
+          g.fillStyle = `${s.color}55`; g.beginPath(); g.moveTo(-4, -9); g.lineTo(-s.size * 1.5, 0); g.lineTo(-4, 9); g.closePath(); g.fill();
+          g.restore();
+          drawCard(g, 0, 0, s.size, s.body || s.color, s.t * (s.spin || 12));
+          g.restore();
+          continue;
+        }
+        if (s.skin === 'ember') {
+          // 火の粉：光の粒と、短い尾
+          g.save(); g.globalCompositeOperation = 'lighter';
+          const a = Math.min(1, s.life / 0.3);
+          const gr = g.createRadialGradient(s.x, s.y, 1, s.x, s.y, s.size * 0.7);
+          gr.addColorStop(0, `rgba(255,255,255,${0.95 * a})`); gr.addColorStop(0.4, `${s.color}cc`); gr.addColorStop(1, `${s.color}00`);
+          g.fillStyle = gr; g.beginPath(); g.arc(s.x, s.y, s.size * 0.7, 0, TAU); g.fill();
+          g.strokeStyle = `${s.color}88`; g.lineWidth = 3; g.lineCap = 'round';
+          g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(s.x - s.vx * 0.05, s.y - s.vy * 0.05); g.stroke();
+          g.restore();
+          continue;
+        }
         g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx));
         g.globalCompositeOperation = 'lighter';
         const gr = g.createRadialGradient(0, 0, 2, 0, 0, s.size * 0.65);

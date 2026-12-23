@@ -37,7 +37,7 @@ def estimate_bg(rgb):
     return np.median(green, axis=0)
 
 
-def key_green(rgb_u8, keep_cyan=False):
+def key_green(rgb_u8, keep_cyan=False, keep_green=False):
     rgb = rgb_u8.astype(np.float32)
     bg = estimate_bg(rgb)
     bg_d = float(bg[1] - max(bg[0], bg[2]))
@@ -79,6 +79,17 @@ def key_green(rgb_u8, keep_cyan=False):
         t = np.clip((b_ - r_ - 40.0) / 60.0, 0.0, 1.0)
         t = np.where(alpha >= 0.15, t, 0.0)
         mx = mx + (np.maximum(g, mx) - mx) * t
+    if keep_green:
+        # 淡い緑・暗い緑（ミントグリーン、チェックの深緑、葉）を使う絵用。縁の画素に、すぐ内側の画素と同じだけの緑みを残す。
+        # 「すぐ内側」は、縁の帯より内側でいちばん近い画素。内側が白や赤なら残す緑みは 0 なので、今までどおり削る。
+        # 帯の幅より細い物（細い毛先など）は、近くに内側の画素が無いので、今までどおり削る。
+        inner = dist_bg > SPILL_BAND
+        if inner.any():
+            r0, g0, b0 = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+            ex = np.maximum(g0 - np.where(r0 >= b0, r0, (r0 + b0) * 0.5), 0.0)
+            dist_in, idx = ndimage.distance_transform_edt(~inner, return_indices=True)
+            allow = np.where(dist_in <= SPILL_BAND + 2, ex[idx[0], idx[1]], 0.0)
+            mx = mx + allow
     out[..., 1] = np.where(band & (g > mx), mx, g)
 
     rgba =np.dstack([np.clip(out, 0, 255), alpha * 255.0]).round().astype(np.uint8)
@@ -269,12 +280,15 @@ def main():
     ap.add_argument('--anchor-face', action='store_true', help='横の位置を、重心でなく顔の前面でそろえる（右向きの走り用）')
     ap.add_argument('--despill-all', action='store_true', help='絵の全体で、緑がかった色の緑みを抑える（緑を使わない絵に、緑かぶりが残ったとき用）')
     ap.add_argument('--keep-cyan', action='store_true', help='水色・青緑を使う絵用。縁の水色を青く削らずに残す（--despill-all とは一緒に使わない）')
+    ap.add_argument('--keep-green', action='store_true', help='淡い緑・暗い緑（ミントグリーン、深緑）を使う絵用。縁の緑を、内側と同じ色みで残す（--despill-all とは一緒に使わない）')
     args = ap.parse_args()
 
     rgb = np.array(Image.open(args.input).convert('RGB'))
     if args.keep_cyan and args.despill_all:
         sys.exit('--keep-cyan と --despill-all は一緒に使えません（--despill-all は水色の緑みも下げて青くします）')
-    rgba = key_green(rgb, keep_cyan=args.keep_cyan)
+    if args.keep_green and args.despill_all:
+        sys.exit('--keep-green と --despill-all は一緒に使えません（--despill-all は絵の中の緑も灰色にします）')
+    rgba = key_green(rgb, keep_cyan=args.keep_cyan, keep_green=args.keep_green)
     if args.despill_all:
         rgba = despill_all(rgba)
     frames, dropped, bottoms = group_frames(rgba, args.cols, args.rows)
