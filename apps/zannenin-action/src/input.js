@@ -346,6 +346,8 @@ export const input = {
     this._latch.clear();
     const map = codeMap();
     const menu = this._ctx === 'menu';
+    // 「決定」をこのコマに押したか（Enter か、ポーズに割り当てたパッドのボタン）。チュートリアルの「これで はじめる」「修了式へ」に使う。
+    let cf = codes.has('Enter') || codes.has('NumpadEnter');
     for (const code of codes) {
       // メニューの間、いつでも効くキー（矢印・Enter・Esc）は、決まった意味だけにする。
       // 割り当てで別のメニューの動作を持たせてあっても、そちらは出さない（Enter を「戻る」に、↑ を「下」に割り当てても、メニューが動かなくならないように）。
@@ -400,8 +402,9 @@ export const input = {
       if (!held.size) this._padMute = false;
     } else {
       const pmap = padButtons();
-      for (const i of held) { const acts = pmap.get(i); if (acts) for (const a of acts) n[a] = true; }
+      for (const i of held) { const acts = pmap.get(i); if (acts) for (const a of acts) { n[a] = true; if (a === 'pause') cf = true; } }
     }
+    this.confirm = cf && !this._cfPrev; this._cfPrev = cf;
     this._padPrev = held;
     this.padHeld = [...held];
     this.now = n;

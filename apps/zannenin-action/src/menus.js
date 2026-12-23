@@ -20,6 +20,8 @@ import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, charById, co
 import { FEATS, featCount } from './feats.js';
 import { say, voiceOpt } from './voice.js';
 import { uiIdle } from './idle.js';
+import { tutorialParams } from './tutorial.js';
+import { tutorialFlag } from './tutorial-flag.js';
 
 export const GAME_TITLE = '残念院さんアクション';
 
@@ -98,6 +100,8 @@ export function createTitleScene(app) {
     const moveLabel = () => `移動：${touchOpt.moveName}`;
     const btnsLabel = () => `ボタン：${touchOpt.btnsName}`;
     const items = [
+      // 操作のおけいこ（チュートリアル）を、もう一度。操作の形を、動かしながら選び直せる。
+      { label: '操作のおけいこ', sub: 'チュートリアル', onPick: () => app.go('play', tutorialParams(app)) },
       { label: 'キーの割り当て', sub: 'キーボード', onPick: () => app.go('keys') },
       { label: 'パッドの割り当て', sub: 'ゲームパッド', onPick: () => app.go('pad') },
       ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.next(); it.label = mouseLabel(); } }] : []),
@@ -243,13 +247,17 @@ export function createSelectScene(app) {
           onPick: () => app.go('play', { level: stageLevel(s.id), from: 'story', stageId: s.id, onExit: () => app.go('select') }),
         };
       });
+      // 先頭に、操作のおけいこ（チュートリアル）。いつでも、もう一度遊べる。
+      items.unshift({ label: '操作のおけいこ', sub: tutorialFlag.how === 'clear' ? '修了　※ こちらが本編、という声もあります' : 'チュートリアル　世界一 ていねいに、操作を1つずつ', onPick: () => app.go('play', tutorialParams(app, { onExit: () => app.go('select') })) });
       items.push({ label: '修行場', sub: '技を好きなだけ試す', onPick: () => app.go('play', { level: trainingLevel(), from: 'training', onExit: () => app.go('select') }) });
       items.push({ label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop', { back: 'select' }) });
       items.push({ label: 'もどる', onPick: () => app.go('title') });
       // 話数が増えたので、画面に入る行数だけ見せて送る。開いたときは、まだ済んでいない最初の話に合わせる。
       menu = createMenu(app, items, { x: 90, y: 140, w: 720, lineH: 58, maxRows: 9, onCancel: () => app.go('title') });
       const firstOpen = STAGES.findIndex((s) => !save.data.cleared[s.id]);
-      if (firstOpen > 0) { menu.index = firstOpen; menu.scroll = Math.max(0, Math.min(items.length - menu.maxRows, firstOpen - 3)); }
+      // （先頭に「操作のおけいこ」が1行あるので、話の行は1つ下。まだ済んでいない話が無ければ、第一話に合わせる）
+      const at = Math.max(0, firstOpen) + 1;
+      menu.index = at; menu.scroll = Math.max(0, Math.min(items.length - menu.maxRows, at - 3));
       app.audio.bgm('title');
     },
     exit() {},

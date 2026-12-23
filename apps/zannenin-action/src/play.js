@@ -21,6 +21,9 @@ import { mouseOpt, MOUSE_CAPABLE, touchOpt } from './input.js';
 import { keyOpt } from './keys.js';
 import { say, voiceOpt } from './voice.js';
 import { uiIdle } from './idle.js';
+import { K, pair, MOUSE_DEF, MK } from './ctltext.js';
+import { createTutorial } from './tutorial.js';
+import { tutorialFlag } from './tutorial-flag.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
 const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
@@ -89,6 +92,9 @@ export function createPlayScene(app) {
     // 弾幕コメント（見ている人たちの声）
     w.say = (type, n = 3) => w.danmaku.emit(type, n);
     w.shout = (text, color) => w.danmaku.shout(text, color);
+    // チュートリアル（操作のおけいこ。src/tutorial.js）：ふだんの出来事のコメントは出さない。代わりに、チュートリアルが自分の文言を流す（danmaku.say）
+    w.tut = p.from === 'tutorial';
+    if (w.tut) { w.say = () => {}; w.shout = () => {}; w.introT = 0; }
 
     // ---- 地形との当たり ----
     // 固いタイルか。崩れる床は消えている間、門は開いている間だけ、すり抜ける。
@@ -218,6 +224,8 @@ export function createPlayScene(app) {
     // 受ける傷。難しさ・話の進み・話ごとの強さ・生き残り戦の波・自機の体力の上限から決める（balance.js）。
     // hazard：穴とトゲ（敵ではないしかけ）。
     w.dmgOf = (base, hazard = false) => hitDamage(base, { diff: w.diff, power: w.power, tough: w.tough, scale: hazard ? 1 : w.dmgScale, maxHp: w.player.maxHp, hazard });
+    // チュートリアル：受ける傷は、難しさによらず、ごく小さい（体力はすぐ戻る。やられない）
+    if (w.tut) w.dmgOf = () => Math.max(1, Math.round(w.player.maxHp * 0.05));
     w.hitPlayer = (rect, dmg, fromX) => {
       const p = w.player;
       if (p.dead || p.inv > 0) return false;
@@ -378,7 +386,7 @@ export function createPlayScene(app) {
     w.dmgScale = 1; // 敵から受ける傷の倍率（生き残り戦で、波が進むと上がる）
     // 残機：やられても、中間地点からやり直せる回数（難しさで決まる）。使い切ってやられると、ゲームオーバー。
     // 修行場と、エディタの試し遊びは、何度でもやり直せる。生き残り戦は、もともと1回やられたら終わり。
-    w.lives = (w.training || w.survival || p.from === 'editor') ? Infinity : w.diff.lives;
+    w.lives = (w.training || w.survival || w.tut || p.from === 'editor') ? Infinity : w.diff.lives;
     // つぎにやられたら、そこで終わりか（やられたときの音を変える）
     w.lastLife = () => !!w.survival || w.lives <= 0;
     w.player = createPlayer(w, start.x, start.y);
@@ -389,13 +397,16 @@ export function createPlayScene(app) {
     w.camY = Math.max(0, Math.min(level.h * T - VH, start.y - VH * 0.76));
     w.say('start', 6);
     say(w.player.char, 'start');
+    // チュートリアルの進行役。操作の形を切り替えたら、マウスの効き・カーソルもすぐ合わせる。
+    if (w.tut) w.tutorial = createTutorial(w, app, { first: !!p.first, onScheme: () => syncMouse(), onClear: () => tutorialFlag.mark('clear') });
     return w;
   }
 
   // ---- 1ステップの更新 ----
   function step(dt, input) {
     const w = world, p = w.player, fx = w.fx, level = w.level;
-    w.danmaku.update(dt, !p.dead && p.hp / p.maxHp < 0.3 ? 'low' : 'idle');
+    // チュートリアルでは、ふだんのコメントは流さず、チュートリアルが自分の文言を流す（tutorial-lines.js の CHAT）
+    w.danmaku.update(dt, w.tut ? null : (!p.dead && p.hp / p.maxHp < 0.3 ? 'low' : 'idle'));
     if (w.lvToast > 0) w.lvToast -= dt;
     if (w.cutin.active) { w.cutin.update(dt, input); fx.update(dt * 0.3); return; }
     if (w.hitstop > 0) {
@@ -577,6 +588,9 @@ export function createPlayScene(app) {
       if (Math.random() < 0.5) fx.mote(p.x + (Math.random() - 0.5) * 300, p.y - Math.random() * 260);
       if (w.clearT > 2.6 && !w.done) { w.done = true; finish(); return; }
     }
+
+    // チュートリアル：段取りを進める（的やしかけの判定は、このコマの動きが済んでから）
+    if (w.tutorial) w.tutorial.update(dt, input);
 
     fx.dimTarget = (p.state === 'special' && p.spec !== 'tea') ? 0.5 : 0;
     fx.update(dt);
@@ -871,6 +885,7 @@ export function createPlayScene(app) {
       }
     }
     for (const s of w.seals) drawSeal(g, s.x, s.y + Math.sin(s.t * 2.4) * 6, 24, s.t, s.got);
+    if (w.tutorial) w.tutorial.drawWorld(g);
     for (const e of w.enemies) e.draw(g);
     p.draw(g);
     if (SHOW_BOXES || window.__boxes) drawBoxes(g, w);
@@ -975,6 +990,7 @@ export function createPlayScene(app) {
         g.restore();
       }
     }
+    if (w.tutorial) w.tutorial.drawWorldFront(g);
     fx.drawWorld(g);
     g.restore();
     drawAmbient(g, level.theme, w.time, w.camX * Z, w.camY, true);
@@ -987,6 +1003,7 @@ export function createPlayScene(app) {
     g.restore();
     drawHud(g);
     fx.drawScreen(g, W, H);
+    if (w.tutorial && !w.paused) w.tutorial.drawScreen(g);
     w.cutin.draw(g);
     if (w.over) drawOver(g, w);
     if (w.player.dead && !w.cleared) {
@@ -1139,7 +1156,8 @@ export function createPlayScene(app) {
     }
     g.strokeStyle = '#d4a72c'; g.lineWidth = 4; g.beginPath(); g.arc(62, 62, 44, 0, Math.PI * 2); g.stroke();
     // 体力
-    const hw = 300 + Math.min(200, (p.maxHp - 100) * 1.2);
+    // チュートリアルでは、右に手引きの札を出すので、棒の長さを決めておく
+    const hw = w.tut ? 300 : 300 + Math.min(200, (p.maxHp - 100) * 1.2);
     g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(112, 30, hw + 8, 30);
     g.fillStyle = '#3a1418'; g.fillRect(116, 34, hw, 22);
     const hk = Math.max(0, p.hp / p.maxHp);
@@ -1154,7 +1172,8 @@ export function createPlayScene(app) {
       g.fillStyle = k >= 1 ? (Math.floor(w.time * 6) % 2 ? '#bfe9ff' : '#6fb7ff') : '#3d6fa8'; g.fillRect(x, 66, 76 * k, 12);
       g.strokeStyle = k >= 1 ? '#fff' : '#5a6a80'; g.lineWidth = 1.5; g.strokeRect(x - 2, 64, 80, 16);
     }
-    if (p.gauge >= GAUGE_MAX) { g.font = `400 20px ${POP}`; g.textAlign = 'left'; outlined(g, '奥義 発動可', 374, 80, Math.floor(w.time * 4) % 2 ? '#ffd84a' : '#fff', 4); }
+    // （チュートリアルでは、右に手引きの札があるので、ゲージの下に出す）
+    if (p.gauge >= GAUGE_MAX) { g.font = `400 20px ${POP}`; g.textAlign = 'left'; outlined(g, '奥義 発動可', w.tut ? 128 : 374, w.tut ? 124 : 80, Math.floor(w.time * 4) % 2 ? '#ffd84a' : '#fff', 4); }
     // レベル
     g.fillStyle = '#151217'; g.beginPath(); g.arc(98, 98, 17, 0, Math.PI * 2); g.fill();
     g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
@@ -1189,9 +1208,10 @@ export function createPlayScene(app) {
       const tw = g.measureText(label).width;
       if (its && frame != null) drawFrame(g, 'items', frame, W - 24 - tw - px * 0.7, y + 4, (px * 1.05) / its.bbox[frame].h);
     };
-    stat(48, ITEM_FRAME.coin, String(save.data.coins), '#ffd84a', 30);
-    if (p.ammo > 0) stat(82, ITEM_FRAME.tarako, `×${p.ammo}`, '#ff8fb0', 24);
-    const tt = Math.floor(w.time); stat(p.ammo > 0 ? 110 : 78, null, `${Math.floor(tt / 60)}:${String(tt % 60).padStart(2, '0')}`, '#fff3c4', 19);
+    // （チュートリアルでは出さない。そこに手引きの札が出る）
+    if (!w.tut) stat(48, ITEM_FRAME.coin, String(save.data.coins), '#ffd84a', 30);
+    if (!w.tut && p.ammo > 0) stat(82, ITEM_FRAME.tarako, `×${p.ammo}`, '#ff8fb0', 24);
+    const tt = Math.floor(w.time); if (!w.tut) stat(p.ammo > 0 ? 110 : 78, null, `${Math.floor(tt / 60)}:${String(tt % 60).padStart(2, '0')}`, '#fff3c4', 19);
     // 金の印（この話で持っている数）
     w.seals.forEach((s, i) => drawSealPip(g, W - 34 - (w.seals.length - 1 - i) * 26, (p.ammo > 0 ? 110 : 78) + 22, 9, s.got));
     // レベルが上がった知らせ
@@ -1283,6 +1303,9 @@ export function createPlayScene(app) {
   function setPaused(v) {
     world.paused = v;
     syncMouse();
+    // チュートリアル：ポーズの間は、手引きの札を隠す。開いて閉じたら、「ひとやすみ」の段が済む。
+    const tut = world.tutorial;
+    if (tut) { tut.setPaused(v); if (!v) world.pausedOnce = true; }
     if (v) {
       const mouseLabel = () => `操作：${mouseOpt.label}`;
       const items = [
@@ -1291,7 +1314,9 @@ export function createPlayScene(app) {
         { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
         { label: `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { voiceOpt.on = !voiceOpt.on; if (!voiceOpt.on) app.audio.stopVoice(); it.label = `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`; } },
         { label: '最初からやり直す', onPick: () => app.go('play', params) },
-        { label: params.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => exitToCaller() },
+        // チュートリアル：はじめての回は「スキップ」（済みの目印を立てて先へ）、もう一度遊んでいる回は「やめる」
+        tut ? { label: params.first ? 'スキップして はじめる' : 'やめる', onPick: () => leaveTutorial(params.first ? 'skip' : 'quit') }
+          : { label: params.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => exitToCaller() },
       ];
       pauseMenu = createMenu(app, items, { x: W / 2 - 200, y: items.length > 4 ? 214 : 240, w: 400, onCancel: () => setPaused(false) });
       app.audio.sfx('ui_ok');
@@ -1300,6 +1325,14 @@ export function createPlayScene(app) {
   function exitToCaller() {
     save.store();
     if (params.onExit) params.onExit(); else app.go('title');
+  }
+  // チュートリアルを出る。how：'clear'（最後までやった）／'skip'（とばした）／'quit'（もう一度遊んでいて、やめた）
+  // 済みの目印は、次の画面へ進む前に立てる（立てずに進むと、またここへ回される）。
+  // 'quit' は、済ませた人がもう一度遊んでいるときだけ通る道で、目印は変えない。万一まだ立っていなければ、とばした扱いで立てる（出られなくならないように）。
+  function leaveTutorial(how) {
+    if (how === 'clear' || how === 'skip') tutorialFlag.mark(how);
+    else if (!tutorialFlag.done) tutorialFlag.mark('skip');
+    exitToCaller();
   }
 
   return {
@@ -1311,10 +1344,17 @@ export function createPlayScene(app) {
       app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
-    exit() { save.store(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
+    exit() { save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
     update(dt) {
       const input = app.input;
       if (!world) return;
+      if (world.tutorial) {
+        const tut = world.tutorial;
+        // 札の「スキップ」「修了式へ」など：ここで画面を出る
+        if (tut.leave) { const how = tut.leave; tut.leave = null; leaveTutorial(how); return; }
+        // Enter（かパッドのポーズのボタン）は、「これで はじめる」「修了式へ」が出ている間、その決定に使う（ポーズより先）
+        if (input.confirm && tut.confirm()) return;
+      }
       if (world.paused) { if (pauseMenu) pauseMenu.update(input); return; }
       // ゲームオーバーの演出中：ゆっくり進める。ポーズは受けない。終わったら、ゲームオーバーの画面へ。
       if (world.over) {
@@ -1334,13 +1374,7 @@ export function createPlayScene(app) {
 // 操作説明（ポーズ画面とタイトルで使う）。キーは「キーの形」で見せる。(x, y) は1行目の左端・行の中央。
 // タッチ端末では、キーの代わりに画面のボタンの字（丸い形）で見せる。
 const TOUCH_UI = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-// 案内に出すキーの名前（今の割り当ての、いちばん前の枠。src/keys.js）
-const K = (a) => keyOpt.first(a);
-// 2つの向きを並べる（矢印どうしなら詰めて「←→」、それ以外は空けて「A D」）
-const pair = (a, b) => (/^[←→↑↓]$/.test(a) && /^[←→↑↓]$/.test(b) ? a + b : `${a} ${b}`);
-// マウス操作のとき：はじめの割り当てのままなら、WASD まわり（左手）のキーを案内する。変えてあれば、割り当てたキー。
-const MOUSE_DEF = { left: 'A', right: 'D', up: 'W', down: 'S', jump: 'Space', dash: 'Shift', special: 'E', ultimate: 'Q', pause: 'Esc' };
-const MK = (a) => (keyOpt.isDefault(a) && MOUSE_DEF[a] ? MOUSE_DEF[a] : K(a));
+// 案内に出すキーの名前（K・pair・MOUSE_DEF・MK）は、src/ctltext.js（チュートリアルの手引きと共通）。
 const SIGN_ACT = { Shift: 'dash', Z: 'jump', X: 'attack', C: 'shot', V: 'special', B: 'ultimate' };
 // 物語ステージの立て札に書いたキー名を、画面のボタンの字に読み替える（自作ステージの文は変えない）。
 // ボタンを減らした配置（4つ・3つ）では、弾・奥義の出し方が違う。3つでは、ダッシュの出し方も違う。

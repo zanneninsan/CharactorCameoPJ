@@ -16,6 +16,8 @@ import { decodeShare } from './userlevels.js';
 import { loadFonts, DISP } from './fonts.js';
 import { initUpdate, bootCheck, gameStarted } from './update.js';
 import { uiIdle } from './idle.js';
+import { tutorialDue } from './tutorial-flag.js';
+import { tutorialParams } from './tutorial.js';
 
 const canvas = document.getElementById('game');
 const ui = document.getElementById('ui');
@@ -31,6 +33,13 @@ const app = {
     return { x: ((evt.clientX - r.left) / r.width) * W, y: ((evt.clientY - r.top) / r.height) * H };
   },
   go(name, params = {}) {
+    // チュートリアル（操作のおけいこ）をまだ済ませていない人は、題名の画面から先へ進む前に、そちらへ回す。
+    // 終わる（か、とばす）と済みの目印が立ち、進もうとしていた先へ行く。入口をここ1か所にして、抜け道を作らない。
+    if (this.scenes.play && tutorialDue(name, params)) {
+      const dest = name, destParams = params;
+      params = tutorialParams(this, { first: true, onExit: () => this.go(dest, destParams) });
+      name = 'play';
+    }
     const next = this.scenes[name];
     if (!next) { console.warn('画面がありません:', name); return; }
     if (this.scene && this.scene.exit) { try { this.scene.exit(); } catch (e) { console.error(e); } }
