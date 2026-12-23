@@ -51,7 +51,7 @@ export function heading(g, text, sub) {
 const VOLS = [['大', 1], ['中', 0.6], ['小', 0.3], ['なし', 0]];
 
 export function createTitleScene(app) {
-  let menu = null, t = 0, comp = null, goal = String();
+  let menu = null, t = 0, comp = null, goal = String(), live = false;   // live：この場面が出ている間だけ true（待っている入力の窓を、出たあとに開かないため）
   function volLabel() { const v = app.audio.getVolume('master'); const hit = VOLS.reduce((a, b) => (Math.abs(b[1] - v) < Math.abs(a[1] - v) ? b : a)); return `音量：${hit[0]}`; }
   const DIFF_NOTE = { easy: '傷が浅い・残機4', normal: '残機2', hard: '敵が強い・残機2', lunatic: '増援つき・残機1' };
   const diffLabel = () => `難しさ：${save.diff().name}`;
@@ -120,7 +120,7 @@ export function createTitleScene(app) {
   // 閉じたあと、押したままになったキーを忘れさせる）。待っている間に画面が変わっていたら、開かない。
   function buildPort(msg = '', at = 0) {
     const back = () => { buildSettings(); menu.index = menu.items.findIndex((i) => i.label === '記録の引っこし'); };
-    const ask = (text, value) => { const mine = menu; return askText(text, value, () => menu === mine); };
+    const ask = (text, value) => { const mine = menu; return askText(text, value, () => live && menu === mine); };
     // 記録が入れかわったあと：題名の札を数え直す。使うキャラの絵がまだ無いとき（そのキャラを使ったことのない
     // ブラウザへ移したとき）は、読み終わるまでこの画面から出さない。絵が無いまま話を始めると、その話のあいだ
     // 残念院さんに固定されるため（currentChar は、絵がそろっていないキャラを残念院さんとして扱う）。
@@ -144,7 +144,7 @@ export function createTitleScene(app) {
       { label: '記録を読み込む', sub: '貼り付ける', onPick: async (it) => {
         const mine = menu;
         const text = await ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '');
-        if (menu !== mine) return;
+        if (!live || menu !== mine) return;
         if (text == null || !text.trim()) { it.sub = 'やめた'; return; }
         if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = '読み込めなかった'; app.audio.sfx('ui_cancel'); }
       } },
@@ -173,8 +173,8 @@ export function createTitleScene(app) {
   }
   return {
     // p.open === 'controls'：キーの割り当ての画面から戻ったとき。操作の設定を開いた形で始める
-    enter(p) { t = 0; build(); if (p && p.open === 'controls') buildControls(p.at || 'キーの割り当て'); comp = completion(); goal = nextGoal(); app.audio.bgm('title'); },
-    exit() {},
+    enter(p) { live = true; t = 0; build(); if (p && p.open === 'controls') buildControls(p.at || 'キーの割り当て'); comp = completion(); goal = nextGoal(); app.audio.bgm('title'); },
+    exit() { live = false; },
     update(dt) { t += dt; menu.update(app.input); },
     draw(g) {
       g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
@@ -474,7 +474,7 @@ export function createCharsScene(app) {
 function menuFit(c) { return Math.sqrt(BASE_STAND_H / c.standH); }
 
 export function createUserLevelsScene(app) {
-  let menu = null, note = '';
+  let menu = null, note = '', live = false;   // live：この場面が出ている間だけ true
   function build() {
     const list = listUserLevels();
     const items = list.map((lv) => ({
@@ -487,8 +487,10 @@ export function createUserLevelsScene(app) {
     }));
     items.push({ label: '共有コードを貼ってあそぶ', onPick: async () => {
       const mine = menu;
-      const code = await askText('共有コード、または共有URLを貼ってください', '', () => menu === mine);
-      if (!code || menu !== mine) return;
+      // 指を離す前に「戻る」で題名へ出たら、窓を開かない（exit では menu が変わらないので、live も見る）
+      const here = () => live && menu === mine;
+      const code = await askText('共有コード、または共有URLを貼ってください', '', here);
+      if (!code || !here()) return;
       try {
         const m = /lv=([^&\s]+)/.exec(code);
         const level = await decodeShare(decodeURIComponent(m ? m[1] : code.trim()));
@@ -501,8 +503,8 @@ export function createUserLevelsScene(app) {
     if (!list.length) note = 'まだ保存したステージがありません。「ステージをつくる」から作れます。';
   }
   return {
-    enter() { note = ''; build(); app.audio.bgm('title'); },
-    exit() {},
+    enter() { live = true; note = ''; build(); app.audio.bgm('title'); },
+    exit() { live = false; },
     update() { menu.update(app.input); },
     draw(g) {
       backdrop(g);
