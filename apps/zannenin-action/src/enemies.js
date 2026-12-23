@@ -94,6 +94,8 @@ export function createEnemy(world, type, x, y) {
       return false;
     }
     if ((e.guard || (e.guardFront && adir === -e.facing)) && !spec.heavy) {
+      // 勝手に当たり続ける小さな当たり（specials.js の chip）は、音も字も出さずに防がれる
+      if (spec.chip) return false;
       audio.sfx('guard'); fx.spark(cx, cy, '#cfe6ff', 6, 300); fx.text(cx, cy - 40, e.onGuard ? 'ガード' : 'かたい！', { size: 18, color: '#cfe6ff' });
       if (e.onGuard) e.onGuard(spec);
       return false;

@@ -16,7 +16,7 @@ import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { drawControls } from './play.js';
 import { mouseOpt, MOUSE_CAPABLE, touchOpt, TOUCH_CAPABLE } from './input.js';
 import { playerScale, idleFrame } from './player.js';
-import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, charById, colorsOf, colorOpen, colorOf, setColor } from './characters.js';
+import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor } from './characters.js';
 import { FEATS, featCount } from './feats.js';
 import { say, voiceOpt } from './voice.js';
 import { uiIdle } from './idle.js';
@@ -331,7 +331,8 @@ export function createShopScene(app) {
       g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; g.textAlign = 'left'; tracking(g, 3);
       g.fillText(it && it.sk ? skillName(currentChar(assets), it.sk) : '', 794, 176); tracking(g, 0);
       g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`;
-      g.fillText(it && it.sk ? it.sk.desc : '', 794, 214);
+      // 技の説明（キャラごとに中身が違う技は、そのキャラの説明。\n で2行）
+      (it && it.sk ? skillDesc(currentChar(assets), it.sk) : '').split('\n').forEach((ln, i) => g.fillText(ln, 794, 214 + i * 27));
       g.fillStyle = '#9dffb0'; g.fillText(note, 794, 300);
       const C = currentChar(assets);
       drawFrame(g, `${C.skey}p-special`, 6, 1000, 690, playerScale('p-special', C) * 1.9 * menuFit(C));

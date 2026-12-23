@@ -186,8 +186,9 @@ export function createPlayScene(app) {
         if (set) set.add(e);
         if (e.takeHit(spec, spec.dir || 1)) {
           n += 1;
-          w.combo += 1; w.comboT = 2.4; w.maxCombo = Math.max(w.maxCombo, w.combo);
-          for (const [c, word] of w.player.char.fx.comboWords) if (w.combo === c) { fx.text(w.player.x, w.player.y - 230 * w.player.k, word + '！', { size: 40, color: '#ffd84a', life: 1.0 }); app.audio.sfx('levelup', { vol: 0.5 }); say(w.player.char, `combo${c}`); w.say(c >= 20 ? 'combobig' : 'combo', c >= 20 ? 7 : 4); break; }
+          // noCombo：その場に残って当たり続ける技（舞台）は、連撃に数えない
+          if (!spec.noCombo) { w.combo += 1; w.comboT = 2.4; w.maxCombo = Math.max(w.maxCombo, w.combo); }
+          if (!spec.noCombo) for (const [c, word] of w.player.char.fx.comboWords) if (w.combo === c) { fx.text(w.player.x, w.player.y - 230 * w.player.k, word + '！', { size: 40, color: '#ffd84a', life: 1.0 }); app.audio.sfx('levelup', { vol: 0.5 }); say(w.player.char, `combo${c}`); w.say(c >= 20 ? 'combobig' : 'combo', c >= 20 ? 7 : 4); break; }
           if (!spec.special) w.player.addGauge(5);
         }
       }
@@ -207,7 +208,8 @@ export function createPlayScene(app) {
           w.spawnItem(['ramen', 'drink', 'tarako', 'kiku'][Math.floor(Math.random() * 4)], pr.x, pr.y - 40, 0, -520);
         }
       }
-      if (n > 0) { w.hitstop = Math.max(w.hitstop, spec.ultimate ? 0.25 : spec.heavy ? 0.085 : 0.045); fx.shake(spec.heavy ? 7 : 3, 0.12); if (spec.heavy) fx.punch = Math.max(fx.punch, spec.ultimate ? 0.1 : 0.045); }
+      // quiet：しばらく続く効果の当たり（おともの弾・降る結晶・舞台）は、画面を止めない・揺らさない
+      if (n > 0 && !spec.quiet) { w.hitstop = Math.max(w.hitstop, spec.ultimate ? 0.25 : spec.heavy ? 0.085 : 0.045); fx.shake(spec.heavy ? 7 : 3, 0.12); if (spec.heavy) fx.punch = Math.max(fx.punch, spec.ultimate ? 0.1 : 0.045); }
       return n;
     };
     w.hitShots = (rect) => {
@@ -232,27 +234,30 @@ export function createPlayScene(app) {
       const ph = p.crouch ? p.crouchH : p.h; // しゃがんでいる間は、受ける範囲が低い
       if (rect.x < p.x + p.w / 2 && rect.x + rect.w > p.x - p.w / 2 && rect.y < p.y && rect.y + rect.h > p.y - ph) {
         const d = w.dmgOf(dmg);
-        if (p.damage(d, fromX)) { w.dmgTaken += d; return true; }
+        if (p.damage(d, fromX)) { w.dmgTaken += p.lastDmg; return true; }
       }
       return false;
     };
     // aim：ねらい（{ y: -1 上 / 1 下, diag: ななめか }）。無ければ真横。
-    w.firePlayerShot = (kind, x, y, dir, aim) => {
+    // boost：弾の強化（specials.js の「まじかるチャージ」）。{ dmg 威力の倍率, r 大きさの倍率, pierce 貫く数の足し算 }。弾1が3方向、弾2が5方向になる。
+    w.firePlayerShot = (kind, x, y, dir, aim, boost) => {
       // 進む向きの角度（右向きを基準に、上がマイナス）。左向きは最後に横だけ裏返す。
       const base = !aim ? 0 : aim.y * (aim.diag ? Math.PI / 4 : Math.PI / 2);
       // 弾の威力・速さ・大きさはキャラごと（characters.js の stats）
-      const st = w.player.stats[kind === 'tarako' ? 'tarako' : 'nen'];
+      const st0 = w.player.stats[kind === 'tarako' ? 'tarako' : 'nen'];
+      const st = boost ? { ...st0, dmg: st0.dmg * boost.dmg, r: st0.r * boost.r, pierce: st0.pierce + boost.pierce } : st0;
+      const big = !!boost;
       if (kind === 'tarako') {
-        for (const a of [-0.13, 0, 0.13]) w.shots.push({ kind, x, y, vx: dir * st.speed * Math.cos(base + a), vy: st.speed * Math.sin(base + a), dmg: st.dmg, pierce: st.pierce, life: st.life, r: st.r, dir, set: new Set(), rot: 0 });
+        for (const a of (boost ? [-0.26, -0.13, 0, 0.13, 0.26] : [-0.13, 0, 0.13])) w.shots.push({ kind, x, y, vx: dir * st.speed * Math.cos(base + a), vy: st.speed * Math.sin(base + a), dmg: st.dmg, pierce: st.pierce, life: st.life, r: st.r, dir, set: new Set(), rot: 0, big });
         fx.spark(x, y, w.player.char.fx.shot2Color, 6, 260);
       } else {
-        w.shots.push({ kind, x, y, vx: dir * st.speed * Math.cos(base), vy: st.speed * Math.sin(base), dmg: st.dmg, pierce: st.pierce, life: st.life, r: st.r, dir, set: new Set(), rot: 0 });
+        for (const a of (boost ? [-0.15, 0, 0.15] : [0])) w.shots.push({ kind, x, y, vx: dir * st.speed * Math.cos(base + a), vy: st.speed * Math.sin(base + a), dmg: st.dmg, pierce: st.pierce, life: st.life, r: st.r, dir, set: new Set(), rot: 0, big });
         fx.ring(x, y, { r1: 44, life: 0.15, width: 5, ...(w.player.char.color ? { color: w.player.char.color } : {}) });
       }
     };
     w.fireEnemyShot = (o) => { w.eshots.push({ life: 4, t: 0, ...o }); };
     // とげを立てた敵を、じかにたたいたときの痛み
-    w.prick = (dmg, fromX) => { const d = w.dmgOf(dmg); if (w.player.damage(d, fromX)) w.dmgTaken += d; };
+    w.prick = (dmg, fromX) => { const d = w.dmgOf(dmg); if (w.player.damage(d, fromX)) w.dmgTaken += w.player.lastDmg; };
     w.spawnEnemy = (type, x, y) => { const e = createEnemy(w, type, x, y); if (e) { w.enemies.push(e); if (e.isBoss) { w.bosses.push(e); w.bossCount += 1; if (!w.boss) w.boss = e; } } return e; };
     w.spawnItem = (type, x, y, vx = 0, vy = 0, placed = false) => { w.items.push({ type, x, y, vx, vy, placed, t: Math.random() * 6, age: 0 }); };
     w.comboBreak = () => { w.combo = 0; w.comboT = 0; };
@@ -440,7 +445,7 @@ export function createPlayScene(app) {
     // 落下
     if (p.y > level.h * T + 160 && !p.dead) {
       const fd = w.dmgOf(20, true); // 穴に落ちた傷
-      p.inv = 0; p.damage(fd, null); w.dmgTaken += fd;
+      p.inv = 0; if (p.damage(fd, null)) w.dmgTaken += p.lastDmg;
       if (!p.dead) { const s = w.safeSpot(w.lastSafe.x, w.lastSafe.y); w.lastSafe = s; p.x = s.x; p.y = s.y; p.vx = 0; p.vy = 0; p.inv = 1.5; }
     }
     if (p.onGround && !p.dead) { w.safeT -= dt; if (w.safeT <= 0 && !w.onOneWay(p) && tileAt(level, Math.floor(p.x / T), Math.floor((p.y + 2) / T)) !== 'C') { w.safeT = 0.4; w.lastSafe = { x: p.x, y: p.y }; } }
@@ -448,7 +453,7 @@ export function createPlayScene(app) {
     if (!p.dead && p.inv <= 0) {
       const tx = Math.floor(p.x / T), ty = Math.floor((p.y - 4) / T);
       const sd = w.dmgOf(12, true); // トゲの傷
-      if (tileAt(level, tx, ty) === '^' && (p.y - ty * T) > 24) { if (p.damage(sd, p.x - p.facing * 10)) { w.dmgTaken += sd; p.vy = -620; } }
+      if (tileAt(level, tx, ty) === '^' && (p.y - ty * T) > 24) { if (p.damage(sd, p.x - p.facing * 10)) { w.dmgTaken += p.lastDmg; p.vy = -620; } }
     }
     // やられたら、残機を1つ使って中間地点から。残機が無ければ、ゲームオーバー。
     if (w.lifeFlash > 0) w.lifeFlash -= dt;
@@ -464,7 +469,10 @@ export function createPlayScene(app) {
 
     // 敵と敵の弾は、難しさで速くなる（ルナティック）。時間の進みごと速めるので、動きも攻めの間隔も詰まる。
     const edt = dt * (w.diff.speed || 1);
-    for (const e of w.enemies) e.update(edt);
+    // 鈍っている敵（満足波を浴びた・舞台の中にいる）は、時間の進みが遅い。ボスは、鈍り方が浅い。
+    for (const e of w.enemies) {
+      if (e.slowT > 0) { e.slowT -= dt; e.update(edt * (e.isBoss ? 0.65 : 0.4)); } else e.update(edt);
+    }
     w.enemies = w.enemies.filter((e) => !e.remove);
     // ボスは複数置ける（自作ステージでは2種を1体ずつ）。全員いなくなって初めて「ボスを倒した」とする。
     // w.boss は画面に出す相手：目を覚まして生きているボス → まだ生きているボス → 倒れる途中のボス、の順に選ぶ。
@@ -886,12 +894,14 @@ export function createPlayScene(app) {
     }
     for (const s of w.seals) drawSeal(g, s.x, s.y + Math.sin(s.t * 2.4) * 6, 24, s.t, s.got);
     if (w.tutorial) w.tutorial.drawWorld(g);
+    if (p.drawBack) p.drawBack(g);
     for (const e of w.enemies) e.draw(g);
     p.draw(g);
     if (SHOW_BOXES || window.__boxes) drawBoxes(g, w);
     // 弾
     for (const s of w.shots) {
       g.save(); g.translate(s.x, s.y);
+      if (s.big) g.scale(1.3, 1.3); // 強化された弾は、大きい
       // 弾の見た目はキャラごと
       const skin = s.kind === 'tarako' ? p.char.fx.shot2 : p.char.fx.shot1;
       if (skin === 'note' || skin === 'chord') {
@@ -991,6 +1001,7 @@ export function createPlayScene(app) {
       }
     }
     if (w.tutorial) w.tutorial.drawWorldFront(g);
+    if (p.drawFront) p.drawFront(g);
     fx.drawWorld(g);
     g.restore();
     drawAmbient(g, level.theme, w.time, w.camX * Z, w.camY, true);
@@ -1180,6 +1191,21 @@ export function createPlayScene(app) {
     g.fillStyle = '#ffd84a'; g.font = `900 ${save.data.lv >= 10 ? 14 : 17}px ${NUM}`; g.textAlign = 'center'; g.fillText(save.data.lv, 98, 104);
     g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(118, 86, 200, 7);
     g.fillStyle = '#9dffb0'; g.fillRect(118, 86, 200 * Math.min(1, save.data.exp / save.expNext()), 7);
+    // しばらく続く効果（必殺技のあとに付く。specials.js）の名前と残り時間。残りが少なくなると点滅する。
+    if (p.sp) {
+      const bl = p.sp.list();
+      const by = w.tut ? 134 : 118;
+      bl.forEach((b, i) => {
+        const bx = 116 + i * 172, bw = 164, k = Math.max(0, Math.min(1, b.t / b.max));
+        if (b.t < 3 && Math.floor(b.t * 6) % 2) g.globalAlpha = 0.55;
+        g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(bx, by, bw, 24);
+        g.fillStyle = b.color; g.globalAlpha *= 0.42; g.fillRect(bx + 2, by + 2, (bw - 4) * k, 20); g.globalAlpha /= 0.42;
+        g.strokeStyle = b.color; g.lineWidth = 1.5; g.strokeRect(bx, by, bw, 24);
+        g.textAlign = 'left'; g.font = `800 13px ${BODY}`; outlined(g, b.name, bx + 7, by + 17, '#fff', 3);
+        g.textAlign = 'right'; g.font = `900 14px ${NUM}`; outlined(g, String(Math.ceil(b.t)), bx + bw - 6, by + 18, '#fff', 3);
+        g.globalAlpha = 1;
+      });
+    }
     // 残機（やられても、中間地点からやり直せる回数）。小さな顔を並べる。減った直後は、減ったぶんを点滅させる。
     if (Number.isFinite(w.lives)) {
       const n = w.lives, lost = w.lifeFlash > 0 ? 1 : 0;
