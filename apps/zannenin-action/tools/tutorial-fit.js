@@ -48,7 +48,7 @@ const raf = () => new Promise((ok) => { let done = false; const f = () => { if (
 // 全部の段を順に開いて確かめる。schemes：確かめるボタンの数（タッチのとき）。終わったら、最初の段へ戻す。
 window.tutFit = async function tutFit() {
   const tut = window.__app.scene.world.tutorial, out = [];
-  const ids = ['pick', 'stand', 'move', 'jump', 'crouch', 'dash', 'attack', 'air', 'dup', 'akick', 'shot', 'aim', 'stand2', 'special', 'ultimate', 'pause', 'free'];
+  const ids = ['pick', 'stand', 'move', 'jump', 'crouch', 'dash', 'attack', 'air', 'dup', 'akick', 'sweep', 'slide', 'shot', 'aim', 'stand2', 'special', 'ultimate', 'pause', 'free'];
   for (const id of ids) {
     tut.goto(id);
     await raf();
