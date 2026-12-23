@@ -126,7 +126,7 @@ function needOf(id, c) {
   const shot = c.few ? 'attack' : 'shot';
   return {
     stand: '', move: 'move', jump: 'jump', crouch: 'move', dash: c.compact ? 'move' : 'dash', attack: 'attack', air: 'jump attack', dup: 'move attack',
-    akick: 'jump move attack', shot, aim: `move ${shot}`, special: 'special', ultimate: c.few ? 'special' : 'ultimate', pause: 'pause',
+    akick: 'jump move attack', sweep: 'move attack', slide: c.compact ? 'move attack' : 'dash attack', shot, aim: `move ${shot}`, special: 'special', ultimate: c.few ? 'special' : 'ultimate', pause: 'pause',
   }[id] || '';
 }
 
@@ -469,6 +469,27 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
         addTarget({ x: xs[st.s.k % 2], up: 56, label: '蹴', accept: byMove(['akick'], '空中で ななめ下＋攻撃'), onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
       },
     },
+    // 足払い・すべりこみ蹴り（2026-12-23 追加。移動の入力と組み合わせる攻撃）
+    {
+      id: 'sweep', title: '足払い', need: 2,
+      text: (c) => `しゃがんだまま（${c.down}） ${c.attack} で、足払い。前と後ろの足もとを、まとめて払います。低い的を、2つ 割りましょう。`,
+      hint: () => '背の低い相手や、足もとの相手に 届きます。',
+      setup() { st.s.k = 0; this.next(); },
+      next() {
+        const xs = [p.x < CX ? CX + 240 : CX - 240, p.x < CX ? CX - 240 : CX + 240];
+        addTarget({ x: xs[st.s.k % 2], up: 44, label: '払', accept: byMove(['csweep'], 'しゃがんで 攻撃で'), onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
+      },
+    },
+    {
+      id: 'slide', title: 'すべりこみ蹴り', need: 2,
+      text: (c) => `${c.dash} のダッシュ中に ${c.attack} で、すべりこみ蹴り。低い姿勢のまま、一気に間合いを詰めます。はなれた的を、2つ 割りましょう。`,
+      hint: () => 'ダッシュしたら、すぐに攻撃。的から 少し はなれて 始めましょう。',
+      setup() { st.s.k = 0; this.next(); },
+      next() {
+        const xs = [p.x < CX ? CX + 320 : CX - 320, p.x < CX ? CX - 320 : CX + 320];
+        addTarget({ x: xs[st.s.k % 2], up: 50, label: '滑', accept: byMove(['dslide'], 'ダッシュ中に 攻撃で'), onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
+      },
+    },
     {
       id: 'shot', title: '弾を撃つ', need: 3,
       text: (c) => `${c.shot} で、遠くへ弾を撃ちます。はなれた的を、3つ 割りましょう。`,
@@ -648,7 +669,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
         <p class="tg-to"><b>あなた</b> 殿<span>操作：${esc(schemeName())}</span></p>
         <p class="tg-body">あなたは、「立つ」に始まる 全${COUNTED}課を、<br><b>世界一 ていねいに</b> 修められました。<br>よって ここに、これを 証します。</p>
         <dl class="tg-stats">${rows.map(([k, v, n]) => `<div><dt>${k}</dt><dd>${esc(v)}<small>${n}</small></dd></div>`).join('')}</dl>
-        <div class="tg-seals">${SEALS.map((c, i) => `<i style="animation-delay:${(0.5 + i * 0.09).toFixed(2)}s">${c}</i>${i === 7 ? '<b class="tg-brk"></b>' : ''}`).join('')}</div>
+        <div class="tg-seals">${SEALS.map((c, i) => `<i style="animation-delay:${(0.5 + i * 0.09).toFixed(2)}s">${c}</i>${i === 8 ? '<b class="tg-brk"></b>' : ''}`).join('')}</div>
         <p class="tg-sign"><span>満足教　教祖</span><i>満足</i></p>
         <p class="tg-note">※ この修了証に、効力は ありません。</p>
         <div class="tut-acts"><button type="button" tabindex="-1" data-act="go" class="go">${opt.first ? '本編へ すすむ' : '式を おえる'}${keyTag()}</button></div>

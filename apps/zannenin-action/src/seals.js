@@ -23,10 +23,13 @@ export function reachable(level) {
     }
   }
   const springs = [];
+  // 出張布教所（第一話）より先は、二段跳びを持っている（そこで必ず授かる）ので、上へ4マスまで届く
+  let stallX = Infinity;
   let start = null;
   for (const e of ents) {
     if (e.t === 'start') start = { x: e.x, y: e.y + 1 };
     else if (e.t === 'spring') springs.push({ x: e.x, y: e.y + 1 });
+    else if (e.t === 'stall') stallX = Math.min(stallX, e.x);
     else if (e.t === 'lift' || e.t === 'liftv') {
       const d = Math.max(-12, Math.min(12, parseInt(e.dist, 10) || 0));
       const dx = e.t === 'lift' ? d : 0, dy = e.t === 'liftv' ? -d : 0;
@@ -44,7 +47,7 @@ export function reachable(level) {
   seen.add(key(q[0][0], q[0][1]));
   while (q.length) {
     const [x, y] = q.pop();
-    const up = springs.some((sp) => Math.abs(sp.x - x) <= 1 && Math.abs(sp.y - y) <= 1) ? 7 : 2;
+    const up = springs.some((sp) => Math.abs(sp.x - x) <= 1 && Math.abs(sp.y - y) <= 1) ? 7 : (x >= stallX ? 4 : 2);
     for (let nx = Math.max(0, x - 5); nx <= Math.min(w - 1, x + 5); nx += 1) {
       for (let ny = Math.max(0, y - up); ny < h; ny += 1) {
         const k = key(nx, ny);

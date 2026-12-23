@@ -74,6 +74,9 @@ export const ENT_DEFS = {
   boss4: { name: 'ボス：大あんこう', group: 'enemy', w: 5, h: 4, unique: true, color: '#3a2f6a', sheet: 'boss-angler', frame: 0 },
   // スペシャルステージのライバル（ゲスト）。hidden：エディタの一覧と図鑑には出さない（絵を、その場面に入るときにだけ読み込むため）。
   boss5: { name: 'ゲスト：エリセ・ヴーガ', group: 'enemy', w: 1, h: 3, unique: true, hidden: true, color: '#6ff0ea', sheet: 'erise/p-move', frame: 0 },
+  // 第一話のおけいこ用のしかけ（hidden：エディタの一覧には出さない。play.js の「出張布教所」「墨の関所」）
+  stall: { name: '出張布教所（二段跳びを授かる）', group: 'gimmick', w: 1, h: 2, hidden: true, color: '#d4a72c' },
+  inkpost: { name: '墨の関所（墨を3つ消すと門が開く）', group: 'gimmick', w: 2, h: 1, hidden: true, color: '#b0486a', sheet: 'e-turret', frame: 2 },
   coin: { name: '金貨', group: 'item', w: 1, h: 1, color: '#ffd84a', sheet: 'items', frame: 4 },
   ramen: { name: 'ラーメン（回復）', group: 'item', w: 1, h: 1, color: '#ff9d5c', sheet: 'items', frame: 0 },
   drink: { name: 'エナドリ（ゲージ）', group: 'item', w: 1, h: 1, color: '#6fb7ff', sheet: 'items', frame: 1 },

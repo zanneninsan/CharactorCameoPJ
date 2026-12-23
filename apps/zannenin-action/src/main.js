@@ -107,7 +107,7 @@ uiIdle.init();
 // 遊んでいる最中か（ポーズ中は、メニューの扱い）
 function playing() {
   const w = app.sceneName === 'play' && app.scene ? app.scene.world : null;
-  return !!(w && !w.paused);
+  return !!(w && !w.paused && !w.stallUI); // 出張布教所の画面（play.js）も、メニューの扱い
 }
 function stepIdle(dt) {
   const eligible = app.sceneName !== 'editor' && !playing();

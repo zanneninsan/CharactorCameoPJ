@@ -42,6 +42,12 @@ const STEPS = {
   akick() {
     for (let i = 0; i < 8 && st().phase === 'run'; i += 1) { const t = tg()[0]; if (!t) { tick(30); continue; } const s = sideOf(t.x); const side = s > 0 ? 'ArrowRight' : 'ArrowLeft'; goX(t.x - s * 230); face(s); kd('KeyZ'); tick(16); ku('KeyZ'); kd(side); kd('ArrowDown'); tick(2); tap('KeyX', 50); ku('ArrowDown'); ku(side); until(() => P().onGround, 120); tick(40); }
   },
+  sweep() {
+    for (let i = 0; i < 8 && st().phase === 'run'; i += 1) { const t = tg()[0]; if (!t) { tick(30); continue; } const s = sideOf(t.x); goX(t.x - s * 90); kd('ArrowDown'); tick(8); tap('KeyX', 30); ku('ArrowDown'); tick(40); }
+  },
+  slide() {
+    for (let i = 0; i < 8 && st().phase === 'run'; i += 1) { const t = tg()[0]; if (!t) { tick(30); continue; } const s = sideOf(t.x); const side = s > 0 ? 'ArrowRight' : 'ArrowLeft'; goX(t.x - s * 300); face(s); kd(side); tap('ShiftLeft', 5); tap('KeyX', 40); ku(side); tick(40); }
+  },
   shot() {
     for (let i = 0; i < 8 && st().phase === 'run'; i += 1) { const t = tg()[0]; if (!t) { tick(30); continue; } const s = sideOf(t.x); if (Math.abs(P().x - t.x) < 200) goX(t.x - s * 300); face(s); tap('KeyC', 70); tick(30); }
   },
@@ -70,7 +76,7 @@ window.tutRun = (stopAt = 'free') => {
   const log = [];
   const was = window.__freeze; window.__freeze = true;
   try {
-    for (let guard = 0; guard < 20; guard += 1) {
+    for (let guard = 0; guard < 24; guard += 1) {
       const id = st().L.id;
       if (id === stopAt) { log.push(label()); break; }
       tick(20);

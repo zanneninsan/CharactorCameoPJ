@@ -350,8 +350,8 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
   animation: tg-stamp 0.34s cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }
 /* せまい画面（縦持ち）では、8個と7個の2行に分ける（1個だけ下の行へ落ちないように） */
-#tut .tg-seals .tg-brk { display: none; flex-basis: 100%; height: 0; }
-@media (max-width: 560px) { #tut .tg-seals .tg-brk { display: block; } }
+/* はんこ17個は、9個と8個の2行に分ける（横長の小さい画面だけ、下で1行に収める） */
+#tut .tg-seals .tg-brk { display: block; flex-basis: 100%; height: 0; }
 #tut .tg-seals i:nth-child(3n) { --r: 5deg; }
 #tut .tg-seals i:nth-child(4n + 1) { --r: -9deg; }
 #tut .tg-seals i:nth-child(5n + 2) { --r: 2deg; }
@@ -374,9 +374,10 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
   #tut .tg-top { grid-area: top; } #tut .tg-paper h2 { grid-area: h2; font-size: 2.5em; } #tut .tg-to { grid-area: to; } #tut .tg-body { grid-area: body; }
   #tut .tg-stats { grid-area: stats; margin-top: 0; } #tut .tg-seals { grid-area: seals; } #tut .tg-sign { grid-area: sign; } #tut .tg-note { grid-area: note; }
   #tut .tg-paper .tut-acts { grid-area: acts; margin-top: 0.3em; }
-  /* はんこ15個を1行に収める（2行になると、紙からはみ出して スクロールが出た） */
+  /* はんこ17個を1行に収める（2行になると、紙からはみ出して スクロールが出た） */
   #tut .tg-seals { margin-top: 0.4em; container-type: inline-size; flex-wrap: nowrap; gap: 0.15em; }
-  #tut .tg-seals i { font-size: 0.78em; font-size: min(0.78em, 3.1cqw); flex: none; }
+  #tut .tg-seals .tg-brk { display: none; }
+  #tut .tg-seals i { font-size: 0.78em; font-size: min(0.78em, 2.4cqw); flex: none; }
   #tut .tg-paper { overflow-x: hidden; }
 }
 /* 「完」。映画の終わりの体で、黒い幕に1文字。少し おいて、ほんとうのことを言う */

@@ -97,6 +97,19 @@ const MOVES = {
   // しゃがみ撃ち。しゃがんだ姿のまま、低い所から撃つ（背の低い相手に届く）。crouch: 出している間はしゃがみ扱い。
   cshot: { sheet: 'p-move', seq: [[0, 4]], dur: 0.26, cancel: 0.2, fireAt: 0.05, fire: 'nen', crouch: true },
   ctshot: { sheet: 'p-move', seq: [[0, 4]], dur: 0.26, cancel: 0.2, fireAt: 0.05, fire: 'tarako', crouch: true },
+  // 足払い（しゃがみ＋攻撃。2026-12-23 追加）。しゃがんだまま、両手で低く払う。前にも後ろにも届き、当たった相手は小さく浮く（2段目へつながる）。
+  // 絵は、突き上げの構え（p-attack3 の 0）と、飛び蹴りの着地（同 3。ひざをついて両手を広げた姿）を使う。
+  csweep: { sheet: 'p-attack3', seq: [[0, 0], [0.05, 3]], dur: 0.34, cancel: 0.16, next: 'a2', sfx: 'swing2', crouch: true,
+    hits: [{ t0: 0.05, t1: 0.17, box: [-150, -84, 300, 84], dmg: 9, kb: [70, -400], stun: 0.6 }],
+    fxAt: 0.05, fx: (p, fx) => {
+      fx.slash(p.x + p.facing * 24 * p.fk, p.y - 34 * p.k, p.facing, tint(p, { a0: -0.6, a1: 0.5, r: 138 * p.fk, width: 26, squash: 0.32 }));
+      fx.slash(p.x - p.facing * 24 * p.fk, p.y - 34 * p.k, -p.facing, tint(p, { a0: -0.6, a1: 0.5, r: 138 * p.fk, width: 26, squash: 0.32 }));
+    } },
+  // すべりこみ蹴り（ダッシュ中に攻撃。2026-12-23 追加）。低い姿勢のまま、すべって蹴る。出している間は、しゃがみ扱い（高い弾の下をくぐれる）。
+  // 当たった相手は浮く（跳んで追える）。絵は、飛び蹴り（p-attack3 の 7）を地面で使う。slide：踏み込みの勢いが、ゆっくり落ちる。
+  dslide: { sheet: 'p-attack3', seq: [[0, 7]], dur: 0.36, cancel: 0.22, lunge: 780, slide: true, crouch: true, sfx: 'swing3',
+    hits: [{ t0: 0.02, t1: 0.26, box: [10, -92, 170, 92], dmg: 12, kb: [200, -470], stun: 0.6 }],
+    fxAt: 0, fx: (p, fx) => fx.debris(p.x - p.facing * 24, p.y, '#c9b28a', 5) },
 };
 
 // キャラごとの技表を作る。もとの技表（MOVES）に、キャラの moves（技ごとの上書き）、melee（威力）、tempo（速さ）を重ねる。
@@ -152,6 +165,8 @@ export function createPlayer(world, x, y) {
     bufJump: 0, bufAtk: 0, coyote: 0, jumps: 0, airDashUsed: false, dashCd: 0, dashT: 0, shotCd: 0, airAtk: 0,
     spec: null, specT: 0, specTick: 0,
     sheet: 'p-move', frame: 0, squash: 1,
+    glowT: 0, glowMax: 0.5, // ゲージが1本たまった瞬間に、光っている残り秒
+    hurtT: 0, // 傷を受けてからの秒数（頭の上の体力の棒を、しばらく出す）
     dead: false,
   };
 
@@ -172,13 +187,14 @@ export function createPlayer(world, x, y) {
     if (id === 'dive') { p.vx = p.facing * 560; p.vy = 1250; }
     if (id === 'akick') { p.vx = p.facing * 720; p.vy = 500; }
   }
-  // 向きを入れた攻撃。ななめ上＝突き上げ、空中のななめ下＝飛び蹴り（どちらも最初から出せる）。
+  // 向きを入れた攻撃。ななめ上＝突き上げ、空中のななめ下＝飛び蹴り、しゃがみ＝足払い（どれも最初から出せる）。
   // 真上・真下（左右を入れない）は、覚えた技の打ち上げ・急降下。
   function directional(input, ax) {
     const up = input.down('up'), down = input.down('down');
     if (p.onGround) {
       if (up && ax) return 'dup';
       if (up && save.skill('launcher')) return 'up';
+      if (down && !up && !ax) return 'csweep'; // しゃがみ（下だけ）＋攻撃＝足払い
       return null;
     }
     if (down && ax) return 'akick';
@@ -192,7 +208,22 @@ export function createPlayer(world, x, y) {
   p.addGauge = (n) => {
     const before = p.gauge;
     p.gauge = Math.min(GAUGE_MAX, p.gauge + n * save.gaugeRate() * S.gauge);
-    if (before < GAUGE_MAX && p.gauge >= GAUGE_MAX) { world.app.audio.sfx('gauge_full'); world.fx.text(p.x, p.y - 200 * K, 'ゲージ満タン！', { color: '#ffd84a', size: 24 }); }
+    // たまった本数が増えたら、自機のまわりで知らせる（左上のゲージを見なくても分かるように。2026-12-23）。
+    // 1本・2本：青い輪と「ゲージ n本」。3本（満タン）：金の輪と「ゲージ満タン！」。どちらも、自機が光る（glowT）。
+    const b0 = Math.floor(before / 100), b1 = Math.floor(p.gauge / 100);
+    if (b1 > b0) {
+      const full = p.gauge >= GAUGE_MAX, cy = p.y - 100 * K;
+      p.glowT = full ? 0.9 : 0.5; p.glowMax = p.glowT;
+      if (full) {
+        world.app.audio.sfx('gauge_full'); world.fx.text(p.x, p.y - 200 * K, 'ゲージ満タン！', { color: '#ffd84a', size: 24 });
+        world.fx.ring(p.x, cy, { r0: 30, r1: 210 * K, life: 0.45, width: 12, color: '#ffd84a' }); world.fx.ring(p.x, cy, { r0: 200 * K, r1: 40, life: 0.3, width: 6, color: '#fff3c4' });
+        world.fx.spark(p.x, cy, '#ffd84a', 14, 420);
+      } else {
+        world.app.audio.sfx('gauge_one', { rate: b1 === 2 ? 1.18 : 1 }); world.fx.text(p.x, p.y - 200 * K, `ゲージ ${b1}本`, { color: '#9fd6ff', size: 22 });
+        world.fx.ring(p.x, cy, { r0: 160 * K, r1: 36, life: 0.28, width: 7, color: '#6fb7ff' });
+        world.fx.spark(p.x, cy, '#bfe9ff', 6 + b1 * 2, 300);
+      }
+    }
   };
   // ばねで跳ね上がる（v は上向きの速さ）。空中で使える回数（二段ジャンプ・空中ダッシュ・空中攻撃）も戻る。
   p.spring = (v) => {
@@ -209,6 +240,7 @@ export function createPlayer(world, x, y) {
     const gd = sp.guard();
     if (gd) dmg = Math.max(1, Math.ceil(dmg * gd.mul));
     p.lastDmg = dmg;
+    p.hurtT = 2.4;
     if (gd && gd.armor && p.hp - dmg > 0) {
       p.hp -= dmg; p.inv = 0.6;
       world.app.audio.sfx('guard'); world.fx.shake(3, 0.12);
@@ -353,6 +385,8 @@ export function createPlayer(world, x, y) {
     if (p.shotCd > 0) p.shotCd -= dt;
     if (p.dropT > 0) p.dropT -= dt;
     if (p.springT > 0) p.springT -= dt;
+    if (p.glowT > 0) p.glowT -= dt;
+    if (p.hurtT > 0) p.hurtT -= dt;
     p.bufJump -= dt; p.bufAtk -= dt;
     p.squash += (1 - p.squash) * Math.min(1, dt * 14);
     // しばらく続く効果・必殺技の弾（やられ・必殺技の最中も進む）
@@ -418,8 +452,9 @@ export function createPlayer(world, x, y) {
       if (Math.floor(p.st * 60) % 2 === 0) fx.ghost(`${C.skey}p-move`, 5, p.x, p.y, playerScale('p-move', C), p.facing < 0, C.ghost);
       world.moveBody(p, dt);
       p.sheet = 'p-move'; p.frame = 5;
-      // ダッシュは攻撃・ジャンプで中断できる
-      if (p.dashT <= 0 || (p.bufAtk > 0 && p.st > 0.08) || (p.bufJump > 0 && p.st > 0.06)) { p.vx = p.facing * RUN_N; setState(p.onGround ? 'idle' : 'fall'); }
+      // ダッシュは攻撃・ジャンプで中断できる。地上のダッシュ中に攻撃を押すと、勢いのまま「すべりこみ蹴り」になる。
+      if (p.bufAtk > 0 && p.st > 0.08 && p.onGround) { p.bufAtk = 0; startMove('dslide'); }
+      else if (p.dashT <= 0 || (p.bufAtk > 0 && p.st > 0.08) || (p.bufJump > 0 && p.st > 0.06)) { p.vx = p.facing * RUN_N; setState(p.onGround ? 'idle' : 'fall'); }
       else return;
     }
 
@@ -464,7 +499,7 @@ export function createPlayer(world, x, y) {
     // ぬるぬる床の上では、加速も減速も鈍い（すべる）
     const slip = p.onGround && !!world.slipAt && world.slipAt(p);
     if (p.move && !p.move.air && p.onGround && !p.move.fire) {
-      p.vx *= slip ? 0.985 : 0.86; // 地上の攻撃中は踏み込みの勢いだけ
+      p.vx *= slip ? 0.985 : (p.move.slide ? 0.955 : 0.86); // 地上の攻撃中は踏み込みの勢いだけ（すべりこみ蹴りは、長くすべる）
     } else if (!(p.move && p.move.fixed)) {
       const acc = p.onGround ? (slip ? ACC_SLIP : ACC_G) : ACC_A;
       const target = ax * RUN_N * (p.move && p.move.crouch ? 0 : p.move && p.move.fire && p.onGround ? 0.35 : 1);
@@ -613,6 +648,17 @@ export function createPlayer(world, x, y) {
     g.save();
     g.translate(p.x, p.y); g.scale(1 / p.squash, p.squash); g.translate(-p.x, -p.y);
     const ok = drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, p.facing < 0);
+    // ゲージが1本たまった瞬間：絵を明るく重ねて、自機を光らせる
+    if (ok && p.glowT > 0) {
+      g.globalCompositeOperation = 'lighter';
+      drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, p.facing < 0, Math.min(0.85, (p.glowT / (p.glowMax || 0.5)) * 0.9));
+      g.globalCompositeOperation = 'source-over';
+    } else if (ok && p.gauge >= GAUGE_MAX && !p.dead) {
+      // ゲージ満タンの間：絵が、ゆっくり明滅する（奥義が出せる合図）
+      g.globalCompositeOperation = 'lighter';
+      drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, p.facing < 0, 0.16 + 0.14 * Math.sin(world.time * 7));
+      g.globalCompositeOperation = 'source-over';
+    }
     g.restore();
     if (!ok) {
       // 画像が無いときの仮の姿
