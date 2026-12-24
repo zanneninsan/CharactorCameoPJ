@@ -27,7 +27,8 @@ const OWN = ['editor', 'user', 'share']; // 自作・もらったステージ
 const time = (s) => { const n = Math.max(0, Math.floor(s || 0)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
 
 // カードと投稿の文に使う物を、結果の画面へ渡された物（params）から作る。画面にも出している物だけ（個人の情報は入れない）
-export function shareData(p, charName, version = VERSION) {
+// fanwork：権利の一言（キャラの定義の fanwork。公式の決まりで明記が要るゲストだけ）。カードと文の両方に入る
+export function shareData(p, charName, version = VERSION, fanwork = '') {
   const s = p.stats || {}, rec = p.rec || null, wave = s.wave != null;
   const full = String(s.name || '').trim(), cut = full.indexOf('　');
   const own = OWN.includes(p.from);
@@ -40,10 +41,11 @@ export function shareData(p, charName, version = VERSION) {
     : [['時間', time(s.time)], ['倒した数', String(s.kills || 0)], ['最大連撃', String(s.maxCombo || 0)]];
   const rank = rec && rec.rank ? rec.rank : '';
   const name = (own ? title : full || title).replace(/\s+/g, ' ');
-  const text = wave ? `「${name}」で 第${s.wave}波まで進んだ！${rank ? `（${rank}ランク）` : ''} ${SHARE_TAG}`
-    : `「${name}」を${rank ? ` ${rank} ランクで` : ''}クリア！ ${SHARE_TAG}`;
+  const by = fanwork ? `（${fanwork}）` : '';
+  const text = wave ? `「${name}」で 第${s.wave}波まで進んだ！${rank ? `（${rank}ランク）` : ''}${by} ${SHARE_TAG}`
+    : `「${name}」を${rank ? ` ${rank} ランクで` : ''}クリア！${by} ${SHARE_TAG}`;
   return {
-    head, title, rank, rows, text, char: charName, version,
+    head, title, rank, rows, text, char: charName, version, fanwork,
     point: rec ? rec.label || (rec.score != null ? `${rec.score} 点` : '') : '',
     diff: diff && diff.id !== 'normal' ? diff.name : '',
     file: `zannenin-action-${String(p.stageId || (wave ? 'survival' : 'stage')).replace(/[^\w-]/g, '')}${rank ? `-${rank}` : ''}.png`,
@@ -110,11 +112,13 @@ export function drawCard(g, d, pic, logo, top = true) {
     g.fillStyle = 'rgba(21,18,23,0.85)'; g.beginPath(); g.roundRect(x, 580, w, 34, 6); g.fill(); g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
     g.fillStyle = '#ffd84a'; g.fillText(d.diff, x + 14, 604);
   }
-  // 下の帯：公開先と、版の番号
+  // 下の帯：公開先と、版の番号（と、明記の要るゲストの権利の一言）
   g.fillStyle = 'rgba(21,18,23,0.88)'; g.fillRect(0, 627, cw, 48);
   g.fillStyle = '#d4a72c'; g.fillRect(0, 627, cw, 2);
   g.font = `700 23px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(SHARE_URL.replace(/^https:\/\//, ''), 48, 659);
   g.textAlign = 'right'; g.font = `700 15px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.7)'; g.fillText(`v${d.version}`, cw - 28, 658);
+  // 権利の一言（版の番号の左。公開先の字に届かない幅におさめる）
+  if (d.fanwork) { g.font = `700 19px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(d.fanwork, cw - 92, 658, 380); }
   g.textAlign = 'left';
 }
 
@@ -219,7 +223,8 @@ export function createShare(app) {
     // 結果が出そろって、メニューが使えるようになったときに呼ぶ。押してから作ると、「押した直後」を過ぎてしまうため、先に作っておく
     prepare(p) {
       this.reset();
-      d = shareData(p, currentChar(assets).name);
+      const C = currentChar(assets);
+      d = shareData(p, C.name, VERSION, C.fanwork);
       try { making = make().catch((e) => console.warn('シェアの画像を作れません:', e)); } catch (e) { cv = null; making = null; console.warn('シェアの画像を作れません:', e); }
     },
     reset() { close(); d = null; cv = null; file = null; making = null; copied = false; noCopy = false; },
@@ -245,8 +250,8 @@ export function createShare(app) {
       let ty = y + h + 30;
       for (const l of wrap((t) => g.measureText(t).width, note, w, 2)) { g.fillText(l, x, ty); ty += 26; }
       g.font = `700 15px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.72)'; ty += 8;
-      const tw = Math.min(w, btnEdge(app, ty - 10, ty + 34) - x - 8);
-      for (const l of wrap((t) => g.measureText(t).width, `投稿の文：${d.text}`, tw, 2)) { g.fillText(l, x, ty); ty += 22; }
+      const n = d.fanwork ? 3 : 2, tw = Math.min(w, btnEdge(app, ty - 10, ty + n * 22 - 10) - x - 8);
+      for (const l of wrap((t) => g.measureText(t).width, `投稿の文：${d.text}`, tw, n)) { g.fillText(l, x, ty); ty += 22; }
       g.restore();
       menu.draw(g);
     },
