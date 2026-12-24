@@ -72,6 +72,12 @@ export default async function run(errors) {
     go(flat([[x, 11, c]], [{ t: 'warp', x, y: 11, id: 1 }, { t: 'warp', x: 55, y: 11, id: 1 }])); p = at(x + 0.5, 11.3); assert.ok(p.x > 50 * T, `坂 ${c} の上の輪が効かない`);
   }
   ok('ふみ板');
+  // 工房の「ここから」：坂のマスから始めても、坂の面に立つ
+  for (const c of ['J', 'L', '1', '2', '3', '4']) {
+    app.go('play', { level: flat([[10, 11, c]], []), from: 'editor', startAt: { x: 10, y: 11 }, onExit() {} }); tick(30);
+    p = W().player; assert.ok(p.onGround && p.y < 12 * T, `坂 ${c} の「ここから」で落ちる（${p.y / T}）`);
+  }
+  ok('坂の上から始める');
 
   // 6. 動く床：ななめ・乗ると動く・回る・色で止まる。乗ったまま運ばれる
   for (const mode of ['swing', 'ride', 'circle', 'circleL']) {

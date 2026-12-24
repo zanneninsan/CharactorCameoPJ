@@ -420,7 +420,7 @@ export function createPlayScene(app) {
       const have = save.data.seals[p.stageId] || 0;
       sealSpots(level).forEach((s, i) => { const had = !!(have & (1 << i)); w.seals.push({ i, x: s.x, y: s.y, got: had, t: i * 1.3 }); });
     }
-    if (p.startAt) start = { x: (p.startAt.x + 0.5) * T, y: (p.startAt.y + 1) * T };
+    if (p.startAt) { const sx = (p.startAt.x + 0.5) * T; start = { x: sx, y: footY(p.startAt, sx) }; }
     // 足もとに地面がある場所へ寄せる。(x, y) の足もとが固ければそのまま、無ければ近い列の「上が空いた地面」を探す。
     w.safeSpot = (x, y) => {
       const tx0 = Math.max(0, Math.min(level.w - 1, Math.floor(x / T)));
