@@ -32,6 +32,8 @@ const IMAGES = {
   'fx-anime': 'assets/ui/fx-anime.jpg',
   'hud-face': 'assets/ui/hud-face.jpg',
 };
+// 題名の画面に要る絵（IMAGES の名前）。これだけ読めたら題名を出す。題名の画面で新しい絵を使うようにしたら、ここへ足す。
+const FIRST = ['title-kv', 'logo-title'];
 // 絵の中の位置を書いた JSON（画像で持っている文字の切り出し位置）
 const DATA = {
   'logo-words': 'assets/ui/logo-words.json',
@@ -78,14 +80,38 @@ export const assets = {
   sheets: {},
   datas: {},
   ready: false,
+  // 残りの読み込みの進み具合（0〜1。待ちの画面の棒に使う）
+  restK: 0,
+  // 最初の読み込み（2026-12-24、0.13.3）：題名の画面に要る絵（FIRST）だけ。これが済んだら題名を出す。
+  // 残り（動きの絵・敵・舞台・カットインなど）は loadRest が後ろで読みつづけ、全部そろうと ready が true になる。
+  // 題名より先の画面は、残りと、選んであるキャラの絵がそろう（main.js の app.heavyReady）のを待ってから開く（main.js の app.go）。
+  async loadFirst(onProgress) {
+    const v = `?v=${ASSET_VER}`;
+    let done = 0;
+    await Promise.all(FIRST.map(async (name) => {
+      const img = await loadImage(IMAGES[name] + v);
+      if (img) this.images[name] = img;
+      done += 1; if (onProgress) onProgress(done / FIRST.length);
+    }));
+  },
+  // 全部を待つ読み方（道具・確認用。ゲームは loadFirst → loadRest の順に呼ぶ）
   async loadAll(onProgress) {
+    await this.loadFirst();
+    await this.loadRest(onProgress);
+  },
+  loadRest(onProgress) {
+    if (!this.rest) this.rest = this.loadRestNow(onProgress);
+    return this.rest;
+  },
+  async loadRestNow(onProgress) {
     const v = `?v=${ASSET_VER}`;
     const jobs = [];
     let done = 0;
     // 残念院さん（接頭辞なし）の追加の動きの絵は、ここで一緒に読む
     const sheetNames = [...SHEETS, ...(this.charSheets[''] || []), ...(this.charOpt[''] || [])];
-    const total = sheetNames.length + Object.keys(IMAGES).length + Object.keys(DATA).length;
-    const tick = () => { done += 1; if (onProgress) onProgress(done / total); };
+    const imageNames = Object.keys(IMAGES).filter((name) => !this.images[name]);
+    const total = sheetNames.length + imageNames.length + Object.keys(DATA).length;
+    const tick = () => { done += 1; this.restK = done / total; if (onProgress) onProgress(done / total); };
     for (const name of sheetNames) {
       jobs.push((async () => {
         const meta = await loadJson(`assets/sprites/${name}.json${v}`);
@@ -96,7 +122,8 @@ export const assets = {
         tick();
       })());
     }
-    for (const [name, url] of Object.entries(IMAGES)) {
+    for (const name of imageNames) {
+      const url = IMAGES[name];
       jobs.push((async () => {
         const img = await loadImage(url + v);
         if (img) this.images[name] = img;
