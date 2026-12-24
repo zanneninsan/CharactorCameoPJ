@@ -19,7 +19,7 @@ const NORMAL_DMG = 1.4;
 // ものがたりの話の順（0 始まり）から、敵の攻めの強さ。1話ごとに 8% ずつ増す。
 export const powerOfIndex = (i) => 1 + 0.08 * Math.max(0, i);
 // ものがたり以外の遊び方の、敵の攻めの強さ（stageId か、play へ渡す power で選ぶ）
-export const MODE_POWER = { rush: 1.8, daily: 1.5, random: 1.5, special1: 1.6 };
+export const MODE_POWER = { rush: 1.8, daily: 1.5, random: 1.5, special1: 1.6, special2: 1.6 };
 
 // 敵の体力。base：敵の元の体力。o：{ diff, tough, atk, min }。atk：自機の攻撃力（save.atk()。レベル1・強化なしで 1）。
 //   min：その敵だけの下限（スペシャルステージのライバル。どの難しさでも、育ちきった自機に一瞬で倒されないように）。

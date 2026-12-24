@@ -105,11 +105,12 @@ window.sbot = (steps) => {
 };
 
 // ---- スペシャルステージ（ライバル） ----
-// 相手の絵を読んでから入る。near：true なら、広間の手前まで自機を運ぶ。
-window.startSpecial = async (near = true, skip = 30) => {
+// 相手の絵を読んでから入る。near：true なら、広間の手前まで自機を運ぶ。which：1＝対バン（エリセ・ヴーガ）、2＝対戦（夜桜はなび）。
+window.startSpecial = async (near = true, skip = 30, which = 1) => {
   const A = await import('/src/assets.js');
-  await A.assets.loadChar('erise/');
-  window.__app.go('play', { level: levels.specialLevel(), from: 'challenge', stageId: 'special1', par: levels.SPECIAL_PAR, onExit: () => window.__app.go('challenge') });
+  await A.assets.loadChar(which === 2 ? 'hanabi/' : 'erise/');
+  if (which === 2) window.__app.go('play', { level: levels.special2Level(), from: 'challenge', stageId: 'special2', par: levels.SPECIAL2_PAR, ambient: 'none', onExit: () => window.__app.go('challenge') });
+  else window.__app.go('play', { level: levels.specialLevel(), from: 'challenge', stageId: 'special1', par: levels.SPECIAL_PAR, onExit: () => window.__app.go('challenge') });
   window.__tick(skip);
   if (near) window.warp(18, 12);
   return 'ok';
@@ -122,12 +123,13 @@ window.duelBot = (steps, skill = 0.6, snapEvery = 0) => {
   let err = null; const acts = {}; let lastAct = '';
   let dodge = 0, jumpT = 0, dashT = 0, awakeAt = null, ultAt = null, ultStopped = 0, ultFired = 0, minHpPct = 1;
   const seen = new WeakSet();
+  let awayDir = 0, awayOn = false, duckT = 0;
   let i = 0;
   for (; i < steps; i += 1) {
     const w = window.W(); if (!w || window.__app.sceneName !== 'play') break;
     const p = w.player, b = w.enemies.find((e) => e.rv);
     if (!b) break;
-    const R = b.rv;
+    const R = b.rv, hanabi = b.variant === 'boss6';
     if (R.act !== lastAct) { acts[R.act] = (acts[R.act] || 0) + 1; if (R.act === 'ult') ultAt = Math.round(w.time); if (lastAct === 'ult' && R.act === 'dizzy') ultStopped += 1; if (R.act === 'ultfire') ultFired += 1; lastAct = R.act; }
     if (R.phase === 2 && awakeAt == null) awakeAt = Math.round(w.time);
     minHpPct = Math.min(minHpPct, p.hp / p.maxHp);
@@ -136,31 +138,49 @@ window.duelBot = (steps, skill = 0.6, snapEvery = 0) => {
     // 危ない合図（見てから、skill の割合でよける）
     let wantJump = false, wantDash = false, wantAway = 0;
     for (const s of w.eshots) {
-      if (seen.has(s)) continue;
+      // 火の粉は、下の「しだれ花火の下」で見る。戻ってくるカードは、行きとは別に見る（cue：その弾のよけ方。rival-hanabi.js）。
+      if (s.kind === 'ember') continue;
+      const key = s.back ? (s.bk || (s.bk = {})) : s;
+      if (seen.has(key)) continue;
       const toward = Math.sign(s.vx) === Math.sign(p.x - s.x), ds = Math.abs(s.x - p.x);
-      if (!toward || ds > (s.kind === 'sonic' ? 250 : 170)) continue;
-      seen.add(s);
-      if (Math.random() < skill) wantJump = true;
+      if (!toward || ds > (s.kind === 'sonic' ? 250 : (s.cue === 'dash' ? 210 : 170)) || (hanabi && Math.abs(s.y - (p.y - 80)) > 260)) continue;
+      seen.add(key);
+      if (Math.random() < skill) { if (s.cue === 'dash') wantDash = true; else if (s.cue === 'duck') duckT = 14; else wantJump = true; }
     }
     if ((R.act === 'windup' || (R.move && R.moveT < 0.05)) && d < 240 && !seen.has(R.o)) { seen.add(R.o); if (Math.random() < skill * 0.6) wantDash = true; }
-    for (const m of R.marks) if (!m.hit && Math.abs(m.x - p.x) < 80) wantAway = Math.sign(p.x - m.x) || 1;
+    for (const m of R.marks) if (!m.hit && !m.w && Math.abs(m.x - p.x) < 80) wantAway = Math.sign(p.x - m.x) || 1;
+    // 幅のある予告（花火の輪。m.w）：いちばん近い、輪の外へ。となりの輪とつながっていれば、まとめてよける。
+    // しだれ花火の下（R.zones）：相手がその中にいなければ、入らない。
+    {
+      const bad = R.marks.filter((m) => !m.hit && m.w).map((m) => [m.x - m.w - 34, m.x + m.w + 34]);
+      for (const z of R.zones || []) if (Math.abs(b.x - z.x) > z.w + 150) bad.push([z.x - z.w - 20, z.x + z.w + 20]);
+      if (bad.some(([a, c]) => p.x > a && p.x < c)) {
+        let l = p.x, r = p.x;
+        for (let n = 0; n < 8; n += 1) for (const [a, c] of bad) { if (l > a && l <= c) l = a; if (r >= a && r < c) r = c; }
+        wantAway = p.x - l < r - p.x ? -1 : 1;
+      }
+    }
     if (R.act === 'ult' && R.t > R.o.dur - 0.12 && Math.random() < skill) wantDash = true;
     if (wantJump && p.onGround) jumpT = 14;
     if (wantDash) dashT = 3;
     const fight = d < 185 && Math.abs(b.y - p.y) < 190;
     const low = p.hp < p.maxHp * 0.3;
     let mx = 0;
-    if (wantAway && Math.random() < skill + 0.3) mx = wantAway;
+    // よける向きは、数コマごとに決め直す（コマごとに決めると、よけきれない）
+    if (wantAway !== awayDir) { awayDir = wantAway; awayOn = wantAway !== 0 && Math.random() < skill + 0.3; if (hanabi && awayOn) dashT = 3; }
+    if (wantAway && (hanabi ? awayOn : Math.random() < skill + 0.3)) mx = wantAway;
     else if (!fight) mx = dir;
     else if (d < 70) mx = 0;
+    if (duckT > 0 && !wantAway) mx = 0; // しゃがんで、高い札をくぐる間は動かない
     set('ArrowRight', mx > 0); set('ArrowLeft', mx < 0);
-    set('KeyX', fight && i % 9 < 3 && dashT <= 0);
+    set('KeyX', fight && i % 9 < 3 && dashT <= 0 && !(hanabi && awayOn && wantAway));
     set('KeyC', !fight && d < 700 && i % 34 < 3);
     set('KeyV', d < 620 && p.gauge >= 100 && p.gauge < 300 && Math.abs(b.y - p.y) < 60 && i % 90 < 3);
     set('KeyB', p.gauge >= 300 && i % 20 < 3);
     set('KeyZ', jumpT > 0 || (b.y < p.y - 120 && d < 200 && i % 50 < 20));
     set('ShiftLeft', dashT > 0);
-    set('ArrowDown', false);
+    set('ArrowDown', duckT > 0 && jumpT <= 0);
+    if (duckT > 0) duckT -= 1;
     if (jumpT > 0) jumpT -= 1;
     if (dashT > 0) dashT -= 1;
     try { window.__tick(1); } catch (e) { err = String(e && e.stack || e); break; }
@@ -171,8 +191,8 @@ window.duelBot = (steps, skill = 0.6, snapEvery = 0) => {
   return JSON.stringify({ scene: window.__app.sceneName, err, sec: Math.round(i / 60), t: w ? Math.round(w.time) : null, cleared: !!(w && w.cleared), deaths: w ? w.deaths : null, lives: w ? w.lives : null, dmg: w ? Math.round(w.dmgTaken) : null, php: w ? Math.round(w.player.hp) : null, pmax: w ? w.player.maxHp : null, minHpPct: Math.round(minHpPct * 100), boss: b ? `${Math.round(b.hp)}/${b.maxHp}` : null, awakeAt, ultAt, ultStopped, ultFired, combo: w ? w.maxCombo : null, acts });
 };
 // ライバル戦の内訳：相手の行動ごとの時間と、その間に相手が受けた傷の割合（どこで削れているかを見る）。
-window.duelDiag = async (skill = 0.6, maxSec = 400) => {
-  await window.startSpecial(true);
+window.duelDiag = async (skill = 0.6, maxSec = 400, which = 1) => {
+  await window.startSpecial(true, 30, which);
   const frames = {}, lost = {};
   const orig = window.__tick;
   window.__tick = (n = 1) => {

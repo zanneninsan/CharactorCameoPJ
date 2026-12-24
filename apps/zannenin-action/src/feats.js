@@ -63,6 +63,6 @@ export function recordFeats(charId, stageId, stats, rank) {
     if (stats.dmg <= 0 && stats.deaths <= 0) f.nd = true;
     if (stats.diff === 'hard' || stats.diff === 'lunatic') f.hard = true;
   }
-  if (stageId === 'special1') f.sp = true;
+  if (stageId === 'special1' || stageId === 'special2') f.sp = true;
   return FEATS.filter((x) => !before.has(x.id) && x.test(f)).map((x) => ({ id: x.id, name: x.name, desc: x.desc }));
 }

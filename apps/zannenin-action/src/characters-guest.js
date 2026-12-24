@@ -101,7 +101,7 @@ export default [
     key: 'hanabi/',
     // 色ちがい：衣装のえんじを紺に替えた 2P（髪・肌・緑・金は元のまま）。絵は tools/recolor-2p.py で元の絵から作る（形とコマの並びは同じ）
     colors: [{ id: '2p', label: '2P', name: 'ネイビー', key: 'hanabi-2p/', need: 5 }],
-    stills: ['result-over', 'title-kv'],
+    stills: ['result-over', 'title-kv', 'cutin-defeat'],
     name: '夜桜はなび',
     blurb: 'ゲームとカードゲームが好きな17歳。カードと蹴りで戦う。',
     standH: 226,
