@@ -91,13 +91,17 @@ const CUTS = ['cutin-special', 'cutin-pillar', 'cutin-tea', 'cutin-ultimate'];
 const SOLO = ['result-clear', 'result-over', 'cutin-defeat', 'title-kv'];
 const allSheets = (c) => [...SIX, ...(c.sheets || []), ...(c.optSheets || [])];
 
+// 選べるキャラと、相手役だけのキャラ（かくしキャラ）の両方で見る物
+const noRel = (c) => { const l = allSheets(c).filter((n) => !(c.rel?.[n] > 0)); return l.length ? `rel に無い：${l.join('、')}` : ''; };
+const noVoice = (c) => { const l = [...new Set(Object.values(c.voice).flat())].filter((n) => n && (!MANIFEST.voice?.[n] || !here(MANIFEST.voice[n]))); return half(l.length ? `音声が無い：${l.join('、')}` : ''); };
+
 // ---- 1. キャラごとの絵 ----
 group('絵', CHARACTERS);
 row('six', '動きの絵 6枚', (c) => need(SIX.flatMap((n) => sheet(c.key, n))));
 row('idle', '待機 p-idle', (c) => need(sheet(c.key, 'p-idle')) || (c.sheets?.includes('p-idle') && c.anim?.idle ? '' : '絵はあるが、sheets・anim.idle に書いていない'));
 row('trans', '動きのつなぎ p-trans', (c) => need(sheet(c.key, 'p-trans')) || (c.optSheets?.includes('p-trans') && c.anim?.trans ? '' : '絵はあるが、optSheets・anim.trans に書いていない'));
 row('extra', '追加の動きの絵', (c) => (c.sheets?.length ? need(c.sheets.flatMap((n) => sheet(c.key, n))) : null));
-row('rel', '絵ごとの倍率 rel', (c) => { const l = allSheets(c).filter((n) => !(c.rel?.[n] > 0)); return l.length ? `rel に無い：${l.join('、')}` : ''; });
+row('rel', '絵ごとの倍率 rel', noRel);
 row('face', '顔 hud-face', (c) => need([`assets/ui/${c.key}hud-face.jpg`]));
 row('cutin', 'カットイン 4枚', (c) => need(CUTS.map((n) => `assets/ui/${c.key}${n}.jpg`)));
 // 残念院さんの一枚絵は assets.js の IMAGES に、ほかのキャラは stills に書く（result-clear は全員が持つ決まりなので、書かない）
@@ -135,11 +139,7 @@ group('台詞と文', CHARACTERS);
     const l = Object.keys(LINES).filter((k) => !c.danmaku?.[k] && LINES[k].some((s) => GURU_WORDS.test(s)));
     return l.length ? l.map((k) => `${k}「${LINES[k].filter((s) => GURU_WORDS.test(s)).join('」「')}」`).join('、') : '';
   });
-  row('voice', '声', (c) => {
-    if (!c.voice) return '無い';
-    const l = [...new Set(Object.values(c.voice).flat())].filter((n) => n).filter((n) => !MANIFEST.voice?.[n] || !here(MANIFEST.voice[n]));
-    return half(l.length ? `音声が無い：${l.join('、')}` : '');
-  });
+  row('voice', '声', (c) => (c.voice ? noVoice(c) : '無い'));
   row('words', '名前・特長4行・技の題・見出し', (c) => {
     const l = [!c.blurb && 'blurb', c.traits?.length !== 4 && 'traits（4行）', ...['beam', 'pillar', 'tea', 'ultimate'].map((k) => !c.cutin?.[k]?.title && `cutin.${k}.title`), ...['ultimateWord', 'shout', 'resultWord', 'comboWords'].map((k) => !c.fx?.[k] && `fx.${k}`)].filter(Boolean);
     return l.length ? `無い：${l.join('、')}` : '';
@@ -156,6 +156,8 @@ group('台詞と文', CHARACTERS);
   group('相手役', foes.map((f) => ({ ...f.c, id: f.id, v: f.v, hid: HIDDEN_CHARS.some((h) => h.id === f.id) })));
   row('foe-def', 'キャラの設定がある', (f) => (f.name ? '' : 'CHARACTERS にも、かくしキャラにも無い'));
   row('foe-art', '動きの絵・顔・カットイン', (f) => (f.name ? need([...allSheets(f).flatMap((n) => sheet(f.key, n)), ...['hud-face', ...CUTS, ...(f.stills || [])].map((n) => `assets/ui/${f.key}${n}.jpg`)]) : null));
+  row('foe-rel', '絵ごとの倍率 rel', (f) => (f.name ? noRel(f) : null));
+  row('foe-voice', '声（持つキャラだけ）', (f) => (f.voice ? noVoice(f) : null));
   row('foe-ent', '置き物の表（level.js の ENT_DEFS）', (f) => (ENT_DEFS[f.v] ? '' : '無い'));
   row('foe-danmaku', '弾幕：登場・本気・勝ったとき', (f) => { const n = f.v.slice(4), l = [`boss${n}`, `awake${n}`, `bosskill${n}`].filter((k) => !LINES[k]); return l.length ? `無い：${l.join('、')}` : ''; });
   row('foe-medal', '勝つともらえる称号', (f) => (MEDALS.some((m) => m.desc.includes(f.name)) ? '' : '無い'));
