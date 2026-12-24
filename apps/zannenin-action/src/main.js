@@ -222,7 +222,7 @@ function stepIdle(dt) {
 }
 save.load();
 debug.fromUrl(location.search);
-debug.init(canvas, (code) => input.isPauseKey(code));
+debug.init(canvas, input);
 app.update = initUpdate(app);
 // キャラごとの「持っていれば読む絵」を、絵の読み込みへ知らせる
 for (const c of CHARACTERS) { assets.charExtra[c.key] = c.stills || []; assets.charSheets[c.key] = c.sheets || []; assets.charOpt[c.key] = c.optSheets || []; }

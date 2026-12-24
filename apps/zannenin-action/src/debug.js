@@ -24,7 +24,7 @@ export const DEBUG_ITEMS = [
   { id: 'boxes', group: 'view', name: '当たり判定の箱', note: '青 地形・緑 受ける・赤 攻撃・黄 敵', opts: [[false, 'なし'], [true, 'あり']], mark: () => '箱' },
   { id: 'perf', group: 'view', name: '重さと数', note: '1コマのms・敵・弾・粒', opts: [[false, 'なし'], [true, 'あり']], mark: () => '重さ' },
   { id: 'slow', group: 'view', name: '速さ', opts: [[1, 'ふつう'], [2, '1/2'], [4, '1/4']], mark: (v) => `速さ1/${v}` },
-  { id: 'step', group: 'view', name: 'コマ送り', note: 'Nキーか、画面を押すと1コマ', opts: [[false, 'なし'], [true, 'あり']], mark: () => 'コマ送り（N・画面タップ）' },
+  { id: 'step', group: 'view', name: 'コマ送り', note: 'Nキー・画面・パッドで1コマ', opts: [[false, 'なし'], [true, 'あり']], mark: () => 'コマ送り（N・画面タップ）' },
 ];
 const BY = new Map(DEBUG_ITEMS.map((i) => [i.id, i]));
 
@@ -143,14 +143,19 @@ export const debug = {
 
   // ---- 進みの速さ（main.js の frame）。playing：遊んでいる最中か（メニューは遅くしない） ----
   time(dt, playing, step) {
-    if (!on || !playing) { want = 0; return dt; }
-    if (!val('step')) return dt / val('slow');
+    if (!on || !playing) { want = 0; pads = null; return dt; }
+    if (!val('step')) { pads = null; return dt / val('slow'); }
+    // パッドは、ボタンを押すたびに1コマ（止まっていても、ポーズに入れるように）。始めから押していたボタンは数えない
+    const held = inp ? inp.rest() : new Set();
+    if (pads) for (const b of held) if (!pads.has(b)) { want += 1; break; }
+    pads = held;
     const n = Math.min(3, want); want -= n;
     return n * (step + 1e-9);
   },
   // コマ送りの合図：N・ピリオドのキー、ゲーム画面を押す。ポーズの合図でも1コマ進める（ポーズを受けられるように）
-  init(canvas, isPause) {
-    window.addEventListener('keydown', (e) => { if (val('step') && (e.code === 'KeyN' || e.code === 'Period' || (!e.repeat && isPause(e.code)))) want += 1; });
+  init(canvas, input) {
+    inp = input;
+    window.addEventListener('keydown', (e) => { if (val('step') && (e.code === 'KeyN' || e.code === 'Period' || (!e.repeat && input.isPauseKey(e.code)))) want += 1; });
     canvas.addEventListener('pointerdown', () => { if (val('step')) want += 1; });
     const b = document.querySelector('#touch .b-pause');
     if (b) b.addEventListener('pointerdown', () => { if (val('step')) want += 1; });
@@ -191,6 +196,7 @@ export const debug = {
 };
 const GAUGE_FULL = 300; // player.js の GAUGE_MAX と同じ（player.js がこのファイルを読むので、ここからは読まない）
 let want = 0;       // コマ送りで、これから進めるコマの数
+let inp = null, pads = null; // 入力（input.js）と、前の描画で押していたパッドのボタン
 let forced = false; // ゲームオーバーにする一撃の間だけ true（無敵・倍率を通さない）
 
 // ---- 隠し操作 ----

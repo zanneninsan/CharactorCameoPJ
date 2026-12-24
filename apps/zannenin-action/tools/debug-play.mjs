@@ -159,6 +159,33 @@ export default async function run(errors) {
   pick('効いている項目'); assert.equal(debug.on, false);
   ok('項目の入り切り');
 
+  // 10b. コマ送り：止まっている間も、キーとパッドでポーズを何度でも開け閉めできる。離して押し直したボタンも効く
+  const playing = () => app.sceneName === 'play' && !W().paused;
+  const frame = (n = 1) => { for (let i = 0; i < n; i += 1) if (debug.time(1 / 60, playing(), 1 / 60) >= 1 / 60) tick(1); };
+  const key = (type, code) => window.dispatchEvent(Object.assign(new Event(type), { code, key: code }));
+  const pad = { buttons: Array.from({ length: 17 }, () => ({ pressed: false })), axes: [0, 0] };
+  const padWas = navigator.getGamepads;
+  navigator.getGamepads = () => [pad];
+  const { input } = await import('/src/input.js');
+  window.startS('s1', 5); debug.set('step', true); frame(2);
+  const press = {
+    Esc: (n) => { key('keydown', 'Escape'); frame(n); key('keyup', 'Escape'); frame(n); },
+    パッド: (n) => { const b = pad.buttons[W().paused ? 1 : 9]; b.pressed = true; frame(n); b.pressed = false; frame(n); }, // 開くのは Start、閉じるのは B
+  };
+  for (const [name, push] of Object.entries(press)) for (let i = 0; i < 3; i += 1) {
+    push(3); assert.ok(W().paused, `${name} でポーズに入れない（${i + 1}回目）`);
+    push(3); assert.ok(!W().paused, `${name} でポーズから戻れない（${i + 1}回目）`);
+  }
+  let t = W().time; frame(20); assert.equal(W().time, t, '押していないのに進む');
+  for (let i = 0; i < 3; i += 1) {
+    t = W().time; pad.buttons[2].pressed = true; frame(5);
+    assert.ok(W().time > t && W().time < t + 1.5 / 60, 'パッドのボタンで、ちょうど1コマ進まない'); assert.ok(input.pressed('attack'), `押し直しが効かない（${i + 1}回目）`);
+    pad.buttons[2].pressed = false; frame(5);
+  }
+  navigator.getGamepads = padWas; debug.allOff();
+  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ');
+  ok('コマ送りの間の、キーとパッド');
+
   // 11. デバッグ前へ戻す・行を隠す
   pick('記録の控え'); pick('デバッグ前へ戻す'); pick(labels().find((l) => l.endsWith('の記録へ戻す')));
   assert.equal(save.data.lv, 7); assert.equal(save.data.coins, 55); assert.equal(disk().exp, 30); assert.equal(debug.backup(), null);
