@@ -14,13 +14,13 @@ import { save, SKILLS } from './save.js';
 import { parTime, recordClear, recordSurvival } from './records.js';
 import { sealSpots, drawSeal, drawSealPip } from './seals.js';
 import { drawAmbient } from './ambient.js';
-import { createMenu } from './ui.js';
+import { createMenu, volumeItems, volumeNote } from './ui.js';
 import { DISP, POP, BODY, NUM, HIT, tracking, outlined, drawWord, wordSize, drawGlow } from './fonts.js';
 import { createDanmaku, danmakuOpt } from './danmaku.js';
 import { currentChar, charText } from './characters.js';
 import { mouseOpt, MOUSE_CAPABLE, touchOpt } from './input.js';
 import { keyOpt } from './keys.js';
-import { say, voiceOpt } from './voice.js';
+import { say } from './voice.js';
 import { uiIdle } from './idle.js';
 import { K, pair, MOUSE_DEF, MK } from './ctltext.js';
 import { createTutorial } from './tutorial.js';
@@ -1582,21 +1582,28 @@ export function createPlayScene(app) {
     // チュートリアル：ポーズの間は、手引きの札を隠す。開いて閉じたら、「ひとやすみ」の段が済む。
     const tut = world.tutorial;
     if (tut) { tut.setPaused(v); if (!v) world.pausedOnce = true; }
-    if (v) {
-      const mouseLabel = () => `操作：${mouseOpt.label}`;
-      const items = [
-        { label: 'つづける', onPick: () => setPaused(false) },
-        ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.next(); it.label = mouseLabel(); } }] : []),
-        { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
-        { label: `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { voiceOpt.on = !voiceOpt.on; if (!voiceOpt.on) app.audio.stopVoice(); it.label = `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`; } },
-        { label: '最初からやり直す', onPick: () => app.go('play', params) },
-        // チュートリアル：はじめての回は「スキップ」（済みの目印を立てて先へ）、もう一度遊んでいる回は「やめる」
-        tut ? { label: params.first ? 'スキップして はじめる' : 'やめる', onPick: () => leaveTutorial(params.first ? 'skip' : 'quit') }
-          : { label: params.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => exitToCaller() },
-      ];
-      pauseMenu = createMenu(app, items, { x: W / 2 - 200, y: items.length > 4 ? 214 : 240, w: 400, onCancel: () => setPaused(false) });
-      app.audio.sfx('ui_ok');
-    } else pauseMenu = null;
+    if (v) { buildPause(); app.audio.sfx('ui_ok'); } else pauseMenu = null;
+  }
+  // ポーズのメニュー。音量（全体・BGM・効果音・ボイス）は、中で分ける（src/ui.js の volumeItems）。
+  function buildPause(at) {
+    const tut = world.tutorial;
+    const mouseLabel = () => `操作：${mouseOpt.label}`;
+    const items = [
+      { label: 'つづける', onPick: () => setPaused(false) },
+      ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.next(); it.label = mouseLabel(); } }] : []),
+      { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
+      { label: '音量', sub: volumeNote(app), onPick: () => {
+        const back = () => buildPause('音量');
+        const rows = [...volumeItems(app, () => say(currentChar(assets), 'select')), { label: 'もどる', onPick: back }];
+        pauseMenu = createMenu(app, rows, { x: W / 2 - 200, y: 214, w: 400, onCancel: back });
+      } },
+      { label: '最初からやり直す', onPick: () => app.go('play', params) },
+      // チュートリアル：はじめての回は「スキップ」（済みの目印を立てて先へ）、もう一度遊んでいる回は「やめる」
+      tut ? { label: params.first ? 'スキップして はじめる' : 'やめる', onPick: () => leaveTutorial(params.first ? 'skip' : 'quit') }
+        : { label: params.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => exitToCaller() },
+    ];
+    pauseMenu = createMenu(app, items, { x: W / 2 - 200, y: items.length > 4 ? 214 : 240, w: 400, onCancel: () => setPaused(false) });
+    if (at) pauseMenu.index = Math.max(0, items.findIndex((i) => i.label === at));
   }
   function exitToCaller() {
     save.store();

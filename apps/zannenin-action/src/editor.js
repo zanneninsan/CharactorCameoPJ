@@ -573,7 +573,7 @@ export function createEditorScene(app) {
     if (!confirmDiscard('保存していない変更があります。タイトルへ戻りますか？\n（編集中の内容は下書きとして残ります）')) return;
     sfx('ui_cancel');
     flushDraft();
-    app.go('title');
+    app.go('title', { open: 'extras', at: 'ステージをつくる' });
   }
   function levelIssues() {
     const ents = L().ents;

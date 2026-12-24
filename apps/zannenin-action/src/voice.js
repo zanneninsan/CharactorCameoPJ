@@ -3,10 +3,17 @@
 // 台詞と演出は tools/voice-lines.mjs（ゲームの中だけの仮。公式の配役ではない）。
 import { audio } from './audio.js';
 
+// 声の入り切りは、声の音量（設定の「音量」の ボイス。audio の 'voice'）で決める：0 なら鳴らさない。
+// 前の版の「ボイス：なし」（zanact.voice = '0'）は、はじめて読んだときに音量 0 へ移して、目印を消す。
 const KEY = 'zanact.voice';
+try {
+  if (typeof localStorage !== 'undefined' && localStorage.getItem(KEY) != null) {
+    if (localStorage.getItem(KEY) === '0') audio.setVolume('voice', 0);
+    localStorage.removeItem(KEY);
+  }
+} catch { /* 読めなくても動かす */ }
 export const voiceOpt = {
-  get on() { try { return localStorage.getItem(KEY) !== '0'; } catch { return true; } },
-  set on(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch { /* 保存できなくても動かす */ } },
+  get on() { return audio.getVolume('voice') > 0; },
 };
 
 // 場面ごとの鳴らし方。

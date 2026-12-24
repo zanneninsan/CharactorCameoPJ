@@ -16,7 +16,7 @@ export async function loadCutinVideos() {
 
 export function createCutin(app) {
   const c = {
-    active: false, t: 0, dur: 0, opt: null, video: null, videoReady: false, onDone: null,
+    active: false, t: 0, dur: 0, opt: null, video: null, videoReady: false, onDone: null, line: null,
     // opt: { kind: 'band' | 'full', image, title, sub, videoKey, dur }
     play(opt, onDone) {
       this.active = true; this.t = 0; this.opt = opt; this.onDone = onDone || null;
@@ -31,7 +31,12 @@ export function createCutin(app) {
         v.src = `assets/video/${file}`;
         v.playsInline = true; v.preload = 'auto';
         const vol = ent && typeof ent === 'object' && typeof ent.volume === 'number' ? ent.volume : 1;
-        try { v.volume = Math.max(0, Math.min(1, vol * app.audio.getVolume('master') * app.audio.getVolume('sfx'))); } catch { /* 音量が取れなくても続ける */ }
+        // 動画の音は、ゲームの音の経路へつなぐ（つながないと、ゲームの音よりずっと小さく聞こえる。audio.media）。
+        // つなげなかったときは、要素の volume で鳴らす
+        if (this.line) { this.line.close(); this.line = null; }
+        this.line = app.audio.media ? app.audio.media(v, 'sfx') : null;
+        if (this.line) this.line.set(vol);
+        else try { v.volume = Math.max(0, Math.min(1, vol * app.audio.getVolume('master') * app.audio.getVolume('sfx'))); } catch { /* 音量が取れなくても続ける */ }
         v.onended = () => { if (this.video === v) this.finish(); };
         // 途中で読めなくなったら、静止画のカットインとして短く終える
         v.onerror = () => { if (this.video === v) { this.video = null; this.dur = this.t + (opt.dur || 1.2); app.audio.duck(0.05, 1); } };
@@ -48,6 +53,7 @@ export function createCutin(app) {
       if (!this.active) return;
       this.active = false;
       if (this.video) { try { this.video.pause(); } catch { /* 何もしない */ } this.video = null; app.audio.duck(0.05, 1); /* 下げていたBGMをすぐ戻す */ }
+      if (this.line) { this.line.close(); this.line = null; }
       const f = this.onDone; this.onDone = null;
       if (f) f();
     },

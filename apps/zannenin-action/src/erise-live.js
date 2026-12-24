@@ -5,9 +5,15 @@ const songs = ['FRAME011', '薄明Refrain', 'ワガママナアンコール'];
 const tint = ['#6bfff2', '#d6afff', '#ffb5d4'];
 const files = ['frame', 'refrain', 'encore'];
 const clamp = x => Math.max(0, Math.min(1, x));
-// 曲ごとの音量の倍率。3曲の大きさ（測った値は順に -23.7・-14.6・-15.1 LUFS）を、ゲームの曲（約 -22 LUFS）にそろえる。
-// 曲を差し替えたら測り直す：ffmpeg -i <曲> -af ebur128 -f null -
-const gain = [1.22, 0.43, 0.45];
+// 曲ごとの音量の倍率。曲は、ゲームの音の経路へつないで鳴らす（audio.media）。つながないと、最後のコンプレッサーを通らず、
+// ゲームの曲よりずっと小さく聞こえる（2026-12-25 ユーザーの指摘）。数字は、音量をぜんぶ 100% にして audio.meter で測って決めた：
+// ゲームの曲は約 -20.7 dBFS、ライブの曲は主役なので 3 dB ほど大きい -17 dBFS 前後（3曲とも、20・60・100秒の所の平均）。
+// 元のファイルは順に -23.7・-14.6・-15.1 LUFS と大きさがばらばらなので、倍率もばらばら。3曲目は、MVで流れる歌い出しが
+// 静かなので、少し大きめにしてある（歌い出し 約 -18.5、サビ 約 -14）。
+// 曲を差し替えたら測り直す（README「音の大きさを測る」）。
+const gain = [2.8, 0.66, 1.1];
+// 経路へつなげなかったとき（音の用意ができていない・対応していないブラウザ）：要素の volume で鳴らす（1 が上限）
+const plain = [1, 0.7, 0.75];
 // 自機の側の台詞（開演・2曲目の前に2つ・アンコールの前）。キャラの口調が既定に合わないときは、ここへ足す。
 // 字幕の出る時刻は相手の台詞と共通なので、長さを大きく変えない。残念院さんの文は、ゲームの中だけの仮（2026-12-25）。
 const REPLY = {
@@ -46,6 +52,7 @@ export function createEriseLive(audio, img, player) {
   track.loop = true;
   let phase = 0, t = 0, mode = '', elapsed = 0, paused = false, ended = false;
   let blocked = false, fallback = false, active = false, waiting = 0, quiet = 0;
+  let line = null, lineTried = false; // 曲を、ゲームの音の経路へつないだ口（audio.media）。つなぐのは、はじめて鳴らすとき
   const stopped = () => paused || ended || document.hidden;
   // 曲を読めなかったとき：無音で戦わせず、いつもの対決の曲を流す
   function useFallback() {
@@ -55,8 +62,14 @@ export function createEriseLive(audio, img, player) {
   }
   function play() {
     if (!active || stopped()) return;
+    if (!fallback && real && !lineTried) { lineTried = true; line = audio.media ? audio.media(track, 'bgm') : null; setVolume(); }
     if (!fallback) track.play().catch(e => { if (e.name === 'NotAllowedError') blocked = true; else if (e.name !== 'AbortError') useFallback(); });
     if (phase === 3) video.play().catch(() => {});
+  }
+  function setVolume() {
+    if (!phase) return;
+    if (line) line.set(gain[phase-1]);
+    else track.volume = clamp(audio.getVolume('master') * audio.getVolume('bgm') * plain[phase-1]);
   }
   function sync() {
     if (stopped()) { track.pause(); video.pause(); } else play();
@@ -92,7 +105,7 @@ export function createEriseLive(audio, img, player) {
     const armed = quiet >= QUIET;
     if (skip) quiet = 0; else quiet += dt;
     skip = skip && armed;
-    track.volume = clamp(audio.getVolume('master') * audio.getVolume('bgm') * gain[phase-1]);
+    setVolume();
     if (active) {
       if (fallback || blocked) elapsed += dt;
       else {
@@ -204,6 +217,7 @@ export function createEriseLive(audio, img, player) {
     ended=true; stop(); document.removeEventListener('visibilitychange',sync);
     for (const ev of UNLOCK) window.removeEventListener(ev,unlock);
     for (const m of [track,video]) { m.removeAttribute('src'); m.load(); }
+    if (line) { line.close(); line = null; }
   }
   return { begin,update,draw,backdrop,destroy,stop,
     pause(v) { paused=v; sync(); },
