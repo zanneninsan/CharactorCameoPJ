@@ -5,6 +5,8 @@
 //       結果は <置き場所>/report.json にも書く（--asr なしで測り直しても、前の書き起こしは残す）。
 //   node tools/voice-takes.mjs adopt [--dir <置き場所>] [id=番号 ...]
 //       書いた台詞はその番号、書かない台詞は 1 番のテイクを、assets/audio/voice/<id>.mp3 へ写す。
+//   node tools/voice-takes.mjs adopt --only [--dir <置き場所>] id=番号 ...
+//       書いた台詞だけを写す（ほかの台詞の採用テイクには触らない）。キャラを足したとき・一部だけ録り直したときは、こちらを使う。
 //       そのあと node tools/build-audio-manifest.mjs で、切り詰めた版と一覧を作る。
 // 数字と書き起こしは、聞いて選ぶ代わりにはならない（読みの間違い・長すぎる間・音割れを見つけるための物）。
 import fs from 'node:fs';
@@ -20,10 +22,12 @@ const args = process.argv.slice(2);
 const mode = args.shift();
 let dir = path.join(repo, 'outputs', 'zannenin-action-voice', 'takes');
 let asr = false;
+let only = false;
 const picks = new Map();
 for (let i = 0; i < args.length; i += 1) {
   if (args[i] === '--dir') dir = path.resolve(args[i += 1] || '');
   else if (args[i] === '--asr') asr = true;
+  else if (args[i] === '--only') only = true;
   else if (/^[a-z0-9_]+=\d+$/.test(args[i])) { const [id, n] = args[i].split('='); picks.set(id, Number(n)); }
   else { console.error(`分からない引数: ${args[i]}`); process.exit(1); }
 }
@@ -93,11 +97,13 @@ if (mode === 'report') {
 } else if (mode === 'adopt') {
   const unknown = [...picks.keys()].filter((id) => !VOICE_LINES.some((l) => l.id === id));
   if (unknown.length) { console.error(`知らない id: ${unknown.join(', ')}`); process.exit(1); }
+  if (only && !picks.size) { console.error('--only には、写す台詞を id=番号 で書く'); process.exit(1); }
   const dst = path.join(root, 'assets', 'audio', 'voice');
   fs.mkdirSync(dst, { recursive: true });
   let n = 0;
   const missing = [];
   for (const l of VOICE_LINES) {
+    if (only && !picks.has(l.id)) continue;
     const t = picks.get(l.id) || 1;
     const src = path.join(dir, `${l.id}-t${t}.mp3`);
     if (!fs.existsSync(src)) { missing.push(`${l.id}-t${t}`); continue; }
@@ -107,6 +113,6 @@ if (mode === 'report') {
   console.log(`${n} 本を ${dst} へ写した。`);
   if (missing.length) { console.error(`テイクが無い: ${missing.join(', ')}`); process.exit(1); }
 } else {
-  console.error('使い方: node tools/voice-takes.mjs report [--asr] | adopt [id=番号 ...]');
+  console.error('使い方: node tools/voice-takes.mjs report [--asr] | adopt [--only] [id=番号 ...]');
   process.exit(1);
 }

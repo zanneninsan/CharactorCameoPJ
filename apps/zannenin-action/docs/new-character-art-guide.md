@@ -756,9 +756,9 @@ python tools/slice-sheet.py <生成した画像> p-trans --cols 4 --rows 2 --out
 ### 11-4. 音声合成で作るとき（残念院さんの作り方）
 
 1. `tools/voice-lines.mjs` の `VOICE_LINES` へ、そのキャラクターの台詞を、接頭辞つきの名前で足す。
-2. `node tools/gen-voice.mjs --voice <声のID> --takes 2 <名前...>` でテイクを作る（ElevenLabs。モデルは `VOICE_MODEL`＝`eleven_v4`。費用がかかる。**失敗しても同じ呼び出しをくり返さない**＝二重に費用がかかる）。声のIDは引数で渡し、道具・README・この文書に書かない。鍵は環境変数。
+2. `node tools/gen-voice.mjs --voice <声のID> --takes 2 <名前...>` でテイクを作る（ElevenLabs。モデルは `VOICE_MODEL`＝`eleven_v4`。費用がかかる。**失敗しても同じ呼び出しをくり返さない**＝二重に費用がかかる）。声のIDは引数で渡し、道具・README・この文書に書かない。鍵は環境変数。**名前は必ず書く**（書かないと、一覧の全部の台詞が対象になり、手元にテイクが無いほかのキャラクターの台詞まで作る）。
 3. `node tools/voice-takes.mjs report` で、長さ・無音・音量を見る。読みが怪しい台詞は、リポジトリの `tools/audio-eval`（音素で読みを比べる。「は」か「わ」か、二度言い、言い足しが分かる）で確かめる。
-4. `node tools/voice-takes.mjs adopt <名前>=<番号> ...` で採用テイクを `assets/audio/voice/` へ写し、`node tools/build-audio-manifest.mjs`。
+4. `node tools/voice-takes.mjs adopt --only <名前>=<番号> ...` で、足した台詞の採用テイクだけを `assets/audio/voice/` へ写し、`node tools/build-audio-manifest.mjs`。**`--only` を必ず付け、足した台詞をすべて番号つきで書く**（1番を採るときも `=1`）。`--only` なしの `adopt` は、一覧の全部の台詞を写し直す（書かなかった台詞は1番のテイクになる）ので、ほかのキャラクターの採用テイクが1番へ戻るか、手元にテイクが無ければエラーで止まる。
 5. キャラクターの定義に `voice: { atk: ['x_atk1', 'x_atk2'], beam: 'x_beam', ... }` を書く。
 6. `audio-test.html` の「ボイス」で1本ずつ鳴らし、ゲームの中で場面ごとに鳴ることを見る。
 

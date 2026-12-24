@@ -911,9 +911,12 @@ python tools/slice-sheet.py imagegen/p-attack-b/image.png p-attack --cols 4 --ro
 ```bash
 node apps/zannenin-action/tools/gen-voice.mjs --voice <ElevenLabs の voice ID> --takes 2   # テイクを作る（費用がかかる。同じ名前のテイクがあれば作らない）
 node apps/zannenin-action/tools/voice-takes.mjs report --asr                                        # 長さ・無音・音量・書き起こしを見る（書き起こしは費用がかかる）
-node apps/zannenin-action/tools/voice-takes.mjs adopt beam=2 heavy=2                                # 採用テイクを assets/audio/voice/ へ写す（書かない台詞は1番）
+node apps/zannenin-action/tools/voice-takes.mjs adopt beam=2 heavy=2                                # 全部の台詞の採用テイクを assets/audio/voice/ へ写し直す（書かない台詞は1番）
+node apps/zannenin-action/tools/voice-takes.mjs adopt --only x_beam=2 x_hurt1=1                     # 書いた台詞だけを写す（ほかの台詞には触らない）
 node apps/zannenin-action/tools/build-audio-manifest.mjs                                            # 切り詰めた版と一覧を作る
 ```
+
+一部の台詞だけを作る・録り直す・キャラを足すときは、`gen-voice.mjs` の終わりに台詞の名前を並べ（名前を書かないと全部の台詞が対象になる）、`adopt` には `--only` を付ける。`--only` なしの `adopt` は全部の台詞を写し直すので、番号を書かなかった台詞の採用テイクが1番へ戻る（テイクが手元に無い台詞があると、エラーで止まる）。
 
 鍵は環境変数 `ELEVENLABS_API_KEY`（リポジトリの `.env.local` にあれば、それを読む。鍵は Git に入れない）。2つの道具は、ElevenLabs の API（`/v1/text-to-speech`・`/v1/speech-to-text`）を直接呼ぶ。テイクは `outputs/zannenin-action-voice/takes/`（リポジトリには入れない）。台詞のテンポの注意：`eleven_v4` では、「……」は約0.6〜1.0秒、読点（、）でも約0.4〜0.5秒の無音になるので、溜めが要る所だけに使う。できた音声を、あとから倍速にしない（テンポを変えたいときは、タグや区切り方を変えて、その台詞だけ作り直す）。
 
