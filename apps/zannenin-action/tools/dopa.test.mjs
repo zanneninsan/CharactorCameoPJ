@@ -177,5 +177,5 @@ test('博士の文：長さ・行き先の案内・言わない事', () => {
   }
   for (const [k, seq] of Object.entries(D.ENDS)) { const s = seq.at(-1).text.join(''); assert.ok(s.includes('「設定」') && s.includes('「演出」'), k); }
   const words = JSON.stringify(D);
-  for (const ng of ['わたくし', 'ですわ', '信者', '残念院', '教団', '変装']) assert.ok(!words.includes(ng), ng);
+  for (const ng of ['信者', '残念院', '教団', '教義', '変装']) assert.ok(!words.includes(ng), ng);
 });

@@ -7,15 +7,15 @@
 //   - 見た印（save.data.doctor）は、えらんだとき、または場面を出るときに付ける。付いたら、二度と出ない。
 //   - 飛ばしたときも、最後の1行（設定から選べる、と伝える）は出す。
 //   - 一押しを受けるのは、QUIET 秒なにも押していない所からだけ（はじまりの話と同じ約束）。
-//   - 見本は、本物のドパ（createDopa）を、立っているだけの小さな舞台で動かす。ドパの中身が変われば、見本も変わる。
+//   - 博士は、残念院さん本人の変装（ユーザー指定）。本人は別人のつもりで通す。画面の向こうの遊んでいる人へ話しかけ、
+//     自機は場面に出さない（自機が残念院さん・魔法少女のとき、本人どうしが会う形にしないため。だれで遊んでいても同じ場面）。
+//   - 見本は、本物のドパ（createDopa）を、だれも映らない小さな舞台で動かす。ドパの中身が変われば、見本も変わる。
 //   - 画面が隠れている間は進めない。
 import { W, H, ZOOM as Z } from './level.js';
-import { assets, drawFrame } from './assets.js';
+import { assets } from './assets.js';
 import { DISP, BODY, POP, tracking, outlined } from './fonts.js';
 import { btnEdge, padEdge, createMenu } from './ui.js';
 import { save } from './save.js';
-import { currentChar, BASE_STAND_H } from './characters.js';
-import { playerScale, idleFrame } from './player.js';
 import { createFx } from './fx.js';
 import { createDanmaku, danmakuOpt } from './danmaku.js';
 import { createDopa, dopaOpt, DOPA_ITEMS } from './dopa.js';
@@ -35,9 +35,10 @@ const BOX_Y = 520;               // 字を置く所の上の端
 const SKIP = { y: H - 52, w: 132, h: 36 };
 const DEMO_SEC = 6.2;
 const WAIT_SEC = 3;              // 博士の絵が届くのを待つ長さの上限（暗いまま待つ。届かなくても、字だけで進める）
-const HERO = { x: 300, y: 492 }; // 自機の足もと（画面の座標）
+const YOU = { x: 440, y: 380 };  // 見本の褒め言葉が出る所（画面の座標）。画面の向こうの人へ向けて出す
 const DOC = { x: 985, h: 700, top: 74 }; // 博士のまん中・絵の高さ・頭の上
-// 店の前の絵の、使う所（背景の絵の中の位置）。歩道の高さ 716 が、HERO.y に来る
+const CENTER = 640 - DOC.x;               // 札もメニューも無い間は、画面のまん中に立つ
+// 店の前の絵の、使う所（背景の絵の中の位置）。歩道の高さ 716 が、画面の y 492 に来る
 const SHOT = { x: 330, w: 900 }, K = W / SHOT.w;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const ease = (v) => 1 - (1 - clamp01(v)) ** 3;
@@ -60,6 +61,8 @@ export function createDoctorScene(app) {
     w.danmaku.say(p.say, Math.min(3, p.say.length), 1.8);
     if (p.card) app.audio.sfx(p.card === 'name' ? 'special_start' : 'dp_combo', { vol: 0.6 });
   };
+  // 博士の立つ所：札・見本・メニューを出す間は、右へ寄って場所を空ける
+  const place = () => (mode === 'demo' ? 100 : mode === 'ask' ? 60 : cur().card ? 0 : CENTER);
   const leave = () => {
     if (done) return;
     done = true; mark(); onExit();
@@ -90,6 +93,7 @@ export function createDoctorScene(app) {
       dopaOpt.on = true;
       // 内わけを ぜんぶ切ってあると、入れても なにも起きない。はじめの状態（ぜんぶ入り）へ戻す
       if (DOPA_ITEMS.every((it) => !dopaOpt.has(it.id))) dopaOpt.setAll(true);
+      w.player.x = 640 / Z; // 後光は、博士の うしろに
       dopa.boost({ rainT: 3, bursts: 5, rays: 2.4 });
       app.audio.sfx('cheer', { vol: 0.6 });
     }
@@ -110,7 +114,7 @@ export function createDoctorScene(app) {
   function drawBack(g) {
     const bg = assets.img('bg-shimokita');
     g.fillStyle = '#1b1024'; g.fillRect(0, 0, W, H);
-    if (bg) g.drawImage(bg, SHOT.x, 716 - HERO.y / K, SHOT.w, H / K, 0, 0, W, H);
+    if (bg) g.drawImage(bg, SHOT.x, 716 - 492 / K, SHOT.w, H / K, 0, 0, W, H);
     // 夕方の絵を、深夜の色へ
     g.save();
     g.globalCompositeOperation = 'multiply'; g.fillStyle = '#5a3f8e'; g.fillRect(0, 0, W, H);
@@ -121,11 +125,6 @@ export function createDoctorScene(app) {
     r.addColorStop(0, `rgba(190,90,255,${a})`); r.addColorStop(0.55, `rgba(90,200,150,${a * 0.34})`); r.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = r; g.fillRect(0, 0, W, H);
     g.restore();
-  }
-  function drawHero(g) {
-    const p = w.player, c = p.char, f = idleFrame(c, all);
-    g.fillStyle = 'rgba(8,4,16,0.5)'; g.beginPath(); g.ellipse(p.x, p.y + 2, 48 * p.k, 7, 0, 0, Math.PI * 2); g.fill();
-    drawFrame(g, c.skey + f.sheet, f.frame, p.x, p.y + 3, playerScale(f.sheet, c), false);
   }
   function drawDoctor(g) {
     const im = assets.img(ART[img][0]) || assets.img(ART.a[0]);
@@ -222,14 +221,13 @@ export function createDoctorScene(app) {
     enter(p = {}) {
       warmDoctor();
       onExit = p.onExit || (() => app.go('title'));
-      done = false; all = 0; quiet = 0; shift = 0; docA = 0; docAt = 0; img = 'a'; menu = null; dopa = null;
+      done = false; all = 0; quiet = 0; shift = CENTER; docA = 0; docAt = 0; img = 'a'; menu = null; dopa = null;
       wait = assets.img(ART.a[0]) ? 0 : WAIT_SEC;
-      const c = currentChar(assets);
-      // 見本のための、小さな舞台：自機が立っているだけ。コメントは、弾幕のときだけ流す（配信風の欄は、札やメニューと重なるので出さない）
+      // 見本のための、小さな舞台。player は褒められる人（遊んでいる人）の代わりで、絵は出さない。コメントは、弾幕のときだけ流す（配信風の欄は、札やメニューと重なるので出さない）
       const dm = createDanmaku(W), flow = () => danmakuOpt.mode === 'flow';
       w = {
         fx: createFx(), cutin: { active: false }, shots: [], enemies: [], items: [], hitstop: 0, combo: 0, comboT: 0, camX: 0, camY: 0, cleared: false,
-        player: { char: c, x: HERO.x / Z, y: HERO.y / Z, k: c.standH / BASE_STAND_H, hp: 1, maxHp: 1, state: 'pose', vx: 0, vy: 0, onGround: true, dead: false, facing: 1, crouch: false, jumps: 0, spec: null },
+        player: { x: YOU.x / Z, y: YOU.y / Z + 226, k: 1, hp: 1, maxHp: 1, state: 'pose', vx: 0, vy: 0, onGround: true, dead: false, facing: 1, crouch: false, jumps: 0, spec: null },
         danmaku: { say: (...a) => { if (flow()) dm.say(...a); }, update: (dt) => dm.update(dt, null), chatBox: () => null, draw: (...a) => { if (flow()) dm.draw(...a); } },
       };
       if (dopaOpt.on) { mode = 'end'; seq = ENDS.already; } else { mode = 'talk'; seq = TALK; }
@@ -247,7 +245,7 @@ export function createDoctorScene(app) {
       if (wait > 0) { wait = assets.img(ART.a[0]) ? 0 : wait - dt; return; }
       t += dt; all += dt;
       if (assets.img(ART.a[0]) && all > 0.35) docA = Math.min(1, docA + dt / 0.45);
-      shift += ((mode === 'demo' ? 100 : mode === 'ask' ? 60 : 0) - shift) * Math.min(1, dt * 6);
+      shift += (place() - shift) * Math.min(1, dt * 6);
       w.fx.update(dt); w.danmaku.update(dt);
       if (dopa && mode !== 'ask') dopa.tick(dt);
       // 見本の山：「30回 褒められた」の式
@@ -277,7 +275,6 @@ export function createDoctorScene(app) {
       if (show) dopa.drawFar(g); else w.danmaku.draw(g);
       g.save(); g.scale(Z, Z);
       if (show) dopa.drawBack(g);
-      drawHero(g);
       if (show) dopa.drawMid(g);
       g.restore();
       drawDoctor(g);
@@ -286,7 +283,7 @@ export function createDoctorScene(app) {
       if (mode === 'demo') {
         dopa.drawHud(g);
         g.font = `700 24px ${BODY}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-        outlined(g, DEMO, HERO.x + 130, 600, '#fff3c4', 5, 'rgba(14,10,20,0.92)');
+        outlined(g, DEMO, YOU.x, 600, '#fff3c4', 5, 'rgba(14,10,20,0.92)');
       }
       if (p) drawText(g, p, t);
       if (mode === 'ask') { g.save(); g.globalAlpha = quiet >= QUIET ? 1 : 0.35 + quiet; menu.draw(g); g.restore(); } else drawFoot(g);
