@@ -27,6 +27,8 @@ test('ほかの話・うでだめし：まだ見ていないときだけ', () =>
 test('おけいこ・修行場・自作・共有・エディタ・確認の道具では、出さない', () => {
   for (const from of ['tutorial', 'training', 'user', 'share', 'editor', undefined]) assert.equal(pickEntry(mahou, { from, stageId: 's1' }, false), '');
   assert.equal(pickEntry(mahou, story('s1', { skipEntry: true }), false), '');
+  assert.equal(pickEntry(mahou, story('s1', { skipOpening: true, debug: true }), false), ''); // デバッグの行き先（話の頭の物を飛ばす）
+  assert.equal(pickEntry(mahou, story('s1', { skipOpening: false, debug: true }), true), 'long');
 });
 test('ムービーを持たないキャラでは、何も出ない', () => {
   for (const c of CHARACTERS.filter((x) => !x.entry)) { assert.equal(pickEntry(c, story('s1'), false), ''); assert.equal(hasPickEntry(c, 'だれか'), false); }

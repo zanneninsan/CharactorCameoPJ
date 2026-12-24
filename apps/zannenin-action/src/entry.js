@@ -36,7 +36,7 @@ export const entrySeen = (id) => save.data.entry[id] === true;
 // 話の頭で流す版：'long'／'short'／''（流さない）。p は play の params
 export function pickEntry(c, p, seen) {
   const e = c && c.entry;
-  if (!e || p.skipEntry || !['story', 'challenge', 'survival'].includes(p.from)) return '';
+  if (!e || p.skipEntry || p.skipOpening || !['story', 'challenge', 'survival'].includes(p.from)) return '';
   const kind = p.from === 'story' && p.stageId === e.stage ? (p.entryShown ? 'short' : 'long') : seen ? '' : 'long';
   return e[kind] ? kind : ''; // 片方だけ持っているキャラでは、無い版の所は出さない
 }
@@ -202,6 +202,8 @@ export function createEntry(app, w, params) {
       return true;
     },
     pause(on) { if (phase === 'movie') movie.pause(on); },
+    // すぐに変身を済ませる（デバッグの「いまの話」の操作から）
+    skip() { if (this.busy) finish(false); },
     // 立っている間の自機（世界の座標）。描いたら true
     drawPlayer(g) {
       if (!this.busy || !before) return false;

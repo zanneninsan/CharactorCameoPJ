@@ -82,7 +82,7 @@ function fresh() {
     skills: { enumerable: true, get() { return growOf(d).skills; }, set(v) { growOf(d).skills = v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } },
   });
   VIEWS.add(d);
-  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, entry: {} });
+  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, doctor: false, entry: {} });
 }
 
 // 読み込んだ記録を、1つずつ確かめて取り込む（欄が欠けている・型が違う記録でも起動できるように）。知らない欄は捨てる。
@@ -144,6 +144,8 @@ function clean(src) {
     // 物語の導入を見たキャラ（キャラのID → true）。0.14.1 からは毎回流すので使っていない。古い記録のために、欄だけ残す
     const pr = obj(src.prologue);
     for (const k of Object.keys(pr).slice(0, 16)) if (pr[k] === true && k !== '__proto__') d.prologue[k.slice(0, 32)] = true;
+    // ザンネーン博士（ドパモードのおすすめ。src/dopa-doctor.js）を見たか。この欄の無い古い記録は「見ていない」
+    d.doctor = src.doctor === true;
     // 登場のムービーを見たキャラ（キャラのID → true。src/entry.js）。この欄の無い古い記録は「見ていない」
     const en = obj(src.entry);
     for (const k of Object.keys(en).slice(0, 16)) if (en[k] === true && k !== '__proto__') d.entry[k.slice(0, 32)] = true;
@@ -158,6 +160,7 @@ const BACKUP_KEY = 'zanact.save.backup'; // 読み込む前の記録の控え（
 const toB64 = (text) => { let b = ''; for (const c of new TextEncoder().encode(text)) b += String.fromCharCode(c); return btoa(b); };
 const fromB64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
 
+export const LV_MAX = 50; // レベルの上限（経験値で上がるのは、ここまで）
 let current = fresh();
 export const save = {
   get data() { return current; },
@@ -172,7 +175,10 @@ export const save = {
     } catch { this.data = fresh(); }
     return this.data;
   },
+  // hold：保存を止める（デバッグの「記録しない回」の間だけ。src/debug.js）
+  hold: false,
   store() {
+    if (this.hold) return;
     try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* 保存できない環境では何もしない */ }
   },
   // 記録を、引っこし用の文字にする。
@@ -223,7 +229,7 @@ export const save = {
   addExp(n) {
     this.data.exp += n;
     let ups = 0;
-    while (this.data.exp >= this.expNext() && this.data.lv < 50) { this.data.exp -= this.expNext(); this.data.lv += 1; ups += 1; }
+    while (this.data.exp >= this.expNext() && this.data.lv < LV_MAX) { this.data.exp -= this.expNext(); this.data.lv += 1; ups += 1; }
     return ups;
   },
 };

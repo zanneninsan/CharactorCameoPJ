@@ -16,6 +16,8 @@ import { warmEntryFor } from './entry.js';
 import { charById, currentChar } from './characters.js';
 import { playerScale, idleFrame, runFrame } from './player.js';
 import { panelsOf, panelTime, hasTale, TALES, SHOP } from './prologue-lines.js';
+import { save } from './save.js';
+import { doctorDue, warmDoctor } from './dopa-doctor.js';
 
 const QUIET = 0.5;
 const COARSE = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
@@ -41,20 +43,23 @@ const at = (q, x, y) => ({ x: (x - q.x) * (W / q.w), y: (y - q.y) * (W / q.w) })
 const FROM = 60, TO = 500, WALK = 2.1;           // 歩いてくる所（画面の x）と、かかる秒数
 
 // ものがたりの話の頭で、遊ぶ前に出す物。上から順に、当てはまる物だけを1つずつ出す。
-//   due：この話で出すか。scene・params：出す場面。その場面は、終わったら（とばしたときも）params.onExit を1回だけ呼ぶ。
+//   due：この話で出すか。warm：順番を待つ間に読んでおく物（無くてもよい）。scene・params：出す場面。その場面は、終わったら（とばしたときも）params.onExit を1回だけ呼ぶ。
 // 話の頭に出す物を足すときは、ここへ1行足す（順番も、ここの並びだけで決まる）。
 const OPENERS = [
   { due: hasTale, scene: 'prologue', params: (stageId) => ({ stageId }) },
+  { due: (stageId) => doctorDue(save.data, stageId), warm: warmDoctor, scene: 'doctor', params: () => ({}) }, // ドパモードをすすめる博士（1度だけ）
 ];
 // ものがたりの話を始める。話えらび・「つぎの話へ」・「もう一度」・やり直し、どこから始めるときも、ここを通す。
-// ものがたりでない遊び（stageId が無い）は、そのまま始まる。
-// 変身のムービー（src/entry.js）は、ステージに立ってから始まるので OPENERS には入れず、play.js が出す。ここでは、読みはじめておくだけ。
+// ものがたりでない遊び（stageId が無い）は、そのまま始まる。params.skipOpening：頭の物をぜんぶ飛ばす（デバッグの行き先。やり直しでも飛ばす）
+// 場面へ渡す keep：見た印を記録に付けるか（デバッグの行き先からは付けない）
+// 変身のムービー（src/entry.js）は、ステージに立ってから始まるので OPENERS には入れず、play.js が出す（skipOpening なら、これも出ない）。ここでは、読みはじめておくだけ。
 export function startStory(app, stageId, params) {
   warmEntryFor(params);
-  const queue = params.from === 'story' ? OPENERS.filter((o) => o.due(stageId)) : [];
+  const queue = params.from === 'story' && !params.skipOpening ? OPENERS.filter((o) => o.due(stageId)) : [];
+  for (const o of queue) if (o.warm) o.warm();
   const next = () => {
     const o = queue.shift();
-    if (o) app.go(o.scene, { ...o.params(stageId), onExit: next }); else app.go('play', params);
+    if (o) app.go(o.scene, { ...o.params(stageId), keep: !params.debug, onExit: next }); else app.go('play', params);
   };
   next();
 }

@@ -173,15 +173,15 @@ function drawText(g, font, str, x, y, fill, lw, { align = 'center', res = 1, tra
   return t.w;
 }
 
-// 遊びの画面1回ぶんのドパ。w はプレイ画面の世界（play.js）
-export function createDopa(w, app) {
+// 遊びの画面1回ぶんのドパ。w はプレイ画面の世界（play.js）。all：内わけで切ってある演出も出す（見本。src/dopa-doctor.js）
+export function createDopa(w, app, { all = false } = {}) {
   const fx = w.fx;
   const guru = charById('zannenin'); // 語り手は教祖（遊んでいるキャラが だれでも。チュートリアルと同じ）
   // 自前の乱数（ゲームの乱数の並びを変えない）
   let seed = (Date.now() ^ 0x5bd1e995) >>> 0 || 1;
   const rnd = () => { seed ^= seed << 13; seed >>>= 0; seed ^= seed >>> 17; seed ^= seed << 5; seed >>>= 0; return seed / 4294967296; };
   const pickOf = (a) => a[Math.floor(rnd() * a.length)];
-  const has = (id) => !(w.tut && WORDY.has(id)) && dopaOpt.has(id);
+  const has = (id) => !(w.tut && WORDY.has(id)) && (all || dopaOpt.has(id));
 
   // 文を引く：袋に入れて混ぜ、空になるまで同じ文を出さない（入れ直した先頭が、直前の文にもならない）
   const bags = new Map(), last = new Map();
