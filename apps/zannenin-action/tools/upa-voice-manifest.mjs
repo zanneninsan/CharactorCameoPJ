@@ -7,12 +7,12 @@ import { VOICE_LINES } from './voice-lines.mjs';
 
 const dir = path.resolve(process.argv[2] || '.');
 const READ = {
-  atk1: 'ていっ', atk2: 'えいっ', atk3: 'じゃまうぱ', heavy: 'どいてうぱ', beam: 'ちょっとほんきうぱ', pillar: 'うちのこたち でばんうぱ', tea: 'さいせいうぱ',
+  atk1: 'それっ', atk2: 'えいっ', atk3: 'じゃまうぱ', heavy: 'どいてうぱ', beam: 'ちょっとほんきうぱ', pillar: 'うちのこたち でばんうぱ', tea: 'さいせいうぱ',
   ultimate: 'もうしらないうぱ おおぬるなみ', combo5: 'そのちょうしうぱ', combo10: 'いいちょうしうぱ', combo20: 'すごいうぱ', combo30: 'やばいうぱ', combo50: 'かみうぱ わたしが',
-  hurt1: 'うぱっ', hurt2: 'いたいうぱ', hurt3: 'やめるうぱ', pinch: 'まだへいきうぱ', down: 'おぼえてろうぱ', over: 'もういっかいうぱ', retry: 'やりなおしうぱ',
+  hurt1: 'うぱっ', hurt2: 'いたいうぱ', hurt3: 'やめるうぱ', pinch: 'まだへいきうぱ', down: 'もうむりうぱ', over: 'もういっかいうぱ', retry: 'やりなおしうぱ',
   start1: 'さっさといくうぱ', start2: 'めんどうだけどいくうぱ', boss: 'よわそうなあいてうぱ', bosskill: 'はい おしまいうぱ', clear: 'まあまあたのしかったうぱ', result: 'おわりうぱ',
   ramen: 'らーめんわわたしのうぱ', icetea: 'ひえてるうぱ', tarako: 'つぶがおおいうぱ', levelup: 'またつよくなったうぱ', select: 'しかたないうぱ いってやるうぱ', buy: 'もらっておくうぱ',
-  b_intro: 'うちのこのてきわわたしのてきうぱ', b_sweep: 'あしもとうぱ', b_bubble: 'あわうぱ', b_water: 'みずかけるうぱ', b_dive: 'もぐるうぱ', b_kids: 'おいでうぱ', b_slick: 'すべるといいうぱ',
+  b_intro: 'うちのこのてきわわたしのてきうぱ', b_sweep: 'したうぱ', b_bubble: 'あわうぱ', b_water: 'みずかけるうぱ', b_dive: 'もぐるうぱ', b_kids: 'おいでうぱ', b_slick: 'すべるうぱ',
   b_tide: 'おおなみうぱ', b_angry: 'もうおこったうぱ', b_stop: 'ずるいうぱ', b_dizzy: 'めがまわるうぱ', b_win: 'もうおしまいうぱ', b_down: 'うぱあ',
 };
 const MORE = { tarako: ['りゅうがおおいうぱ'], beam: ['ちょっともときうぱ'], select: ['しかたないうぱ おこなってやるうぱ'], b_kids: ['おいてうぱ'], b_down: ['うぱ', 'うわあ'] };
