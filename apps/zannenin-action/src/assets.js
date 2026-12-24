@@ -25,6 +25,7 @@ const IMAGES = {
   'cutin-tea': 'assets/ui/cutin-tea.jpg',
   'result-clear': 'assets/ui/result-clear.jpg',
   'result-over': 'assets/ui/result-over.jpg',
+  'cutin-defeat': 'assets/ui/cutin-defeat.jpg',
   'title-kv': 'assets/ui/title-kv.jpg',
   'logo-title': 'assets/ui/logo-title.png',
   'logo-words': 'assets/ui/logo-words.png',
