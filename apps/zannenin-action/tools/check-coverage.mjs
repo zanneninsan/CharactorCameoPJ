@@ -169,7 +169,7 @@ group('台詞と文', CHARACTERS);
   const inStory = new Set(STAGES.map((s) => stageLevel(s.id).theme));
   group('舞台', themes);
   row('theme-art', '背景・床の絵', (t) => need([`assets/bg/${THEMES[t.id].bg}.jpg`, ...sheet('', `tiles-${t.id}`)]));
-  row('theme-bgm', '曲', (t) => (MANIFEST.bgm?.[THEMES[t.id].bgm] ? '' : `manifest に無い：${THEMES[t.id].bgm}`));
+  row('theme-bgm', '曲', (t) => { const f = MANIFEST.bgm?.[THEMES[t.id].bgm]; return f ? need([f]) : `manifest に無い：${THEMES[t.id].bgm}`; });
   row('theme-gacha', '背景が、景品にある', (t) => (PRIZES.some((p) => p.id === `bg-${t.id}`) ? need([`assets/gacha/th/bg-${t.id}.jpg`]) : 'gacha-prizes.js の places に無い'));
   row('ending-theme', 'エンディングの帰り道（ものがたりの舞台だけ）', (t) => {
     const src = (text('src/ending.js').match(/^const ORDER = \[(.*?)\]/m) || [])[1] || '';
@@ -209,6 +209,7 @@ NAME.all = '全体';
     const src = text('tools/make-site.mjs'), l = fs.readdirSync(file('assets'), { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== 'audio' && !src.includes(`copyDir('assets/${d.name}'`)).map((d) => d.name);
     return l.length ? `写していない：${l.map((n) => `assets/${n}`).join('、')}` : ''; // 音は manifest から写す
   });
+  row('audio', '音の一覧（manifest.json）のファイルが、全部ある', () => need(['bgm', 'sfx', 'voice'].flatMap((k) => Object.values(MANIFEST[k] || {}))));
   row('orphan', '絵のフォルダに、持ち主がいる', () => {
     const keys = new Set([...CHARACTERS, ...HIDDEN_CHARS].flatMap((c) => [c.key, ...(c.colors || []).map((k) => k.key)]).map((k) => k.replace(/\/$/, '')));
     const l = ['assets/sprites', 'assets/ui'].flatMap((d) => fs.readdirSync(file(d), { withFileTypes: true }).filter((e) => e.isDirectory() && !keys.has(e.name)).map((e) => `${d}/${e.name}`));
