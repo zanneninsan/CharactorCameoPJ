@@ -198,6 +198,20 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   ok('grow の落ちた記録は、分ける前の記録として読む', save.importText(HEAD + b64(JSON.stringify({ lv: 5, exp: 0, skills: { dive: 1 }, char: 'mahou' }))) === true && IDS.every((id) => save.data.grow[id].lv === 5 && save.data.grow[id].skills.dive === 1));
 }
 
+// ── 物語の導入を見たキャラ（src/prologue.js） ──
+{
+  ok('導入の欄が無い古い記録も読める（だれも見ていない扱い）', save.importText(HEAD + b64(JSON.stringify({ lv: 9, exp: 3, cleared: { s1: true } }))) === true
+    && Object.keys(save.data.prologue).length === 0 && save.data.cleared.s1 === true);
+  save.data.prologue.erise = true;
+  const t2 = save.exportText();
+  ok('見たキャラは、書き出して読み直しても残る（ほかのキャラは、見ていないまま）', save.importText(t2) === true && save.data.prologue.erise === true && save.data.prologue.zannenin === undefined);
+  ok('導入のおかしな値は捨てる', save.importText(HEAD + b64(JSON.stringify({ lv: 1, prologue: { zannenin: 1, mahou: 'true', erise: false, hanabi: true } }))) === true
+    && JSON.stringify(save.data.prologue) === '{"hanabi":true}');
+  for (const v of ['x', 5, null, [true]]) ok(`導入の欄が ${JSON.stringify(v)} でも読める`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, prologue: v }))) === true && typeof save.data.prologue === 'object' && save.data.prologue.zannenin === undefined);
+  save.data.prologue.mahou = true; save.reset();
+  ok('記録を消すと、導入も見ていない扱いに戻る', Object.keys(save.data.prologue).length === 0);
+}
+
 // 起動のとき：保存の中身が壊れていても、はじめの記録で始まる
 store.set(KEY, '{こわれた');
 save.load();
