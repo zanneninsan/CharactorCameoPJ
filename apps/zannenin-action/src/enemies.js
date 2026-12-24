@@ -3,6 +3,7 @@
 import { drawFrame, assets } from './assets.js';
 import { TILE } from './level.js';
 import { foeHp } from './balance.js';
+import { debug } from './debug.js';
 import { setupRival } from './rival.js';
 import { setupHanabiRival } from './rival-hanabi.js';
 
@@ -142,7 +143,7 @@ export function createEnemy(world, type, x, y) {
       if (!spec.chip) { e.veil -= spec.heavy ? 2 : 1; e.veilFlash = 0.2; if (e.veil <= 0) dropVeil(true); }
     }
     // dmgMul：受ける傷の倍率（ライバルの「まもりの札」。ふだんは無い）
-    const dmg = Math.max(1, Math.round(spec.dmg * world.atk * (e.dmgMul || 1) * (0.9 + Math.random() * 0.2)));
+    const dmg = Math.max(1, Math.round(spec.dmg * world.atk * (e.dmgMul || 1) * (0.9 + Math.random() * 0.2) * debug.hitMul()));
     e.hp -= dmg;
     // 対バンは残りのHPを次の曲に引き継ぐ。大ダメージで演出を飛び越えない。
     if (world.live && e.variant === 'boss5' && world.live.phase < 3) {

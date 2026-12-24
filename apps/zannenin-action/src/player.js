@@ -7,6 +7,7 @@ import { BODY } from './fonts.js';
 import { currentChar, charStats, BASE_STAND_H } from './characters.js';
 import { say } from './voice.js';
 import { createSpecials } from './specials.js';
+import { debug } from './debug.js';
 
 const RUN = 380, ACC_G = 4200, ACC_A = 2600, ACC_SLIP = 640, GRAV = 2700, JUMP = 930, DJUMP = 820, MAXFALL = 1300;
 // ふわり降下でブレーキが掛かる強さ（落下の加速より強く、すぐ遅くなる）
@@ -263,9 +264,11 @@ export function createPlayer(world, x, y) {
 
   p.damage = (dmg, fromX) => {
     if (p.inv > 0 || p.dead || p.state === 'win' || p.state === 'special' || p.state === 'tea') return false;
+    if (debug.invincible) return false;
     // 「満足の境地」の間は、傷が半分で、ひるまない（技も連撃も切れない）。体力が尽きる一撃だけは、ふつうにやられる。
     const gd = sp.guard();
     if (gd) dmg = Math.max(1, Math.ceil(dmg * gd.mul));
+    dmg = debug.take(dmg);
     p.lastDmg = dmg;
     p.hurtT = 2.4;
     if (gd && gd.armor && p.hp - dmg > 0) {

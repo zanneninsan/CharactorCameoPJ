@@ -235,6 +235,8 @@ export const input = {
   // パッドの割り当ての画面用：次に押されたボタンの番号を cb(番号) へ渡す。null で取りやめ。
   // 待っている間と、そのボタンを離すまでは、パッドのボタンを動作にしない（割り当てに使った押下で、メニューが動かないように）。
   capturePad(cb) { this._padCapture = cb || null; },
+  // このキーは、ポーズか（デバッグのコマ送りが使う）
+  isPauseKey(code) { return code === 'Escape' || !!codeMap().get(code)?.includes('pause'); },
   // 直前にマウスで出した動作か（押してから少しの間だけ真。攻撃の先行入力や「止め」の持ち越しをまたいで分かるように）
   byMouse(a) { return this._mouseOn && this.mouseT[a] <= 14; },
   // 移動スティック。指の向きを 8 方向（左右・上下・ななめ）に読み替えて left/right/up/down にする。
@@ -359,6 +361,27 @@ export const input = {
     }
     if (this._touchEl) this._touchEl.classList.toggle('charging', this._cSp > 0 && !this._cSpFired);
   },
+  // 止まっている間（デバッグのコマ送り）に、描画のたびに呼ぶ。step を呼ばない間に離した動作を覚え、
+  // 押し直しを、つぎの step で「押した」と数えられるようにする。いま押しているパッドのボタンを返す。
+  _let: new Set(),
+  rest() {
+    const on = new Set([...this._touch, ...this._stick, ...this._mouseHeld]), held = new Set(), map = codeMap(), pmap = padButtons();
+    for (const code of this._keys) {
+      for (const a of map.get(code) || []) on.add(a);
+      if (code === 'Escape') { on.add('pause'); on.add('cancel'); }
+      if (code === 'Enter') on.add('ok');
+    }
+    for (const p of (navigator.getGamepads ? navigator.getGamepads() : [])) {
+      if (!p) continue;
+      p.buttons.forEach((b, i) => { if (b && b.pressed) { held.add(i); for (const a of pmap.get(i) || []) on.add(a); } });
+      if (p.axes[0] < -0.4) on.add('left');
+      if (p.axes[0] > 0.4) on.add('right');
+      if (p.axes[1] < -0.55) on.add('up');
+      if (p.axes[1] > 0.55) on.add('down');
+    }
+    for (const a of ACTIONS) if (this.now[a] && !on.has(a)) this._let.add(a);
+    return held;
+  },
   // 論理1ステップごとに呼ぶ。
   step() {
     for (const a of ACTIONS) this.prev[a] = this.now[a];
@@ -428,6 +451,7 @@ export const input = {
       for (const i of held) { const acts = pmap.get(i); if (acts) for (const a of acts) { n[a] = true; if (a === 'pause') cf = true; } }
     }
     this.confirm = cf && !this._cfPrev; this._cfPrev = cf;
+    if (this._let.size) { for (const a of this._let) if (n[a]) this.prev[a] = false; this._let.clear(); }
     this._padPrev = held;
     this.padHeld = [...held];
     this.now = n;

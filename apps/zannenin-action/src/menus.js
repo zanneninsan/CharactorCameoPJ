@@ -23,6 +23,8 @@ import { tutorialParams } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { dopaOpt, dopaRows, DOPA_MENU } from './dopa.js';
 import { askText } from './dialog.js';
+import { debug, secretStep } from './debug.js';
+import { openDebug, DEBUG_MENU } from './debug-menu.js';
 import { gachaMode, nextGachaMode, ownedPrizes } from './gacha.js';
 import { PRIZES } from './gacha-prizes.js';
 import { drawGachaNote, GACHA_NAME } from './gacha-scene.js';
@@ -56,7 +58,7 @@ export function heading(g, text, sub) {
 }
 
 export function createTitleScene(app) {
-  let menu = null, t = 0, comp = null, goal = String(), live = false;   // live：この場面が出ている間だけ true（待っている入力の窓を、出たあとに開かないため）
+  let menu = null, t = 0, comp = null, goal = String(), live = false, settings = null;   // live：この場面が出ている間だけ true（待っている入力の窓を、出たあとに開かないため）
   const diffLabel = () => `難しさ：${save.diff().name}`;
   // 題名のメニューの置き場所。行の高さは、行の数に合わせる（下の端まで使える。2026-12-25 に、下の操作の案内をやめた）
   const MENU = { x: 90, y: 318, w: 430 };
@@ -100,8 +102,18 @@ export function createTitleScene(app) {
       { label: '記録の引っこし', sub: '書き出す・読み込む', onPick: () => buildPort() },
       // 更新履歴（src/historyscene.js。中身は src/version.js の HISTORY）
       { label: '更新履歴', sub: `いまの版 ${VERSION}`, onPick: () => app.go('history') },
+      ...(debug.shown ? [{ label: 'デバッグ', sub: debug.on ? `${debug.marks().length}つ` : '確認用', onPick: () => buildDebug() }] : []),
       { label: 'もどる', onPick: back },
     ], back);
+    settings = menu; // デバッグの隠し操作は、この段の間だけ見る
+  }
+  // デバッグ（ふだんは出ない。src/debug-menu.js）
+  function buildDebug() {
+    openDebug({
+      app, close: () => { buildSettings(); at('デバッグ'); }, refresh: () => { comp = completion(); goal = nextGoal(); },
+      show: (rows, onCancel, cur) => { open(rows, onCancel, { ...DEBUG_MENU, y: 336, maxRows: 8 }); menu.index = cur; },
+      showing: (rows) => live && menu.items === rows,
+    });
   }
   // ドパの内わけ：19行あるので、8行ずつ送って見せる（右の ▲▼、カーソル）
   function buildDopa() {
@@ -205,7 +217,7 @@ export function createTitleScene(app) {
       comp = completion(); goal = nextGoal(); app.audio.bgm('title');
     },
     exit() { live = false; },
-    update(dt) { t += dt; menu.update(app.input); },
+    update(dt) { t += dt; if (menu === settings && secretStep(app)) { buildSettings(); at('デバッグ'); } menu.update(app.input); },
     draw(g) {
       g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
       // 後ろの絵は、いま選んでいるキャラのもの（assets/ui/<key>title-kv.jpg。characters.js の stills に 'title-kv' を書いたキャラだけ。無ければ残念院さんの絵）
@@ -619,7 +631,7 @@ export function createResultScene(app) {
         items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: 'select' }) });
       }
       items.push({ label: 'もう一度', onPick: () => p.retry() });
-      items.push({ label: 'シェア', sub: '結果を画像で', onPick: () => share.start() });
+      if (!(p.rec && p.rec.debug)) items.push({ label: 'シェア', sub: '結果を画像で', onPick: () => share.start() }); // デバッグの回は、よそへ見せない
       // 難しさは、この場で変えられる（つぎの挑戦から効く。ゲームオーバーの画面と同じ行）
       const diffLabel = () => `難しさ：${save.diff().name}`;
       items.push({ label: diffLabel(), sub: DIFF_NOTE[save.diff().id], onPick: (it) => { nextDiff(); it.label = diffLabel(); it.sub = DIFF_NOTE[save.diff().id]; } });
@@ -639,7 +651,7 @@ export function createResultScene(app) {
         if (press || app.pointer.down || keys.some((k) => input.down(k))) quiet = 0; else quiet += dt;
         if (press && armed && t < plan.done) { play(plan.rush(t)); t = plan.done; cue = plan.cues.length; }
         for (; cue < plan.cues.length && t >= plan.cues[cue].at; cue += 1) play(plan.cues[cue]);
-        if (t >= plan.done && quiet >= RESULT_QUIET) { ready = true; share.prepare(p); } // 渡す画像は、押される前に作っておく
+        if (t >= plan.done && quiet >= RESULT_QUIET) { ready = true; if (!(p.rec && p.rec.debug)) share.prepare(p); } // 渡す画像は、押される前に作っておく
       }
       // クリアの短い曲が鳴り終わるころに、題名画面の曲を流す（結果画面が無音にならないように）
       if (!bgmOn && t > 0.8 && app.sceneName === 'result') { bgmOn = true; app.audio.bgm(app.audio.hasBgm && app.audio.hasBgm('result') ? 'result' : 'title'); }
