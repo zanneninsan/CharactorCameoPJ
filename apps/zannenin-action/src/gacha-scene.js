@@ -167,7 +167,7 @@ export function createGachaScene(app) {
     },
   };
 
-  const loading = (g) => { g.font = `700 18px ${BODY}`; g.textAlign = 'center'; outlined(g, 'よみこみ中', W / 2, 660, '#fff3c4', 4); };
+  function loading(g) { g.font = `700 18px ${BODY}`; g.textAlign = 'center'; outlined(g, 'よみこみ中', W / 2, 660, '#fff3c4', 4); }
   function room(g, r, tt, rays) {
     const bg = g.createRadialGradient(W / 2, 330, 40, W / 2, 330, 820);
     bg.addColorStop(0, ['#3a3350', '#1c4263', '#6b4a12', '#5a2a63'][r]); bg.addColorStop(0.55, '#26101c'); bg.addColorStop(1, '#0d070b');
@@ -491,7 +491,7 @@ export function createGachaListScene(app) {
 
 // ---- 結果の画面の、小さな札（src/menus.js の createResultScene から1行で呼ぶ） ----
 export function drawGachaNote(g, ga, t) {
-  const k = clamp01((t - 0.3) / 0.25); if (!ga || k <= 0) return;
+  const k = clamp01(t / 0.25); if (!ga || t < 0) return;
   const x = 492, y = 34, h = 104;
   g.save(); g.globalAlpha *= k; g.translate((1 - k) * 24, 0); g.textBaseline = 'alphabetic';
   g.fillStyle = 'rgba(21,18,23,0.88)'; g.beginPath(); g.roundRect(x, y, 336, h, 6); g.fill(); g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();

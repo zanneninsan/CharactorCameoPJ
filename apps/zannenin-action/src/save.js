@@ -82,7 +82,7 @@ function fresh() {
     skills: { enumerable: true, get() { return growOf(d).skills; }, set(v) { growOf(d).skills = v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } },
   });
   VIEWS.add(d);
-  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank() });
+  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {} });
 }
 
 // 読み込んだ記録を、1つずつ確かめて取り込む（欄が欠けている・型が違う記録でも起動できるように）。知らない欄は捨てる。
@@ -141,6 +141,9 @@ function clean(src) {
     for (const k of Object.keys(gg).slice(0, 1024)) { const v = Math.min(9999999, num(gg[k], 0, 0)); if (v && k !== '__proto__') d.gacha.got[k.slice(0, 32)] = v; }
     if (GACHA_MODES.includes(ga.mode)) d.gacha.mode = ga.mode;
     d.gacha.fast = ga.fast === true;
+    // 物語の導入を見たキャラ（キャラのID → true。src/prologue.js）。この欄の無い古い記録は「見ていない」
+    const pr = obj(src.prologue);
+    for (const k of Object.keys(pr).slice(0, 16)) if (pr[k] === true && k !== '__proto__') d.prologue[k.slice(0, 32)] = true;
   }
   return d;
 }
