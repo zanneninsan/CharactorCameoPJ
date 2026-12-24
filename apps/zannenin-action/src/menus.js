@@ -292,7 +292,7 @@ export function createSelectScene(app) {
           label: lv.name,
           sub: save.data.cleared[s.id] ? `${b && b.luna ? '荒行　' : (b && b.hard ? '苦行　' : '')}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : `${THEMES[lv.theme].name}${s.tough > 1 ? '　敵が手ごわい' : ''}`,
           seals: sealsOf(s.id),
-          // 第一話は、そのキャラでまだ見ていなければ、先に物語の導入が出る（src/prologue.js）
+          // 小話のある話は、始めるたびに、先に小話が流れる（src/prologue.js）
           onPick: () => startStory(app, s.id, storyParams(app, s.id)),
         };
       });
@@ -624,7 +624,7 @@ export function createResultScene(app) {
         if (next && next.id === 's19') loadLastBoss();
         // 最後の話を終えたら、先頭に「エンディングへ」（第一章のエンディング。src/ending.js）
         if (!next && i >= 0) items.push({ label: 'エンディングへ', onPick: () => app.go('ending', { back: 'select' }) });
-        if (next) items.push({ label: 'つぎの話へ', onPick: () => app.go('play', storyParams(app, next.id)) });
+        if (next) items.push({ label: 'つぎの話へ', onPick: () => startStory(app, next.id, storyParams(app, next.id)) });
         items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: 'select' }) });
       }
       items.push({ label: 'もう一度', onPick: () => p.retry() });
