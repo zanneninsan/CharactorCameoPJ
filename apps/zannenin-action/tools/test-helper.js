@@ -9,7 +9,7 @@ window.tapk = (k, after = 1) => { kd(k); window.__tick(2); ku(k); window.__tick(
 window.W = () => window.__app.scene.world;
 const levels = await import('/src/levels.js');
 window.startS = (id, skip = 150) => {
-  window.__app.go('play', { level: levels.stageLevel(id), from: 'story', stageId: id, onExit: () => window.__app.go('select') });
+  window.__app.go('play', { level: levels.stageLevel(id), from: 'story', stageId: id, skipEntry: true, onExit: () => window.__app.go('select') });
   window.__tick(skip);
 };
 const snaps = [];
@@ -109,8 +109,8 @@ window.sbot = (steps) => {
 window.startSpecial = async (near = true, skip = 30, which = 1) => {
   const A = await import('/src/assets.js');
   await A.assets.loadChar(which === 2 ? 'hanabi/' : 'erise/');
-  if (which === 2) window.__app.go('play', { level: levels.special2Level(), from: 'challenge', stageId: 'special2', par: levels.SPECIAL2_PAR, ambient: 'none', onExit: () => window.__app.go('challenge') });
-  else window.__app.go('play', { level: levels.specialLevel(), from: 'challenge', stageId: 'special1', par: levels.SPECIAL_PAR, onExit: () => window.__app.go('challenge') });
+  if (which === 2) window.__app.go('play', { level: levels.special2Level(), from: 'challenge', stageId: 'special2', skipEntry: true, par: levels.SPECIAL2_PAR, ambient: 'none', onExit: () => window.__app.go('challenge') });
+  else window.__app.go('play', { level: levels.specialLevel(), from: 'challenge', stageId: 'special1', skipEntry: true, par: levels.SPECIAL_PAR, onExit: () => window.__app.go('challenge') });
   window.__tick(skip);
   if (near) window.warp(18, 12);
   return 'ok';

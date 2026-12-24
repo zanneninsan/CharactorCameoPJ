@@ -14,6 +14,7 @@ import { btnEdge } from './ui.js';
 import { save } from './save.js';
 import { charById, currentChar } from './characters.js';
 import { playerScale, idleFrame, runFrame } from './player.js';
+import { warmEntryFor } from './entry.js';
 import { panelsOf, panelTime, NOTICE, SHOP } from './prologue-lines.js';
 
 const QUIET = 0.5;
@@ -40,8 +41,11 @@ const FROM = 60, TO = 500, WALK = 2.1;           // 歩いてくる所（画面�
 // そのキャラで、もう見たか
 export const prologueSeen = (id) => save.data.prologue[id] === true;
 // ものがたりの話を始める。第一話で、いまのキャラの導入をまだ見ていなければ、先に導入を出す。
+// ステージの前に出す物は、ここ1か所にまとめる（題名・話えらび・結果画面の「つぎの話へ」は、どれもここを通る）。
+// 変身のムービー（src/entry.js）は、ステージが始まってから play.js が出す。ここでは、読みはじめておくだけ。
 export function startStory(app, stageId, params) {
   const go = () => app.go('play', params);
+  warmEntryFor(params);
   if (stageId !== 's1' || prologueSeen(currentChar(assets).id)) go();
   else app.go('prologue', { onExit: go });
 }

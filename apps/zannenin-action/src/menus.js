@@ -24,6 +24,7 @@ import { tutorialFlag } from './tutorial-flag.js';
 import { dopaOpt, dopaRows, DOPA_MENU } from './dopa.js';
 import { askText } from './dialog.js';
 import { startStory } from './prologue.js';
+import { hasPickEntry, warmEntry } from './entry.js';
 import { resultPlan, QUIET as RESULT_QUIET } from './result-show.js';
 import { createShare } from './share.js';
 
@@ -439,7 +440,8 @@ export function createCharsScene(app) {
         if (!assets.charReady(c.key)) { note = 'まだ絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
         const col = picked(c);
         if (col && !assets.charReady(col.key)) { note = 'まだ色ちがいの絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
-        setChar(c.id); setColor(c, col ? col.id : ''); say(c, 'select'); leave();
+        setChar(c.id); setColor(c, col ? col.id : ''); say(c, 'select');
+        if (hasPickEntry(c, cur.id)) app.go('entry', { char: c, onExit: leave }); else leave(); // 変身の短いムービー（src/entry.js）
       },
     }));
     items.push({ label: '実績を見る', sub: 'キャラ別', onPick: () => app.go('feats', { char: last.id }) });
@@ -470,6 +472,7 @@ export function createCharsScene(app) {
       const it = menu.items[menu.index], c = it && it.c;
       if (c) {
         last = c;
+        if (hasPickEntry(c, save.data.char || CHARACTERS[0].id)) warmEntry(c, 'short');
         if (app.input.pressed('left')) cycle(c, -1);
         else if (app.input.pressed('right')) cycle(c, 1);
         const p = app.pointer;
@@ -608,7 +611,7 @@ export function createResultScene(app) {
         const next = STAGES[i + 1];
         // 最後の話を終えたら、先頭に「エンディングへ」（第一章のエンディング。src/ending.js）
         if (!next && i >= 0) items.push({ label: 'エンディングへ', onPick: () => app.go('ending', { back: 'select' }) });
-        if (next) items.push({ label: 'つぎの話へ', onPick: () => app.go('play', { level: stageLevel(next.id), from: 'story', stageId: next.id, onExit: () => app.go('select') }) });
+        if (next) items.push({ label: 'つぎの話へ', onPick: () => startStory(app, next.id, { level: stageLevel(next.id), from: 'story', stageId: next.id, onExit: () => app.go('select') }) });
         items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: 'select' }) });
       }
       items.push({ label: 'もう一度', onPick: () => p.retry() });

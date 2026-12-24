@@ -359,7 +359,7 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
       const back = () => app.go('title');
       if (c.special) {
         // スペシャルステージ（対バン）。at：始める列（書かなければ、相手の近く）
-        app.go('play', { level: L.specialLevel(), from: 'challenge', stageId: 'special1', par: L.SPECIAL_PAR, onExit: back });
+        app.go('play', { level: L.specialLevel(), from: 'challenge', stageId: 'special1', skipEntry: true, par: L.SPECIAL_PAR, onExit: back });
         window.__tick(30);
         const w = world(), p = w.player;
         p.x = (c.at != null ? c.at : 18) * 64 + 32; p.y = 12 * 64; p.vx = 0; p.vy = 0; w.camX = Math.max(0, p.x - 640);
@@ -371,14 +371,14 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
         continue;
       }
       if (c.survival) {
-        app.go('play', { level: L.survivalLevel(), from: 'survival', bgm: 'survival', onExit: back });
+        app.go('play', { level: L.survivalLevel(), from: 'survival', skipEntry: true, bgm: 'survival', onExit: back });
         window.__tick(2);
         const w = world(); w.survival.wave = 6; w.survival.wait = 0.4; w.player.gauge = c.ult != null ? 300 : 200;
         yield* run(c.sec, makeBot('fight', c), c.cap, c);
         st.log.push(['survival', app.sceneName, Math.round(world() ? world().player.hp : -1)]);
         continue;
       }
-      app.go('play', { level: c.daily ? L.dailyLevel() : L.stageLevel(c.stage), from: c.daily ? 'challenge' : 'story', stageId: c.daily ? null : c.stage, onExit: back });
+      app.go('play', { level: c.daily ? L.dailyLevel() : L.stageLevel(c.stage), from: c.daily ? 'challenge' : 'story', stageId: c.daily ? null : c.stage, skipEntry: true, onExit: back });
       window.__tick(2);
       const w = world(), p = w.player;
       if (c.noIntro) w.introT = 0; // 話の題の帯を出さない

@@ -128,7 +128,7 @@ window.runDemo = async (uploadUrl) => {
     await wait(40); await press(['ArrowDown'], 3, 24); await press(['ArrowUp'], 3, 40);
 
     // 第一話
-    app.go('play', { level: levels.stageLevel('s1'), from: 'story', stageId: 's1', onExit: () => app.go('select') });
+    app.go('play', { level: levels.stageLevel('s1'), from: 'story', stageId: 's1', skipEntry: true, onExit: () => app.go('select') });
     mark('s1');
     await wait(150);
     perStep = botStep; await wait(60 * 22); perStep = null; releaseAll();
@@ -164,7 +164,7 @@ window.runDemo = async (uploadUrl) => {
     P().gauge = 300; await press(['KeyB'], 4, 10); await idle(); await wait(110);
 
     // ボス戦（第六話の奥。2体目のボス）
-    app.go('play', { level: levels.stageLevel('s6'), from: 'story', stageId: 's6', onExit: () => app.go('select') });
+    app.go('play', { level: levels.stageLevel('s6'), from: 'story', stageId: 's6', skipEntry: true, onExit: () => app.go('select') });
     mark('s6');
     await wait(165);
     { const w = W(); const b = w.boss || w.enemies.find((e) => e.isBoss); const p = w.player;
