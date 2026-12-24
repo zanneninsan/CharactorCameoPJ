@@ -5,7 +5,7 @@ import { MINCHO } from './fx.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
 import { danmakuOpt } from './danmaku.js';
 import { ambientOpt } from './ambient.js';
-import { createMenu, padEdge, padFit, btnTop, HEAD_DODGE, volumeItems, volumeNote } from './ui.js';
+import { createMenu, padEdge, padFit, btnTop, btnEdge, HEAD_DODGE, volumeItems, volumeNote } from './ui.js';
 import { nextDiff, DIFF_NOTE } from './quickmenu.js';
 import { save, SKILLS, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
@@ -23,6 +23,7 @@ import { tutorialParams } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { askText } from './dialog.js';
 import { startStory } from './prologue.js';
+import { resultPlan, QUIET as RESULT_QUIET } from './result-show.js';
 
 export const GAME_TITLE = '残念院さんアクション';
 
@@ -569,11 +570,23 @@ export function createUserLevelsScene(app) {
 
 function fmtTime(sec) { const s = Math.floor(sec); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 
+// 成績の行（見出しと値）
+function resultRows(s) {
+  const rows = [['時間', fmtTime(s.time)], ['倒した数', s.kills], ['最大連撃', s.maxCombo], ['金貨', s.coins], s.wave != null ? ['進んだ波', s.wave] : ['やられた回数', s.deaths]];
+  if (s.seals) rows.push(['金の印', `${s.seals.got} / ${s.seals.all}`]);
+  return rows;
+}
+
+// 結果の画面。項目は1つずつ、音つきで出る（順番と音は src/result-show.js）。決定・攻撃・タップで、残りを一度に出せる。
 export function createResultScene(app) {
-  let menu = null, p = null, t = 0, bgmOn = false, rankOn = false, medalOn = false;
+  let menu = null, p = null, t = 0, bgmOn = false;
+  // plan：出す順と音の表。cue：つぎに鳴らす音の番号。quiet：なにも押していない秒数。ready：メニューを使えるか（出そろって、手が止まってから）
+  let plan = null, cue = 0, quiet = 0, ready = false;
+  const play = (c) => { if (c) for (const [name, opts] of c.play) app.audio.sfx(name, opts); };
   return {
     enter(params) {
-      p = params; t = 0; bgmOn = false; rankOn = false; medalOn = false;
+      p = params; t = 0; bgmOn = false;
+      plan = resultPlan(resultRows(p.stats).length, p.rec); cue = 0; quiet = 0; ready = false;
       say(currentChar(assets), 'result'); // 声：見出しの言葉
       const items = [];
       if (p.from === 'story') {
@@ -594,9 +607,18 @@ export function createResultScene(app) {
     },
     exit() {},
     update(dt) {
-      t += dt; if (t > 0.5) menu.update(app.input);
-      if (p.rec && !rankOn && t > 0.9) { rankOn = true; app.audio.sfx('rank'); }
-      if (p.rec && p.rec.medals.length && !medalOn && t > 1.5) { medalOn = true; app.audio.sfx('medal'); }
+      t += dt;
+      if (ready) menu.update(app.input);
+      else {
+        // 出している間：一押しで、残りを一度に出す（音は1回だけ）。出し切った一押しや連打が、そのままメニューの決定にならないよう、
+        // 出そろったあと、いちど手が止まってから（RESULT_QUIET 秒）メニューを使えるようにする。
+        const input = app.input, keys = ['ok', 'attack', 'cancel'];
+        const press = app.pointer.clicked || keys.some((k) => input.pressed(k)), armed = quiet >= RESULT_QUIET;
+        if (press || app.pointer.down || keys.some((k) => input.down(k))) quiet = 0; else quiet += dt;
+        if (press && armed && t < plan.done) { play(plan.rush(t)); t = plan.done; cue = plan.cues.length; }
+        for (; cue < plan.cues.length && t >= plan.cues[cue].at; cue += 1) play(plan.cues[cue]);
+        if (t >= plan.done && quiet >= RESULT_QUIET) ready = true;
+      }
       // クリアの短い曲が鳴り終わるころに、題名画面の曲を流す（結果画面が無音にならないように）
       if (!bgmOn && t > 0.8 && app.sceneName === 'result') { bgmOn = true; app.audio.bgm(app.audio.hasBgm && app.audio.hasBgm('result') ? 'result' : 'title'); }
     },
@@ -615,24 +637,25 @@ export function createResultScene(app) {
       else { g.font = `800 ${rw.length > 4 ? 56 : 72}px ${DISP}`; tracking(g, 3); outlined(g, rw, 86, 120, '#ffd84a', 8); tracking(g, 0); }
       g.fillStyle = '#fff3c4'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(p.stats.name, 92, 180); tracking(g, 0);
       const s = p.stats;
-      const rows = [['時間', fmtTime(s.time)], ['倒した数', s.kills], ['最大連撃', s.maxCombo], ['金貨', s.coins], s.wave != null ? ['進んだ波', s.wave] : ['やられた回数', s.deaths]];
-      if (s.seals) rows.push(['金の印', `${s.seals.got} / ${s.seals.all}`]);
+      const rows = resultRows(s);
       const rowH = rows.length > 5 ? 34 : 38;
       // 横持ちのスマホで、下の行が移動スティックの上の端に掛かるときは、成績の表ごと右へ寄せる（ランクの字に届かない所まで）。
       // それでも掛かる行は、その行の見出しだけ、さらに右から書く
       const rowEdge = (i) => padEdge(app, 236 + i * rowH - 22, 236 + i * rowH + 10);
       const sx = Math.round(Math.min(64, Math.max(0, ...rows.map((_, i) => rowEdge(i) - 96))));
       rows.forEach((r, i) => {
-        if (t < 0.15 * i) return;
+        const at = plan.rowAt(i);
+        if (t < at) return;
+        const k = Math.min(1, (t - at) / 0.16); // 出た瞬間は、数字が金に光って、少し大きい
         const y = 236 + i * rowH, lx = Math.max(96 + sx, Math.round(rowEdge(i)));
         g.font = `800 22px ${DISP}`; g.fillStyle = '#d4a72c'; g.textAlign = 'left'; tracking(g, 2); g.fillText(r[0], lx, y); tracking(g, 0);
         g.fillStyle = 'rgba(212,167,44,0.35)'; g.fillRect(lx, y + 9, 470 + sx - lx, 1);
-        g.font = `900 28px ${NUM}`; g.fillStyle = '#fff'; g.textAlign = 'right'; g.fillText(String(r[1]), 470 + sx, y + 1);
+        g.font = `900 ${Math.round(28 + (1 - k) * 8)}px ${NUM}`; g.fillStyle = k < 1 ? '#ffd84a' : '#fff'; g.textAlign = 'right'; g.fillText(String(r[1]), 470 + sx, y + 1);
       });
       const rec = p.rec;
-      if (rec && t > 0.9) {
+      if (rec && t >= plan.rank) {
         // ランク：大きな字が、ふくらんでから収まる
-        const k = Math.min(1, (t - 0.9) / 0.22), sc = 1.7 - 0.7 * k;
+        const k = Math.min(1, (t - plan.rank) / 0.22), sc = 1.7 - 0.7 * k;
         g.save(); g.translate(600, 322); g.scale(sc, sc); g.globalAlpha = k;
         g.textAlign = 'center';
         g.font = `800 20px ${DISP}`; tracking(g, 4); outlined(g, 'ランク', 2, -92, '#fff3c4', 5); tracking(g, 0);
@@ -648,32 +671,34 @@ export function createResultScene(app) {
         if (s.wave != null && rec.newBest) marks.push('記録を更新');
         if (p.stageId && rec.newRank) marks.push('ランクを更新');
         if (s.diff && s.diff !== 'normal') marks.push((DIFFS.find((x) => x.id === s.diff) || {}).name || '');
-        if (t > 1.2 && marks.length) outlined(g, marks.join('　'), 600, 424, '#9dffb0', 5);
+        if (t >= plan.marks && marks.length) outlined(g, marks.join('　'), 600, 424, '#9dffb0', 5);
       }
-      if (rec && rec.parts && t > 1.1) drawRankParts(g, s, rec, Math.min(1, (t - 1.1) / 0.25));
+      if (rec && rec.parts && t >= plan.marks) drawRankParts(g, s, rec, Math.min(1, (t - plan.marks) / 0.25));
       // 新しく取れたもの：色ちがいの解放、称号、キャラ別の実績（この順に、4件まで出す）
       const gains = rec ? [
         ...(rec.colors || []).map((c) => ({ name: `${c.label}カラー解放！` })),
         ...rec.medals,
         ...(rec.feats || []).map((f) => ({ name: `実績「${f.name}」` })),
       ] : [];
-      if (gains.length && t > 1.5) {
-        const k = Math.min(1, (t - 1.5) / 0.25);
-        const n = Math.min(4, gains.length), x0 = 540, y0 = 452, hh = 46 + n * 34 + (gains.length > n ? 26 : 0);
+      if (gains.length && t >= plan.gains) {
+        const k = Math.min(1, (t - plan.gains) / 0.25);
+        const n = Math.min(4, gains.length), y0 = 452, hh = 46 + n * 34 + (gains.length > n ? 26 : 0);
+        // 横持ちのスマホでは、メニューがスティックをよけて右へ寄る。箱もその右へずらし、右下のボタンの手前で幅を詰める
+        const pl = menu.place(), x0 = Math.max(540, pl.mx + pl.mw + 14), bw = Math.min(330, Math.max(220, Math.round(btnEdge(app, y0, y0 + hh)) - 10 - x0));
         const title = rec.medals.length ? ((rec.feats || []).length ? '称号・実績を得た' : '称号を得た') : '実績を得た';
         g.save(); g.globalAlpha = k;
-        g.fillStyle = 'rgba(21,18,23,0.86)'; g.fillRect(x0, y0, 330, hh);
-        g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x0, y0, 330, hh);
+        g.fillStyle = 'rgba(21,18,23,0.86)'; g.fillRect(x0, y0, bw, hh);
+        g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x0, y0, bw, hh);
         g.textAlign = 'left'; g.font = `800 18px ${DISP}`; g.fillStyle = '#d4a72c'; tracking(g, 3); g.fillText(title, x0 + 18, y0 + 30); tracking(g, 0);
         for (let i = 0; i < n; i += 1) {
           const yy = y0 + 64 + i * 34;
           g.fillStyle = '#ffd84a'; g.fillRect(x0 + 24, yy - 19, 4, 22); g.fillRect(x0 + 17, yy - 13, 18, 4);
-          g.font = `800 22px ${DISP}`; g.fillStyle = '#fff3c4'; g.fillText(gains[i].name, x0 + 46, yy, 270);
+          g.font = `800 22px ${DISP}`; g.fillStyle = '#fff3c4'; g.fillText(gains[i].name, x0 + 46, yy, bw - 60);
         }
         if (gains.length > n) { g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(`ほか ${gains.length - n} 件`, x0 + 46, y0 + 60 + n * 34); }
         g.restore();
       }
-      menu.draw(g);
+      if (t >= plan.done) menu.draw(g); // メニューは、出そろってから
     },
   };
 }
