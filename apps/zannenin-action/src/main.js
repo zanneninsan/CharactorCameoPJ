@@ -26,7 +26,13 @@ const ui = document.getElementById('ui');
 const stage = document.getElementById('stage');
 const g = canvas.getContext('2d');
 
+// 絵が全部そろう前でも開ける画面（題名と、そこから開く設定の画面。動きの絵・敵・舞台の絵を使わない）。
+// ここに無い画面は、絵がそろうまで待ちの画面（scenes.wait）をはさむ。絵を使わない画面を足したら、ここへ足してよい。
+const LIGHT = new Set(['title', 'keys', 'pad', 'history']);
+
 const app = {
+  // heavyReady：題名より先の画面に要る絵（残りの読み込みと、前に選んだキャラ・色ちがいの絵）がそろったか
+  heavyReady: false,
   canvas, ui, input, audio, renderScale: 1,
   pointer: { x: 0, y: 0, clicked: false, moved: false },
   scenes: {}, scene: null, sceneName: '',
@@ -35,9 +41,12 @@ const app = {
     return { x: ((evt.clientX - r.left) / r.width) * W, y: ((evt.clientY - r.top) / r.height) * H };
   },
   go(name, params = {}) {
+    // 絵がまだ全部そろっていない間は、題名とその設定の画面（LIGHT）より先へ進む前に、待ちの画面をはさむ。
+    // そろったら、行こうとしていた先へ進む（チュートリアルへ回すかどうかは、そのときに下で決まる）。
+    if (!this.heavyReady && !LIGHT.has(name) && name !== 'wait') { params = { name, params }; name = 'wait'; }
     // チュートリアル（操作のおけいこ）をまだ済ませていない人は、題名の画面から先へ進む前に、そちらへ回す。
     // 終わる（か、とばす）と済みの目印が立ち、進もうとしていた先へ行く。入口をここ1か所にして、抜け道を作らない。
-    if (this.scenes.play && tutorialDue(name, params)) {
+    if (name !== 'wait' && this.scenes.play && tutorialDue(name, params)) {
       const dest = name, destParams = params;
       params = tutorialParams(this, { first: true, onExit: () => this.go(dest, destParams) });
       name = 'play';
@@ -189,16 +198,27 @@ async function loadAudioFiles() {
 
 // 読み込み
 let loadK = 0, fontsReady = false;
-function drawLoading() {
+function drawLoading(k = loadK) {
   g.setTransform(app.renderScale, 0, 0, app.renderScale, 0, 0);
   g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
   // 書体が読み込めるまでは字を出さない（端末の書体で一瞬だけ描かれるのを避ける）。金の十字と棒だけ。
   g.fillStyle = '#d4a72c'; g.fillRect(W / 2 - 4, H / 2 - 86, 8, 64); g.fillRect(W / 2 - 22, H / 2 - 68, 44, 8);
   if (fontsReady) { g.font = `800 20px ${DISP}`; g.textAlign = 'center'; g.fillText('よみこみ中', W / 2, H / 2 + 56); }
   g.strokeStyle = '#d4a72c'; g.strokeRect(W / 2 - 200, H / 2 + 10, 400, 14);
-  g.fillRect(W / 2 - 198, H / 2 + 12, 396 * loadK, 10);
+  g.fillRect(W / 2 - 198, H / 2 + 12, 396 * k, 10);
 }
 drawLoading();
+
+// 待ちの画面：絵がそろう前に、題名より先へ進もうとしたときだけ出る（app.go がはさむ）。そろったら、行こうとしていた先へ進む。
+// 戻る（キャンセル）で題名へ戻れる。棒は、残りの読み込みの進み具合。
+app.scenes.wait = {
+  enter(p) { this.dest = p; },
+  update() {
+    if (app.heavyReady) { const d = this.dest; this.dest = null; app.go(d.name, d.params); return; }
+    if (input.pressed('cancel')) app.go('title');
+  },
+  draw() { drawLoading(assets.restK); },
+};
 
 const STEP = 1 / 60;
 let last = 0, acc = 0;
@@ -241,8 +261,15 @@ function loadSkinNow() {
 
 (async () => {
   requestAnimationFrame(frame);
-  // 前に選んだキャラが追加キャラなら、その絵も最初に読む（読めなければ残念院さんで始まる）
-  await Promise.all([assets.loadAll((k) => { loadK = k; }), assets.loadChar(charById(save.data.char).key), loadSkinNow(), loadCutinVideos(), loadAudioFiles(), loadFonts().then(() => { fontsReady = true; }), bootCheck()]);
+  // 最初に読むのは、題名の画面に要る物だけ（2026-12-24、0.13.3。前は全部の絵＝約39MBを読んでから題名を出していた）。
+  // 題名の後ろの絵は、前に選んだキャラの物（持っているキャラだけ）。
+  const sel = charById(save.data.char);
+  const ownKv = sel.key && (sel.stills || []).includes('title-kv') ? assets.loadLazy(`${sel.key}title-kv`, `assets/ui/${sel.key}title-kv.jpg`) : Promise.resolve(true);
+  // 残り（動きの絵・敵・舞台・カットイン、前に選んだキャラと色ちがいの絵）は、題名の絵が読めたらすぐ、後ろで読みはじめる。
+  // そろうと heavyReady が立ち、題名より先の画面へ進める（読めなかったキャラは、今までどおり残念院さんで始まる）。
+  const first = Promise.all([assets.loadFirst((k) => { loadK = k; }), ownKv]);
+  first.then(() => Promise.all([assets.loadRest(), assets.loadChar(sel.key), loadSkinNow()])).then(() => { app.heavyReady = true; });
+  await Promise.all([first, loadCutinVideos(), loadAudioFiles(), loadFonts().then(() => { fontsReady = true; }), bootCheck()]);
   gameStarted();
   // 共有コードつきの URL（#lv=…）なら、そのステージを直接遊ぶ
   const m = /[#&]lv=([^&]+)/.exec(location.hash);

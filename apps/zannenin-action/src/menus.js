@@ -165,7 +165,7 @@ export function createTitleScene(app) {
       { label: 'ものがたり', onPick: () => app.go('select') },
       { label: 'うでだめし', sub: '日替わり・ボス連戦 ほか', onPick: () => app.go('challenge') },
       // 自機が2体以上いるときだけ出す
-      ...(CHARACTERS.length > 1 ? [{ label: 'キャラクター', sub: currentChar(assets).name, onPick: () => app.go('chars') }] : []),
+      ...(CHARACTERS.length > 1 ? [{ label: 'キャラクター', sub: charById(save.data.char).name, onPick: () => app.go('chars') }] : []),
       { label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop') },
       { label: '称号・図鑑', sub: `称号 ${medalCount()}/${MEDALS.length}　図鑑 ${dexCount()}/${DEX.length}`, onPick: () => app.go('medals') },
       { label: 'ステージ工房', sub: 'つくる・あそぶ', onPick: () => buildWorkshop() },
@@ -184,7 +184,8 @@ export function createTitleScene(app) {
       g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
       // 後ろの絵は、いま選んでいるキャラのもの（assets/ui/<key>title-kv.jpg。characters.js の stills に 'title-kv' を書いたキャラだけ。無ければ残念院さんの絵）
       // キャラ別の絵は、頭が切れないよう上端をそろえて置く
-      const own = assets.img(`${currentChar(assets).key}title-kv`);
+      // 題名は、動きの絵がそろう前に出る（0.13.3）。currentChar は絵がそろうまで残念院さんを返すので、ここでは選んであるキャラをじかに見る
+      const own = assets.img(`${charById(save.data.char).key}title-kv`);
       cover(g, own || assets.img('title-kv'), 1, Math.sin(t * 0.3) * 6, !!own);
       const grad = g.createLinearGradient(0, 0, W * 0.7, 0);
       grad.addColorStop(0, 'rgba(21,18,23,0.92)'); grad.addColorStop(0.6, 'rgba(21,18,23,0.45)'); grad.addColorStop(1, 'rgba(21,18,23,0)');
