@@ -16,53 +16,174 @@ export function padEdge(app, y0, y1, hit = false) {
   return dy >= R ? 0 : Math.max(0, z.x + Math.sqrt(R * R - dy * dy));
 }
 
+// メニューの間は、右下に「決定」「戻る」の丸いボタンが出る（app.btnZone＝ゲーム画面の座標の円の並び。重ねていないときは null）。
+// こちらも、操作の側（ボタンの位置・大きさ）は変えず、画面の側がよける。
+//   btnEdge：高さ y0〜y1 の帯が、ボタンをよけるために空けておく右端の x（ボタンに掛からない帯は W）。
+//   btnTop ：幅 x0〜x1 の物が、ボタンをよけるために空けておく下端の y（ボタンに掛からない物は H）。
+// 右下に置くメニューは、createMenu の dodge で見出しの帯へ移す（HEAD_DODGE）。
+const BTN_GAP = 10;
+export function btnEdge(app, y0, y1) {
+  let edge = W;
+  for (const z of app.btnZone || []) {
+    const dy = y0 > z.y ? y0 - z.y : (y1 < z.y ? z.y - y1 : 0), R = z.r + BTN_GAP;
+    if (dy < R) edge = Math.min(edge, z.x - Math.sqrt(R * R - dy * dy));
+  }
+  return edge;
+}
+export function btnTop(app, x0, x1) {
+  let top = H;
+  for (const z of app.btnZone || []) {
+    const dx = x0 > z.x ? x0 - z.x : (x1 < z.x ? z.x - x1 : 0), R = z.r + BTN_GAP;
+    if (dx < R) top = Math.min(top, z.y - Math.sqrt(R * R - dx * dx));
+  }
+  return top;
+}
+// 見出しの帯（題の右、右上の数の左）の、メニューの移し先。一覧の画面（称号・図鑑・実績・更新履歴）の右下のメニューが使う。
+export const HEAD_DODGE = { right: 892, y: 30, w: 240, lineH: 50, gap: 12 };
+
 // 一覧の画面（称号・図鑑・実績・更新履歴）は、左の端まで使っていて行を寄せる先が無いので、見出しより下の全体を少し縮める：
 // 右上（W, top）を止めて縮め、左下に移動スティックの場所を空ける。left は、その画面の中身の左端。重ならないときは、何もしない。
 //   apply(g)：描く前に掛ける（g.save / g.restore は呼ぶ側）
 //   map(p)：画面の上の位置 → 縮める前の配置での位置（指・マウスを、縮める前の配置で当てる）
 //   point(fn)：fn の間だけ、app.pointer を縮める前の配置での位置に読み替える
+//   unmap(p)・undo(g)・screen(fn)：上の3つの逆（縮めた配置の中から、画面の上の位置へ戻す。見出しの帯へ移したメニューが使う）
 export function padFit(app, top, left) {
   const edge = padEdge(app, top, H, true);
   const s = edge > left ? Math.max(0.78, (W - edge) / (W - left)) : 1;
   const map = (p) => (s < 1 ? { x: W - (W - p.x) / s, y: top + (p.y - top) / s } : { x: p.x, y: p.y });
+  const unmap = (p) => (s < 1 ? { x: W - (W - p.x) * s, y: top + (p.y - top) * s } : { x: p.x, y: p.y });
+  const swap = (to, fn) => {
+    if (s >= 1) return fn();
+    const p = app.pointer, ox = p.x, oy = p.y, q = to(p);
+    p.x = q.x; p.y = q.y;
+    try { return fn(); } finally { p.x = ox; p.y = oy; }
+  };
   return {
-    s, map,
+    s, map, unmap,
     apply(g) { if (s < 1) { g.translate(W, top); g.scale(s, s); g.translate(-W, -top); } },
-    point(fn) {
-      if (s >= 1) return fn();
-      const p = app.pointer, ox = p.x, oy = p.y, q = map(p);
-      p.x = q.x; p.y = q.y;
-      try { return fn(); } finally { p.x = ox; p.y = oy; }
-    },
+    undo(g) { if (s < 1) { g.translate(W, top); g.scale(1 / s, 1 / s); g.translate(-W, -top); } },
+    point(fn) { return swap(map, fn); },
+    screen(fn) { return swap(unmap, fn); },
   };
 }
 
-// items: [{ label, sub?, disabled?, onPick }]
-// opt: { x, y, w, lineH=58, onCancel, cancelTo, font }
+// items: [{ label, sub?, disabled?, onPick, slider? }]
+//   slider：{ get, set, step=0.1 }。0〜1 の値を、行の中の棒で決める（音量）。左右で step ずつ、棒を押す・なぞるとその位置へ（0.05 きざみ）。
+//           決定（と、行の見出しを押す）は step ずつ上げ、いちばん上の次は 0 に戻る。見出し（label）は短く。
+// opt: { x, y, w, lineH=58, onCancel, cancelTo, font, slide, fit, dodge }
 //   onCancel：「戻る」を押したときにすること。
 //   cancelTo：「戻る」を押すと、まずその行（ラベルで指す）へカーソルを移し、もう一度押すと、その行を選ぶ
 //            （結果・ゲームオーバーのように、押しまちがいで抜けたくない画面用）。
+//   dodge：{ right, y, w, lineH, gap }。行が右下の「決定」「戻る」（app.btnZone）に掛かるときの移し先。行を横に並べ、右端を right にそろえる。
+//          画面の上の位置で書く（縮めない）。行が入りきらない（maxRows より多い）メニューには使わない。
+//   fit：() => padFit(…)。このメニューを、縮めた配置（padFit の point・apply）の中で update・draw する画面が渡す。
+//        掛かるかどうかを画面の上の位置で確かめ、移した先では縮めを戻して置く。
+const SLIDE_N = 20; // 棒のきざみの数（0.05 きざみ）
 export function createMenu(app, items, opt = {}) {
   const m = {
     items, index: Math.max(0, items.findIndex((i) => !i.disabled)), t: 0,
     x: opt.x ?? 100, y: opt.y ?? 100, w: opt.w ?? 400, lineH: opt.lineH ?? 58, maxRows: opt.maxRows ?? 99, scroll: 0,
-    // スティックに重なる行があるときに、メニューを右へよける。行の頭は、そろったまま。
-    // まず右端を動かさずに幅を詰め（幅の4割まで）、それでも足りないぶんは、メニューごと右へずらす（opt.slide まで。既定 100）。
-    // 返すのは、よけた後の左端と幅、よけた量（0 なら、よけていない）。
-    place() {
-      if (!app.padZone) return { mx: this.x, mw: this.w, dx: 0 };
-      let need = 0;
+    drag: -1, // 棒をなぞっている行（items の番号。なぞっていなければ -1）
+    // 右下の「決定」「戻る」に、行が掛かっているか（画面の上の位置で確かめる）
+    dodging() {
+      if (!opt.dodge || !app.btnZone) return false;
       const rows = Math.min(this.items.length, this.maxRows);
-      for (let i = 0; i < rows; i += 1) { const y = this.y + i * this.lineH; need = Math.max(need, padEdge(app, y, y + this.lineH - 8, true) - this.x); }
-      need = Math.round(Math.max(0, need));
-      const squeeze = Math.min(need, Math.round(this.w - Math.max(200, this.w * 0.6)));
-      const dx = squeeze + Math.min(need - squeeze, opt.slide ?? 100);
-      return { mx: this.x + dx, mw: this.w - squeeze, dx };
+      let a = { x: this.x, y: this.y }, b = { x: this.x + this.w, y: this.y + rows * this.lineH - 8 };
+      if (opt.fit) { const f = opt.fit(); a = f.unmap(a); b = f.unmap(b); }
+      return b.x > btnEdge(app, a.y, b.y);
+    },
+    // 行の置き場所。返すのは、行の枠 rect(見えている中での番目)、行の高さ lineH、よけ方（alt：見出しの帯へ移した。dx：右へよけた量）。
+    // スティックに重なる行があるときは、メニューを右へよける。行の頭は、そろったまま。
+    // まず右端を動かさずに幅を詰め（幅の4割まで）、それでも足りないぶんは、メニューごと右へずらす（opt.slide まで。既定 100）。
+    place() {
+      if (this.dodging()) {
+        const d = opt.dodge, n = Math.min(this.items.length, this.maxRows), gap = d.gap ?? 12, lineH = d.lineH ?? this.lineH;
+        return { alt: true, dx: 0, lineH, rect: (i) => ({ x: d.right - (n - i) * d.w - (n - 1 - i) * gap, y: d.y, w: d.w, h: lineH - 8 }) };
+      }
+      let dx = 0, squeeze = 0;
+      if (app.padZone) {
+        let need = 0;
+        const rows = Math.min(this.items.length, this.maxRows);
+        for (let i = 0; i < rows; i += 1) { const y = this.y + i * this.lineH; need = Math.max(need, padEdge(app, y, y + this.lineH - 8, true) - this.x); }
+        need = Math.round(Math.max(0, need));
+        squeeze = Math.min(need, Math.round(this.w - Math.max(200, this.w * 0.6)));
+        dx = squeeze + Math.min(need - squeeze, opt.slide ?? 100);
+      }
+      const mx = this.x + dx, mw = this.w - squeeze;
+      return { alt: false, dx, lineH: this.lineH, mx, mw, rect: (i) => ({ x: mx, y: this.y + i * this.lineH, w: mw, h: this.lineH - 8 }) };
+    },
+    // 指・マウスが、行のどれかに乗っているか（行を移していても、いまの置き場所で確かめる。padFit の point の中から呼んでよい）
+    over() {
+      const pl = this.place();
+      const test = () => {
+        const p = app.pointer;
+        for (let i = this.scroll; i < Math.min(this.items.length, this.scroll + this.maxRows); i += 1) {
+          const r = pl.rect(i - this.scroll);
+          if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h + 2) return true;
+        }
+        return false;
+      };
+      return pl.alt && opt.fit ? opt.fit().screen(test) : test();
+    },
+    // 棒の左右の端（行の枠から決める。描くのと押すのとで同じ）
+    bar(r) { return { x0: r.x + Math.min(104, r.w * 0.36), x1: r.x + r.w - 76 }; },
+    slide(it, v) {
+      const cur = it.slider.get();
+      v = Math.max(0, Math.min(1, Math.round(v * SLIDE_N) / SLIDE_N));
+      if (Math.abs(v - cur) < 1e-6) return false;
+      it.slider.set(v);
+      return true;
+    },
+    // マウス・指。何かしたら true（その回は、キーを見ない）
+    pointerStep(pl) {
+      const p = app.pointer, n = this.items.length;
+      // 棒をなぞっている間：指の位置へ動かす（行の外へ出ても、離すまで続ける）
+      if (this.drag >= 0) {
+        const it = this.items[this.drag];
+        if (!p.down || !it || !it.slider || pl.alt) { this.drag = -1; return false; }
+        const b = this.bar(pl.rect(this.drag - this.scroll));
+        if (this.slide(it, (p.x - b.x0) / Math.max(1, b.x1 - b.x0))) app.audio.sfx('ui_move');
+        return true;
+      }
+      // 行が画面に入りきらないとき：上下の ▲▼ を押すと1行ずつ送る（マウス・タッチ用）
+      if (!pl.alt && p.clicked && n > this.maxRows && p.x >= pl.mx && p.x <= pl.mx + pl.mw) {
+        const bottom = this.y + this.maxRows * this.lineH;
+        const d = p.y >= this.y - 34 && p.y < this.y - 2 && this.scroll > 0 ? -1 : (p.y > bottom - 8 && p.y <= bottom + 26 && this.scroll + this.maxRows < n ? 1 : 0);
+        if (d) {
+          p.clicked = false;
+          this.scroll += d;
+          this.index = Math.max(this.scroll, Math.min(this.scroll + this.maxRows - 1, this.index));
+          app.audio.sfx('ui_move');
+          return true;
+        }
+      }
+      if (p.moved || p.clicked) {
+        for (let i = this.scroll; i < Math.min(n, this.scroll + this.maxRows); i += 1) {
+          const r = pl.rect(i - this.scroll), it = this.items[i];
+          if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h + 2 && !it.disabled) {
+            if (this.index !== i) { this.index = i; app.audio.sfx('ui_move'); }
+            if (p.clicked) {
+              p.clicked = false;
+              // 棒を押したら、その位置へ。そのまま、なぞれる（見出しと右の数は、ふつうの行と同じ「決定」）
+              const b = it.slider ? this.bar(r) : null;
+              if (b && p.x >= b.x0 - 14 && p.x <= b.x1 + 14) {
+                this.drag = i;
+                this.slide(it, (p.x - b.x0) / Math.max(1, b.x1 - b.x0));
+                app.audio.sfx('ui_move');
+                return true;
+              }
+              this.pick();
+              return true;
+            }
+          }
+        }
+      }
+      return false;
     },
     update(input) {
       this.t += 1 / 60;
       const n = this.items.length;
-      const { mx, mw } = this.place();
+      const pl = this.place();
       if (!n) { if (input.pressed('cancel') && opt.onCancel) opt.onCancel(); return; }
       const move = (d) => {
         for (let k = 0; k < n; k += 1) { this.index = (this.index + d + n) % n; if (!this.items[this.index].disabled) break; }
@@ -72,28 +193,13 @@ export function createMenu(app, items, opt = {}) {
       if (input.pressed('up')) move(-1);
       if (this.index < this.scroll) this.scroll = this.index;
       if (this.index >= this.scroll + this.maxRows) this.scroll = this.index - this.maxRows + 1;
-      // マウス
-      const p = app.pointer;
-      // 行が画面に入りきらないとき：上下の ▲▼ を押すと1行ずつ送る（マウス・タッチ用）
-      if (p.clicked && n > this.maxRows && p.x >= mx && p.x <= mx + mw) {
-        const bottom = this.y + this.maxRows * this.lineH;
-        const d = p.y >= this.y - 34 && p.y < this.y - 2 && this.scroll > 0 ? -1 : (p.y > bottom - 8 && p.y <= bottom + 26 && this.scroll + this.maxRows < n ? 1 : 0);
-        if (d) {
-          p.clicked = false;
-          this.scroll += d;
-          this.index = Math.max(this.scroll, Math.min(this.scroll + this.maxRows - 1, this.index));
-          app.audio.sfx('ui_move');
-          return;
-        }
-      }
-      if (p.moved || p.clicked) {
-        for (let i = this.scroll; i < Math.min(n, this.scroll + this.maxRows); i += 1) {
-          const y = this.y + (i - this.scroll) * this.lineH;
-          if (p.x >= mx && p.x <= mx + mw && p.y >= y && p.y <= y + this.lineH - 6 && !this.items[i].disabled) {
-            if (this.index !== i) { this.index = i; app.audio.sfx('ui_move'); }
-            if (p.clicked) { p.clicked = false; this.pick(); return; }
-          }
-        }
+      // マウス・指（見出しの帯へ移している間は、縮めた配置でなく、画面の上の位置で当てる）
+      if (pl.alt && opt.fit ? opt.fit().screen(() => this.pointerStep(pl)) : this.pointerStep(pl)) return;
+      // 棒の行：左右で動かす
+      const cur = this.items[this.index];
+      if (cur && cur.slider && !cur.disabled) {
+        const d = (input.pressed('right') ? 1 : 0) - (input.pressed('left') ? 1 : 0);
+        if (d && this.slide(cur, cur.slider.get() + d * (cur.slider.step ?? 0.1))) app.audio.sfx('ui_move');
       }
       if (input.pressed('ok')) { this.pick(); return; }
       if (input.pressed('cancel')) {
@@ -105,30 +211,38 @@ export function createMenu(app, items, opt = {}) {
     pick() {
       const it = this.items[this.index];
       if (!it || it.disabled) { app.audio.sfx('ui_cancel'); return; }
+      if (it.slider) {
+        // 決定で step ずつ上げる。いちばん上の次は 0。音は、変えたあとの大きさで鳴らす
+        const v = it.slider.get();
+        this.slide(it, v > 1 - 1e-6 ? 0 : v + (it.slider.step ?? 0.1));
+        app.audio.sfx('ui_ok');
+        return;
+      }
       app.audio.sfx('ui_ok');
       if (it.onPick) it.onPick(it);
     },
     draw(g) {
       g.save();
       const n = this.items.length;
-      const { mx, mw, dx } = this.place();
+      const pl = this.place(), dx = pl.dx;
+      if (pl.alt && opt.fit) opt.fit().undo(g);
       for (let i = this.scroll; i < Math.min(n, this.scroll + this.maxRows); i += 1) {
         const it = this.items[i];
-        const y = this.y + (i - this.scroll) * this.lineH;
+        const { x: mx, y, w: mw, h } = pl.rect(i - this.scroll);
         const sel = i === this.index;
         g.globalAlpha = it.disabled ? 0.4 : 1;
         g.fillStyle = sel ? 'rgba(212,167,44,0.95)' : 'rgba(21,18,23,0.82)';
-        g.beginPath(); g.roundRect(mx + (sel ? Math.sin(this.t * 6) * 3 : 0), y, mw, this.lineH - 8, 6); g.fill();
+        g.beginPath(); g.roundRect(mx + (sel ? Math.sin(this.t * 6) * 3 : 0), y, mw, h, 6); g.fill();
         g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
         g.fillStyle = sel ? '#151217' : '#fff3c4';
-        g.font = opt.font || `800 ${Math.round(this.lineH * 0.46)}px ${DISP}`; g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.font = opt.font || `800 ${Math.round(pl.lineH * 0.46)}px ${DISP}`; g.textAlign = 'left'; g.textBaseline = 'middle';
         tracking(g, 1.5);
         // 選んでいる行の頭に、金の十字の印
-        if (sel) { const cx = mx + 20, cy = y + (this.lineH - 8) / 2; g.fillRect(cx - 2, cy - 11, 4, 22); g.fillRect(cx - 8, cy - 5, 16, 4); }
-        const lx = mx + (sel ? 40 : 24), cy = y + (this.lineH - 8) / 2 + 1;
-        // 幅を詰めた行では、見出しと右の小さい字が重ならないようにする：見出しを横に少し縮め、2割より縮むなら小さい字を出さない
+        if (sel) { const cx = mx + 20, cy = y + h / 2; g.fillRect(cx - 2, cy - 11, 4, 22); g.fillRect(cx - 8, cy - 5, 16, 4); }
+        const lx = mx + (sel ? 40 : 24), cy = y + h / 2 + 1;
+        // 幅を詰めた行・横に並べた行では、見出しと右の小さい字が重ならないようにする：見出しを横に少し縮め、2割より縮むなら小さい字を出さない
         let sub = it.sub, fit;
-        if (dx > 0) {
+        if (dx > 0 || pl.alt) {
           const lw = g.measureText(it.label).width, full = mw - (lx - mx) - 18;
           let room = full;
           if (sub) {
@@ -141,15 +255,33 @@ export function createMenu(app, items, opt = {}) {
         }
         if (fit) g.fillText(it.label, lx, cy, fit); else g.fillText(it.label, lx, cy);
         tracking(g, 0);
-        if (sub) {
+        if (it.slider) {
+          // 棒：左から値のところまで塗り、つまみを置く。右に百分率。選んでいる行は、左右の端に小さな矢じり
+          const b = this.bar({ x: mx, y, w: mw, h }), v = Math.max(0, Math.min(1, it.slider.get())), kx = b.x0 + (b.x1 - b.x0) * v, by = y + h / 2;
+          const th = Math.max(4, Math.min(8, h * 0.22)), kr = Math.max(6, Math.min(11, h * 0.32));
+          g.fillStyle = sel ? 'rgba(21,18,23,0.3)' : 'rgba(255,243,196,0.22)';
+          g.beginPath(); g.roundRect(b.x0, by - th / 2, b.x1 - b.x0, th, th / 2); g.fill();
+          g.fillStyle = sel ? '#151217' : '#d4a72c';
+          if (kx > b.x0) { g.beginPath(); g.roundRect(b.x0, by - th / 2, kx - b.x0, th, th / 2); g.fill(); }
+          g.beginPath(); g.arc(kx, by, kr, 0, Math.PI * 2); g.fill();
+          g.fillStyle = sel ? '#ffd84a' : '#151217';
+          g.beginPath(); g.arc(kx, by, kr * 0.42, 0, Math.PI * 2); g.fill();
+          g.fillStyle = sel ? '#151217' : '#fff3c4';
+          if (sel) {
+            g.beginPath(); g.moveTo(b.x0 - 14, by); g.lineTo(b.x0 - 7, by - 5); g.lineTo(b.x0 - 7, by + 5); g.closePath(); g.fill();
+            g.beginPath(); g.moveTo(b.x1 + 14, by); g.lineTo(b.x1 + 7, by - 5); g.lineTo(b.x1 + 7, by + 5); g.closePath(); g.fill();
+          }
+          g.font = `700 15px ${BODY}`; g.textAlign = 'right';
+          g.fillText(`${Math.round(v * 100)}%`, mx + mw - 14, cy);
+        } else if (sub) {
           g.font = `700 15px ${BODY}`; g.textAlign = 'right';
           g.fillText(sub, mx + mw - 18, cy);
         }
       }
-      if (n > this.maxRows) {
+      if (!pl.alt && n > this.maxRows) {
         g.globalAlpha = 1; g.fillStyle = '#d4a72c'; g.font = `700 16px ${BODY}`; g.textAlign = 'center';
-        if (this.scroll > 0) g.fillText('▲', mx + mw / 2, this.y - 10);
-        if (this.scroll + this.maxRows < n) g.fillText('▼', mx + mw / 2, this.y + this.maxRows * this.lineH + 6);
+        if (this.scroll > 0) g.fillText('▲', pl.mx + pl.mw / 2, this.y - 10);
+        if (this.scroll + this.maxRows < n) g.fillText('▼', pl.mx + pl.mw / 2, this.y + this.maxRows * this.lineH + 6);
       }
       g.restore();
     },

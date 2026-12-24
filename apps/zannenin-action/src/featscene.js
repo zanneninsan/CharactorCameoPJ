@@ -2,7 +2,7 @@
 // 実績の中身と数え方は src/feats.js、色ちがいの決まりは src/characters.js（colors）。
 import { assets, drawFrame } from './assets.js';
 import { DISP, BODY, tracking } from './fonts.js';
-import { createMenu, padFit } from './ui.js';
+import { createMenu, padFit, HEAD_DODGE } from './ui.js';
 import { backdrop, heading } from './menus.js';
 import { STAGES } from './levels.js';
 import { playerScale, idleFrame } from './player.js';
@@ -34,7 +34,7 @@ export function createFeatsScene(app) {
       menu = createMenu(app, [
         ...(N > 1 ? [{ label: 'つぎのキャラ', onPick: () => go(idx + 1) }] : []),
         { label: 'もどる', onPick: back },
-      ], { x: 960, y: 592, w: 260, lineH: 42, onCancel: back });
+      ], { x: 960, y: 592, w: 260, lineH: 42, onCancel: back, fit: () => padFit(app, FIT_TOP, FIT_LEFT), dodge: HEAD_DODGE });
       load();
       app.audio.bgm('title');
     },

@@ -41,24 +41,46 @@ function measurePad(el) {
   const k = c.width / W, hit = r.width / 2 / k;
   return { x: (r.left + r.width / 2 - c.left) / k, y: (r.top + r.height / 2 - c.top) / k, r: (hit * (PAD_VIS[touchOpt.move] || 75)) / 100, hit };
 }
+// メニューの間は、右下に「決定」「戻る」の丸いボタンが出る（#touch.menu の .mbtns）。ゲーム画面に掛かっているボタンを、ゲーム画面の座標の円で測る。
+// どれも掛かっていなければ null。丸いボタンなので、見えている円が、そのまま指を受ける円。
+function measureBtns(el) {
+  if (!el.classList.contains('menu')) return null;
+  const c = canvas.getBoundingClientRect();
+  if (!c.width) return null;
+  const k = c.width / W, out = [];
+  for (const b of el.querySelectorAll('.mbtns button')) {
+    const r = b.getBoundingClientRect();
+    if (!r.width || r.right <= c.left || r.left >= c.right || r.bottom <= c.top || r.top >= c.bottom) continue;
+    out.push({ x: (r.left + r.width / 2 - c.left) / k, y: (r.top + r.height / 2 - c.top) / k, r: r.width / 2 / k });
+  }
+  return out.length ? out : null;
+}
 
 const app = {
   // padZone：移動スティックがゲーム画面に重なっている範囲 { x, y, r, hit }。重ねていないとき（PC・縦持ち・スティックを隠した画面）は null。
   // メニューは、これをよけて並ぶ（src/ui.js の padEdge と createMenu）。
   // 測り直すのは、置き場所が変わったときと、0.5秒ごと（左右逆の横向きに持ち替えると、画面の大きさは同じまま、切り欠きの余白だけが入れ替わる）。
-  _padKey: '', _padZone: null, _padAt: 0,
-  get padZone() {
+  // btnZone：メニューの間に出る右下の「決定」「戻る」が、ゲーム画面に重なっている範囲 [{ x, y, r }, …]。重ねていないときは null。
+  // 右下に物を置く画面は、これをよける（src/ui.js の btnEdge・btnTop と、createMenu の dodge）。
+  _padKey: '', _padZone: null, _btnZone: null, _padAt: 0,
+  _zones() {
     const el = document.getElementById('touch');
     const key = !el || el.hidden || el.classList.contains('portrait') ? ''
-      : `${window.innerWidth}x${window.innerHeight}:${canvas.style.width}:${stage.style.left}:${stage.style.top}:${touchOpt.move}:${el.style.getPropertyValue('--ts')}:${el.style.getPropertyValue('--tb')}`;
+      : `${window.innerWidth}x${window.innerHeight}:${canvas.style.width}:${stage.style.left}:${stage.style.top}:${touchOpt.move}:${el.style.getPropertyValue('--ts')}:${el.style.getPropertyValue('--tb')}:${el.classList.contains('menu') ? 'm' : 'p'}`;
     const now = performance.now();
-    if (key !== this._padKey || (key && now - this._padAt > 500)) { this._padKey = key; this._padAt = now; this._padZone = key ? measurePad(el) : null; }
-    return this._padZone;
+    if (key !== this._padKey || (key && now - this._padAt > 500)) {
+      this._padKey = key; this._padAt = now;
+      this._padZone = key ? measurePad(el) : null;
+      this._btnZone = key ? measureBtns(el) : null;
+    }
   },
+  get padZone() { this._zones(); return this._padZone; },
+  get btnZone() { this._zones(); return this._btnZone; },
   // heavyReady：題名より先の画面に要る絵（残りの読み込みと、前に選んだキャラ・色ちがいの絵）がそろったか
   heavyReady: false,
   canvas, ui, input, audio, renderScale: 1,
-  pointer: { x: 0, y: 0, clicked: false, moved: false },
+  // down：主ボタン（左クリック・指・ペン先）を押している間 true（スライダーをなぞるのに使う）
+  pointer: { x: 0, y: 0, clicked: false, moved: false, down: false },
   scenes: {}, scene: null, sceneName: '',
   toLogical(evt) {
     const r = canvas.getBoundingClientRect();
@@ -130,7 +152,9 @@ resize();
 
 canvas.addEventListener('pointermove', (e) => { const p = app.toLogical(e); app.pointer.x = p.x; app.pointer.y = p.y; app.pointer.moved = true; });
 // 「押した」に数えるのは、主ボタン（左クリック・タッチ・ペン先）だけ。右クリックは、メニューでは「戻る」（src/input.js）なので、行を選ばせない
-canvas.addEventListener('pointerdown', (e) => { const p = app.toLogical(e); app.pointer.x = p.x; app.pointer.y = p.y; if (!e.button) app.pointer.clicked = true; });
+canvas.addEventListener('pointerdown', (e) => { const p = app.toLogical(e); app.pointer.x = p.x; app.pointer.y = p.y; if (!e.button) { app.pointer.clicked = true; app.pointer.down = true; } });
+// 離したのは、ゲーム画面の外でも拾う（なぞったまま外へ出ても、押したままにならないように）
+for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, (e) => { if (ev === 'blur' || !e.button) app.pointer.down = false; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 const unlock = () => audio.unlock();
 window.addEventListener('pointerdown', unlock);

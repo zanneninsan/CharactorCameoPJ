@@ -5,7 +5,7 @@ import { MINCHO } from './fx.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
 import { danmakuOpt } from './danmaku.js';
 import { ambientOpt } from './ambient.js';
-import { createMenu, padEdge, padFit } from './ui.js';
+import { createMenu, padEdge, padFit, btnEdge, btnTop, HEAD_DODGE } from './ui.js';
 import { save, SKILLS, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
@@ -48,11 +48,9 @@ export function heading(g, text, sub) {
   g.font = `800 46px ${DISP}`; tracking(g, 6); outlined(g, text, 100, 72, '#ffd84a', 8); tracking(g, 0);
   if (sub) { g.font = `700 18px ${BODY}`; g.textAlign = 'right'; outlined(g, sub, W - 60, 70, '#fff3c4', 4); }
 }
-const VOLS = [['大', 1], ['中', 0.6], ['小', 0.3], ['なし', 0]];
 
 export function createTitleScene(app) {
   let menu = null, t = 0, comp = null, goal = String(), live = false;   // live：この場面が出ている間だけ true（待っている入力の窓を、出たあとに開かないため）
-  function volLabel() { const v = app.audio.getVolume('master'); const hit = VOLS.reduce((a, b) => (Math.abs(b[1] - v) < Math.abs(a[1] - v) ? b : a)); return `音量：${hit[0]}`; }
   const DIFF_NOTE = { easy: '傷が浅い・残機4', normal: '残機2', hard: '敵が強い・残機2', lunatic: '増援つき・残機1' };
   const diffLabel = () => `難しさ：${save.diff().name}`;
   // 自作ステージ（つくる・あそぶ）。題名のメニューが長くなるので、1つにまとめて中で分ける。
@@ -69,12 +67,8 @@ export function createTitleScene(app) {
   function buildSettings() {
     const back = () => { build(); menu.index = menu.items.findIndex((i) => i.label === '設定'); };
     const items = [
-      { label: volLabel(), onPick: (it) => {
-        const v = app.audio.getVolume('master');
-        const i = VOLS.findIndex((x) => Math.abs(x[1] - v) < 0.16);
-        app.audio.setVolume('master', VOLS[(i + 1) % VOLS.length][1]);
-        it.label = volLabel();
-      } },
+      // 音量（全体）：棒で決める。左右で10%ずつ、棒を押す・なぞるとその位置へ（src/ui.js の slider）
+      { label: '音量', slider: { get: () => app.audio.getVolume('master'), set: (v) => app.audio.setVolume('master', v), step: 0.1 } },
       { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
       // 自機の声（声を持つキャラだけ鳴る）
       { label: `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { voiceOpt.on = !voiceOpt.on; if (!voiceOpt.on) app.audio.stopVoice(); it.label = `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`; } },
@@ -220,7 +214,8 @@ export function createTitleScene(app) {
       menu.draw(g);
       // 右下：達成率と、つぎの目標
       if (comp) {
-        const pw = 420, ph = 66, px = W - 56 - pw, py = H - 108 - 14 - ph;
+        // 横持ちのスマホで、右下の「決定」「戻る」に掛かるときは、ボタンの上へ上げる
+        const pw = 420, ph = 66, px = W - 56 - pw, py = Math.min(H - 108 - 14 - ph, Math.round(btnTop(app, px, px + pw)) - ph);
         g.save();
         g.fillStyle = 'rgba(21,18,23,0.8)'; g.beginPath(); g.roundRect(px, py, pw, ph, 6); g.fill();
         g.strokeStyle = 'rgba(212,167,44,0.8)'; g.lineWidth = 1.5; g.stroke();
@@ -233,8 +228,12 @@ export function createTitleScene(app) {
       }
       // 下の帯とキーの案内は、しばらく操作が無いと消える（スクリーンショット用。src/idle.js）
       if (uiIdle.alpha > 0) { g.fillStyle = `rgba(21,18,23,${0.7 * uiIdle.alpha})`; g.fillRect(0, H - 108, W, 108); }
-      // 横持ちのスマホで、1行目が移動スティックの下の端に掛かるときは、3行そろえて右へ寄せる
-      drawControls(g, Math.max(60, Math.round(padEdge(app, H - 98, H - 66))), H - 82);
+      // 横持ちのスマホで、1行目が移動スティックの下の端に掛かるときは、3行そろえて右へ寄せる。
+      // 右下の「決定」「戻る」に掛かるときは、スティックとボタンの間に収まるように縮める
+      {
+        const left = Math.round(padEdge(app, H - 98, H - 66)), right = Math.round(btnEdge(app, H - 98, H - 12));
+        drawControls(g, Math.max(60, left), H - 82, right < W ? { left: Math.max(20, left), right } : undefined);
+      }
       // 右上：バージョン番号（src/version.js）
       g.save();
       g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.font = `900 15px ${NUM}`; tracking(g, 1);
@@ -701,7 +700,7 @@ export function createMedalsScene(app) {
   let menu = null;
   return {
     enter() {
-      menu = createMenu(app, [{ label: '図鑑を見る', sub: `${dexCount()}/${DEX.length}`, onPick: () => app.go('dex') }, { label: 'もどる', onPick: () => app.go('title') }], { x: 960, y: 634, w: 260, lineH: 42, onCancel: () => app.go('title') });
+      menu = createMenu(app, [{ label: '図鑑を見る', sub: `${dexCount()}/${DEX.length}`, onPick: () => app.go('dex') }, { label: 'もどる', onPick: () => app.go('title') }], { x: 960, y: 634, w: 260, lineH: 42, onCancel: () => app.go('title'), fit: () => padFit(app, 100, 60), dodge: HEAD_DODGE });
       app.audio.bgm('title');
     },
     exit() {},
@@ -783,7 +782,7 @@ export function createDexScene(app) {
   const toGrid = () => { onMenu = false; menu.index = -1; app.audio.sfx('ui_move'); };
   return {
     enter() {
-      menu = createMenu(app, [{ label: '称号を見る', sub: `${medalCount()}/${MEDALS.length}`, onPick: () => app.go('medals') }, { label: 'もどる', onPick: back }], { x: MX, y: MY, w: MW, lineH: MLH, onCancel: back });
+      menu = createMenu(app, [{ label: '称号を見る', sub: `${medalCount()}/${MEDALS.length}`, onPick: () => app.go('medals') }, { label: 'もどる', onPick: back }], { x: MX, y: MY, w: MW, lineH: MLH, onCancel: back, fit: () => padFit(app, 100, 56), dodge: HEAD_DODGE });
       sel = Math.min(sel, DEX.length - 1); onMenu = false; menu.index = -1;
       app.audio.bgm('title');
     },
@@ -798,7 +797,7 @@ export function createDexScene(app) {
         if (cx >= 0 && cx < COLS && cy >= 0 && cy < ROWS && i < DEX.length && p.x - X0 - cx * CW <= CW - 8 && p.y - Y0 - cy * CH <= CH - 8) {
           if (onMenu || sel !== i) { sel = i; onMenu = false; menu.index = -1; app.audio.sfx('ui_move'); }
           p.clicked = false;
-        } else if (!onMenu && p.x >= MX && p.x <= MX + MW && p.y >= MY && p.y <= MY + MLH * 2) { onMenu = true; menu.index = 0; }
+        } else if (!onMenu && menu.over()) { onMenu = true; menu.index = 0; }
       }
       if (onMenu) {
         if (input.pressed('up') && menu.index === 0) { toGrid(); return; }
