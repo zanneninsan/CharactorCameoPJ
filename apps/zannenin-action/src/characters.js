@@ -5,6 +5,8 @@
 //   sheets：追加の絵の名前（例：['p-idle', 'p-glide']）。置き場所は共通の6枚と同じ。コマ数と並びは絵ごとに自由（切り出しの JSON の n・cols から読む）。
 //           書いた絵が1枚でも読めないと、そのキャラは選べない（技や待機で使うので）。
 //   anim：追加の絵を使う動き。idle（待機）と glide（ふわり降下）。{ sheet, fps, loopFrom, from, n }（src/player.js の animFrame）。
+//         trans（動きのつなぎ。2026-12-24 追加）：{ sheet }。立ち・走り・跳び・しゃがみの間に、1コマずつはさむ8コマの絵（src/player.js の transFrame）。
+//   optSheets：あれば使う絵の名前（'p-trans'）。読めなくても選べる。色ちがいは、この絵が無ければ、つなぎなしで動く。
 //         fps は1秒に送るコマ数、loopFrom はくり返しの頭（それより前のコマは、入りの動きとして1回だけ出る）。
 //   技の絵は moves の seq（[開始秒, コマ番号, シート名] の並び）で差し替える。コマはいくつ並べても良い。
 //   追加の絵にも、rel（頭の大きさが p-move と合う比率）を書く。
@@ -76,8 +78,10 @@ export const CHARACTERS = [
     //   p-shot：0〜3 念の弾、4〜7 たらこの弾。p-palm：0〜3 横払い、4〜7 振り上げ。
     //   p-palm2：0〜3 両手の掌底（喝）、4〜7 打ち上げ。p-kick：0〜3 回し蹴り、4〜7 空中の振り下ろし。
     sheets: ['p-idle', 'p-shot', 'p-palm', 'p-palm2', 'p-kick'],
+    optSheets: ['p-trans'],
     anim: {
       idle: { sheet: 'p-idle', fps: 6 },
+      trans: { sheet: 'p-trans' },
     },
     // 技ごとの上書き（技表 MOVES へ重ねる。hits は並びの順に重ねる）。連撃のしめ（喝）が重い。
     // 技の絵は、追加の絵へ差し替える（当たり・長さは変えない。絵の切り替わる時刻だけ）。構え → 動きはじめ → 当たり → 振り抜いた後。
@@ -109,7 +113,7 @@ export const CHARACTERS = [
     // 追加の絵は、立ち姿の高さ（待機・弾）と、顔の大きさ（開いた手・蹴り）を p-move と比べて決めた
     rel: {
       'p-move': 1, 'p-attack': 0.98, 'p-attack2': 0.98, 'p-attack3': 0.96, 'p-run': 0.88, 'p-special': 0.88,
-      'p-idle': 1, 'p-shot': 0.88, 'p-palm': 0.98, 'p-palm2': 0.98, 'p-kick': 0.98,
+      'p-idle': 1, 'p-shot': 0.88, 'p-palm': 0.98, 'p-palm2': 0.98, 'p-kick': 0.98, 'p-trans': 1.025,
     },
     color: null,                   // 斬撃・輪の色。null は金（絵のエフェクトを使う）
     rgb: '255,216,74',             // 光線・光の柱の色
@@ -177,9 +181,11 @@ export const CHARACTERS = [
     // 追加の絵（2026-12-22）。待機 8コマ、ふわり降下 8コマ（はじめの2コマは開く動き）、杖の動き 8コマ×3枚（1つの動きが4コマ）。
     //   p-wand：0〜3 結晶の弾、4〜7 強い弾。p-wand2：0〜3 横払い、4〜7 振り上げ。p-wand3：0〜3 突き、4〜7 打ち上げ。
     sheets: ['p-idle', 'p-glide', 'p-wand', 'p-wand2', 'p-wand3'],
+    optSheets: ['p-trans'],
     anim: {
       idle: { sheet: 'p-idle', fps: 7 },
       glide: { sheet: 'p-glide', fps: 9, loopFrom: 2 },
+      trans: { sheet: 'p-trans' },
     },
     // 技の絵を、杖の動きの絵へ差し替える（当たり・威力・長さは変えない。絵の切り替わる時刻だけ）。
     // 構え → 振りはじめ → 当たり → 振り抜いた後。蹴り（連撃の3段目、空中の技）は、共通の絵のまま。
@@ -198,7 +204,7 @@ export const CHARACTERS = [
     // 追加の絵は、立ち姿の高さ（待機・弾）と、頭の大きさ（てっぺんからあごまで。降下・杖）を p-move と比べて決めた
     rel: {
       'p-move': 1, 'p-attack': 0.98, 'p-attack2': 0.98, 'p-attack3': 0.96, 'p-run': 0.88, 'p-special': 0.88,
-      'p-idle': 1, 'p-glide': 0.96, 'p-wand': 0.87, 'p-wand2': 0.95, 'p-wand3': 0.92,
+      'p-idle': 1, 'p-glide': 0.96, 'p-wand': 0.87, 'p-wand2': 0.95, 'p-wand3': 0.92, 'p-trans': 1.01,
     },
     // 弾の出る高さ（立ち撃ち。足もとから、背丈 208 のときの値）。杖の先の高さに合わせる。書かなければ弾1 124・弾2 104
     shotH: { nen: 152, tarako: 130 },

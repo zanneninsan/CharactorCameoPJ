@@ -9,7 +9,6 @@ export default [
     id: 'erise',
     key: 'erise/',
     sheets: ['p-idle'],
-    anim: { idle: { sheet: 'p-idle', fps: 7 } },
     stills: ['cutin-defeat', 'title-kv'],
     // 色ちがい（2026-12-23 追加。絵は作者のチームから受け取ったもの）。このキャラの実績が need 個たまると選べる（数は仮）。
     // 絵は assets/sprites/erise-2p/ に、元の絵と同じ名前・同じ切り出しで置く。顔・カットインは元の色のまま。
@@ -43,7 +42,10 @@ export default [
     },
     moves: {},
     traits: ['長身で、遠くまで届く（当たりやすい）', '手数が多く、足が速い（一発は軽い）', '必殺技で、声の輪を広げる／舞台を置く', 'ひと休みのあとは、足と技がさらに速い'],
-    rel: { 'p-move': 1, 'p-idle': 1, 'p-run': 0.938, 'p-attack': 1.055, 'p-attack2': 1.012, 'p-attack3': 1.042, 'p-special': 0.995 },
+    rel: { 'p-move': 1, 'p-idle': 1, 'p-run': 0.938, 'p-attack': 1.055, 'p-attack2': 1.012, 'p-attack3': 1.042, 'p-special': 0.995, 'p-trans': 1.045 },
+    // 動きのつなぎの絵（2026-12-24。設定画と、受け取った動きの絵を見本に、画像生成で作った。2Pカラーの絵は無いので、2Pはつなぎなし）
+    optSheets: ['p-trans'],
+    anim: { idle: { sheet: 'p-idle', fps: 7 }, trans: { sheet: 'p-trans' } },
     color: '#6ff0ea',
     rgb: '111,240,234',
     core: '255,255,255',
@@ -132,14 +134,15 @@ export default [
     },
     // 追加の動きの絵：待機（8コマ）と、カードを投げる動き（上段＝弾1、下段＝弾2。各4コマ）
     sheets: ['p-idle', 'p-card'],
-    anim: { idle: { sheet: 'p-idle', fps: 6 } },
+    optSheets: ['p-trans'],
+    anim: { idle: { sheet: 'p-idle', fps: 6 }, trans: { sheet: 'p-trans' } },
     moves: {
       shot: { sheet: 'p-card', seq: [[0, 0], [0.05, 1], [0.12, 2], [0.19, 3]] },
       tshot: { sheet: 'p-card', seq: [[0, 4], [0.05, 5], [0.12, 6], [0.19, 7]] },
     },
     traits: ['カードを、速く続けて投げられる', '身軽で、技が速い（打撃は少し軽い）', '必殺技のカードは、戻ってきてもう一度当たる', '回復で札を引く。効果は、引くまで分からない'],
     // シートごとの倍率。頭のてっぺんからあごまでの長さ（p-attack 系）と、立ち姿の高さ（p-special）を p-move と比べて決めた
-    rel: { 'p-move': 1, 'p-run': 0.84, 'p-attack': 0.94, 'p-attack2': 0.91, 'p-attack3': 0.95, 'p-special': 0.88, 'p-idle': 1, 'p-card': 0.87 },
+    rel: { 'p-move': 1, 'p-run': 0.84, 'p-attack': 0.94, 'p-attack2': 0.91, 'p-attack3': 0.95, 'p-special': 0.88, 'p-idle': 1, 'p-card': 0.87, 'p-trans': 1.02 },
     // 弾の出る高さ（立ち撃ち。背丈 208 のときの値）。伸ばした手の高さに合わせる
     shotH: { nen: 154, tarako: 126 },
     color: '#ffb7d5',

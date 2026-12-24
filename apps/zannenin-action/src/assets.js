@@ -83,7 +83,7 @@ export const assets = {
     const jobs = [];
     let done = 0;
     // 残念院さん（接頭辞なし）の追加の動きの絵は、ここで一緒に読む
-    const sheetNames = [...SHEETS, ...(this.charSheets[''] || [])];
+    const sheetNames = [...SHEETS, ...(this.charSheets[''] || []), ...(this.charOpt[''] || [])];
     const total = sheetNames.length + Object.keys(IMAGES).length + Object.keys(DATA).length;
     const tick = () => { done += 1; if (onProgress) onProgress(done / total); };
     for (const name of sheetNames) {
@@ -119,6 +119,8 @@ export const assets = {
   charState: {},
   charExtra: {},
   charSheets: {},
+  // あれば使う動きの絵（characters.js の optSheets。「動きのつなぎ」の p-trans など）。読めなくても、そのキャラ・色ちがいは選べる（その絵を使う動きが、元の絵で出るだけ）
+  charOpt: {},
   // opt.sheets：追加の動きの絵の名前（省くと、そのキャラのもの）。opt.spritesOnly：動きの絵だけ読む（色ちがい用）。
   loadChar(key, opt = {}) {
     if (!key) return Promise.resolve(true);
@@ -129,7 +131,8 @@ export const assets = {
     const jobs = [];
     // 追加の動きの絵も、技や待機で使うので、そろっていないと選べない
     const names = [...CHAR_SHEETS, ...(opt.sheets || this.charSheets[key] || [])];
-    for (const n of names) {
+    // あれば使う絵は、そろっているかの判定（下の ok）に入れない
+    for (const n of [...names, ...(opt.optSheets || this.charOpt[key] || [])]) {
       jobs.push((async () => {
         const meta = await loadJson(`assets/sprites/${key}${n}.json${v}`);
         const img = meta ? await loadImage(`assets/sprites/${key}${n}.png${v}`) : null;
@@ -154,7 +157,7 @@ export const assets = {
   },
   // 色ちがいの絵。動きの絵だけを、assets/sprites/<key>p-*.png から読む（顔・カットイン・クリア絵は、元のキャラのものを使う）。
   // key は色ちがいの接頭辞、base は元のキャラの接頭辞（追加の動きの絵の名前を、元のキャラから引く）。
-  loadSkin(key, base) { return this.loadChar(key, { sheets: this.charSheets[base] || [], spritesOnly: true }); },
+  loadSkin(key, base) { return this.loadChar(key, { sheets: this.charSheets[base] || [], optSheets: this.charOpt[base] || [], spritesOnly: true }); },
   // 動きの絵が全部そろっているときだけ、そのキャラを使える
   charReady(key) { return !key || !!(this.charState[key] && this.charState[key].done); },
   img(name) { return this.images[name] || null; },
