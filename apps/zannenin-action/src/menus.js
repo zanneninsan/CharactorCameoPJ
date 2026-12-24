@@ -12,21 +12,23 @@ import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
 import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, nextGoal } from './records.js';
 import { drawSealPip } from './seals.js';
-import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
+import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { mouseOpt, MOUSE_CAPABLE, touchOpt, TOUCH_CAPABLE } from './input.js';
 import { playerScale, idleFrame } from './player.js';
-import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor } from './characters.js';
+import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor, hiddenChar } from './characters.js';
 import { FEATS, featCount } from './feats.js';
 import { say } from './voice.js';
 import { tutorialParams } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { dopaOpt, dopaRows, DOPA_MENU } from './dopa.js';
 import { askText } from './dialog.js';
-import { gachaMode, nextGachaMode, ownedPrizes } from './gacha.js';
-import { PRIZES } from './gacha-prizes.js';
+import { debug, secretStep } from './debug.js';
+import { openDebug, DEBUG_MENU } from './debug-menu.js';
+import { gachaMode, nextGachaMode, openPrizes, ownedPrizes } from './gacha.js';
 import { drawGachaNote, GACHA_NAME } from './gacha-scene.js';
 import { startStory } from './prologue.js';
+import { hasPickEntry, warmEntry } from './entry.js';
 import { resultPlan, QUIET as RESULT_QUIET } from './result-show.js';
 import { createShare } from './share.js';
 
@@ -56,7 +58,7 @@ export function heading(g, text, sub) {
 }
 
 export function createTitleScene(app) {
-  let menu = null, t = 0, comp = null, goal = String(), live = false;   // live：この場面が出ている間だけ true（待っている入力の窓を、出たあとに開かないため）
+  let menu = null, t = 0, comp = null, goal = String(), live = false, settings = null;   // live：この場面が出ている間だけ true（待っている入力の窓を、出たあとに開かないため）
   const diffLabel = () => `難しさ：${save.diff().name}`;
   // 題名のメニューの置き場所。行の高さは、行の数に合わせる（下の端まで使える。2026-12-25 に、下の操作の案内をやめた）
   const MENU = { x: 90, y: 318, w: 430 };
@@ -70,7 +72,7 @@ export function createTitleScene(app) {
       { label: '称号', sub: `${medalCount()} / ${MEDALS.length}`, onPick: () => app.go('medals') },
       { label: '図鑑', sub: `${dexCount()} / ${DEX.length}`, onPick: () => app.go('dex') },
       { label: GACHA_NAME, sub: `チケット ${save.data.gacha.tickets}枚`, onPick: () => app.go('gachabox') },
-      { label: 'コレクション', sub: `${ownedPrizes()} / ${PRIZES.length}`, onPick: () => app.go('gachalist') },
+      { label: 'コレクション', sub: `${ownedPrizes()} / ${openPrizes().length}`, onPick: () => app.go('gachalist') },
       // 物語の導入を、いま選んでいるキャラで見返す（src/prologue.js）
       { label: 'はじまりの話', sub: currentChar(assets).name, onPick: () => app.go('prologue', { onExit: () => app.go('title', { open: 'extras', at: 'はじまりの話' }) }) },
       { label: 'ステージをつくる', sub: 'ステージ工房', onPick: () => app.go('editor') },
@@ -100,8 +102,18 @@ export function createTitleScene(app) {
       { label: '記録の引っこし', sub: '書き出す・読み込む', onPick: () => buildPort() },
       // 更新履歴（src/historyscene.js。中身は src/version.js の HISTORY）
       { label: '更新履歴', sub: `いまの版 ${VERSION}`, onPick: () => app.go('history') },
+      ...(debug.shown ? [{ label: 'デバッグ', sub: debug.on ? `${debug.marks().length}つ` : '確認用', onPick: () => buildDebug() }] : []),
       { label: 'もどる', onPick: back },
     ], back);
+    settings = menu; // デバッグの隠し操作は、この段の間だけ見る
+  }
+  // デバッグ（ふだんは出ない。src/debug-menu.js）
+  function buildDebug() {
+    openDebug({
+      app, close: () => { buildSettings(); at('デバッグ'); }, refresh: () => { comp = completion(); goal = nextGoal(); },
+      show: (rows, onCancel, cur) => { open(rows, onCancel, { ...DEBUG_MENU, y: 336, maxRows: 8 }); menu.index = cur; },
+      showing: (rows) => live && menu.items === rows,
+    });
   }
   // ドパの内わけ：19行あるので、8行ずつ送って見せる（右の ▲▼、カーソル）
   function buildDopa() {
@@ -205,7 +217,7 @@ export function createTitleScene(app) {
       comp = completion(); goal = nextGoal(); app.audio.bgm('title');
     },
     exit() { live = false; },
-    update(dt) { t += dt; menu.update(app.input); },
+    update(dt) { t += dt; if (menu === settings && secretStep(app)) { buildSettings(); at('デバッグ'); } menu.update(app.input); },
     draw(g) {
       g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
       // 後ろの絵は、いま選んでいるキャラのもの（assets/ui/<key>title-kv.jpg。characters.js の stills に 'title-kv' を書いたキャラだけ。無ければ残念院さんの絵）
@@ -274,6 +286,12 @@ export function createTitleScene(app) {
   };
 }
 
+// ものがたりの話を始めるときに、遊びの画面へ渡す物
+const storyParams = (app, id) => ({ level: stageLevel(id), from: 'story', stageId: id, par: stagePar(id), onExit: () => app.go('select') });
+// 第一章のラスボス（うーぱ）の絵は、第十八話まで来てから読む（はじめから読むには大きいので）。間に合わなければ、boss-upa.js が読む
+const nearLast = (firstOpen) => firstOpen < 0 || firstOpen >= STAGES.length - 2;
+function loadLastBoss() { const c = hiddenChar('upa'); if (c && !assets.charReady(c.key)) assets.loadChar(c.key); }
+
 export function createSelectScene(app) {
   let menu = null;
   return {
@@ -287,13 +305,14 @@ export function createSelectScene(app) {
           sub: save.data.cleared[s.id] ? `${b && b.luna ? '荒行　' : (b && b.hard ? '苦行　' : '')}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : `${THEMES[lv.theme].name}${s.tough > 1 ? '　敵が手ごわい' : ''}`,
           seals: sealsOf(s.id),
           // 小話のある話は、始めるたびに、先に小話が流れる（src/prologue.js）
-          onPick: () => startStory(app, s.id, { level: stageLevel(s.id), from: 'story', stageId: s.id, onExit: () => app.go('select') }),
+          onPick: () => startStory(app, s.id, storyParams(app, s.id)),
         };
       });
       // 先頭に、操作のおけいこ（チュートリアル）。いつでも、もう一度遊べる。
       items.unshift({ label: '操作のおけいこ', sub: tutorialFlag.how === 'clear' ? '修了　※ こちらが本編、という声もあります' : 'チュートリアル　世界一 ていねいに、操作を1つずつ', onPick: () => app.go('play', tutorialParams(app, { onExit: () => app.go('select') })) });
-      // 最後の話を終えた人には、エンディングをもう一度見る行（第一章のエンディング。2026-12-24）
-      if (save.data.cleared[STAGES[STAGES.length - 1].id]) items.push({ label: 'エンディング', sub: '第一章のしめくくりを、もう一度', onPick: () => app.go('ending', { back: 'select' }) });
+      // 最後の話を終えた人には、エンディングをもう一度見る行（第一章のエンディング。2026-12-24）。
+      // save.data.ending：第十八話が最後だったころに終えた人（save.js）と、いちど見た人
+      if (save.data.ending || save.data.cleared[STAGES[STAGES.length - 1].id]) items.push({ label: 'エンディング', sub: '第一章のしめくくりを、もう一度', onPick: () => app.go('ending', { back: 'select' }) });
       items.push({ label: '修行場', sub: '技を好きなだけ試す', onPick: () => app.go('play', { level: trainingLevel(), from: 'training', onExit: () => app.go('select') }) });
       items.push({ label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop', { back: 'select' }) });
       items.push({ label: 'もどる', onPick: () => app.go('title') });
@@ -301,6 +320,7 @@ export function createSelectScene(app) {
       // 上下に、指で押しやすい大きさの、送りの ▲▼ を置く（2026-12-25 ユーザー指定：1話減らして、押せる幅と矢印を大きく）
       menu = createMenu(app, items, { x: 90, y: 176, w: 720, lineH: 56, maxRows: 8, nav: 'bands', onCancel: () => app.go('title') });
       const firstOpen = STAGES.findIndex((s) => !save.data.cleared[s.id]);
+      if (nearLast(firstOpen)) loadLastBoss();
       // （先頭に「操作のおけいこ」が1行あるので、話の行は1つ下。まだ済んでいない話が無ければ、第一話に合わせる）
       const at = Math.max(0, firstOpen) + 1;
       menu.index = at; menu.scroll = Math.max(0, Math.min(items.length - menu.maxRows, at - 3));
@@ -446,7 +466,8 @@ export function createCharsScene(app) {
         if (!assets.charReady(c.key)) { note = 'まだ絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
         const col = picked(c);
         if (col && !assets.charReady(col.key)) { note = 'まだ色ちがいの絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
-        setChar(c.id); setColor(c, col ? col.id : ''); say(c, 'select'); leave();
+        setChar(c.id); setColor(c, col ? col.id : ''); say(c, 'select');
+        if (hasPickEntry(c, cur.id)) app.go('entry', { char: c, onExit: leave }); else leave(); // 変身の短いムービー（src/entry.js）
       },
     }));
     items.push({ label: '実績を見る', sub: 'キャラ別', onPick: () => app.go('feats', { char: last.id }) });
@@ -477,6 +498,7 @@ export function createCharsScene(app) {
       const it = menu.items[menu.index], c = it && it.c;
       if (c) {
         last = c;
+        if (hasPickEntry(c, save.data.char || CHARACTERS[0].id)) warmEntry(c, 'short');
         if (app.input.pressed('left')) cycle(c, -1);
         else if (app.input.pressed('right')) cycle(c, 1);
         const p = app.pointer;
@@ -613,13 +635,14 @@ export function createResultScene(app) {
       if (p.from === 'story') {
         const i = STAGES.findIndex((s) => s.id === p.stageId);
         const next = STAGES[i + 1];
+        if (next && next.id === 's19') loadLastBoss();
         // 最後の話を終えたら、先頭に「エンディングへ」（第一章のエンディング。src/ending.js）
         if (!next && i >= 0) items.push({ label: 'エンディングへ', onPick: () => app.go('ending', { back: 'select' }) });
-        if (next) items.push({ label: 'つぎの話へ', onPick: () => startStory(app, next.id, { level: stageLevel(next.id), from: 'story', stageId: next.id, onExit: () => app.go('select') }) });
+        if (next) items.push({ label: 'つぎの話へ', onPick: () => startStory(app, next.id, storyParams(app, next.id)) });
         items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: 'select' }) });
       }
       items.push({ label: 'もう一度', onPick: () => p.retry() });
-      items.push({ label: 'シェア', sub: '結果を画像で', onPick: () => share.start() });
+      if (!(p.rec && p.rec.debug)) items.push({ label: 'シェア', sub: '結果を画像で', onPick: () => share.start() }); // デバッグの回は、よそへ見せない
       // 難しさは、この場で変えられる（つぎの挑戦から効く。ゲームオーバーの画面と同じ行）
       const diffLabel = () => `難しさ：${save.diff().name}`;
       items.push({ label: diffLabel(), sub: DIFF_NOTE[save.diff().id], onPick: (it) => { nextDiff(); it.label = diffLabel(); it.sub = DIFF_NOTE[save.diff().id]; } });
@@ -639,7 +662,7 @@ export function createResultScene(app) {
         if (press || app.pointer.down || keys.some((k) => input.down(k))) quiet = 0; else quiet += dt;
         if (press && armed && t < plan.done) { play(plan.rush(t)); t = plan.done; cue = plan.cues.length; }
         for (; cue < plan.cues.length && t >= plan.cues[cue].at; cue += 1) play(plan.cues[cue]);
-        if (t >= plan.done && quiet >= RESULT_QUIET) { ready = true; share.prepare(p); } // 渡す画像は、押される前に作っておく
+        if (t >= plan.done && quiet >= RESULT_QUIET) { ready = true; if (!(p.rec && p.rec.debug)) share.prepare(p); } // 渡す画像は、押される前に作っておく
       }
       // クリアの短い曲が鳴り終わるころに、題名画面の曲を流す（結果画面が無音にならないように）
       if (!bgmOn && t > 0.8 && app.sceneName === 'result') { bgmOn = true; app.audio.bgm(app.audio.hasBgm && app.audio.hasBgm('result') ? 'result' : 'title'); }

@@ -227,6 +227,61 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   ok('記録を消すと、導入も見ていない扱いに戻る', Object.keys(save.data.prologue).length === 0);
 }
 
+// ── 登場のムービーを見たキャラ（src/entry.js） ──
+{
+  ok('登場のムービーの欄が無い古い記録も読める（だれも見ていない扱い）', save.importText(HEAD + b64(JSON.stringify({ lv: 9, char: 'mahou' }))) === true && JSON.stringify(save.data.entry) === '{}');
+  save.data.entry.mahou = true;
+  ok('ムービーを見た印は、書き出して読み直しても残る', save.importText(save.exportText()) === true && JSON.stringify(save.data.entry) === '{"mahou":true}');
+  ok('ムービーの欄のおかしな値は捨てる', save.importText(HEAD + b64(JSON.stringify({ lv: 1, entry: { zannenin: 1, mahou: 'true', hanabi: true } }))) === true && JSON.stringify(save.data.entry) === '{"hanabi":true}');
+  for (const v of ['x', 5, null, [true]]) ok(`ムービーの欄が ${JSON.stringify(v)} でも読める`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, entry: v }))) === true && typeof save.data.entry === 'object' && save.data.entry.mahou === undefined);
+  save.data.entry.mahou = true; save.reset();
+  ok('記録を消すと、ムービーも見ていない扱いに戻る', Object.keys(save.data.entry).length === 0);
+}
+
+// ── 話を足したとき（第十九話。2026-12-25）：第十八話が最後だったころの記録が、損をしないか ──
+{
+  const { STAGES } = await import('../src/levels.js');
+  const { FEATS } = await import('../src/feats.js');
+  const R = await import('../src/records.js');
+  const ids18 = Array.from({ length: 18 }, (_, i) => `s${i + 1}`);
+  const flags = Object.fromEntries(ids18.map((s) => [s, true]));
+  const best = Object.fromEntries(ids18.map((s) => [s, { time: 60, maxCombo: 5, rank: 'S', hard: true }]));
+  const clearAll = FEATS.find((x) => x.id === 'clearAll');
+  const oldSave = { lv: 36, cleared: flags, best, medals: { all: true, allS: true }, feats: { erise: { st: flags, kills: 1, combo: 1, boss: 4 }, hanabi: { st: { s1: true, s18: true }, kills: 1, combo: 1, boss: 0 } } };
+  ok('第十八話まで終えた古い記録が読める', save.importText(HEAD + b64(JSON.stringify(oldSave))) === true);
+  ok('終えた話・最高記録・称号は、そのまま', ids18.every((s) => save.data.cleared[s] && save.data.best[s].rank === 'S') && save.data.medals.all === true && save.data.medals.allS === true);
+  ok('第十九話は、まだ終えていない（つぎの目標に出る）', !save.data.cleared.s19 && R.nextGoal().includes('第十九話'));
+  ok('エンディングの行が残る', save.data.ending === true);
+  ok('実績「全話めぐり」は、取れたまま（それで開いた色ちがいも）', clearAll.test(save.data.feats.erise) === true);
+  ok('全話を終えていないキャラには付かない', clearAll.test(save.data.feats.hanabi) === false);
+  const again = save.exportText();
+  ok('書き出して読み直しても残る', save.importText(again) === true && save.data.ending === true && clearAll.test(save.data.feats.erise) === true);
+  ok('第十八話を終えていない古い記録には、エンディングの行は出ない', save.importText(HEAD + b64(JSON.stringify({ lv: 9, cleared: { s1: true } }))) === true && save.data.ending === false);
+  ok('新しい記録では、第十八話を終えただけなら「見た」にならない', save.importText(HEAD + b64(JSON.stringify({ lv: 9, ending: false, cleared: flags, feats: { erise: { st: flags } } }))) === true && save.data.ending === false && clearAll.test(save.data.feats.erise) === false);
+  // 第十九話を終える：称号・実績が付く
+  const stats = { time: 150, kills: 5, coins: 10, maxCombo: 20, deaths: 0, dmg: 50, par: 220, bosses: ['boss7'], diff: 'normal', foes: 4, foeKills: 4, char: 'erise' };
+  const out = R.recordClear('s19', stats);
+  ok('第十九話を終えると、称号「具にはしない」が取れる', save.data.cleared.s19 === true && out.medals.some((m) => m.id === 'boss7'));
+  ok('全話を終えると、実績「全話めぐり」が取れて、印が残る', STAGES.length === 19 && clearAll.test(save.data.feats.erise) === true && save.data.feats.erise.all === true);
+  for (const v of ['x', 1, null, []]) ok(`エンディングの欄が ${JSON.stringify(v)} でも読める`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, ending: v, cleared: { s18: true } }))) === true && save.data.ending === false);
+  save.data.char = 'upa'; save.store(); save.load();
+  const { currentChar } = await import('../src/characters.js');
+  ok('記録の自機がかくしキャラ（うーぱ）でも、選ばれない', currentChar(null).id === 'zannenin');
+  save.data.ending = true; save.reset();
+  ok('記録を消すと、エンディングも見ていない扱いに戻る', save.data.ending === false);
+}
+
+// ── ザンネーン博士を見たか（src/dopa-doctor.js） ──
+{
+  save.reset();
+  ok('博士の欄の無い古い記録は、見ていない扱い', save.importText(HEAD + b64(JSON.stringify({ lv: 1, cleared: { s3: true } }))) === true && save.data.doctor === false && save.data.cleared.s3 === true);
+  save.data.doctor = true;
+  const t3 = save.exportText(); save.reset();
+  ok('記録を消すと、博士も見ていない扱いに戻る', save.data.doctor === false);
+  ok('博士を見た印は、書き出して読み直しても残る', save.importText(t3) === true && save.data.doctor === true);
+  for (const v of ['true', 1, null, {}, [true]]) ok(`博士の欄が ${JSON.stringify(v)} なら、見ていない扱い`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, doctor: v }))) === true && save.data.doctor === false);
+}
+
 // 起動のとき：保存の中身が壊れていても、はじめの記録で始まる
 store.set(KEY, '{こわれた');
 save.load();

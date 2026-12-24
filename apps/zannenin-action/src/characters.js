@@ -15,11 +15,13 @@
 // special：必殺技の中身と、しばらく続く効果（2026-12-23 追加。src/specials.js）。枠は3つで全キャラ共通（beam＝そのまま必殺、pillar＝↑＋必殺、tea＝↓＋必殺）。
 //          枠ごとに、技の種類（type）と数値を書く。書かなければ、もとの技（光線・光の柱・回復だけ）。
 // skillDescs：布教所に出す、技の説明（キャラごとに中身が違う技だけ。\n で2行にできる）。
+// entry：登場のムービー（2026-12-25 追加。src/entry.js。書かなければ、何も出ない）。
 // stills：持っていれば読む絵の名前（例：['result-over']＝ゲームオーバーの画面の絵、'title-kv'＝題名の画面の後ろの絵）。残念院さんの絵は、はじめから読む。
 // 名前・数値・文言はすべて仮。
 import { save, setGrowChars } from './save.js';
 // 残念院さん以外の自機（src/characters-guest.js）。公開の了承が取れているキャラだけをリポジトリへ入れる。
 import GUESTS from './characters-guest.js';
+import HIDDEN from './characters-hidden.js';
 import { featCount } from './feats.js';
 
 // 基準の背丈（残念院さんの立ち姿の高さ）。技表の当たり判定・演出の位置は、この背丈で作ってある。
@@ -252,19 +254,25 @@ export const CHARACTERS = [
     stills: ['result-over', 'title-kv', 'cutin-defeat'],
     // あとから読む絵（最初の読み込みに入れない。使う場面が assets.loadLazy で読む）。ending＝エンディングの一枚絵（assets/ui/<ID>/ending.jpg）
     lateStills: ['ending'],
+    // 変身のムービー。第一話は、通常の残念院さんの姿で始まり、変身する
+    entry: { long: 'mahou.mp4', short: 'mahou-short.mp4', before: 'zannenin', stage: 's1', vol: 1.7 },
   },
   ...GUESTS,
 ];
 
 // skey：動きの絵（スプライト）の接頭辞。ふつうは key と同じで、色ちがいのときだけ替わる。
 // 顔・カットイン・クリア絵（assets/ui/）は、色ちがいでも key（元のキャラ）のものを使う。
-for (const c of CHARACTERS) c.skey = c.key;
+for (const c of [...CHARACTERS, ...HIDDEN]) c.skey = c.key;
 
 // 成長（レベル・経験値・授かった技と強化）は、キャラごとに持つ。記録（save.js）へ、キャラの一覧を知らせる。
 // 色ちがいは元のキャラと同じ成長を使う（成長の入れ物の名前は、キャラのID）。
 setGrowChars(CHARACTERS.map((c) => c.id));
 
 export function charById(id) { return CHARACTERS.find((c) => c.id === id) || CHARACTERS[0]; }
+// かくしキャラ（characters-hidden.js）：ボスとして姿は出るが、まだ選べない。選ぶ画面・実績・成長・エンディングの出演には出ない。
+// 記録に名前が入っていても選ばれないように、charById では見つけない（ボスの組み立てだけが hiddenChar を使う）。
+export const HIDDEN_CHARS = HIDDEN;
+export function hiddenChar(id) { return HIDDEN_CHARS.find((c) => c.id === id) || CHARACTERS.find((c) => c.id === id); }
 
 // 色ちがい（2026-12-23 追加）。キャラの colors：[{ id, label（'2P' など）, name（色の名前）, key（絵の接頭辞）, need（解放に要る実績の数） }]。
 // 色のほかは、元のキャラとまったく同じ。選んでいる色は save.data.colors[キャラのID]。

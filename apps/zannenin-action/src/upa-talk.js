@@ -1,0 +1,178 @@
+// 第一章のラスボス「うーぱ」との掛け合い（第十九話。戦う前と、勝ったあと）。2026-12-25 追加
+// 作りと飛ばし方は、対バンの掛け合い（erise-live.js）に合わせてある：一枚絵の上に台詞が順に出て、時間は進まない。
+// しばらく何も押していない所からの一押しで、まるごと飛ばせる。
+//
+// 台詞は、すべてゲームの中だけの仮（公式設定ではない）。筋は、物語の導入（prologue-lines.js）の続き：
+//   ラーメン屋の「ぬるぬる」は、うーぱが散歩に出していた「うちの子たち」 → ぶつかる → 連れて帰ってもらい、いっしょにラーメンへ。
+// うーぱの決まり（ユーザー指定）：語尾は「うぱ」。クールで、ちょっぴり毒舌。
+//
+// 【キャラを足すとき】EXCHANGES に、キャラのID（characters.js の id）で before 5行・after 5行を足す。無ければ common が出る。
+//   1行目はうーぱで、交互に話す。1行は全角25字まで（tools/check-upa-talk.mjs が見る）。書き足したら python tools/build-fonts.py
+import { BODY } from './fonts.js';
+
+export const UPA = 'うーぱ';
+export const EXCHANGES = {
+  common: {
+    before: [
+      '……だれうぱ。ここは、うちの子たちの家うぱ。',
+      '町のぬるぬるは、ここから来ていたの？',
+      '散歩に出しただけうぱ。水路はせまいうぱ。',
+      'お店が休みで困ってる。片づけて、具にするね。',
+      'うちの子を具にするとか、趣味わるいうぱ。',
+    ],
+    after: [
+      '……負けたうぱ。ほめては、やらないうぱ。',
+      'この子たち、もう町には出さないでほしいな。',
+      'わかったうぱ。連れて帰るうぱ。',
+      'じゃあ、お店も開くね。いっしょに、ラーメン行く？',
+      '具がうちの子じゃないなら……行ってやるうぱ。',
+    ],
+  },
+  zannenin: {
+    before: [
+      '……足音、うるさいうぱ。うちの子が起きたうぱ。',
+      'あなたが、ぬるぬるの飼い主ですのね。',
+      '散歩に出しただけうぱ。水路はせまいうぱ。',
+      '片づけて、具にしてしまうつもりでしたの。',
+      'うちの子を具にするとか、趣味わるいうぱ。',
+    ],
+    after: [
+      '……負けたうぱ。ひらひらのくせに、生意気うぱ。',
+      'この子たち、よく見ると……やはり苦手ですわ。',
+      '正直すぎて、怒る気もしないうぱ。連れて帰るうぱ。',
+      'では、お店も開きますわね。ご一緒に、ラーメンでも。',
+      '具がうちの子じゃないなら……行ってやるうぱ。',
+    ],
+  },
+  mahou: {
+    before: [
+      '……だれうぱ。その棒、まぶしいうぱ。',
+      '町のぬるぬるを、片づけにまいりましたの。',
+      'うちの子に、さわりもしないで言ううぱ？',
+      'ええ。離れたまま、具にしてしまいますわ。',
+      '趣味わるいうぱ。その棒、ぬるぬるにしてやるうぱ。',
+    ],
+    after: [
+      '……負けたうぱ。でも、結局さわってたうぱ。',
+      'あれは、杖ですわ。さわったのは、杖ですの。',
+      'うちの子、その棒が気に入ったみたいうぱ。',
+      '……町へ出さないのでしたら、たまに光らせますわ。',
+      '約束うぱ。そのあとは、ラーメンもつけるうぱ。',
+    ],
+  },
+  erise: {
+    before: [
+      '……声が大きいうぱ。水路にひびくうぱ。',
+      'ひびくんだ！　ここ、いい会場だね。',
+      'ほめてないうぱ。うちの子が起きたうぱ。',
+      'じゃあ、お店が休みなのは、この子たちのせい？',
+      '散歩くらい、好きにさせるうぱ。静かにするうぱ。',
+    ],
+    after: [
+      '……負けたうぱ。耳に残る歌うぱ。めいわくうぱ。',
+      'ふふっ。それ、ほめてるよね？',
+      'うちの子が、勝手に覚えたうぱ。……連れて帰るうぱ。',
+      '待って待って。このあと、打ち上げのラーメンだよ？',
+      '……具がうちの子なら、すぐ帰るうぱ。',
+    ],
+  },
+  hanabi: {
+    before: [
+      '……また、変なのが来たうぱ。',
+      'ラスボスの部屋だ！　手前に、鐘もあったもんね。',
+      'ボスじゃないうぱ。ここに住んでるだけうぱ。',
+      'でも、町のぬるぬるは、きみの手下でしょ？',
+      '手下じゃなくて、うちの子うぱ。……ゲーム脳うぱ。',
+    ],
+    after: [
+      '……負けたうぱ。スタンプ1個のために、ばかうぱ。',
+      'えっ、なんで知ってるの！？　あと1個なんだよ！',
+      'カード、落としてたうぱ。うちの子が拾ったうぱ。',
+      'ありがとう！　じゃあ、いっしょに押しに行こう！',
+      '……替え玉は、わたしのうぱ。',
+    ],
+  },
+};
+// 台詞が出る時刻（秒）と、ぜんぶの長さ。次の台詞は、前の台詞を読み終えるころに出る
+const AT = [0.4, 3.6, 7.0, 10.4, 13.8];
+export const TALK_LEN = 17.4;
+// うーぱの顔（hud-face のコマ。0 ふつう・1 にやり・2 いてて・3 こまり）。台詞の順
+const FACES = { before: [0, 0, 1], after: [2, 3, 1] };
+const PICS = { before: 'talk-before', after: 'talk-after' };
+const HEAD = { before: 'ぬるぬるの地下水路', after: '勝負のあと' };
+// 飛ばす操作を受けるまでに、何も押さずにいる秒数（erise-live.js と同じ）
+const QUIET = 0.5;
+
+const own = (id) => (Object.prototype.hasOwnProperty.call(EXCHANGES, id) ? EXCHANGES[id] : EXCHANGES.common);
+// そのキャラの掛け合い：[開始の秒, 話す人（'upa' か 'me'）, 台詞, うーぱの顔]
+export function talkLines(id, scene) {
+  return own(id)[scene].map((s, i) => [AT[i], i % 2 ? 'me' : 'upa', s, FACES[scene][i >> 1]]);
+}
+
+const clamp = (x) => Math.max(0, Math.min(1, x));
+
+// audio：app.audio。img：名前から一枚絵を返す関数（assets.img）。player：自機（characters.js の1件）。key：うーぱの絵の置き場所
+export function createUpaTalk(audio, img, player, key = 'upa/') {
+  const color = '#ffb7d5';
+  let scene = '', lines = [], t = 0, quiet = 0, afterBgm = false;
+  const done = { before: false, after: false };
+
+  function begin(name) {
+    if (done[name] || scene) return;
+    done[name] = true; scene = name; lines = talkLines(player.id, name); t = 0; quiet = 0;
+  }
+  // 掛け合いの間は true（play.js は、その間ほかを進めない）。skip：決定・攻撃・タップのどれかが、いま押された
+  function update(dt, skip = false) {
+    if (!scene) return false;
+    t += dt;
+    const armed = quiet >= QUIET;
+    if (skip) quiet = 0; else quiet += dt;
+    // クリアの短い曲のあとが無音にならないよう、結果画面の曲を先に流す（結果画面へ移っても、頭から鳴り直さない）
+    if (scene === 'after' && !afterBgm && t > 0.8) { afterBgm = true; audio.bgm(audio.hasBgm('result') ? 'result' : 'title'); }
+    if ((skip && armed) || t >= TALK_LEN) { scene = ''; return false; }
+    return true;
+  }
+  function text(g, str, x, y, size, col, align = 'left', width = 1120) {
+    g.textAlign = align; g.font = `700 ${size}px ${BODY}`; g.fillStyle = col; g.fillText(str, x, y, width);
+  }
+  function draw(g) {
+    if (!scene) return;
+    g.save(); g.textBaseline = 'alphabetic';
+    g.fillStyle = '#0b0716'; g.fillRect(0, 0, 1280, 720);
+    const pic = img(key + PICS[scene]);
+    if (pic) {
+      // 頭が切れないよう、上の帯のすぐ下に、絵の上の端を合わせる。すこしずつ寄る
+      const s = Math.max(1280 / pic.width, 720 / pic.height) * (1 + Math.min(TALK_LEN, t) * 0.003), w = pic.width * s, h = pic.height * s;
+      g.globalAlpha = clamp(t / 0.35);
+      g.drawImage(pic, 640 - w / 2, scene === 'before' ? 50 : 40, w, h);
+      g.globalAlpha = 1;
+    }
+    const grad = g.createLinearGradient(0, 300, 0, 720);
+    grad.addColorStop(0, 'rgba(14,8,26,0)'); grad.addColorStop(0.66, 'rgba(14,8,26,0.92)'); grad.addColorStop(1, '#0b0716');
+    g.fillStyle = grad; g.fillRect(0, 0, 1280, 720);
+    g.fillStyle = 'rgba(14,8,26,0.92)'; g.fillRect(0, 0, 1280, 64);
+    text(g, HEAD[scene], 50, 42, 24, color);
+    const line = lines.filter((a) => t >= a[0]).at(-1);
+    if (line) {
+      const [since, who, words, faceNo] = line, upa = who === 'upa';
+      const face = img(`${upa ? key : player.key}hud-face`), frame = upa ? faceNo : 0, x = face ? 191 : 70;
+      g.globalAlpha = clamp((t - since) * 6);
+      if (face) {
+        const cs = face.width / 2;
+        g.save(); g.beginPath(); g.arc(114, 574, 56, 0, Math.PI * 2); g.clip();
+        g.drawImage(face, (frame % 2) * cs, Math.floor(frame / 2) * cs, cs, cs, 58, 518, 112, 112);
+        g.restore();
+        g.strokeStyle = upa ? color : '#fff3c4'; g.lineWidth = 3; g.beginPath(); g.arc(114, 574, 56, 0, Math.PI * 2); g.stroke();
+      }
+      text(g, upa ? UPA : player.name, x, 549, 26, upa ? color : '#fff3c4');
+      text(g, words, x, 613, 37, '#fff', 'left', 1200 - x);
+      g.globalAlpha = 1;
+    }
+    g.fillStyle = color; g.fillRect(0, 716, 1280 * clamp(t / TALK_LEN), 4);
+    // 飛ばせるようになるまで（押す手を止めてから QUIET 秒）は、薄く出す。置き場所は、対バンの掛け合いと同じ右下
+    g.globalAlpha = quiet >= QUIET ? 0.9 : 0.35; g.fillStyle = 'rgba(8,8,22,0.81)'; g.fillRect(1018, 664, 239, 39);
+    text(g, '攻撃・タップでスキップ', 1137, 691, 20, '#fff', 'center');
+    g.restore();
+  }
+  return { begin, update, draw, get busy() { return !!scene; }, get scene() { return scene; } };
+}

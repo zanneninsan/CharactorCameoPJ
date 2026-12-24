@@ -82,7 +82,7 @@ function fresh() {
     skills: { enumerable: true, get() { return growOf(d).skills; }, set(v) { growOf(d).skills = v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } },
   });
   VIEWS.add(d);
-  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {} });
+  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, ending: false, doctor: false, entry: {} });
 }
 
 // 読み込んだ記録を、1つずつ確かめて取り込む（欄が欠けている・型が違う記録でも起動できるように）。知らない欄は捨てる。
@@ -123,13 +123,19 @@ function clean(src) {
     for (const k of Object.keys(sl)) { const v = num(sl[k], 0, 0) & 7; if (v) d.seals[k.slice(0, 32)] = v; }
     const dx = obj(src.dex);
     for (const k of Object.keys(dx)) { const v = Math.min(9999999, num(dx[k], 0, 0)); if (v) d.dex[k.slice(0, 32)] = v; }
-    // キャラ別の実績の元になる数（src/feats.js）。キャラのID → { st: 終えた話, kills, combo, boss, s, nd, hard, sp }
+    // 第一章のエンディングを見たか（話えらびの「エンディング」の行）。この欄の無い古い記録は、第十八話がまだ最後だったころの物なので、
+    // そこを終えていれば「見た」とする（2026-12-25 に第十九話を足しても、行が消えないように）。
+    const old = src.ending === undefined;
+    d.ending = src.ending === true || (old && obj(src.cleared).s18 === true);
+    // キャラ別の実績の元になる数（src/feats.js）。キャラのID → { st: 終えた話, kills, combo, boss, s, nd, hard, sp, all }
     const ft = obj(src.feats);
     for (const k of Object.keys(ft).slice(0, 16)) {
       const f = obj(ft[k]), fs = obj(f.st), st = {};
       for (const s of Object.keys(fs).slice(0, 64)) if (fs[s] === true) st[s.slice(0, 32)] = true;
       const o = { st, kills: Math.min(9999999, num(f.kills, 0, 0)), combo: Math.min(9999, num(f.combo, 0, 0)), boss: Math.min(999999, num(f.boss, 0, 0)) };
-      for (const flag of ['s', 'nd', 'hard', 'sp']) if (f[flag] === true) o[flag] = true;
+      for (const flag of ['s', 'nd', 'hard', 'sp', 'all']) if (f[flag] === true) o[flag] = true;
+      // 全話を終えた印。古い記録で、あのころの全話（第一話〜第十八話）を終えていれば、話が増えても取れたまま（実績で開いた色ちがいが閉じないように）
+      if (old && Array.from({ length: 18 }, (_, i) => `s${i + 1}`).every((s) => st[s])) o.all = true;
       d.feats[k.slice(0, 32)] = o;
     }
     // 選んでいる色ちがい（キャラのID → 色のID）。知らない色・まだ解放していない色は、characters.js が元の色として扱う。
@@ -144,6 +150,11 @@ function clean(src) {
     // 物語の導入を見たキャラ（キャラのID → true）。0.14.1 からは毎回流すので使っていない。古い記録のために、欄だけ残す
     const pr = obj(src.prologue);
     for (const k of Object.keys(pr).slice(0, 16)) if (pr[k] === true && k !== '__proto__') d.prologue[k.slice(0, 32)] = true;
+    // ザンネーン博士（ドパモードのおすすめ。src/dopa-doctor.js）を見たか。この欄の無い古い記録は「見ていない」
+    d.doctor = src.doctor === true;
+    // 登場のムービーを見たキャラ（キャラのID → true。src/entry.js）。この欄の無い古い記録は「見ていない」
+    const en = obj(src.entry);
+    for (const k of Object.keys(en).slice(0, 16)) if (en[k] === true && k !== '__proto__') d.entry[k.slice(0, 32)] = true;
   }
   return d;
 }
@@ -155,6 +166,7 @@ const BACKUP_KEY = 'zanact.save.backup'; // 読み込む前の記録の控え（
 const toB64 = (text) => { let b = ''; for (const c of new TextEncoder().encode(text)) b += String.fromCharCode(c); return btoa(b); };
 const fromB64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
 
+export const LV_MAX = 50; // レベルの上限（経験値で上がるのは、ここまで）
 let current = fresh();
 export const save = {
   get data() { return current; },
@@ -169,7 +181,10 @@ export const save = {
     } catch { this.data = fresh(); }
     return this.data;
   },
+  // hold：保存を止める（デバッグの「記録しない回」の間だけ。src/debug.js）
+  hold: false,
   store() {
+    if (this.hold) return;
     try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* 保存できない環境では何もしない */ }
   },
   // 記録を、引っこし用の文字にする。
@@ -220,7 +235,7 @@ export const save = {
   addExp(n) {
     this.data.exp += n;
     let ups = 0;
-    while (this.data.exp >= this.expNext() && this.data.lv < 50) { this.data.exp -= this.expNext(); this.data.lv += 1; ups += 1; }
+    while (this.data.exp >= this.expNext() && this.data.lv < LV_MAX) { this.data.exp -= this.expNext(); this.data.lv += 1; ups += 1; }
     return ups;
   },
 };
