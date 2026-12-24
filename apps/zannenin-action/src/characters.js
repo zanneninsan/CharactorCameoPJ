@@ -15,6 +15,7 @@
 // special：必殺技の中身と、しばらく続く効果（2026-12-23 追加。src/specials.js）。枠は3つで全キャラ共通（beam＝そのまま必殺、pillar＝↑＋必殺、tea＝↓＋必殺）。
 //          枠ごとに、技の種類（type）と数値を書く。書かなければ、もとの技（光線・光の柱・回復だけ）。
 // skillDescs：布教所に出す、技の説明（キャラごとに中身が違う技だけ。\n で2行にできる）。
+// entry：登場のムービー（2026-12-25 追加。src/entry.js。書かなければ、何も出ない）。
 // stills：持っていれば読む絵の名前（例：['result-over']＝ゲームオーバーの画面の絵、'title-kv'＝題名の画面の後ろの絵）。残念院さんの絵は、はじめから読む。
 // 名前・数値・文言はすべて仮。
 import { save, setGrowChars } from './save.js';
@@ -253,6 +254,8 @@ export const CHARACTERS = [
     stills: ['result-over', 'title-kv', 'cutin-defeat'],
     // あとから読む絵（最初の読み込みに入れない。使う場面が assets.loadLazy で読む）。ending＝エンディングの一枚絵（assets/ui/<ID>/ending.jpg）
     lateStills: ['ending'],
+    // 変身のムービー。第一話は、通常の残念院さんの姿で始まり、変身する
+    entry: { long: 'mahou.mp4', short: 'mahou-short.mp4', before: 'zannenin', stage: 's1', vol: 1.7 },
   },
   ...GUESTS,
 ];

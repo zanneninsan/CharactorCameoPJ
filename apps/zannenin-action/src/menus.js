@@ -29,6 +29,7 @@ import { gachaMode, nextGachaMode, ownedPrizes } from './gacha.js';
 import { PRIZES } from './gacha-prizes.js';
 import { drawGachaNote, GACHA_NAME } from './gacha-scene.js';
 import { startStory } from './prologue.js';
+import { hasPickEntry, warmEntry } from './entry.js';
 import { resultPlan, QUIET as RESULT_QUIET } from './result-show.js';
 import { createShare } from './share.js';
 
@@ -466,7 +467,8 @@ export function createCharsScene(app) {
         if (!assets.charReady(c.key)) { note = 'まだ絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
         const col = picked(c);
         if (col && !assets.charReady(col.key)) { note = 'まだ色ちがいの絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
-        setChar(c.id); setColor(c, col ? col.id : ''); say(c, 'select'); leave();
+        setChar(c.id); setColor(c, col ? col.id : ''); say(c, 'select');
+        if (hasPickEntry(c, cur.id)) app.go('entry', { char: c, onExit: leave }); else leave(); // 変身の短いムービー（src/entry.js）
       },
     }));
     items.push({ label: '実績を見る', sub: 'キャラ別', onPick: () => app.go('feats', { char: last.id }) });
@@ -497,6 +499,7 @@ export function createCharsScene(app) {
       const it = menu.items[menu.index], c = it && it.c;
       if (c) {
         last = c;
+        if (hasPickEntry(c, save.data.char || CHARACTERS[0].id)) warmEntry(c, 'short');
         if (app.input.pressed('left')) cycle(c, -1);
         else if (app.input.pressed('right')) cycle(c, 1);
         const p = app.pointer;
