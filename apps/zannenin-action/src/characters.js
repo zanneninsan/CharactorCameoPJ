@@ -249,7 +249,7 @@ export const CHARACTERS = [
       clear: ['8888888888', 'おつ', '乙', 'クリアおめ', '満足', 'いいステージだった', 'つぎも見る', '88888', 'かわいかった'],
       kill: ['ないす', 'ぬるっ', 'たおした', 'きらっ', 'ばいばい', '成仏'],
     },
-    stills: ['result-over', 'title-kv'],
+    stills: ['result-over', 'title-kv', 'cutin-defeat'],
     // あとから読む絵（最初の読み込みに入れない。使う場面が assets.loadLazy で読む）。ending＝エンディングの一枚絵（assets/ui/<ID>/ending.jpg）
     lateStills: ['ending'],
   },

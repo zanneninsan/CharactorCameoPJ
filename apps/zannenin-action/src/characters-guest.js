@@ -9,7 +9,7 @@ export default [
     id: 'erise',
     key: 'erise/',
     sheets: ['p-idle'],
-    stills: ['cutin-defeat', 'title-kv'],
+    stills: ['cutin-defeat', 'title-kv', 'result-over'],
     lateStills: ['ending'],
     // 色ちがい（2026-12-23 追加。絵は作者のチームから受け取ったもの）。このキャラの実績が need 個たまると選べる（数は仮）。
     // 絵は assets/sprites/erise-2p/ に、元の絵と同じ名前・同じ切り出しで置く。顔・カットインは元の色のまま。
