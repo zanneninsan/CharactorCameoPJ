@@ -4,7 +4,7 @@
 // 送り方：上下で送る、左右でページ送り、マウスのホイール、指やマウスでなぞる、右の ▲▼。
 import { H } from './level.js';
 import { DISP, BODY, NUM, tracking } from './fonts.js';
-import { createMenu } from './ui.js';
+import { createMenu, padFit } from './ui.js';
 import { backdrop, heading, wrapText } from './menus.js';
 import { VERSION, VERSION_DATE, HISTORY } from './version.js';
 
@@ -32,8 +32,10 @@ export function createHistoryScene(app) {
     target = clamp(target + e.deltaY * k);
     e.preventDefault();
   }
-  function onDown(e) { const p = app.toLogical(e); if (!e.button && inside(p, BOX)) drag = { id: e.pointerId, y: p.y, s: target }; }
-  function onMove(e) { if (!drag || e.pointerId !== drag.id) return; target = clamp(drag.s - (app.toLogical(e).y - drag.y)); scroll = target; }
+  // 横持ちのスマホでは、見出しより下を少し縮めて、左下の移動スティックをよける（src/ui.js の padFit）。指の位置も、その配置で当てる
+  const fit = () => padFit(app, 104, BOX.x);
+  function onDown(e) { const p = fit().map(app.toLogical(e)); if (!e.button && inside(p, BOX)) drag = { id: e.pointerId, y: p.y, s: target }; }
+  function onMove(e) { if (!drag || e.pointerId !== drag.id) return; target = clamp(drag.s - (fit().map(app.toLogical(e)).y - drag.y)); scroll = target; }
   function onUp(e) { if (drag && e.pointerId === drag.id) drag = null; }
 
   // 札の高さを、文の折り返しから決める（字の幅を測るので、描くときに1回だけ作る）
@@ -79,16 +81,19 @@ export function createHistoryScene(app) {
       if (input.down('up')) target = clamp(target - 620 * dt);
       if (input.pressed('right')) page(1);
       if (input.pressed('left')) page(-1);
-      if (p.clicked && inside(p, BTN_UP)) { p.clicked = false; page(-1); }
-      else if (p.clicked && inside(p, BTN_DOWN)) { p.clicked = false; page(1); }
+      fit().point(() => {
+        if (p.clicked && inside(p, BTN_UP)) { p.clicked = false; page(-1); }
+        else if (p.clicked && inside(p, BTN_DOWN)) { p.clicked = false; page(1); }
+        menu.update(quiet);
+      });
       if (!drag) scroll += (target - scroll) * Math.min(1, dt * 16);
-      menu.update(quiet);
     },
     draw(g) {
       if (!layout) build(g);
       backdrop(g);
       heading(g, '更新履歴', '上ほど新しく、下ほど古い');
       g.textBaseline = 'alphabetic';
+      g.save(); fit().apply(g);
 
       // 一覧
       g.save();
@@ -163,6 +168,7 @@ export function createHistoryScene(app) {
       g.fillText('ホイール・なぞっても送れる', SIDE.x + SIDE.w / 2, 454, SIDE.w);
       g.textAlign = 'left';
       menu.draw(g);
+      g.restore();
     },
   };
 }

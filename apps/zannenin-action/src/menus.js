@@ -5,7 +5,7 @@ import { MINCHO } from './fx.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
 import { danmakuOpt } from './danmaku.js';
 import { ambientOpt } from './ambient.js';
-import { createMenu } from './ui.js';
+import { createMenu, padEdge, padFit } from './ui.js';
 import { save, SKILLS, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
@@ -233,7 +233,8 @@ export function createTitleScene(app) {
       }
       // 下の帯とキーの案内は、しばらく操作が無いと消える（スクリーンショット用。src/idle.js）
       if (uiIdle.alpha > 0) { g.fillStyle = `rgba(21,18,23,${0.7 * uiIdle.alpha})`; g.fillRect(0, H - 108, W, 108); }
-      drawControls(g, 60, H - 82);
+      // 横持ちのスマホで、1行目が移動スティックの下の端に掛かるときは、3行そろえて右へ寄せる
+      drawControls(g, Math.max(60, Math.round(padEdge(app, H - 98, H - 66))), H - 82);
       // 右上：バージョン番号（src/version.js）
       g.save();
       g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.font = `900 15px ${NUM}`; tracking(g, 1);
@@ -377,6 +378,8 @@ export function createCharsScene(app) {
   const MENU_Y = 150, PANEL_END = 662, GAP = 12;
   const panelH = (c) => { const n = (c.traits || []).length; return 106 + n * 28 + (n ? 10 : 0) + 34; };
   let panelTop = 380;
+  // 横持ちのスマホで、説明の札が移動スティックに掛かるときに、札を右へ寄せる量（立ち姿に届かない所まで）
+  const panelDx = (c) => Math.min(240, Math.max(0, Math.round(padEdge(app, panelTop, panelTop + panelH(c)) - 90)));
   function layout(n) {
     const room = PANEL_END - Math.max(...CHARACTERS.map(panelH)) - GAP - MENU_Y; // メニューに使える高さ
     const lineH = Math.max(36, Math.min(46, Math.floor((room + 8) / n)));
@@ -437,7 +440,8 @@ export function createCharsScene(app) {
         if (app.input.pressed('left')) cycle(c, -1);
         else if (app.input.pressed('right')) cycle(c, 1);
         const p = app.pointer;
-        if (p.clicked && colY >= 0 && p.x >= COL.x && p.x <= COL.x + COL.w && p.y >= colY && p.y <= colY + COL.h && cycle(c, 1)) p.clicked = false;
+        const px = panelDx(c);
+        if (p.clicked && colY >= 0 && p.x >= COL.x + px && p.x <= COL.x + px + COL.w && p.y >= colY && p.y <= colY + COL.h && cycle(c, 1)) p.clicked = false;
       }
       menu.update(app.input);
     },
@@ -460,6 +464,7 @@ export function createCharsScene(app) {
         // 紹介と特長（特長は characters.js の traits。性能の差を、言葉で見せる）。いちばん下の行に、実績の数と色ちがい
         const traits = c.traits || [];
         const top = panelTop, ph = panelH(c);
+        g.save(); g.translate(panelDx(c), 0);
         g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(90, top, 560, ph);
         g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(90, top, 560, ph);
         g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, 114, top + 44); tracking(g, 0);
@@ -487,6 +492,7 @@ export function createCharsScene(app) {
             g.fillStyle = 'rgba(255,243,196,0.8)'; g.fillText(`${next.label}カラー：実績あと ${next.need - n} つで解放`, COL.x + 8, ry);
           }
         }
+        g.restore();
       }
       g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 708);
       g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベルと授かった技・強化は、キャラごと（二段跳びは共通）。金貨とクリア記録は共通。', 90, 682);
@@ -586,12 +592,16 @@ export function createResultScene(app) {
       const rows = [['時間', fmtTime(s.time)], ['倒した数', s.kills], ['最大連撃', s.maxCombo], ['金貨', s.coins], s.wave != null ? ['進んだ波', s.wave] : ['やられた回数', s.deaths]];
       if (s.seals) rows.push(['金の印', `${s.seals.got} / ${s.seals.all}`]);
       const rowH = rows.length > 5 ? 34 : 38;
+      // 横持ちのスマホで、下の行が移動スティックの上の端に掛かるときは、成績の表ごと右へ寄せる（ランクの字に届かない所まで）。
+      // それでも掛かる行は、その行の見出しだけ、さらに右から書く
+      const rowEdge = (i) => padEdge(app, 236 + i * rowH - 22, 236 + i * rowH + 10);
+      const sx = Math.round(Math.min(64, Math.max(0, ...rows.map((_, i) => rowEdge(i) - 96))));
       rows.forEach((r, i) => {
         if (t < 0.15 * i) return;
-        const y = 236 + i * rowH;
-        g.font = `800 22px ${DISP}`; g.fillStyle = '#d4a72c'; g.textAlign = 'left'; tracking(g, 2); g.fillText(r[0], 96, y); tracking(g, 0);
-        g.fillStyle = 'rgba(212,167,44,0.35)'; g.fillRect(96, y + 9, 374, 1);
-        g.font = `900 28px ${NUM}`; g.fillStyle = '#fff'; g.textAlign = 'right'; g.fillText(String(r[1]), 470, y + 1);
+        const y = 236 + i * rowH, lx = Math.max(96 + sx, Math.round(rowEdge(i)));
+        g.font = `800 22px ${DISP}`; g.fillStyle = '#d4a72c'; g.textAlign = 'left'; tracking(g, 2); g.fillText(r[0], lx, y); tracking(g, 0);
+        g.fillStyle = 'rgba(212,167,44,0.35)'; g.fillRect(lx, y + 9, 470 + sx - lx, 1);
+        g.font = `900 28px ${NUM}`; g.fillStyle = '#fff'; g.textAlign = 'right'; g.fillText(String(r[1]), 470 + sx, y + 1);
       });
       const rec = p.rec;
       if (rec && t > 0.9) {
@@ -695,10 +705,12 @@ export function createMedalsScene(app) {
       app.audio.bgm('title');
     },
     exit() {},
-    update() { menu.update(app.input); },
+    // 横持ちのスマホでは、見出しより下を少し縮めて、左下の移動スティックをよける（src/ui.js の padFit）
+    update() { padFit(app, 100, 60).point(() => menu.update(app.input)); },
     draw(g) {
       backdrop(g);
       heading(g, '称号', `${medalCount()} / ${MEDALS.length}`);
+      g.save(); padFit(app, 100, 60).apply(g);
       const rows = Math.ceil(MEDALS.length / 2), rh = Math.min(50, 500 / rows), colW = 580;
       MEDALS.forEach((m, i) => {
         const x = 60 + Math.floor(i / rows) * colW, y = 124 + (i % rows) * rh, have = !!save.data.medals[m.id];
@@ -714,6 +726,7 @@ export function createMedalsScene(app) {
       g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'left';
       g.fillText(`達成率 ${completion().pct}%　　倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}　　金の印 ${sealCount()}/${SEAL_TOTAL}`, 64, 672, 880);
       menu.draw(g);
+      g.restore();
     },
   };
 }
@@ -775,7 +788,9 @@ export function createDexScene(app) {
       app.audio.bgm('title');
     },
     exit() {},
-    update() {
+    // 横持ちのスマホでは、見出しより下を少し縮めて、左下の移動スティックをよける（src/ui.js の padFit）
+    update() { padFit(app, 100, 56).point(() => this.step()); },
+    step() {
       const input = app.input, p = app.pointer;
       // マウス・タッチ：ますに乗せる（押す）と、その敵を選ぶ。メニューに乗せると、メニューへ移る。
       if (p.moved || p.clicked) {
@@ -801,6 +816,7 @@ export function createDexScene(app) {
     draw(g) {
       backdrop(g);
       heading(g, '図鑑', `${dexCount()} / ${DEX.length}`);
+      g.save(); padFit(app, 100, 56).apply(g);
       DEX.forEach((e, i) => {
         const x = X0 + (i % COLS) * CW, y = Y0 + Math.floor(i / COLS) * CH, w = CW - 8, h = CH - 8, known = (save.data.dex[e.id] || 0) > 0, on = !onMenu && i === sel;
         g.fillStyle = on ? 'rgba(212,167,44,0.32)' : (known ? 'rgba(212,167,44,0.14)' : 'rgba(21,18,23,0.6)'); g.fillRect(x, y, w, h);
@@ -837,6 +853,7 @@ export function createDexScene(app) {
       g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 14px ${BODY}`;
       g.fillText('矢印でえらぶ。いちばん下の段から、さらに下で「称号を見る」へ。', 56, 686);
       menu.draw(g);
+      g.restore();
     },
   };
 }
@@ -908,7 +925,9 @@ export function createChallengeScene(app) {
       menu.draw(g);
       g.fillStyle = '#fff3c4'; g.font = `700 19px ${BODY}`; g.textAlign = 'left';
       const special = SPECIALS.find((sp) => sp.ix === menu.index);
-      ((special && loadNote) || NOTES[menu.index] || '').split('\n').forEach((ln, i) => g.fillText(ln, 96, 530 + i * 30));
+      // 説明の文は、横持ちのスマホで移動スティックに掛かるときは、その分だけ右へ寄せる（2行そろえて）
+      const nx = Math.max(96, Math.round(padEdge(app, 512, 568)));
+      ((special && loadNote) || NOTES[menu.index] || '').split('\n').forEach((ln, i) => g.fillText(ln, nx, 530 + i * 30));
       const C = currentChar(assets);
       if (special && assets.charReady(special.guest.key)) {
         // スペシャルステージを選んでいる間は、相手と向かい合わせに立たせる

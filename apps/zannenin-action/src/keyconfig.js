@@ -4,6 +4,7 @@
 import { H } from './level.js';
 import { BODY, DISP, tracking } from './fonts.js';
 import { backdrop, heading } from './menus.js';
+import { padFit } from './ui.js';
 import { keyOpt, KEY_ACTIONS, KEY_SLOTS, bindable } from './keys.js';
 import { padOpt, PAD_ACTIONS, PAD_SLOTS, padBindable } from './pad.js';
 
@@ -47,7 +48,9 @@ function bindScene(app, spec) {
   return {
     enter() { row = 0; col = 0; wait = false; armed = false; t = 0; note = spec.start; app.audio.bgm('title'); },
     exit() { spec.stop(); wait = false; },
-    update() {
+    // 横持ちのスマホでは、見出しより下を少し縮めて、左下の移動スティックをよける（src/ui.js の padFit）。指の位置も、その配置で当てる
+    update() { padFit(app, 100, X0).point(() => this.step()); },
+    step() {
       t += 1 / 60;
       const input = app.input, p = app.pointer;
       if (wait) {
@@ -79,7 +82,7 @@ function bindScene(app, spec) {
     draw(g) {
       backdrop(g, t);
       heading(g, spec.title, spec.sub);
-      g.save();
+      g.save(); padFit(app, 100, X0).apply(g);
       g.textBaseline = 'middle';
       for (let r = 0; r < ROWS; r += 1) {
         const a = ACTS[r], y = Y0 + r * RH, cy = y + (RH - 6) / 2 + 1;
