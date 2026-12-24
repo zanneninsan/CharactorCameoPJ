@@ -97,6 +97,21 @@ export const STORY = {
       s16: 'あとは帰り道。スタンプカード、よし！',
     },
   },
+  nike: {
+    panels: [
+      { view: 'street', text: ['ラーメンの調査に来ました。', '下調べは、ばっちりです。'] },
+      { view: 'paper', text: ['……お休み、でしょうか。', 'ぬるぬるが発生、とのことです。'] },
+      { view: 'still', img: 'cutin-defeat', text: ['近づいて、確かめてみました。', '結果：私が、爆発しました。'] },
+      { view: 'still', img: 'cutin-tea', side: true, text: ['原因は、まだわかりません。', 'おいもを食べて、もう一度ためします。'] },
+      { view: 'still', img: 'cutin-ultimate', text: ['片づけたぬるぬるは、具になります。', '失敗は、ぜんぶ記録しておきますね。'] },
+    ],
+    turns: {
+      s4: 'まだお休みです。……もう一度、ためしますね。',
+      s10: '港に着きました。落ちないように……あっ。',
+      s13: '水族館です。息つぎは、調べてきました。',
+      s16: '帰り道です。たぶん、こちらが西です。',
+    },
+  },
 };
 
 const own = (id) => (Object.prototype.hasOwnProperty.call(STORY, id) ? STORY[id] : null);
