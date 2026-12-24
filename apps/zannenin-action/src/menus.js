@@ -16,10 +16,13 @@ import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { drawControls } from './play.js';
 import { mouseOpt, MOUSE_CAPABLE, touchOpt, TOUCH_CAPABLE } from './input.js';
 import { playerScale, idleFrame } from './player.js';
-import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, charById, colorsOf, colorOpen, colorOf, setColor } from './characters.js';
+import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor } from './characters.js';
 import { FEATS, featCount } from './feats.js';
 import { say, voiceOpt } from './voice.js';
 import { uiIdle } from './idle.js';
+import { tutorialParams } from './tutorial.js';
+import { tutorialFlag } from './tutorial-flag.js';
+import { askText } from './dialog.js';
 
 export const GAME_TITLE = '残念院さんアクション';
 
@@ -48,7 +51,7 @@ export function heading(g, text, sub) {
 const VOLS = [['大', 1], ['中', 0.6], ['小', 0.3], ['なし', 0]];
 
 export function createTitleScene(app) {
-  let menu = null, t = 0, comp = null, goal = String();
+  let menu = null, t = 0, comp = null, goal = String(), live = false;   // live：この場面が出ている間だけ true（待っている入力の窓を、出たあとに開かないため）
   function volLabel() { const v = app.audio.getVolume('master'); const hit = VOLS.reduce((a, b) => (Math.abs(b[1] - v) < Math.abs(a[1] - v) ? b : a)); return `音量：${hit[0]}`; }
   const DIFF_NOTE = { easy: '傷が浅い・残機4', normal: '残機2', hard: '敵が強い・残機2', lunatic: '増援つき・残機1' };
   const diffLabel = () => `難しさ：${save.diff().name}`;
@@ -98,6 +101,8 @@ export function createTitleScene(app) {
     const moveLabel = () => `移動：${touchOpt.moveName}`;
     const btnsLabel = () => `ボタン：${touchOpt.btnsName}`;
     const items = [
+      // 操作のおけいこ（チュートリアル）を、もう一度。操作の形を、動かしながら選び直せる。
+      { label: '操作のおけいこ', sub: 'チュートリアル', onPick: () => app.go('play', tutorialParams(app)) },
       { label: 'キーの割り当て', sub: 'キーボード', onPick: () => app.go('keys') },
       { label: 'パッドの割り当て', sub: 'ゲームパッド', onPick: () => app.go('pad') },
       ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.next(); it.label = mouseLabel(); } }] : []),
@@ -111,10 +116,11 @@ export function createTitleScene(app) {
     if (at) menu.index = Math.max(0, items.findIndex((i) => i.label === at));
   }
   // 記録の引っこし（別のブラウザ・端末へ移す）。書き出した文字を、移す先の「記録を読み込む」に貼り付ける。
-  // 文字の受け渡しは、ブラウザの入力の窓（prompt）を使う。窓を閉じたあと、押したままになったキーを忘れさせる（blur と同じ扱い）。
+  // 文字の受け渡しは、ブラウザの入力の窓を使う（dialog.js の askText。指とマウスのボタンが離れてから開き、
+  // 閉じたあと、押したままになったキーを忘れさせる）。待っている間に画面が変わっていたら、開かない。
   function buildPort(msg = '', at = 0) {
     const back = () => { buildSettings(); menu.index = menu.items.findIndex((i) => i.label === '記録の引っこし'); };
-    const ask = (text, value) => { let r = null; try { r = window.prompt(text, value); } catch { r = null; } window.dispatchEvent(new Event('blur')); return r; };
+    const ask = (text, value) => { const mine = menu; return askText(text, value, () => live && menu === mine); };
     // 記録が入れかわったあと：題名の札を数え直す。使うキャラの絵がまだ無いとき（そのキャラを使ったことのない
     // ブラウザへ移したとき）は、読み終わるまでこの画面から出さない。絵が無いまま話を始めると、その話のあいだ
     // 残念院さんに固定されるため（currentChar は、絵がそろっていないキャラを残念院さんとして扱う）。
@@ -131,12 +137,14 @@ export function createTitleScene(app) {
     const items = [
       { label: '記録を書き出す', sub: 'コピーする', onPick: (it) => {
         const text = save.exportText();
-        const show = () => { ask('この文字をすべてコピーして、移す先の「記録を読み込む」に貼り付ける', text); it.sub = '文字を出した'; };
+        const show = () => { ask('この文字をすべてコピーして、移す先の「記録を読み込む」に貼り付ける', text).then(() => { it.sub = '文字を出した'; }); };
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => { it.sub = 'コピーした'; }, show);
         else show();
       } },
-      { label: '記録を読み込む', sub: '貼り付ける', onPick: (it) => {
-        const text = ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '');
+      { label: '記録を読み込む', sub: '貼り付ける', onPick: async (it) => {
+        const mine = menu;
+        const text = await ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '');
+        if (!live || menu !== mine) return;
         if (text == null || !text.trim()) { it.sub = 'やめた'; return; }
         if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = '読み込めなかった'; app.audio.sfx('ui_cancel'); }
       } },
@@ -165,13 +173,15 @@ export function createTitleScene(app) {
   }
   return {
     // p.open === 'controls'：キーの割り当ての画面から戻ったとき。操作の設定を開いた形で始める
-    enter(p) { t = 0; build(); if (p && p.open === 'controls') buildControls(p.at || 'キーの割り当て'); comp = completion(); goal = nextGoal(); app.audio.bgm('title'); },
-    exit() {},
+    enter(p) { live = true; t = 0; build(); if (p && p.open === 'controls') buildControls(p.at || 'キーの割り当て'); comp = completion(); goal = nextGoal(); app.audio.bgm('title'); },
+    exit() { live = false; },
     update(dt) { t += dt; menu.update(app.input); },
     draw(g) {
       g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
-      const kv = assets.img('title-kv');
-      cover(g, kv, 1, Math.sin(t * 0.3) * 6);
+      // 後ろの絵は、いま選んでいるキャラのもの（assets/ui/<key>title-kv.jpg。characters.js の stills に 'title-kv' を書いたキャラだけ。無ければ残念院さんの絵）
+      // キャラ別の絵は、頭が切れないよう上端をそろえて置く
+      const own = assets.img(`${currentChar(assets).key}title-kv`);
+      cover(g, own || assets.img('title-kv'), 1, Math.sin(t * 0.3) * 6, !!own);
       const grad = g.createLinearGradient(0, 0, W * 0.7, 0);
       grad.addColorStop(0, 'rgba(21,18,23,0.92)'); grad.addColorStop(0.6, 'rgba(21,18,23,0.45)'); grad.addColorStop(1, 'rgba(21,18,23,0)');
       g.fillStyle = grad; g.fillRect(0, 0, W, H);
@@ -243,13 +253,17 @@ export function createSelectScene(app) {
           onPick: () => app.go('play', { level: stageLevel(s.id), from: 'story', stageId: s.id, onExit: () => app.go('select') }),
         };
       });
+      // 先頭に、操作のおけいこ（チュートリアル）。いつでも、もう一度遊べる。
+      items.unshift({ label: '操作のおけいこ', sub: tutorialFlag.how === 'clear' ? '修了　※ こちらが本編、という声もあります' : 'チュートリアル　世界一 ていねいに、操作を1つずつ', onPick: () => app.go('play', tutorialParams(app, { onExit: () => app.go('select') })) });
       items.push({ label: '修行場', sub: '技を好きなだけ試す', onPick: () => app.go('play', { level: trainingLevel(), from: 'training', onExit: () => app.go('select') }) });
       items.push({ label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop', { back: 'select' }) });
       items.push({ label: 'もどる', onPick: () => app.go('title') });
       // 話数が増えたので、画面に入る行数だけ見せて送る。開いたときは、まだ済んでいない最初の話に合わせる。
       menu = createMenu(app, items, { x: 90, y: 140, w: 720, lineH: 58, maxRows: 9, onCancel: () => app.go('title') });
       const firstOpen = STAGES.findIndex((s) => !save.data.cleared[s.id]);
-      if (firstOpen > 0) { menu.index = firstOpen; menu.scroll = Math.max(0, Math.min(items.length - menu.maxRows, firstOpen - 3)); }
+      // （先頭に「操作のおけいこ」が1行あるので、話の行は1つ下。まだ済んでいない話が無ければ、第一話に合わせる）
+      const at = Math.max(0, firstOpen) + 1;
+      menu.index = at; menu.scroll = Math.max(0, Math.min(items.length - menu.maxRows, at - 3));
       app.audio.bgm('title');
     },
     exit() {},
@@ -272,7 +286,7 @@ export function createSelectScene(app) {
 }
 
 export function createShopScene(app) {
-  let menu = null, back = 'title', note = '';
+  let menu = null, back = 'title', note = '', asking = false;
   // 買いものや強化で取れた称号を、ひとことで知らせる
   function medalNote() {
     const got = checkMedals();
@@ -290,32 +304,40 @@ export function createShopScene(app) {
         onPick: () => {
           if (full) { note = 'もう覚えている。'; app.audio.sfx('ui_cancel'); return; }
           if (save.data.coins < sk.price) { note = '金貨が足りない。'; app.audio.sfx('ui_cancel'); return; }
-          save.data.coins -= sk.price; save.data.skills[sk.id] = have + 1; save.store();
+          save.data.coins -= sk.price; save.learn(sk.id, have + 1); save.store();
           app.audio.sfx('levelup'); say(currentChar(assets), 'buy'); note = `「${skillName(currentChar(assets), sk)}」を授かった。`;
           medalNote();
           build(menu.index);
         },
       };
     });
-    items.push({ label: '全部授かる（開発中のお試し）', sub: '無料', sk: { name: 'お試し', desc: '技と強化をすべて覚えた状態にする。確認用。' }, onPick: () => {
-      for (const sk of SKILLS) save.data.skills[sk.id] = sk.max;
+    items.push({ label: '全部授かる（開発中のお試し）', sub: '無料', sk: { name: 'お試し', desc: 'いまのキャラが、技と強化を\nすべて覚えた状態にする。確認用。' }, onPick: () => {
+      for (const sk of SKILLS) save.learn(sk.id, sk.max);
       save.store(); app.audio.sfx('levelup'); note = 'すべて授かった。'; medalNote(); build(menu.index);
     } });
-    items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: 'レベル・金貨・技・クリア記録をすべて消す。' }, onPick: () => {
-      if (!window.confirm('レベル・金貨・技・クリア記録をすべて消します。よろしいですか？')) return;
-      save.reset(); note = '記録を消した。'; build(menu.index);
-    } });
+    items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: '全キャラのレベル・技と、金貨・記録を消す。\n選ぶと、確認の画面が出る。' }, onPick: () => askReset(menu.index) });
     items.push({ label: 'もどる', onPick: () => app.go(back) });
     menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: 45, onCancel: () => app.go(back) });
     if (keep != null) menu.index = keep;
   }
+  // 記録を消す前の確認。ブラウザのダイアログ（window.confirm）は使わない：全画面が解け、スマホでは、押している途中で
+  // 開くために「離した」が届かず、そのあと どこを触っても同じ確認が出つづけた（2026-12-23 の報告。src/dialog.js の頭の説明）。
+  // 「やめる」を先頭に置く：同じ場所をもう一度押しても（決定の二度押し・同じ行の二度タップ）、記録は消えない。
+  function askReset(at) {
+    const done = (msg) => { asking = false; note = msg; build(at); };
+    asking = true; note = '記録を消すと、元には戻せない。';
+    menu = createMenu(app, [
+      { label: 'やめる', sub: '記録を残す', sk: { name: '記録を消しますか？', desc: 'いまの記録を、このまま残す。' }, onPick: () => done('やめた。記録はそのまま。') },
+      { label: '記録をすべて消す', sub: '元に戻せない', sk: { name: '記録を消しますか？', desc: '全キャラのレベル・技と、金貨・記録を消す。\n使うキャラと難しさは残る。' }, onPick: () => { save.reset(); done('記録を消した。'); } },
+    ], { x: 90, y: 118, w: 640, lineH: 45, onCancel: () => done('やめた。記録はそのまま。') });
+  }
   return {
-    enter(p) { back = (p && p.back) || 'title'; note = '敵を倒して集めた金貨で、技と力を授かる。'; build(); app.audio.bgm('shop'); },
+    enter(p) { back = (p && p.back) || 'title'; asking = false; note = '技と力は、いまのキャラが授かる。金貨は共通。'; build(); app.audio.bgm('shop'); },
     exit() {},
     update() { menu.update(app.input); },
     draw(g) {
       backdrop(g);
-      heading(g, '布教所', `レベル ${save.data.lv}　金貨 ${save.data.coins}`);
+      heading(g, asking ? '布教所　記録を消す' : '布教所', `${currentChar(assets).name}　レベル ${save.data.lv}　金貨 ${save.data.coins}`);
       menu.draw(g);
       const it = menu.items[menu.index];
       g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(770, 130, 450, 200);
@@ -323,10 +345,14 @@ export function createShopScene(app) {
       g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; g.textAlign = 'left'; tracking(g, 3);
       g.fillText(it && it.sk ? skillName(currentChar(assets), it.sk) : '', 794, 176); tracking(g, 0);
       g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`;
-      g.fillText(it && it.sk ? it.sk.desc : '', 794, 214);
-      g.fillStyle = '#9dffb0'; g.fillText(note, 794, 300);
-      const C = currentChar(assets);
-      drawFrame(g, `${C.skey}p-special`, 6, 1000, 690, playerScale('p-special', C) * 1.9 * menuFit(C));
+      // 技の説明（キャラごとに中身が違う技は、そのキャラの説明。\n で2行）
+      (it && it.sk ? skillDesc(currentChar(assets), it.sk) : '').split('\n').forEach((ln, i) => g.fillText(ln, 794, 214 + i * 27));
+      g.fillStyle = asking ? '#ff9d8a' : '#9dffb0'; g.fillText(note, 794, 300);
+      // 立ち絵。頭が説明の札（下のへりは y=330）にかかるキャラは、かからない大きさまで詰める（札の下の行に、知らせの文が出るため）
+      const C = currentChar(assets), sh = assets.sheet(`${C.skey}p-special`), bb = sh && sh.bbox && sh.bbox[6];
+      let sc = playerScale('p-special', C) * 1.9 * menuFit(C);
+      if (bb && sh.ay - bb.y > 0) sc = Math.min(sc, (690 - 338) / (sh.ay - bb.y));
+      drawFrame(g, `${C.skey}p-special`, 6, 1000, 690, sc);
     },
   };
 }
@@ -340,6 +366,18 @@ export function createCharsScene(app) {
   const picked = (c) => colorsOf(c).find((x) => x.id === pick[c.id]) || null;
   const COL = { x: 300, w: 336, h: 30 }; // 色の行（押すと、色を進める）。上端は、描くときに決まる
   let colY = -1;
+  // メニューと説明の札を、縦に並べる（札をメニューに重ねない）。キャラが増えたら行を詰め、それでも入らなければ行を送る
+  const MENU_Y = 150, PANEL_END = 662, GAP = 12;
+  const panelH = (c) => { const n = (c.traits || []).length; return 106 + n * 28 + (n ? 10 : 0) + 34; };
+  let panelTop = 380;
+  function layout(n) {
+    const room = PANEL_END - Math.max(...CHARACTERS.map(panelH)) - GAP - MENU_Y; // メニューに使える高さ
+    const lineH = Math.max(36, Math.min(46, Math.floor((room + 8) / n)));
+    let rows = n, arrow = 0;
+    if (n * lineH - 8 > room) { arrow = 26; rows = Math.max(3, Math.floor((room - arrow + 8) / lineH)); } // ▼ のぶんを空ける
+    panelTop = MENU_Y + rows * lineH - 8 + arrow + GAP;
+    return { lineH, maxRows: rows };
+  }
   // 色を1つ進める（元の色 → 色ちがい → … → 元の色）。解放した色が無ければ、何もしない
   function cycle(c, dir) {
     const list = ['', ...openColors(c).map((col) => col.id)];
@@ -355,7 +393,7 @@ export function createCharsScene(app) {
     const cur = currentChar(assets);
     const items = CHARACTERS.map((c) => ({
       label: c.name,
-      sub: c.id === cur.id ? 'えらんでいる' : '',
+      sub: `${c.id === cur.id ? 'えらんでいる　' : ''}レベル ${save.growOf(c.id).lv}`,
       c,
       onPick: () => {
         if (!assets.charReady(c.key)) { note = 'まだ絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
@@ -366,7 +404,7 @@ export function createCharsScene(app) {
     }));
     items.push({ label: '実績を見る', sub: 'キャラ別', onPick: () => app.go('feats', { char: last.id }) });
     items.push({ label: 'もどる', onPick: () => app.go('title') });
-    menu = createMenu(app, items, { x: 90, y: 150, w: 470, lineH: 46, onCancel: () => app.go('title') });
+    menu = createMenu(app, items, { x: 90, y: MENU_Y, w: 470, ...layout(items.length), onCancel: () => app.go('title') });
     menu.index = Math.max(0, CHARACTERS.findIndex((c) => c.id === cur.id));
   }
   return {
@@ -414,7 +452,7 @@ export function createCharsScene(app) {
         g.textAlign = 'left';
         // 紹介と特長（特長は characters.js の traits。性能の差を、言葉で見せる）。いちばん下の行に、実績の数と色ちがい
         const traits = c.traits || [];
-        const top = 380, ph = 106 + traits.length * 28 + (traits.length ? 10 : 0) + 34;
+        const top = panelTop, ph = panelH(c);
         g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(90, top, 560, ph);
         g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(90, top, 560, ph);
         g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, 114, top + 44); tracking(g, 0);
@@ -443,8 +481,8 @@ export function createCharsScene(app) {
           }
         }
       }
-      g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 640);
-      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベル・金貨・覚えた技は、どのキャラでも共通。実績は、キャラごとに数える。', 90, 680);
+      g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 708);
+      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベルと授かった技・強化は、キャラごと（二段跳びは共通）。金貨とクリア記録は共通。', 90, 682);
     },
   };
 }
@@ -453,7 +491,7 @@ export function createCharsScene(app) {
 function menuFit(c) { return Math.sqrt(BASE_STAND_H / c.standH); }
 
 export function createUserLevelsScene(app) {
-  let menu = null, note = '';
+  let menu = null, note = '', live = false;   // live：この場面が出ている間だけ true
   function build() {
     const list = listUserLevels();
     const items = list.map((lv) => ({
@@ -465,8 +503,11 @@ export function createUserLevelsScene(app) {
       },
     }));
     items.push({ label: '共有コードを貼ってあそぶ', onPick: async () => {
-      const code = window.prompt('共有コード、または共有URLを貼ってください');
-      if (!code) return;
+      const mine = menu;
+      // 指を離す前に「戻る」で題名へ出たら、窓を開かない（exit では menu が変わらないので、live も見る）
+      const here = () => live && menu === mine;
+      const code = await askText('共有コード、または共有URLを貼ってください', '', here);
+      if (!code || !here()) return;
       try {
         const m = /lv=([^&\s]+)/.exec(code);
         const level = await decodeShare(decodeURIComponent(m ? m[1] : code.trim()));
@@ -479,8 +520,8 @@ export function createUserLevelsScene(app) {
     if (!list.length) note = 'まだ保存したステージがありません。「ステージをつくる」から作れます。';
   }
   return {
-    enter() { note = ''; build(); app.audio.bgm('title'); },
-    exit() {},
+    enter() { live = true; note = ''; build(); app.audio.bgm('title'); },
+    exit() { live = false; },
     update() { menu.update(app.input); },
     draw(g) {
       backdrop(g);

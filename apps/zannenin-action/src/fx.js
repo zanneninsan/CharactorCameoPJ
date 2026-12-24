@@ -91,6 +91,18 @@ export function createFx() {
         this.add({ kind: 'gem', x, y, vx: dir * Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.42 + Math.random() * 0.2, size: 26 + Math.random() * 16, color: i % 2 ? color2 : color, rot: (Math.random() - 0.5) * 1.2, spin: (Math.random() - 0.5) * 6 });
       }
     },
+    // カードを散らす（字の代わりの飾り）。dir は前の向き。
+    cards(x, y, n = 5, color = '#a3203a', dir = 1, color2 = '#ffffff') {
+      for (let i = 0; i < n; i += 1) {
+        const a = -0.9 + (i / Math.max(1, n - 1)) * 1.8 + (Math.random() - 0.5) * 0.3;
+        const v = 260 + Math.random() * 240;
+        this.add({ kind: 'card', x, y, vx: dir * Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.45 + Math.random() * 0.2, size: 30 + Math.random() * 14, color: i % 2 ? color2 : color, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 14 });
+      }
+    },
+    // 打ち上げ花火が開く。r は開ききったときの半径、colors は火の色（外の輪・内の輪）。
+    firework(x, y, opt = {}) {
+      this.add({ kind: 'firework', x, y, r: opt.r || 300, life: opt.life || 1.1, colors: opt.colors || ['#ffb7d5', GOLD], n: opt.n || 22, seed: Math.random() * 6.28 });
+    },
     ghost(sheet, frame, x, y, scale, flip, color = 'rgba(255,216,74,0.55)') {
       this.add({ kind: 'ghost', sheet, frame, x, y, scale, flip, life: 0.22, color });
     },
@@ -221,6 +233,8 @@ export function createFx() {
           case 'kanji': drawKanji(g, e, k); break;
           case 'note': drawNote(g, e.x, e.y, e.size * (1 + k * 0.25), e.color, e.variant, e.rot, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9); break;
           case 'gem': drawGem(g, e.x, e.y, e.size * (1 + k * 0.2), e.color, e.rot + (e.spin || 0) * e.t, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9); break;
+          case 'card': drawCard(g, e.x, e.y, e.size * (1 + k * 0.2), e.color, e.rot + (e.spin || 0) * e.t, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9); break;
+          case 'firework': drawFirework(g, e, k); break;
           case 'ghost': {
             g.globalCompositeOperation = 'lighter';
             drawFrame(g, e.sheet, e.frame, e.x, e.y, e.scale, e.flip, (1 - k) * 0.45);
@@ -365,6 +379,67 @@ export function drawGem(g, x, y, size, color, rot = 0, alpha = 1) {
   g.fillStyle = 'rgba(60,90,140,0.35)';
   g.beginPath(); g.moveTo(0, -h * 0.2); g.lineTo(w, -h * 0.2); g.lineTo(0, h); g.closePath(); g.fill();
   g.restore();
+}
+
+// カード（夜桜はなびの弾・飾り）。size は縦の長さ。color は地の色（裏はえんじ、表は白）。金の細い縁。
+export function drawCard(g, x, y, size, color, rot = 0, alpha = 1) {
+  const h = size, w = size * 0.7, r = size * 0.12;
+  g.save();
+  g.translate(x, y); g.rotate(rot); g.globalAlpha *= Math.max(0, Math.min(1, alpha));
+  g.lineJoin = 'round';
+  const box = (ww, hh, rr) => {
+    g.beginPath();
+    g.moveTo(-ww / 2 + rr, -hh / 2); g.lineTo(ww / 2 - rr, -hh / 2); g.quadraticCurveTo(ww / 2, -hh / 2, ww / 2, -hh / 2 + rr);
+    g.lineTo(ww / 2, hh / 2 - rr); g.quadraticCurveTo(ww / 2, hh / 2, ww / 2 - rr, hh / 2);
+    g.lineTo(-ww / 2 + rr, hh / 2); g.quadraticCurveTo(-ww / 2, hh / 2, -ww / 2, hh / 2 - rr);
+    g.lineTo(-ww / 2, -hh / 2 + rr); g.quadraticCurveTo(-ww / 2, -hh / 2, -ww / 2 + rr, -hh / 2); g.closePath();
+  };
+  box(w, h, r);
+  g.lineWidth = Math.max(2, size * 0.1); g.strokeStyle = '#2a1016'; g.stroke();
+  g.shadowColor = color; g.shadowBlur = size * 0.35;
+  g.fillStyle = color; g.fill();
+  g.shadowBlur = 0;
+  // 金の縁と、まん中のひし形
+  box(w * 0.74, h * 0.8, r * 0.6);
+  g.lineWidth = Math.max(1, size * 0.045); g.strokeStyle = '#e8c35a'; g.stroke();
+  g.fillStyle = '#e8c35a';
+  g.beginPath(); g.moveTo(0, -h * 0.16); g.lineTo(w * 0.16, 0); g.lineTo(0, h * 0.16); g.lineTo(-w * 0.16, 0); g.closePath(); g.fill();
+  // 左上に白い照り
+  g.globalAlpha *= 0.35; g.fillStyle = '#fff';
+  g.beginPath(); g.moveTo(-w / 2, -h / 2 + r); g.lineTo(-w / 2 + r, -h / 2); g.lineTo(w * 0.2, -h / 2); g.lineTo(-w / 2, h * 0.1); g.closePath(); g.fill();
+  g.restore();
+}
+
+// 打ち上げ花火（開いて、先が垂れて、消える）。k は 0→1。
+function drawFirework(g, e, k) {
+  const open = 1 - (1 - Math.min(1, k * 2.2)) ** 3;      // 開く速さ（はじめが速い）
+  const fade = k < 0.35 ? 1 : Math.max(0, 1 - (k - 0.35) / 0.65);
+  const droop = k * k * e.r * 0.35;                     // 火の先が、重さで垂れる
+  g.globalCompositeOperation = 'lighter';
+  g.lineCap = 'round';
+  for (let ring = 0; ring < 2; ring += 1) {
+    const n = ring ? Math.round(e.n * 0.6) : e.n;
+    const R = e.r * (ring ? 0.56 : 1) * open;
+    g.strokeStyle = e.colors[ring % e.colors.length];
+    for (let i = 0; i < n; i += 1) {
+      const a = e.seed + (i / n) * Math.PI * 2 + ring * 0.2;
+      const cx = Math.cos(a), sy = Math.sin(a);
+      const x1 = e.x + cx * R, y1 = e.y + sy * R + droop * (0.4 + 0.6 * Math.abs(cx));
+      const x0 = e.x + cx * R * (0.45 + 0.4 * k), y0 = e.y + sy * R * (0.45 + 0.4 * k) + droop * 0.5 * (0.45 + 0.4 * k);
+      g.globalAlpha = fade * 0.85; g.lineWidth = (ring ? 3 : 4) * (1 - k * 0.5);
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      // 先の光の玉（ちらつく）
+      g.globalAlpha = fade * (0.6 + 0.4 * Math.sin(e.t * 40 + i * 1.7));
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(x1, y1, (ring ? 3 : 4.5) * (1 - k * 0.4), 0, Math.PI * 2); g.fill();
+    }
+  }
+  // 開いた瞬間の、まん中の光
+  if (k < 0.25) {
+    const a = 1 - k / 0.25;
+    const gr = g.createRadialGradient(e.x, e.y, 4, e.x, e.y, e.r * 0.5);
+    gr.addColorStop(0, `rgba(255,255,255,${0.9 * a})`); gr.addColorStop(1, 'rgba(255,220,235,0)');
+    g.globalAlpha = 1; g.fillStyle = gr; g.beginPath(); g.arc(e.x, e.y, e.r * 0.5, 0, Math.PI * 2); g.fill();
+  }
 }
 
 export { GOLD, MINCHO };

@@ -746,6 +746,8 @@ export function setupRival(e, world) {
 
   // たたかれたとき（enemies.js から呼ばれる）
   e.onHit = (dmg, spec, adir) => {
+    // 勝手に当たり続ける小さな当たり（おともの弾・降る結晶・舞台）では、ひるまない。ゲージも少しだけ
+    if (spec.chip) { R.gauge = Math.min(300, R.gauge + 2); return; }
     R.gauge = Math.min(300, R.gauge + 8);
     R.pressure += 1; R.pressT = 1.3; R.hitT = 0;
     if (R.act === 'ult') { R.ultDmg += dmg; return; }

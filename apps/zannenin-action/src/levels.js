@@ -44,12 +44,19 @@ function stage1() {
   b.ent('start', 2).ent('sign', 5, 0, { text: '←→ で移動、Z でジャンプ。\nX を連打すると攻撃がつながる。' });
   b.ground(12).coins(-4, 2, 3);
   b.ent('slime', 2).ent('slime', 6).ground(10);
-  b.ent('sign', 0, 0, { text: 'C で「念」を飛ばす。\nShift でダッシュ。ダッシュ中は攻撃をすり抜ける。' }).ground(4);
+  b.ent('sign', 0, 0, { text: 'C で「念」を飛ばす。\nShift でダッシュ。ダッシュ中は攻撃をすり抜ける。\nダッシュ中に X で、すべりこみ蹴り。' }).ground(4);
   b.up(1).ground(5).coins(-4, 1, 3).up(1).ent('octo', 2).ground(7).down(2);
-  b.plat(1, 3, 3).coins(1, 4, 3).ent('sign', 1, 0, { text: '↓ でしゃがむ。\nしゃがんで C を押すと、弾が低く飛ぶ。' }).ground(6).ent('slime', -3);
+  b.plat(1, 3, 3).coins(1, 4, 3).ent('sign', 1, 0, { text: '↓ でしゃがむ。\nしゃがんで C を押すと、弾が低く飛ぶ。\nしゃがんで X で、足払い。' }).ground(6).ent('slime', -3);
   b.gap(3).plat(-3, 0, 3, '=').ground(4).ent('checkpoint', -2);
   b.ent('sign', 1, 0, { text: '木箱は攻撃でこわせる。宝箱もたたくと開く。' }).ground(4);
   b.box(0, 1, 1, 3).box(1, 1, 1, 3).ground(3).ent('chest', 1).ground(5);
+  // 墨の関所：飛んでくる墨を3つ消すと、門が開く（墨は弾でも打撃でも消せる、を一度やってもらう）。門は画面の上まで。
+  b.ent('sign', 1, 0, { text: '飛んでくる墨は、C の念でも X の打撃でも消せる。\n3つ消すと、門が開く。' }).ground(7);
+  b.box(0, 1, 1, 12, 'G').ground(5).ent('inkpost', -3);
+  // 出張布教所：金貨で二段跳びを授かり、3マスの壁を越える（金貨で技が増える、を一度やってもらう）。
+  // 壁は、ひと跳び（約2.5マス）では越えられず、二段跳び（約4.4マス）なら越えられる高さ。
+  b.ground(7).ent('stall', -5).ent('sign', -2, 0, { text: '空中で、もう一度 Z を押すと、二段跳び。\nこの壁は、二段跳びで越える。' });
+  b.box(0, 1, 2, 3, '#').ground(2).coins(-2, 4, 2).ground(3);
   b.ent('squid', 2).ent('slime', 5).ground(9).ent('tarako', -4, 1);
   b.ent('sign', 1, 0, { text: 'たらこを拾うと、C が三方向のたらこ弾になる。' }).ground(5);
   b.up(2).ground(4).ent('octo', -2).down(2).ground(3).gap(2).ground(3).spikes(-2, 2).ground(4);

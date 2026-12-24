@@ -4,3 +4,6 @@ _site/
 imagegen/
 logs/
 levels/
+# 夜桜はなびの設定画（人のキャラの設定画そのものは入れない。ゲームに出す絵だけを入れる）
+tools/art-refs/hanabi-settei.png
+tools/art-refs/hanabi-settei-mirror.png

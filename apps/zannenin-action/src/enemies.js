@@ -65,6 +65,8 @@ export function createEnemy(world, type, x, y) {
     isBoss: !!def.boss, fly: !!def.fly, fixed: !!def.fixed, scale: scaleOf(def), squash: 1,
     // guardFront：正面からの軽い攻撃だけをはじく。hb：攻撃を受ける範囲を、体の箱とは別にするとき（{ ahead, top, w, h }。向きに合わせて前後が入れ替わる）。
     guardFront: false, hb: null, jx: 0,
+    // ぬるぬるの膜（ボス。下の raiseVeil）。veil：膜の残り（打撃であと何回ぶんか）、veilCd：次に張るまでの秒、veilLife：ほうっておいてもはがれるまでの秒
+    veil: 0, veilMax: 0, veilCd: 0, veilLife: 0, veilT: 0, veilFlash: 0,
   };
   if (e.fly) { e.homeY = y - (e.isBoss ? 50 : 150); e.y = e.homeY; e.floorY = y; }
 
@@ -77,6 +79,32 @@ export function createEnemy(world, type, x, y) {
     if (!b) return { x: e.x - e.w / 2, y: e.y - e.h, w: e.w, h: e.h };
     return { x: e.facing > 0 ? e.x + b.ahead : e.x - b.ahead - b.w, y: e.y + b.top, w: b.w, h: b.h };
   };
+
+  // ---- ぬるぬるの膜（2026-12-23。「離れて弾だけで勝てる」への手当て） ----
+  // ボス（ライバルを除く）は、体力が半分を切ると膜を張る。膜の間は、自機の弾をはじく。
+  // 打撃は通り、当てるたびに膜が減って割れる（重い一撃は2回ぶん）。必殺技・奥義は膜を貫く。
+  // 割れると、しばらく弾が通る。届かない相手で詰まらないよう、膜は時間でもはがれる。数字はすべて仮。
+  const VEIL_HITS = { easy: 2, normal: 3, hard: 4, lunatic: 5 };
+  const VEIL_OPEN = { easy: 8, normal: 6.5, hard: 5.5, lunatic: 4.5 };
+  const veilBoss = !!def.boss && !def.rival;
+  function raiseVeil() {
+    const fx = world.fx;
+    e.veilMax = VEIL_HITS[world.diff.id] || 3; e.veil = e.veilMax; e.veilLife = 11; e.veilFlash = 0.5;
+    world.app.audio.sfx('veil_up');
+    fx.ring(e.x, e.y - e.h / 2, { r0: e.w * 1.3, r1: e.w * 0.6, life: 0.4, color: '#9ff0d8', width: 10 });
+    fx.text(e.x, e.y - e.h - 44, 'ぬるぬるの膜！', { size: 30, color: '#9ff0d8', life: 1.1 });
+    if (!world.veilTold) { world.veilTold = true; world.msg = { text: '膜は弾をはじく。近づいて、打撃で割ろう', t: 4 }; }
+  }
+  function dropVeil(broken) {
+    const fx = world.fx;
+    e.veil = 0; e.veilCd = VEIL_OPEN[world.diff.id] || 6.5;
+    if (broken) {
+      world.app.audio.sfx('veil_break'); fx.shake(6, 0.25);
+      fx.ring(e.x, e.y - e.h / 2, { r0: e.w * 0.5, r1: e.w * 1.5, life: 0.45, color: '#dffff5', width: 12 });
+      fx.spark(e.x, e.y - e.h / 2, '#9ff0d8', 22, 520);
+      fx.text(e.x, e.y - e.h - 44, '膜が割れた！', { size: 32, color: '#ffd84a', life: 1.1 });
+    } else fx.text(e.x, e.y - e.h - 44, '膜がはがれた', { size: 24, color: '#9ff0d8', life: 1.0 });
+  }
 
   // 攻撃を受ける。当たったら true。
   e.takeHit = (spec, dir) => {
@@ -94,9 +122,21 @@ export function createEnemy(world, type, x, y) {
       return false;
     }
     if ((e.guard || (e.guardFront && adir === -e.facing)) && !spec.heavy) {
+      // 勝手に当たり続ける小さな当たり（specials.js の chip）は、音も字も出さずに防がれる
+      if (spec.chip) return false;
       audio.sfx('guard'); fx.spark(cx, cy, '#cfe6ff', 6, 300); fx.text(cx, cy - 40, e.onGuard ? 'ガード' : 'かたい！', { size: 18, color: '#cfe6ff' });
       if (e.onGuard) e.onGuard(spec);
       return false;
+    }
+    if (e.veil > 0 && !spec.special) {
+      if (spec.shot) {
+        // 弾ははじく（play.js が spec.bounced を見て、弾を消す）
+        spec.bounced = true; e.veilFlash = 0.25;
+        audio.sfx('guard', { rate: 1.35 }); fx.spark(cx, cy, '#9ff0d8', 8, 340); fx.text(cx, cy - 46, 'はじいた！', { size: 22, color: '#9ff0d8' });
+        return false;
+      }
+      // 打撃：傷は通る。膜が減る。
+      if (!spec.chip) { e.veil -= spec.heavy ? 2 : 1; e.veilFlash = 0.2; if (e.veil <= 0) dropVeil(true); }
     }
     const dmg = Math.max(1, Math.round(spec.dmg * world.atk * (0.9 + Math.random() * 0.2)));
     e.hp -= dmg; e.flash = 0.12; e.guard = false; e.guardFront = false; e.squash = 0.8;
@@ -861,6 +901,13 @@ export function createEnemy(world, type, x, y) {
       if (e.deadT <= 0) e.remove = true;
       return;
     }
+    // ぬるぬるの膜：体力が半分を切ったら張る。割られる（はがれる）と、少し間をおいて張り直す。
+    if (veilBoss) {
+      e.veilT += dt;
+      if (e.veilFlash > 0) e.veilFlash -= dt;
+      if (e.veil > 0) { e.veilLife -= dt; if (e.veilLife <= 0) dropVeil(false); }
+      else if (e.awake && !world.training && e.hp < e.maxHp * 0.5) { e.veilCd -= dt; if (e.veilCd <= 0) raiseVeil(); }
+    }
     if (e.stun > 0) {
       // 吹き飛び中：重力で落ち、壁と床で止まる。空中にいる間は追撃できる。
       e.stun -= dt;
@@ -923,6 +970,25 @@ export function createEnemy(world, type, x, y) {
       const gr = g.createRadialGradient(e.lamp.x, e.lamp.y, 4, e.lamp.x, e.lamp.y, r);
       gr.addColorStop(0, 'rgba(255,240,170,0.7)'); gr.addColorStop(1, 'rgba(255,240,170,0)');
       g.fillStyle = gr; g.beginPath(); g.arc(e.lamp.x, e.lamp.y, r, 0, Math.PI * 2); g.fill();
+      g.restore();
+    }
+    // ぬるぬるの膜：体を包む、うすい膜。下に、残りの枚数。
+    if (e.veil > 0 && !e.dead) {
+      const cx = e.x, cy = e.y - e.h / 2, t = e.veilT;
+      const rx = (e.w * 0.66 + 18) * (1 + Math.sin(t * 3) * 0.03), ry = (e.h * 0.6 + 18) * (1 + Math.cos(t * 3.4) * 0.03);
+      const a = 0.2 + (e.veilFlash > 0 ? 0.3 : 0) + Math.sin(t * 5) * 0.04;
+      g.save();
+      const gr = g.createRadialGradient(cx, cy, Math.min(rx, ry) * 0.45, cx, cy, Math.max(rx, ry));
+      gr.addColorStop(0, 'rgba(140,240,210,0)'); gr.addColorStop(0.75, `rgba(140,240,210,${a})`); gr.addColorStop(1, `rgba(225,255,246,${a + 0.22})`);
+      g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = `rgba(232,255,248,${0.6 + (e.veilFlash > 0 ? 0.4 : 0)})`; g.lineWidth = 3; g.setLineDash([26, 14]); g.lineDashOffset = -t * 60; g.stroke();
+      g.setLineDash([]);
+      for (let i = 0; i < e.veilMax; i += 1) {
+        const x = cx + (i - (e.veilMax - 1) / 2) * 26, y = cy - ry - 20;
+        g.beginPath(); g.moveTo(x, y - 11); g.lineTo(x + 9, y); g.lineTo(x, y + 11); g.lineTo(x - 9, y); g.closePath();
+        g.fillStyle = i < e.veil ? '#9ff0d8' : 'rgba(21,18,23,0.6)'; g.fill();
+        g.strokeStyle = '#151217'; g.lineWidth = 2; g.stroke();
+      }
       g.restore();
     }
     // 体力（傷ついた雑魚だけ）

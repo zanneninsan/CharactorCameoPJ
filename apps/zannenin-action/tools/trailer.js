@@ -265,7 +265,8 @@ window.trailerStart = async (name = 'trailer', plan = PLAN, opt = {}) => {
   // ここから先は記録が変わる。控えを sessionStorage に置く（ページを読み直しても、次の trailerStart で戻せる）。
   sessionStorage.setItem(BAK, JSON.stringify(bak));
   // opt.allSkills：技をすべて覚えた状態で撮る（撮り終わると、控えから元へ戻る）
-  if (opt.allSkills) { const SM = await import('/src/save.js'); for (const sk of SM.SKILLS) SV.data.skills[sk.id] = sk.max; }
+  // 成長はキャラごとなので、出てくる全キャラに授ける
+  if (opt.allSkills) { const SM = await import('/src/save.js'), keep = SV.data.char; for (const ch of CH.CHARACTERS) { SV.data.char = ch.id; for (const sk of SM.SKILLS) SV.learn(sk.id, sk.max); } SV.data.char = keep; }
   // 効果音の控え。ticks：動画に入った進行の回数（1回＝60分の1秒）。seOn：動画に入る進行の間だけ true（場面の準備で鳴る音は入れない）。
   const se = [];
   let ticks = 0, seOn = false;

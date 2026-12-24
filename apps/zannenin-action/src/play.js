@@ -1,7 +1,7 @@
 // プレイ画面。ステージの読み込み、当たり判定、アイテム、カメラ、HUD。
 import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawBackground } from './level.js';
 import { assets, drawFrame } from './assets.js';
-import { createFx, MINCHO, drawNote, drawGem } from './fx.js';
+import { createFx, MINCHO, drawNote, drawGem, drawCard } from './fx.js';
 import { drawDefeatCutin, RESPAWN_DELAY } from './defeat.js';
 import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
@@ -9,7 +9,7 @@ import { createEnemy } from './enemies.js';
 import { stageTough, stagePower } from './levels.js';
 import { hitDamage } from './balance.js';
 import { reinforce } from './lunatic.js';
-import { save } from './save.js';
+import { save, SKILLS } from './save.js';
 import { parTime, recordClear, recordSurvival } from './records.js';
 import { sealSpots, drawSeal, drawSealPip } from './seals.js';
 import { drawAmbient } from './ambient.js';
@@ -21,6 +21,9 @@ import { mouseOpt, MOUSE_CAPABLE, touchOpt } from './input.js';
 import { keyOpt } from './keys.js';
 import { say, voiceOpt } from './voice.js';
 import { uiIdle } from './idle.js';
+import { K, pair, MOUSE_DEF, MK } from './ctltext.js';
+import { createTutorial } from './tutorial.js';
+import { tutorialFlag } from './tutorial-flag.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
 const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
@@ -37,6 +40,13 @@ const REVENGE_NEAR = 220;
 const OVER_DUR = 2.9;
 // スイッチの高さ（当たりの上端）。立ったまま撃った弾（足もとから124の高さ）が当たるよう、胸の高さまである。
 const SWITCH_H = 120;
+// 墨の関所（第一話）：墨の高さ（足もとから。立ち姿の弾と打撃が届く、胸の高さ）、撃ちはじめる距離、開いたときに出す金貨
+const INKPOST_H = 132;
+const INKPOST_RANGE = T * 11;
+const INKPOST_COINS = 14;
+// 出張布教所：屋台からこの距離（右へ）までにいれば、授かる画面が開く。屋台と壁の間（levels.js の第一話で5マス）より長くしておく。
+const STALL_REACH = T * 6;
+const STALL_PRICE = (SKILLS.find((s) => s.id === 'doubleJump') || { price: 30 }).price;
 // 当たりの表示（調整用）。URL に ?box を付けるか、コンソールで window.__boxes = true。
 // 青＝地形との当たり、緑＝攻撃を受ける範囲、赤＝自機の攻撃と弾、黄＝敵が攻撃を受ける範囲。
 const SHOW_BOXES = typeof location !== 'undefined' && /[?&]box\b/.test(location.search);
@@ -85,10 +95,15 @@ export function createPlayScene(app) {
       power: p.power || stagePower(p.stageId), // 話の進みで強くなる、敵の攻めの倍率（balance.js）
       lives: 0, lifeFlash: 0, over: null, // lives：残機（下で決める）。over：ゲームオーバーの演出中（{ t }）
       diff, bossKilled: [], bossCount: 0, // bossCount：このステージに出たボスの数（倒すと bosses からは消えるので、別に数える）
+      // 体力が残り少ない間の鼓動。pinchK：画面ふちの赤の濃さ（0〜1。なめらかに出入りする）、beatT：次の鼓動までの秒、beatAge：前の鼓動からの秒
+      pinchK: 0, beatT: 0, beatAge: 9,
     };
     // 弾幕コメント（見ている人たちの声）
     w.say = (type, n = 3) => w.danmaku.emit(type, n);
     w.shout = (text, color) => w.danmaku.shout(text, color);
+    // チュートリアル（操作のおけいこ。src/tutorial.js）：ふだんの出来事のコメントは出さない。代わりに、チュートリアルが自分の文言を流す（danmaku.say）
+    w.tut = p.from === 'tutorial';
+    if (w.tut) { w.say = () => {}; w.shout = () => {}; w.introT = 0; }
 
     // ---- 地形との当たり ----
     // 固いタイルか。崩れる床は消えている間、門は開いている間だけ、すり抜ける。
@@ -180,8 +195,9 @@ export function createPlayScene(app) {
         if (set) set.add(e);
         if (e.takeHit(spec, spec.dir || 1)) {
           n += 1;
-          w.combo += 1; w.comboT = 2.4; w.maxCombo = Math.max(w.maxCombo, w.combo);
-          for (const [c, word] of w.player.char.fx.comboWords) if (w.combo === c) { fx.text(w.player.x, w.player.y - 230 * w.player.k, word + '！', { size: 40, color: '#ffd84a', life: 1.0 }); app.audio.sfx('levelup', { vol: 0.5 }); say(w.player.char, `combo${c}`); w.say(c >= 20 ? 'combobig' : 'combo', c >= 20 ? 7 : 4); break; }
+          // noCombo：その場に残って当たり続ける技（舞台）は、連撃に数えない
+          if (!spec.noCombo) { w.combo += 1; w.comboT = 2.4; w.maxCombo = Math.max(w.maxCombo, w.combo); }
+          if (!spec.noCombo) for (const [c, word] of w.player.char.fx.comboWords) if (w.combo === c) { fx.text(w.player.x, w.player.y - 230 * w.player.k, word + '！', { size: 40, color: '#ffd84a', life: 1.0 }); app.audio.sfx('levelup', { vol: 0.5 }); say(w.player.char, `combo${c}`); w.say(c >= 20 ? 'combobig' : 'combo', c >= 20 ? 7 : 4); break; }
           if (!spec.special) w.player.addGauge(5);
         }
       }
@@ -201,50 +217,70 @@ export function createPlayScene(app) {
           w.spawnItem(['ramen', 'drink', 'tarako', 'kiku'][Math.floor(Math.random() * 4)], pr.x, pr.y - 40, 0, -520);
         }
       }
-      if (n > 0) { w.hitstop = Math.max(w.hitstop, spec.ultimate ? 0.25 : spec.heavy ? 0.085 : 0.045); fx.shake(spec.heavy ? 7 : 3, 0.12); if (spec.heavy) fx.punch = Math.max(fx.punch, spec.ultimate ? 0.1 : 0.045); }
+      // quiet：しばらく続く効果の当たり（おともの弾・降る結晶・舞台）は、画面を止めない・揺らさない
+      if (n > 0 && !spec.quiet) { w.hitstop = Math.max(w.hitstop, spec.ultimate ? 0.25 : spec.heavy ? 0.085 : 0.045); fx.shake(spec.heavy ? 7 : 3, 0.12); if (spec.heavy) fx.punch = Math.max(fx.punch, spec.ultimate ? 0.1 : 0.045); }
       return n;
     };
     w.hitShots = (rect) => {
       for (const s of w.eshots) {
         if (s.dead || (s.kind !== 'ink' && s.kind !== 'needle' && s.kind !== 'bubble' && s.kind !== 'orb' && s.kind !== 'note')) continue;
-        if (s.x > rect.x - s.r && s.x < rect.x + rect.w + s.r && s.y > rect.y - s.r && s.y < rect.y + rect.h + s.r) { s.dead = true; fx.spark(s.x, s.y, s.col || '#8fa8ff', 8); if (!s.col) fx.debris(s.x, s.y, '#1a1f4a', 5); w.player.addGauge(3); app.audio.sfx('hit1', { vol: 0.6 }); }
+        if (s.x > rect.x - s.r && s.x < rect.x + rect.w + s.r && s.y > rect.y - s.r && s.y < rect.y + rect.h + s.r) { s.dead = true; fx.spark(s.x, s.y, s.col || '#8fa8ff', 8); if (!s.col) fx.debris(s.x, s.y, '#1a1f4a', 5); w.player.addGauge(3); app.audio.sfx('hit1', { vol: 0.6 }); if (s.post) w.inkCleared(s.post); }
       }
     };
     w.clearEnemyShots = (rect) => {
       for (const s of w.eshots) {
-        if (!rect || (s.x > rect.x && s.x < rect.x + rect.w && s.y > rect.y && s.y < rect.y + rect.h)) { s.dead = true; fx.spark(s.x, s.y, '#fff3c4', 5); }
+        if (!rect || (s.x > rect.x && s.x < rect.x + rect.w && s.y > rect.y && s.y < rect.y + rect.h)) { if (s.post && !s.dead) w.inkCleared(s.post); s.dead = true; fx.spark(s.x, s.y, '#fff3c4', 5); }
       }
+    };
+    // 墨の関所（第一話）：関所の墨を、弾か打撃で消した。need 個で門が開く。
+    w.inkCleared = (pr) => {
+      if (pr.done) return;
+      pr.count += 1; pr.sq = 0.8;
+      fx.text(pr.x, pr.y - 170, `${pr.count} / ${pr.need}`, { size: 34, color: '#ffd84a', life: 0.9 });
+      if (pr.count < pr.need) return;
+      pr.done = true; w.gateWant = true;
+      app.audio.sfx('switch'); app.audio.sfx('levelup', { vol: 0.5 });
+      fx.ring(pr.x, pr.y - 60, { r1: 200, life: 0.5, color: '#6fb7ff', width: 10 });
+      fx.text(pr.x, pr.y - 210, '門が開いた', { size: 26, color: '#bfe9ff', life: 1.4 });
+      for (const s of w.eshots) if (s.post === pr && !s.dead) { s.dead = true; fx.spark(s.x, s.y, '#8fa8ff', 6); }
+      for (let i = 0; i < INKPOST_COINS; i += 1) w.spawnItem('coin', pr.x, pr.y - 50, -120 - Math.random() * 420, -320 - Math.random() * 320);
+      w.msg = { text: '敵の墨は、弾でも打撃でも消せる', t: 3.5 };
     };
     // 受ける傷。難しさ・話の進み・話ごとの強さ・生き残り戦の波・自機の体力の上限から決める（balance.js）。
     // hazard：穴とトゲ（敵ではないしかけ）。
     w.dmgOf = (base, hazard = false) => hitDamage(base, { diff: w.diff, power: w.power, tough: w.tough, scale: hazard ? 1 : w.dmgScale, maxHp: w.player.maxHp, hazard });
+    // チュートリアル：受ける傷は、難しさによらず、ごく小さい（体力はすぐ戻る。やられない）
+    if (w.tut) w.dmgOf = () => Math.max(1, Math.round(w.player.maxHp * 0.05));
     w.hitPlayer = (rect, dmg, fromX) => {
       const p = w.player;
       if (p.dead || p.inv > 0) return false;
       const ph = p.crouch ? p.crouchH : p.h; // しゃがんでいる間は、受ける範囲が低い
       if (rect.x < p.x + p.w / 2 && rect.x + rect.w > p.x - p.w / 2 && rect.y < p.y && rect.y + rect.h > p.y - ph) {
         const d = w.dmgOf(dmg);
-        if (p.damage(d, fromX)) { w.dmgTaken += d; return true; }
+        if (p.damage(d, fromX)) { w.dmgTaken += p.lastDmg; return true; }
       }
       return false;
     };
     // aim：ねらい（{ y: -1 上 / 1 下, diag: ななめか }）。無ければ真横。
-    w.firePlayerShot = (kind, x, y, dir, aim) => {
+    // boost：弾の強化（specials.js の「まじかるチャージ」）。{ dmg 威力の倍率, r 大きさの倍率, pierce 貫く数の足し算 }。弾1が3方向、弾2が5方向になる。
+    w.firePlayerShot = (kind, x, y, dir, aim, boost) => {
       // 進む向きの角度（右向きを基準に、上がマイナス）。左向きは最後に横だけ裏返す。
       const base = !aim ? 0 : aim.y * (aim.diag ? Math.PI / 4 : Math.PI / 2);
       // 弾の威力・速さ・大きさはキャラごと（characters.js の stats）
-      const st = w.player.stats[kind === 'tarako' ? 'tarako' : 'nen'];
+      const st0 = w.player.stats[kind === 'tarako' ? 'tarako' : 'nen'];
+      const st = boost ? { ...st0, dmg: st0.dmg * boost.dmg, r: st0.r * boost.r, pierce: st0.pierce + boost.pierce } : st0;
+      const big = !!boost;
       if (kind === 'tarako') {
-        for (const a of [-0.13, 0, 0.13]) w.shots.push({ kind, x, y, vx: dir * st.speed * Math.cos(base + a), vy: st.speed * Math.sin(base + a), dmg: st.dmg, pierce: st.pierce, life: st.life, r: st.r, dir, set: new Set(), rot: 0 });
+        for (const a of (boost ? [-0.26, -0.13, 0, 0.13, 0.26] : [-0.13, 0, 0.13])) w.shots.push({ kind, x, y, vx: dir * st.speed * Math.cos(base + a), vy: st.speed * Math.sin(base + a), dmg: st.dmg, pierce: st.pierce, life: st.life, r: st.r, dir, set: new Set(), rot: 0, big });
         fx.spark(x, y, w.player.char.fx.shot2Color, 6, 260);
       } else {
-        w.shots.push({ kind, x, y, vx: dir * st.speed * Math.cos(base), vy: st.speed * Math.sin(base), dmg: st.dmg, pierce: st.pierce, life: st.life, r: st.r, dir, set: new Set(), rot: 0 });
+        for (const a of (boost ? [-0.15, 0, 0.15] : [0])) w.shots.push({ kind, x, y, vx: dir * st.speed * Math.cos(base + a), vy: st.speed * Math.sin(base + a), dmg: st.dmg, pierce: st.pierce, life: st.life, r: st.r, dir, set: new Set(), rot: 0, big });
         fx.ring(x, y, { r1: 44, life: 0.15, width: 5, ...(w.player.char.color ? { color: w.player.char.color } : {}) });
       }
     };
     w.fireEnemyShot = (o) => { w.eshots.push({ life: 4, t: 0, ...o }); };
     // とげを立てた敵を、じかにたたいたときの痛み
-    w.prick = (dmg, fromX) => { const d = w.dmgOf(dmg); if (w.player.damage(d, fromX)) w.dmgTaken += d; };
+    w.prick = (dmg, fromX) => { const d = w.dmgOf(dmg); if (w.player.damage(d, fromX)) w.dmgTaken += w.player.lastDmg; };
     w.spawnEnemy = (type, x, y) => { const e = createEnemy(w, type, x, y); if (e) { w.enemies.push(e); if (e.isBoss) { w.bosses.push(e); w.bossCount += 1; if (!w.boss) w.boss = e; } } return e; };
     w.spawnItem = (type, x, y, vx = 0, vy = 0, placed = false) => { w.items.push({ type, x, y, vx, vy, placed, t: Math.random() * 6, age: 0 }); };
     w.comboBreak = () => { w.combo = 0; w.comboT = 0; };
@@ -325,6 +361,8 @@ export function createPlayScene(app) {
         case 'chest': w.props.push({ t: 'chest', x: cx, y: fy, open: false }); break;
         case 'spring': w.props.push({ t: 'spring', x: cx, y: fy, ext: 0 }); break;
         case 'switch': w.props.push({ t: 'switch', x: cx, y: fy, cd: 0 }); break;
+        case 'stall': w.props.push({ t: 'stall', x: cx, y: fy }); break;
+        case 'inkpost': w.props.push({ t: 'inkpost', x: cx + T / 2, y: fy, count: 0, need: 3, cd: 0.8, done: false, sq: 1 }); break;
         // 噴き出し口は、置いた列でタイミングをずらす（1マスおきに並べると、となりと交互に噴く）
         case 'geyser': w.props.push({ t: 'geyser', x: cx, y: fy, ph: (e.x % 4) * 0.8, on: false }); break;
         case 'lift': case 'liftv': {
@@ -378,7 +416,7 @@ export function createPlayScene(app) {
     w.dmgScale = 1; // 敵から受ける傷の倍率（生き残り戦で、波が進むと上がる）
     // 残機：やられても、中間地点からやり直せる回数（難しさで決まる）。使い切ってやられると、ゲームオーバー。
     // 修行場と、エディタの試し遊びは、何度でもやり直せる。生き残り戦は、もともと1回やられたら終わり。
-    w.lives = (w.training || w.survival || p.from === 'editor') ? Infinity : w.diff.lives;
+    w.lives = (w.training || w.survival || w.tut || p.from === 'editor') ? Infinity : w.diff.lives;
     // つぎにやられたら、そこで終わりか（やられたときの音を変える）
     w.lastLife = () => !!w.survival || w.lives <= 0;
     w.player = createPlayer(w, start.x, start.y);
@@ -389,13 +427,16 @@ export function createPlayScene(app) {
     w.camY = Math.max(0, Math.min(level.h * T - VH, start.y - VH * 0.76));
     w.say('start', 6);
     say(w.player.char, 'start');
+    // チュートリアルの進行役。操作の形を切り替えたら、マウスの効き・カーソルもすぐ合わせる。
+    if (w.tut) w.tutorial = createTutorial(w, app, { first: !!p.first, onScheme: () => syncMouse(), onClear: () => tutorialFlag.mark('clear') });
     return w;
   }
 
   // ---- 1ステップの更新 ----
   function step(dt, input) {
     const w = world, p = w.player, fx = w.fx, level = w.level;
-    w.danmaku.update(dt, !p.dead && p.hp / p.maxHp < 0.3 ? 'low' : 'idle');
+    // チュートリアルでは、ふだんのコメントは流さず、チュートリアルが自分の文言を流す（tutorial-lines.js の CHAT）
+    w.danmaku.update(dt, w.tut ? null : (!p.dead && p.hp / p.maxHp < 0.3 ? 'low' : 'idle'));
     if (w.lvToast > 0) w.lvToast -= dt;
     if (w.cutin.active) { w.cutin.update(dt, input); fx.update(dt * 0.3); return; }
     if (w.hitstop > 0) {
@@ -425,11 +466,21 @@ export function createPlayScene(app) {
     input.carry = w.carry;
     try { p.update(dt, input); } finally { input.carry = null; w.carry = {}; }
     stepGimmicksAfter(dt);
+    // 体力が残り少ない間（3割未満）：鼓動の音と、画面ふち・自機のまわりの赤い脈（draw の drawPinchEdge・drawPlayerUnder）。
+    // 残りが少ないほど、鼓動が速い。おけいこ（やられない）では出さない。
+    {
+      const hk = p.hp / p.maxHp, pinch = isPinch(w);
+      w.pinchK += ((pinch ? 1 : 0) - w.pinchK) * Math.min(1, dt * 5);
+      w.beatAge += dt;
+      if (pinch) { w.beatT -= dt; if (w.beatT <= 0) { w.beatT = 0.62 + 1.3 * Math.max(0, hk); w.beatAge = 0; app.audio.sfx('heartbeat', { vol: 0.55 }); } } else w.beatT = 0;
+      // ゲージ満タンの間：自機から、金の光の粒が立ちのぼる
+      if (p.gauge >= GAUGE_MAX && !p.dead && Math.random() < dt * 9) fx.mote(p.x + (Math.random() - 0.5) * 70 * p.k, p.y - Math.random() * 170 * p.k, '#ffd84a');
+    }
 
     // 落下
     if (p.y > level.h * T + 160 && !p.dead) {
       const fd = w.dmgOf(20, true); // 穴に落ちた傷
-      p.inv = 0; p.damage(fd, null); w.dmgTaken += fd;
+      p.inv = 0; if (p.damage(fd, null)) w.dmgTaken += p.lastDmg;
       if (!p.dead) { const s = w.safeSpot(w.lastSafe.x, w.lastSafe.y); w.lastSafe = s; p.x = s.x; p.y = s.y; p.vx = 0; p.vy = 0; p.inv = 1.5; }
     }
     if (p.onGround && !p.dead) { w.safeT -= dt; if (w.safeT <= 0 && !w.onOneWay(p) && tileAt(level, Math.floor(p.x / T), Math.floor((p.y + 2) / T)) !== 'C') { w.safeT = 0.4; w.lastSafe = { x: p.x, y: p.y }; } }
@@ -437,7 +488,7 @@ export function createPlayScene(app) {
     if (!p.dead && p.inv <= 0) {
       const tx = Math.floor(p.x / T), ty = Math.floor((p.y - 4) / T);
       const sd = w.dmgOf(12, true); // トゲの傷
-      if (tileAt(level, tx, ty) === '^' && (p.y - ty * T) > 24) { if (p.damage(sd, p.x - p.facing * 10)) { w.dmgTaken += sd; p.vy = -620; } }
+      if (tileAt(level, tx, ty) === '^' && (p.y - ty * T) > 24) { if (p.damage(sd, p.x - p.facing * 10)) { w.dmgTaken += p.lastDmg; p.vy = -620; } }
     }
     // やられたら、残機を1つ使って中間地点から。残機が無ければ、ゲームオーバー。
     if (w.lifeFlash > 0) w.lifeFlash -= dt;
@@ -453,7 +504,10 @@ export function createPlayScene(app) {
 
     // 敵と敵の弾は、難しさで速くなる（ルナティック）。時間の進みごと速めるので、動きも攻めの間隔も詰まる。
     const edt = dt * (w.diff.speed || 1);
-    for (const e of w.enemies) e.update(edt);
+    // 鈍っている敵（満足波を浴びた・舞台の中にいる）は、時間の進みが遅い。ボスは、鈍り方が浅い。
+    for (const e of w.enemies) {
+      if (e.slowT > 0) { e.slowT -= dt; e.update(edt * (e.isBoss ? 0.65 : 0.4)); } else e.update(edt);
+    }
     w.enemies = w.enemies.filter((e) => !e.remove);
     // ボスは複数置ける（自作ステージでは2種を1体ずつ）。全員いなくなって初めて「ボスを倒した」とする。
     // w.boss は画面に出す相手：目を覚まして生きているボス → まだ生きているボス → 倒れる途中のボス、の順に選ぶ。
@@ -502,8 +556,11 @@ export function createPlayScene(app) {
       if (s.life <= 0) s.dead = true;
       if (w.shotSolid(Math.floor(s.x / T), Math.floor(s.y / T))) { s.dead = true; fx.spark(s.x, s.y, s.kind === 'tarako' ? w.player.char.fx.shot2Color : w.player.char.fx.shot1Color, 5); w.breakTiles({ x: s.x - 4, y: s.y - 4, w: 8, h: 8 }); }
       if (!s.dead) {
-        const n = w.hitEnemies({ x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 }, { dmg: s.dmg, kb: [130, -120], stun: 0.3, dir: s.dir, shot: true }, s.set);
+        const spec = { dmg: s.dmg, kb: [130, -120], stun: 0.3, dir: s.dir, shot: true };
+        const n = w.hitEnemies({ x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 }, spec, s.set);
         if (n > 0) { if (s.pierce > 0) s.pierce -= 1; else s.dead = true; }
+        // ボスの膜（enemies.js）にはじかれた弾は、そこで消える
+        if (spec.bounced) s.dead = true;
         w.hitShots({ x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 });
       }
     }
@@ -563,6 +620,19 @@ export function createPlayScene(app) {
         pr.on = true; w.checkpoint = { x: pr.x, y: pr.y }; app.audio.sfx('checkpoint'); fx.ring(pr.x, pr.y - 40, { r1: 160, life: 0.5 }); fx.text(pr.x, pr.y - 110, '中間地点', { color: '#ffd84a', size: 24, life: 1.2 });
         p.heal(p.maxHp * 0.3);
       }
+      // 墨の関所：自機が手前にいる間、胸の高さへ、ゆっくりした墨を撃つ（消されるまで何度でも）
+      if (pr.t === 'inkpost') {
+        pr.sq += (1 - pr.sq) * Math.min(1, dt * 10);
+        if (!pr.done && !p.dead && p.x < pr.x - 60 && p.x > pr.x - INKPOST_RANGE) {
+          pr.cd -= dt;
+          if (pr.cd <= 0) {
+            pr.cd = 1.5; pr.sq = 0.85; app.audio.sfx('cannon', { vol: 0.5 });
+            w.fireEnemyShot({ kind: 'ink', x: pr.x - 70, y: pr.y - INKPOST_H, vx: -200, vy: 0, g: 0, r: 20, dmg: 4, life: (INKPOST_RANGE + 200) / 200, post: pr });
+          }
+        }
+      }
+      // 出張布教所：二段跳びを持っていなければ、ここで必ず授かる（この先の壁は、二段跳びでないと越えられない）
+      if (pr.t === 'stall' && !w.stallUI && !p.dead && !w.cleared && p.onGround && !save.skill('doubleJump') && p.x > pr.x - 50 && p.x < pr.x + STALL_REACH && Math.abs(p.y - pr.y) < 40) openStall(pr);
       if (pr.t === 'goal' && !w.cleared && !p.dead && Math.abs(p.x - pr.x) < 46 && Math.abs(p.y - pr.y) < 150) {
         if (w.boss && !w.boss.dead) { if (!w.msg || w.msg.t <= 0) w.msg = { text: 'ボスを倒すと開く', t: 1.5 }; }
         else clear();
@@ -577,6 +647,9 @@ export function createPlayScene(app) {
       if (Math.random() < 0.5) fx.mote(p.x + (Math.random() - 0.5) * 300, p.y - Math.random() * 260);
       if (w.clearT > 2.6 && !w.done) { w.done = true; finish(); return; }
     }
+
+    // チュートリアル：段取りを進める（的やしかけの判定は、このコマの動きが済んでから）
+    if (w.tutorial) w.tutorial.update(dt, input);
 
     fx.dimTarget = (p.state === 'special' && p.spec !== 'tea') ? 0.5 : 0;
     fx.update(dt);
@@ -871,12 +944,17 @@ export function createPlayScene(app) {
       }
     }
     for (const s of w.seals) drawSeal(g, s.x, s.y + Math.sin(s.t * 2.4) * 6, 24, s.t, s.got);
+    if (w.tutorial) w.tutorial.drawWorld(g);
+    if (p.drawBack) p.drawBack(g);
+    drawPlayerUnder(g, w);
     for (const e of w.enemies) e.draw(g);
     p.draw(g);
+    drawPlayerOver(g, w);
     if (SHOW_BOXES || window.__boxes) drawBoxes(g, w);
     // 弾
     for (const s of w.shots) {
       g.save(); g.translate(s.x, s.y);
+      if (s.big) g.scale(1.3, 1.3); // 強化された弾は、大きい
       // 弾の見た目はキャラごと
       const skin = s.kind === 'tarako' ? p.char.fx.shot2 : p.char.fx.shot1;
       if (skin === 'note' || skin === 'chord') {
@@ -899,6 +977,14 @@ export function createPlayScene(app) {
         g.fillStyle = `${col}77`; g.beginPath(); g.moveTo(-8, -6); g.lineTo(-66, 0); g.lineTo(-8, 6); g.closePath(); g.fill();
         g.globalCompositeOperation = 'source-over';
         drawGem(g, 0, 0, skin === 'shard' ? 36 : 46, col, Math.PI / 2);
+      } else if (skin === 'card') {
+        // カードの弾（夜桜はなび）。回りながら飛び、後ろへ光の尾を引く。弾2は白い面。
+        const col = s.kind === 'tarako' ? p.char.fx.shot2Color : p.char.fx.shot1Color;
+        g.save(); g.rotate(Math.atan2(s.vy, s.vx));
+        g.globalCompositeOperation = 'lighter';
+        g.fillStyle = `${col}66`; g.beginPath(); g.moveTo(-6, -8); g.lineTo(-62, 0); g.lineTo(-6, 8); g.closePath(); g.fill();
+        g.restore();
+        drawCard(g, 0, 0, s.kind === 'tarako' ? 34 : 40, s.kind === 'tarako' ? '#fffaf0' : (p.char.fx.cardColor || col), s.rot * 1.7 * Math.sign(s.vx || 1));
       } else if (s.kind === 'tarako') {
         g.rotate(Math.atan2(s.vy, s.vx));
         g.fillStyle = '#ff8fb0'; g.beginPath(); g.ellipse(0, 0, 20, 11, 0, 0, Math.PI * 2); g.fill();
@@ -975,6 +1061,8 @@ export function createPlayScene(app) {
         g.restore();
       }
     }
+    if (w.tutorial) w.tutorial.drawWorldFront(g);
+    if (p.drawFront) p.drawFront(g);
     fx.drawWorld(g);
     g.restore();
     drawAmbient(g, level.theme, w.time, w.camX * Z, w.camY, true);
@@ -985,20 +1073,123 @@ export function createPlayScene(app) {
     g.save(); applyCam();
     for (const pr of w.props) if (pr.t === 'sign') drawSignBubble(g, pr, w);
     g.restore();
+    drawPinchEdge(g, w);
     drawHud(g);
     fx.drawScreen(g, W, H);
+    if (w.tutorial && !w.paused) w.tutorial.drawScreen(g);
     w.cutin.draw(g);
     if (w.over) drawOver(g, w);
     if (w.player.dead && !w.cleared) {
       // 最後の一機はスローになるので、暗転と同じ時計を使う。
       drawDefeatCutin(g, assets.img(w.player.char.key + 'cutin-defeat'), w.over?.t ?? w.deadT);
     }
+    if (w.stallUI) drawStallUI(g, w);
     if (w.paused && pauseMenu) {
       g.fillStyle = 'rgba(8,6,12,0.72)'; g.fillRect(0, 0, W, H);
       g.font = `800 60px ${DISP}`; g.textAlign = 'center'; tracking(g, 14); outlined(g, 'ひとやすみ', W / 2 + 7, 190, '#ffd84a', 8); tracking(g, 0);
       pauseMenu.draw(g);
       drawControls(g, 170, 580);
     }
+  }
+
+  // ---- 出張布教所（第一話。2026-12-23） ----
+  // 金貨で技を授かる、を序盤で一度やってもらう。二段跳びはこの先ずっと要るので、持っていなければ必ずここで授かる。
+  // 金貨が足りないときは、あるだけ納めればよい（詰まらないように）。名前・文・値段の扱いはすべて仮。
+  function openStall(pr) {
+    const w = world, p = w.player;
+    const sk = SKILLS.find((s) => s.id === 'doubleJump');
+    const pay = Math.min(save.data.coins, sk.price), short = pay < sk.price;
+    p.vx = 0;
+    const buy = () => {
+      save.data.coins -= pay; save.learn(sk.id, 1); save.store();
+      w.stallUI = null; syncMouse();
+      app.audio.sfx('levelup'); w.fx.flash('#fff3c4', 0.35, 0.4);
+      w.fx.ring(p.x, p.y - 90, { r1: 240, life: 0.5, width: 14 });
+      w.fx.text(p.x, p.y - 250 * p.k, '二段跳びを 授かった！', { size: 34, color: '#ffd84a', life: 1.6 });
+      say(p.char, 'buy');
+    };
+    const label = short ? (pay > 0 ? `あるだけ納めて 授かる（金貨${pay}枚）` : 'お気持ちだけで 授かる（金貨0枚）') : `二段跳びを 授かる（金貨${sk.price}枚）`;
+    w.stallUI = { pr, t: 0, short, coins: save.data.coins, price: sk.price, menu: createMenu(app, [{ label, onPick: buy }], { x: W / 2 - 250, y: 500, w: 500 }) };
+    app.audio.sfx('ui_ok');
+    syncMouse();
+  }
+  function drawStallUI(g, w) {
+    const ui = w.stallUI, k = Math.min(1, ui.t / 0.25);
+    g.save();
+    g.fillStyle = `rgba(8,6,12,${0.66 * k})`; g.fillRect(0, 0, W, H);
+    g.globalAlpha = k;
+    g.fillStyle = 'rgba(21,18,23,0.94)'; g.beginPath(); g.roundRect(W / 2 - 400, 132, 800, 452, 14); g.fill();
+    g.strokeStyle = '#d4a72c'; g.lineWidth = 3; g.stroke();
+    g.textAlign = 'center';
+    g.font = `800 46px ${DISP}`; tracking(g, 10); outlined(g, '出張布教所', W / 2 + 5, 204, '#ffd84a', 7); tracking(g, 0);
+    g.font = `700 18px ${BODY}`; g.fillStyle = '#b9ac93'; g.fillText('（無人です。お代は箱へ）', W / 2, 238);
+    g.font = `700 24px ${BODY}`; g.fillStyle = '#fff3c4';
+    g.fillText('この先の壁は、ひと跳びでは越えられません。', W / 2, 296);
+    g.fillText('「二段跳び」を授かっていきましょう。', W / 2, 334);
+    g.font = `700 20px ${BODY}`; g.fillStyle = '#bfe9ff';
+    g.fillText('空中で、もう一度ジャンプできるようになります。', W / 2, 380);
+    g.fillStyle = ui.short ? '#ffb0a8' : '#ffd84a'; g.font = `800 22px ${BODY}`;
+    g.fillText(ui.short ? `持っている金貨 ${ui.coins}枚（${ui.price}枚に足りませんが、今回はあるだけで結構です）` : `持っている金貨 ${ui.coins}枚　→　お代 ${ui.price}枚`, W / 2, 432);
+    g.font = `700 16px ${BODY}`; g.fillStyle = '#b9ac93';
+    g.fillText('ほかの技は、題名の画面の「布教所」で授かれます。', W / 2, 468);
+    if (ui.t > 0.5) ui.menu.draw(g);
+    g.restore();
+  }
+
+  // ---- 体力とゲージを、自機のまわりで知らせる（2026-12-23。左上の表示を見なくても分かるように） ----
+  // 体力が残り少ないか（3割未満）。おけいこ（やられない）と、クリアの演出中は数えない。
+  const isPinch = (w) => { const p = w.player; return !p.dead && !w.cleared && !w.tut && p.hp / p.maxHp < 0.3; };
+  // 鼓動の強さ（0〜1）。ドッ、ドッ の2回。
+  const beatPulse = (w) => { const a = w.beatAge; return Math.max(Math.exp(-a * 8), a >= 0.17 ? 0.7 * Math.exp(-(a - 0.17) * 8) : 0); };
+  // 画面のふちの赤い脈
+  function drawPinchEdge(g, w) {
+    if (w.pinchK < 0.02) return;
+    const a = w.pinchK * (0.2 + 0.34 * beatPulse(w));
+    const gr = g.createRadialGradient(W / 2, H / 2, H * 0.36, W / 2, H / 2, Math.hypot(W, H) * 0.56);
+    gr.addColorStop(0, 'rgba(190,16,28,0)'); gr.addColorStop(0.7, `rgba(190,16,28,${a * 0.55})`); gr.addColorStop(1, `rgba(150,6,18,${a})`);
+    g.save(); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.restore();
+  }
+  // 自機の後ろ：ピンチの赤い光、ゲージ満タンの金の光
+  function drawPlayerUnder(g, w) {
+    const p = w.player;
+    if (p.dead) return;
+    const cx = p.x, cy = p.y - 96 * p.k, r = 150 * p.k;
+    const glow = (rgb, a) => {
+      const gr = g.createRadialGradient(cx, cy, 8, cx, cy, r);
+      gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+    };
+    g.save();
+    if (p.gauge >= GAUGE_MAX) { g.globalCompositeOperation = 'lighter'; glow('255,216,74', 0.5 + Math.sin(w.time * 6) * 0.14); g.globalCompositeOperation = 'source-over'; }
+    if (w.pinchK > 0.02) glow('255,40,48', w.pinchK * (0.16 + 0.34 * beatPulse(w)));
+    g.restore();
+  }
+  // 自機の頭の上：たまったゲージの本数（ひし形）と、体力の棒（傷を受けた直後と、残り少ない間）
+  function drawPlayerOver(g, w) {
+    const p = w.player;
+    if (p.dead || w.cleared) return;
+    const top = p.y - p.char.standH - 14;
+    g.save();
+    const n = Math.floor(p.gauge / 100);
+    if (n > 0) {
+      const full = p.gauge >= GAUGE_MAX, bl = full && Math.floor(w.time * 5) % 2 === 0;
+      for (let i = 0; i < n; i += 1) {
+        const x = p.x + (i - (n - 1) / 2) * 17, r = full ? 7 : 6;
+        g.beginPath(); g.moveTo(x, top - r); g.lineTo(x + r * 0.8, top); g.lineTo(x, top + r); g.lineTo(x - r * 0.8, top); g.closePath();
+        g.fillStyle = full ? (bl ? '#fff3c4' : '#ffd84a') : '#6fb7ff'; g.fill();
+        g.strokeStyle = '#151217'; g.lineWidth = 2; g.stroke();
+      }
+    }
+    const pinch = isPinch(w);
+    if (pinch || p.hurtT > 0) {
+      const bw = 78, bx = p.x - bw / 2, by = top - 24, hk = Math.max(0, p.hp / p.maxHp);
+      g.globalAlpha = pinch ? 1 : Math.min(1, p.hurtT / 0.4);
+      g.fillStyle = 'rgba(21,18,23,0.88)'; g.fillRect(bx - 2, by - 2, bw + 4, 11);
+      g.fillStyle = hk > 0.3 ? '#ffd84a' : (beatPulse(w) > 0.35 ? '#ffb0a8' : '#ff4a4a'); g.fillRect(bx, by, bw * hk, 7);
+      if (pinch) { g.strokeStyle = `rgba(255,80,80,${0.5 + 0.5 * beatPulse(w)})`; g.lineWidth = 2; g.strokeRect(bx - 3, by - 3, bw + 6, 13); }
+      g.globalAlpha = 1;
+    }
+    g.restore();
   }
 
   // ゲームオーバーの演出：画面が青黒く沈み、自機へ向かって丸く閉じていく。
@@ -1052,6 +1243,41 @@ export function createPlayScene(app) {
       else { g.fillStyle = '#151217'; g.fillRect(pr.x - 14, pr.y - 70, 28, 70); g.fillStyle = w.gateWant ? '#3d8bff' : '#ff3b3b'; g.beginPath(); g.arc(pr.x, pr.y - 84, 24, 0, Math.PI * 2); g.fill(); }
       // たたける間は、玉がゆっくり光る
       if (pr.cd <= 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = w.gateWant ? `rgba(111,183,255,${0.12 + Math.sin(t * 4) * 0.06})` : `rgba(255,107,107,${0.12 + Math.sin(t * 4) * 0.06})`; g.beginPath(); g.arc(pr.x, pr.y - SWITCH_H * 0.7, 44, 0, Math.PI * 2); g.fill(); g.restore(); }
+    } else if (pr.t === 'inkpost') {
+      // 墨の関所：ふじつぼ砲の絵を借りる（こちらは、たたけない・当たらない）。済んだら、口を閉じて色がうすくなる。
+      const s = assets.sheet('e-turret');
+      g.save();
+      g.translate(pr.x, pr.y); g.scale(1 / pr.sq, pr.sq); g.translate(-pr.x, -pr.y);
+      if (pr.done) g.globalAlpha = 0.4;
+      if (s) drawFrame(g, 'e-turret', pr.done ? 0 : 2, pr.x, pr.y + 2, 90 / s.bbox[0].h, false);
+      else { g.fillStyle = '#b0486a'; g.beginPath(); g.roundRect(pr.x - 52, pr.y - 82, 104, 82, 14); g.fill(); }
+      g.restore();
+      if (!pr.done) {
+        // 残りの数（ひし形）と、やること
+        g.save();
+        g.font = `800 20px ${DISP}`; g.textAlign = 'center'; outlined(g, '墨を消すと 門が開く', pr.x - 150, pr.y - 236, '#fff3c4', 5);
+        for (let i = 0; i < pr.need; i += 1) {
+          const x = pr.x - 150 + (i - (pr.need - 1) / 2) * 34, y = pr.y - 204, r = 12;
+          g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath();
+          g.fillStyle = i < pr.count ? '#ffd84a' : 'rgba(21,18,23,0.8)'; g.fill(); g.strokeStyle = '#d4a72c'; g.lineWidth = 3; g.stroke();
+        }
+        g.restore();
+      }
+    } else if (pr.t === 'stall') {
+      // 出張布教所：無人の屋台（柱・しま模様の屋根・のれん・お代の箱）
+      const x = pr.x, y = pr.y, own = save.skill('doubleJump');
+      g.save();
+      g.fillStyle = '#3a2a22'; g.fillRect(x - 58, y - 150, 8, 150); g.fillRect(x + 50, y - 150, 8, 150);
+      g.fillStyle = '#5a3f2c'; g.fillRect(x - 62, y - 62, 124, 14); g.fillStyle = '#4a3324'; g.fillRect(x - 56, y - 48, 112, 48);
+      for (let i = 0; i < 6; i += 1) { g.fillStyle = i % 2 ? '#fff3c4' : '#7a3bd0'; g.beginPath(); g.moveTo(x - 72 + i * 24, y - 150); g.lineTo(x - 48 + i * 24, y - 150); g.lineTo(x - 52 + i * 24, y - 182); g.lineTo(x - 68 + i * 24, y - 182); g.closePath(); g.fill(); }
+      g.fillStyle = '#151217'; g.fillRect(x - 74, y - 152, 148, 6);
+      g.fillStyle = '#fff3c4'; g.fillRect(x - 46, y - 144, 92, 34); g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x - 46, y - 144, 92, 34);
+      g.font = `800 17px ${DISP}`; g.textAlign = 'center'; g.fillStyle = '#151217'; g.fillText('出張布教所', x, y - 121);
+      // お代の箱と、二段跳びのしるし
+      g.fillStyle = '#d4a72c'; g.fillRect(x - 20, y - 84, 40, 22); g.fillStyle = '#151217'; g.fillRect(x - 10, y - 80, 20, 4);
+      if (!own) { g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,216,74,${0.14 + Math.sin(t * 4) * 0.07})`; g.beginPath(); g.arc(x, y - 90, 90, 0, Math.PI * 2); g.fill(); }
+      g.restore();
+      g.font = `700 16px ${BODY}`; g.textAlign = 'center'; outlined(g, own ? '二段跳び：授かり済み' : `二段跳び 金貨${STALL_PRICE}枚`, x, y - 196, own ? '#bfe9ff' : '#ffd84a', 4);
     } else if (pr.t === 'geyser') {
       // 噴く墨（口の上から GEYSER_H の高さ）
       if (pr.on && pr.k > 0) {
@@ -1139,13 +1365,16 @@ export function createPlayScene(app) {
     }
     g.strokeStyle = '#d4a72c'; g.lineWidth = 4; g.beginPath(); g.arc(62, 62, 44, 0, Math.PI * 2); g.stroke();
     // 体力
-    const hw = 300 + Math.min(200, (p.maxHp - 100) * 1.2);
+    // チュートリアルでは、右に手引きの札を出すので、棒の長さを決めておく
+    const hw = w.tut ? 300 : 300 + Math.min(200, (p.maxHp - 100) * 1.2);
     g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(112, 30, hw + 8, 30);
     g.fillStyle = '#3a1418'; g.fillRect(116, 34, hw, 22);
     const hk = Math.max(0, p.hp / p.maxHp);
     const hg = g.createLinearGradient(0, 34, 0, 56); hg.addColorStop(0, hk > 0.3 ? '#ffe9a0' : '#ff8a8a'); hg.addColorStop(1, hk > 0.3 ? '#d4a72c' : '#c0282d');
     g.fillStyle = hg; g.fillRect(116, 34, hw * hk, 22);
     g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(112, 30, hw + 8, 30);
+    // 残り少ない間は、枠が鼓動に合わせて赤く光る
+    if (w.pinchK > 0.02) { g.strokeStyle = `rgba(255,70,70,${w.pinchK * (0.35 + 0.65 * beatPulse(w))})`; g.lineWidth = 4; g.strokeRect(110, 28, hw + 12, 34); }
     g.font = `900 15px ${NUM}`; g.textAlign = 'right'; outlined(g, `${Math.ceil(p.hp)} / ${p.maxHp}`, 112 + hw, 51, '#fff', 3);
     // ゲージ（3本）
     for (let i = 0; i < 3; i += 1) {
@@ -1154,13 +1383,29 @@ export function createPlayScene(app) {
       g.fillStyle = k >= 1 ? (Math.floor(w.time * 6) % 2 ? '#bfe9ff' : '#6fb7ff') : '#3d6fa8'; g.fillRect(x, 66, 76 * k, 12);
       g.strokeStyle = k >= 1 ? '#fff' : '#5a6a80'; g.lineWidth = 1.5; g.strokeRect(x - 2, 64, 80, 16);
     }
-    if (p.gauge >= GAUGE_MAX) { g.font = `400 20px ${POP}`; g.textAlign = 'left'; outlined(g, '奥義 発動可', 374, 80, Math.floor(w.time * 4) % 2 ? '#ffd84a' : '#fff', 4); }
+    // （チュートリアルでは、右に手引きの札があるので、ゲージの下に出す）
+    if (p.gauge >= GAUGE_MAX) { g.font = `400 20px ${POP}`; g.textAlign = 'left'; outlined(g, '奥義 発動可', w.tut ? 128 : 374, w.tut ? 124 : 80, Math.floor(w.time * 4) % 2 ? '#ffd84a' : '#fff', 4); }
     // レベル
     g.fillStyle = '#151217'; g.beginPath(); g.arc(98, 98, 17, 0, Math.PI * 2); g.fill();
     g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
     g.fillStyle = '#ffd84a'; g.font = `900 ${save.data.lv >= 10 ? 14 : 17}px ${NUM}`; g.textAlign = 'center'; g.fillText(save.data.lv, 98, 104);
     g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(118, 86, 200, 7);
     g.fillStyle = '#9dffb0'; g.fillRect(118, 86, 200 * Math.min(1, save.data.exp / save.expNext()), 7);
+    // しばらく続く効果（必殺技のあとに付く。specials.js）の名前と残り時間。残りが少なくなると点滅する。
+    if (p.sp) {
+      const bl = p.sp.list();
+      const by = w.tut ? 134 : 118;
+      bl.forEach((b, i) => {
+        const bx = 116 + i * 172, bw = 164, k = Math.max(0, Math.min(1, b.t / b.max));
+        if (b.t < 3 && Math.floor(b.t * 6) % 2) g.globalAlpha = 0.55;
+        g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(bx, by, bw, 24);
+        g.fillStyle = b.color; g.globalAlpha *= 0.42; g.fillRect(bx + 2, by + 2, (bw - 4) * k, 20); g.globalAlpha /= 0.42;
+        g.strokeStyle = b.color; g.lineWidth = 1.5; g.strokeRect(bx, by, bw, 24);
+        g.textAlign = 'left'; g.font = `800 13px ${BODY}`; outlined(g, b.name, bx + 7, by + 17, '#fff', 3);
+        g.textAlign = 'right'; g.font = `900 14px ${NUM}`; outlined(g, String(Math.ceil(b.t)), bx + bw - 6, by + 18, '#fff', 3);
+        g.globalAlpha = 1;
+      });
+    }
     // 残機（やられても、中間地点からやり直せる回数）。小さな顔を並べる。減った直後は、減ったぶんを点滅させる。
     if (Number.isFinite(w.lives)) {
       const n = w.lives, lost = w.lifeFlash > 0 ? 1 : 0;
@@ -1189,9 +1434,10 @@ export function createPlayScene(app) {
       const tw = g.measureText(label).width;
       if (its && frame != null) drawFrame(g, 'items', frame, W - 24 - tw - px * 0.7, y + 4, (px * 1.05) / its.bbox[frame].h);
     };
-    stat(48, ITEM_FRAME.coin, String(save.data.coins), '#ffd84a', 30);
-    if (p.ammo > 0) stat(82, ITEM_FRAME.tarako, `×${p.ammo}`, '#ff8fb0', 24);
-    const tt = Math.floor(w.time); stat(p.ammo > 0 ? 110 : 78, null, `${Math.floor(tt / 60)}:${String(tt % 60).padStart(2, '0')}`, '#fff3c4', 19);
+    // （チュートリアルでは出さない。そこに手引きの札が出る）
+    if (!w.tut) stat(48, ITEM_FRAME.coin, String(save.data.coins), '#ffd84a', 30);
+    if (!w.tut && p.ammo > 0) stat(82, ITEM_FRAME.tarako, `×${p.ammo}`, '#ff8fb0', 24);
+    const tt = Math.floor(w.time); if (!w.tut) stat(p.ammo > 0 ? 110 : 78, null, `${Math.floor(tt / 60)}:${String(tt % 60).padStart(2, '0')}`, '#fff3c4', 19);
     // 金の印（この話で持っている数）
     w.seals.forEach((s, i) => drawSealPip(g, W - 34 - (w.seals.length - 1 - i) * 26, (p.ammo > 0 ? 110 : 78) + 22, 9, s.got));
     // レベルが上がった知らせ
@@ -1224,6 +1470,11 @@ export function createPlayScene(app) {
       g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x - 4, y - 4, bw + 8, 26);
       g.font = `800 24px ${DISP}`; g.textAlign = 'left'; tracking(g, 4); outlined(g, w.boss.def.title || '大ぬるぬる', x, y - 12, '#fff3c4', 5); tracking(g, 0);
       if (rv && rv.phase === 2) { g.textAlign = 'right'; outlined(g, '覚醒', x + bw, y - 12, '#ff9fd6', 5); g.textAlign = 'left'; }
+      // ぬるぬるの膜を張っている間：体力の棒をうす緑で囲み、割り方を書く
+      if (w.boss.veil > 0) {
+        g.strokeStyle = `rgba(159,240,216,${0.7 + Math.sin(w.time * 8) * 0.3})`; g.lineWidth = 4; g.strokeRect(x - 8, y - 8, bw + 16, 34);
+        g.font = `800 20px ${DISP}`; g.textAlign = 'right'; outlined(g, `膜 のこり${w.boss.veil}　弾は効かない　打撃で割る`, x + bw, y - 12, '#9ff0d8', 5); g.textAlign = 'left';
+      }
     }
     if (w.bossBanner > 0) {
       const k = Math.min(1, w.bossBanner / 0.3, (2.6 - w.bossBanner) / 0.3);
@@ -1276,13 +1527,16 @@ export function createPlayScene(app) {
 
   // マウス操作を、遊んでいる間だけ効かせる（ポーズ中のクリックで攻撃が出ないように）。カーソルは十字にする。
   function syncMouse() {
-    const on = mouseOpt.on && !!world && !world.paused;
+    const on = mouseOpt.on && !!world && !world.paused && !world.stallUI;
     app.input.setMouse(on);
     if (app.canvas) app.canvas.style.cursor = on && mouseOpt.aim ? 'crosshair' : '';
   }
   function setPaused(v) {
     world.paused = v;
     syncMouse();
+    // チュートリアル：ポーズの間は、手引きの札を隠す。開いて閉じたら、「ひとやすみ」の段が済む。
+    const tut = world.tutorial;
+    if (tut) { tut.setPaused(v); if (!v) world.pausedOnce = true; }
     if (v) {
       const mouseLabel = () => `操作：${mouseOpt.label}`;
       const items = [
@@ -1291,7 +1545,9 @@ export function createPlayScene(app) {
         { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
         { label: `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { voiceOpt.on = !voiceOpt.on; if (!voiceOpt.on) app.audio.stopVoice(); it.label = `ボイス：${voiceOpt.on ? 'あり' : 'なし'}`; } },
         { label: '最初からやり直す', onPick: () => app.go('play', params) },
-        { label: params.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => exitToCaller() },
+        // チュートリアル：はじめての回は「スキップ」（済みの目印を立てて先へ）、もう一度遊んでいる回は「やめる」
+        tut ? { label: params.first ? 'スキップして はじめる' : 'やめる', onPick: () => leaveTutorial(params.first ? 'skip' : 'quit') }
+          : { label: params.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => exitToCaller() },
       ];
       pauseMenu = createMenu(app, items, { x: W / 2 - 200, y: items.length > 4 ? 214 : 240, w: 400, onCancel: () => setPaused(false) });
       app.audio.sfx('ui_ok');
@@ -1300,6 +1556,14 @@ export function createPlayScene(app) {
   function exitToCaller() {
     save.store();
     if (params.onExit) params.onExit(); else app.go('title');
+  }
+  // チュートリアルを出る。how：'clear'（最後までやった）／'skip'（とばした）／'quit'（もう一度遊んでいて、やめた）
+  // 済みの目印は、次の画面へ進む前に立てる（立てずに進むと、またここへ回される）。
+  // 'quit' は、済ませた人がもう一度遊んでいるときだけ通る道で、目印は変えない。万一まだ立っていなければ、とばした扱いで立てる（出られなくならないように）。
+  function leaveTutorial(how) {
+    if (how === 'clear' || how === 'skip') tutorialFlag.mark(how);
+    else if (!tutorialFlag.done) tutorialFlag.mark('skip');
+    exitToCaller();
   }
 
   return {
@@ -1311,11 +1575,20 @@ export function createPlayScene(app) {
       app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
-    exit() { save.store(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
+    exit() { save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
     update(dt) {
       const input = app.input;
       if (!world) return;
+      if (world.tutorial) {
+        const tut = world.tutorial;
+        // 札の「スキップ」「修了式へ」など：ここで画面を出る
+        if (tut.leave) { const how = tut.leave; tut.leave = null; leaveTutorial(how); return; }
+        // Enter（かパッドのポーズのボタン）は、「これで はじめる」「修了式へ」が出ている間、その決定に使う（ポーズより先）
+        if (input.confirm && tut.confirm()) return;
+      }
       if (world.paused) { if (pauseMenu) pauseMenu.update(input); return; }
+      // 出張布教所の画面：開いている間、ゲームは止まる（時間も進まない）
+      if (world.stallUI) { world.stallUI.t += dt; if (world.stallUI.t > 0.5) world.stallUI.menu.update(input); return; }
       // ゲームオーバーの演出中：ゆっくり進める。ポーズは受けない。終わったら、ゲームオーバーの画面へ。
       if (world.over) {
         world.over.t += dt;
@@ -1334,13 +1607,7 @@ export function createPlayScene(app) {
 // 操作説明（ポーズ画面とタイトルで使う）。キーは「キーの形」で見せる。(x, y) は1行目の左端・行の中央。
 // タッチ端末では、キーの代わりに画面のボタンの字（丸い形）で見せる。
 const TOUCH_UI = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-// 案内に出すキーの名前（今の割り当ての、いちばん前の枠。src/keys.js）
-const K = (a) => keyOpt.first(a);
-// 2つの向きを並べる（矢印どうしなら詰めて「←→」、それ以外は空けて「A D」）
-const pair = (a, b) => (/^[←→↑↓]$/.test(a) && /^[←→↑↓]$/.test(b) ? a + b : `${a} ${b}`);
-// マウス操作のとき：はじめの割り当てのままなら、WASD まわり（左手）のキーを案内する。変えてあれば、割り当てたキー。
-const MOUSE_DEF = { left: 'A', right: 'D', up: 'W', down: 'S', jump: 'Space', dash: 'Shift', special: 'E', ultimate: 'Q', pause: 'Esc' };
-const MK = (a) => (keyOpt.isDefault(a) && MOUSE_DEF[a] ? MOUSE_DEF[a] : K(a));
+// 案内に出すキーの名前（K・pair・MOUSE_DEF・MK）は、src/ctltext.js（チュートリアルの手引きと共通）。
 const SIGN_ACT = { Shift: 'dash', Z: 'jump', X: 'attack', C: 'shot', V: 'special', B: 'ultimate' };
 // 物語ステージの立て札に書いたキー名を、画面のボタンの字に読み替える（自作ステージの文は変えない）。
 // ボタンを減らした配置（4つ・3つ）では、弾・奥義の出し方が違う。3つでは、ダッシュの出し方も違う。

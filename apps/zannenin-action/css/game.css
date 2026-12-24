@@ -18,8 +18,14 @@ html, body {
 
 /* タッチ操作のボタン（タッチ端末だけ表示） */
 /* --ts（倍率）・--tb（下からの位置）・--gb（ゲーム画面の下端）は src/main.js の resize() が入れる。
-   縦持ち（.portrait）ではゲーム画面を上に寄せ、その下の黒い所にボタンを並べる。 */
-#touch { position: fixed; inset: 0; pointer-events: none; z-index: 20; --ts: 1; --tb: 12px; --gb: 0px; }
+   --tbx・--gbx は、チュートリアルの縦持ちだけが入れる（src/tutorial.js の layout()）。--tbx：スティックとボタンを持ち上げる量（下に切り替えの札を置くぶん）。
+   --gbx：ポーズ・全画面のボタンを上げる量（低い画面で、手引きの札をゲーム画面へ はみ出させたぶん）。
+   縦持ち（.portrait）ではゲーム画面を上に寄せ、その下の黒い所にボタンを並べる。
+   見た目（2026-12-23 描き直し）：金縁の漆塗り。縁は金、盤は黒漆、内側に細い輪。動作ごとに差し色（--ac）を1つ持ち、
+   内側の輪・盤の下の照り・字の光・押したときの色に使う。縦持ちは濃く（--fa・--sa・--ka が大きい）、
+   横持ちはゲーム画面に重なるので、同じ意匠のまま薄くする。 */
+#touch { position: fixed; inset: 0; pointer-events: none; z-index: 20; --ts: 1; --tb: 12px; --gb: 0px; --fa: 0.94; --ra: 1; --sa: 0.92; --ka: 0.97; }
+#touch:not(.portrait) { --fa: 0.4; --ra: 0.72; --sa: 0.3; --ka: 0.6; }
 #touch[hidden] { display: none; }
 /* しばらく操作が無いと、操作のためのUIを隠す（スクリーンショット用。src/idle.js が html に .ui-idle を付ける）。
    隠れている間は押せない（見えないボタンを押してしまわないように）。カーソルも隠す。 */
@@ -28,29 +34,73 @@ html.ui-idle #touch { opacity: 0; transition-duration: 0.4s; }
 html.ui-idle #touch button, html.ui-idle #touch .stick { pointer-events: none; }
 html.ui-idle, html.ui-idle * { cursor: none !important; }
 #touch button {
-  pointer-events: auto; position: absolute; border: 2px solid rgba(212,167,44,0.8); background: rgba(21,18,23,0.45);
-  color: #fff3c4; font-size: 22px; font-family: "Kaisei Tokumin", serif; border-radius: 50%; width: 64px; height: 64px; padding: 0;
-  -webkit-tap-highlight-color: transparent;
+  --ac: 255,243,196;
+  pointer-events: auto; position: absolute; width: 64px; height: 64px; padding: 0; border-radius: 50%; box-sizing: border-box;
+  border: 2.5px solid rgba(212,167,44,var(--ra));
+  background:
+    radial-gradient(ellipse 70% 38% at 50% 14%, rgba(255,255,255,calc(var(--fa) * 0.24)), rgba(255,255,255,0) 100%),
+    radial-gradient(circle at 50% 108%, rgba(var(--ac),calc(var(--fa) * 0.44)), rgba(var(--ac),0) 60%),
+    radial-gradient(circle at 50% 38%, rgba(66,52,62,var(--fa)), rgba(21,18,23,var(--fa)) 76%);
+  box-shadow:
+    0 0 0 1.5px rgba(21,18,23,calc(var(--ra) * 0.9)),
+    0 3px 7px rgba(0,0,0,calc(var(--ra) * 0.5)),
+    inset 0 0 0 2.5px rgba(21,18,23,calc(var(--fa) * 0.7)),
+    inset 0 0 0 3.5px rgba(var(--ac),calc(var(--ra) * 0.62));
+  color: #fff3c4; font-size: 22px; font-family: "Kaisei Tokumin", serif; line-height: 1;
+  text-shadow: 0 1px 0 rgba(21,18,23,0.9), 0 0 9px rgba(var(--ac),0.85);
+  -webkit-tap-highlight-color: transparent; transition: transform 0.05s ease-out;
 }
-#touch button.on { background: rgba(212,167,44,0.6); }
-#touch .pad { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(var(--tb) + env(safe-area-inset-bottom, 0px)); width: 200px; height: 200px; transform: scale(var(--ts)); transform-origin: left bottom; }
+/* 押している間：差し色に光って、少し沈む */
+#touch button.on {
+  transform: scale(0.93);
+  background: radial-gradient(circle at 50% 34%, #fffbe8, rgba(var(--ac),0.96) 52%, rgba(var(--ac),0.72) 100%);
+  color: #1a1408; text-shadow: 0 1px 0 rgba(255,255,255,0.5);
+  box-shadow: 0 0 0 1.5px rgba(21,18,23,0.9), 0 0 16px 2px rgba(var(--ac),0.8), inset 0 0 0 2.5px rgba(255,255,255,0.45);
+}
+/* 動作ごとの差し色：跳＝空色、攻＝朱、弾＝藤、避＝若葉、必＝紫、超＝金 */
+#touch .b-jump { --ac: 143,208,255; }
+#touch .b-atk { --ac: 255,138,110; }
+#touch .b-shot { --ac: 170,190,255; }
+#touch .b-dash { --ac: 150,232,190; }
+#touch .b-sp { --ac: 214,160,255; }
+#touch .b-ult, #touch .b-ok { --ac: 255,216,74; }
+#touch .pad { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(var(--tb) + var(--tbx, 0px) + env(safe-area-inset-bottom, 0px)); width: 200px; height: 200px; transform: scale(var(--ts)); transform-origin: left bottom; }
 /* 移動スティック。指を置ける範囲は .pad の箱いっぱい（200×200）、見える土台はその内側の円（直径150）。
-   つまみの位置は src/input.js が transform で動かす。数値（土台の半径75）は input.js の STICK_R と合わせる。 */
+   つまみの位置は src/input.js が transform で動かす。数値（土台の半径75）は input.js の STICK_R と合わせる。
+   土台は、黒漆の円（::before）に、金の飾り輪（.ring。index.html の SVG：外の縁・目盛り・上下左右の菱）を重ねる。 */
 #touch .stick { position: absolute; inset: 0; pointer-events: auto; touch-action: none; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
-#touch .stick::before { content: ""; position: absolute; inset: 25px; border-radius: 50%; border: 2px solid rgba(212,167,44,0.8); background: rgba(21,18,23,0.45); }
-#touch .stick .knob { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 50%; border: 2px solid rgba(212,167,44,0.9); background: rgba(212,167,44,0.32); pointer-events: none; }
-#touch .stick.on .knob { background: rgba(212,167,44,0.7); }
-#touch.portrait .stick::before { background: rgba(36,29,20,0.92); }
-#touch:not(.portrait) .stick::before { background: rgba(21,18,23,0.26); border-color: rgba(212,167,44,0.55); }
-#touch .btns { position: absolute; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(var(--tb) + env(safe-area-inset-bottom, 0px)); width: 220px; height: 220px; transform: scale(var(--ts)); transform-origin: right bottom; }
-#touch .b-jump { right: 0; bottom: 0; width: 80px; height: 80px; }
-#touch .b-atk { right: 88px; bottom: 16px; width: 76px; height: 76px; }
+#touch .stick::before {
+  content: ""; position: absolute; inset: 25px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 36%, rgba(60,47,57,var(--sa)), rgba(21,18,23,var(--sa)) 74%);
+  box-shadow: 0 3px 8px rgba(0,0,0,calc(var(--ra) * 0.45)), inset 0 2px 12px rgba(0,0,0,calc(var(--sa) * 0.6));
+}
+#touch .stick .ring { position: absolute; left: 25px; top: 25px; width: calc(100% - 50px); height: calc(100% - 50px); pointer-events: none; overflow: visible; opacity: var(--ra); }
+/* つまみ：金縁の飴色の玉に、金の十字の紋 */
+#touch .stick .knob {
+  position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 50%; box-sizing: border-box; pointer-events: none;
+  border: 2.5px solid rgba(212,167,44,var(--ra));
+  background:
+    radial-gradient(ellipse 66% 36% at 50% 15%, rgba(255,255,255,calc(var(--ka) * 0.3)), rgba(255,255,255,0) 100%),
+    radial-gradient(circle at 50% 40%, rgba(104,80,46,var(--ka)), rgba(44,34,24,var(--ka)) 68%, rgba(21,18,23,var(--ka)) 100%);
+  box-shadow: 0 0 0 1.5px rgba(21,18,23,calc(var(--ra) * 0.85)), 0 4px 9px rgba(0,0,0,calc(var(--ra) * 0.55)), inset 0 0 0 3px rgba(21,18,23,calc(var(--ka) * 0.5)), inset 0 0 0 4px rgba(212,167,44,calc(var(--ra) * 0.5));
+}
+#touch .stick .knob::before, #touch .stick .knob::after { content: ""; position: absolute; left: 50%; top: 50%; border-radius: 1px; background: linear-gradient(180deg, #fff3c4, #d4a72c); box-shadow: 0 0 6px rgba(255,216,74,0.55); }
+#touch .stick .knob::before { width: 5px; height: 26px; margin: -14px 0 0 -2.5px; }
+#touch .stick .knob::after { width: 18px; height: 5px; margin: -8px 0 0 -9px; }
+#touch .stick.on .knob {
+  background: radial-gradient(circle at 50% 34%, #fffbe8, #ffd84a 46%, #b98a1e 100%);
+  box-shadow: 0 0 0 1.5px rgba(21,18,23,0.9), 0 0 16px 2px rgba(255,216,74,0.7), inset 0 0 0 2.5px rgba(255,255,255,0.4);
+}
+#touch .stick.on .knob::before, #touch .stick.on .knob::after { background: #3a2a08; box-shadow: none; }
+#touch .btns { position: absolute; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(var(--tb) + var(--tbx, 0px) + env(safe-area-inset-bottom, 0px)); width: 220px; height: 220px; transform: scale(var(--ts)); transform-origin: right bottom; }
+#touch .b-jump { right: 0; bottom: 0; width: 80px; height: 80px; font-size: 26px; }
+#touch .b-atk { right: 88px; bottom: 16px; width: 76px; height: 76px; font-size: 25px; }
 #touch .b-dash { right: 4px; bottom: 90px; }
 #touch .b-shot { right: 76px; bottom: 100px; }
 #touch .b-sp { right: 150px; bottom: 84px; }
-#touch .b-ult { right: 140px; bottom: 156px; width: 56px; height: 56px; }
+#touch .b-ult { right: 140px; bottom: 156px; width: 56px; height: 56px; font-size: 20px; }
 /* メニューの間（#touch.menu）：動作のボタンとポーズを隠し、「決定」「戻る」だけを出す */
-#touch .mbtns { display: none; position: absolute; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(var(--tb) + env(safe-area-inset-bottom, 0px)); width: 220px; height: 220px; transform: scale(var(--ts)); transform-origin: right bottom; }
+#touch .mbtns { display: none; position: absolute; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(var(--tb) + var(--tbx, 0px) + env(safe-area-inset-bottom, 0px)); width: 220px; height: 220px; transform: scale(var(--ts)); transform-origin: right bottom; }
 #touch.menu .mbtns { display: block; }
 #touch.menu .btns, #touch.menu .b-pause { display: none; }
 #touch .b-ok { right: 0; bottom: 0; width: 100px; height: 100px; font-size: 24px; }
@@ -59,42 +109,42 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
    ひかえめ（#touch.compact）：跳・攻・技の3つ。避も出さない（同じ向きへ2回でダッシュ）。
    ほどほど（#touch.lite）：跳・攻・技・避の4つ。 */
 #touch.few .b-shot, #touch.few .b-ult, #touch.compact .b-dash { display: none; }
-#touch.lite .b-jump { right: 0; bottom: 0; width: 92px; height: 92px; font-size: 26px; }
-#touch.lite .b-atk { right: 102px; bottom: 10px; width: 86px; height: 86px; font-size: 26px; }
+#touch.lite .b-jump { right: 0; bottom: 0; width: 92px; height: 92px; font-size: 28px; }
+#touch.lite .b-atk { right: 102px; bottom: 10px; width: 86px; height: 86px; font-size: 27px; }
 #touch.lite .b-sp { right: 98px; bottom: 108px; width: 74px; height: 74px; font-size: 24px; }
 #touch.lite .b-dash { right: 10px; bottom: 104px; width: 70px; height: 70px; font-size: 22px; }
-#touch.compact .b-jump { right: 0; bottom: 0; width: 96px; height: 96px; font-size: 26px; }
-#touch.compact .b-atk { right: 108px; bottom: 12px; width: 90px; height: 90px; font-size: 26px; }
+#touch.compact .b-jump { right: 0; bottom: 0; width: 96px; height: 96px; font-size: 29px; }
+#touch.compact .b-atk { right: 108px; bottom: 12px; width: 90px; height: 90px; font-size: 28px; }
 #touch.compact .b-sp { right: 30px; bottom: 112px; width: 76px; height: 76px; font-size: 24px; }
 /* 奥義を出せるとき：「技」が金に光る。押しつづけている間は、輪が広がる */
-#touch.few.ult .b-sp { border-color: #ffd84a; color: #ffd84a; box-shadow: 0 0 16px rgba(255,216,74,0.85); }
+#touch.few.ult .b-sp { --ac: 255,216,74; border-color: #ffd84a; color: #ffd84a; box-shadow: 0 0 0 1.5px rgba(21,18,23,0.9), 0 0 16px rgba(255,216,74,0.85), inset 0 0 0 3.5px rgba(255,216,74,0.7); }
 #touch.few.ult.charging .b-sp { animation: za-charge 0.4s linear forwards; }
 @keyframes za-charge { from { box-shadow: 0 0 0 0 rgba(255,216,74,0.9); } to { box-shadow: 0 0 0 22px rgba(255,216,74,0.15); } }
-/* 十字キー（#touch.dpad）：スティックの土台とつまみの代わりに、4つの腕を出す。指の読み方はスティックと同じ（8方向） */
+/* 十字キー（#touch.dpad）：スティックの土台とつまみの代わりに、十字の板（.dp。index.html の SVG）を出す。
+   金縁の黒漆の十字に、金の矢じり、まん中に金の十字の紋。指の読み方はスティックと同じ（8方向）。押している腕が金に光る。 */
 #touch .stick .arms { display: none; }
-#touch.dpad .stick::before, #touch.dpad .stick .knob { display: none; }
-#touch.dpad .stick .arms { display: block; position: absolute; inset: 22px; pointer-events: none; }
-#touch.dpad .stick .arms i {
-  position: absolute; width: 34%; height: 34%; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 18px;
-  color: rgba(255,243,196,0.85); border: 2px solid rgba(212,167,44,0.8); background: rgba(21,18,23,0.45); box-sizing: border-box;
-}
-#touch.dpad .stick .arms .au { left: 33%; top: 0; border-radius: 10px 10px 0 0; border-bottom: 0; }
-#touch.dpad .stick .arms .ad { left: 33%; bottom: 0; border-radius: 0 0 10px 10px; border-top: 0; }
-#touch.dpad .stick .arms .al { left: 0; top: 33%; border-radius: 10px 0 0 10px; border-right: 0; }
-#touch.dpad .stick .arms .ar { right: 0; top: 33%; border-radius: 0 10px 10px 0; border-left: 0; }
-#touch.dpad .stick .arms::before { content: ""; position: absolute; left: 33%; top: 33%; width: 34%; height: 34%; background: rgba(21,18,23,0.45); }
-#touch.dpad.portrait .stick .arms i, #touch.dpad.portrait .stick .arms::before { background: rgba(36,29,20,0.92); }
-#touch.dpad:not(.portrait) .stick .arms i, #touch.dpad:not(.portrait) .stick .arms::before { background: rgba(21,18,23,0.36); border-color: rgba(212,167,44,0.55); }
-/* 押している腕を光らせる（上の行の地色より強く効くよう、#touch.dpad を重ねて書く） */
-#touch.dpad.dpad .stick[data-dir~="up"] .arms i.au, #touch.dpad.dpad .stick[data-dir~="down"] .arms i.ad, #touch.dpad.dpad .stick[data-dir~="left"] .arms i.al, #touch.dpad.dpad .stick[data-dir~="right"] .arms i.ar { background: rgba(212,167,44,0.72); color: #1a1408; }
+#touch .stick .dp { display: none; position: absolute; left: 22px; top: 22px; width: calc(100% - 44px); height: calc(100% - 44px); pointer-events: none; overflow: visible; }
+#touch.dpad .stick::before, #touch.dpad .stick .knob, #touch.dpad .stick .ring { display: none; }
+#touch.dpad .stick .dp { display: block; filter: drop-shadow(0 3px 5px rgba(0,0,0,0.45)); }
+#touch .dp .dp-face { fill-opacity: var(--sa); }
+#touch .dp .dp-rim { stroke-opacity: var(--ra); }
+#touch .dp .dp-arm { fill: #ffd84a; fill-opacity: 0; }
+#touch .dp .dp-tri { fill: #ffd84a; fill-opacity: var(--ra); }
+#touch .stick[data-dir~="up"] .dp .a-u, #touch .stick[data-dir~="down"] .dp .a-d, #touch .stick[data-dir~="left"] .dp .a-l, #touch .stick[data-dir~="right"] .dp .a-r { fill-opacity: 0.92; }
+#touch .stick[data-dir~="up"] .dp .t-u, #touch .stick[data-dir~="down"] .dp .t-d, #touch .stick[data-dir~="left"] .dp .t-l, #touch .stick[data-dir~="right"] .dp .t-r { fill: #1a1408; fill-opacity: 1; }
 /* スティック＋十字（#touch.combo）：スティックはそのまま（土台を少し小さく）、その先の上下左右4か所に十字のボタンを出す。
    指の読み方はスティックと同じなので、十字のボタンを押せばその向き、あいだを押せばななめ。押している向きのボタンが光る */
 #touch.combo .stick::before { inset: 34px; }
+#touch.combo .stick .ring { left: 34px; top: 34px; width: calc(100% - 68px); height: calc(100% - 68px); }
 #touch.combo .stick .knob { width: 58px; height: 58px; margin: -29px 0 0 -29px; }
+#touch.combo .stick .knob::before { width: 4px; height: 20px; margin: -11px 0 0 -2px; }
+#touch.combo .stick .knob::after { width: 14px; height: 4px; margin: -6px 0 0 -7px; }
 #touch.combo .stick .arms { display: block; position: absolute; inset: 0; pointer-events: none; }
 #touch.combo .stick .arms i {
-  position: absolute; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 16px; box-sizing: border-box;
-  color: rgba(255,243,196,0.85); border: 2px solid rgba(212,167,44,0.8); background: rgba(21,18,23,0.45); border-radius: 10px;
+  position: absolute; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 14px; box-sizing: border-box;
+  color: rgba(255,216,74,var(--ra)); border: 2px solid rgba(212,167,44,var(--ra)); border-radius: 10px;
+  background: linear-gradient(180deg, rgba(66,52,62,var(--sa)), rgba(21,18,23,var(--sa)));
+  box-shadow: 0 2px 5px rgba(0,0,0,calc(var(--ra) * 0.4)), inset 0 1px 0 rgba(255,243,196,0.16); text-shadow: 0 1px 0 rgba(21,18,23,0.9);
 }
 #touch.combo .stick .arms .au, #touch.combo .stick .arms .ad { left: calc(50% - 30px); width: 60px; height: 32px; }
 #touch.combo .stick .arms .al, #touch.combo .stick .arms .ar { top: calc(50% - 30px); width: 32px; height: 60px; }
@@ -102,28 +152,242 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
 #touch.combo .stick .arms .ad { bottom: 0; }
 #touch.combo .stick .arms .al { left: 0; }
 #touch.combo .stick .arms .ar { right: 0; }
-#touch.combo.portrait .stick .arms i { background: rgba(36,29,20,0.92); }
-#touch.combo:not(.portrait) .stick .arms i { background: rgba(21,18,23,0.36); border-color: rgba(212,167,44,0.55); }
-#touch.combo.combo .stick[data-dir~="up"] .arms i.au, #touch.combo.combo .stick[data-dir~="down"] .arms i.ad, #touch.combo.combo .stick[data-dir~="left"] .arms i.al, #touch.combo.combo .stick[data-dir~="right"] .arms i.ar { background: rgba(212,167,44,0.72); color: #1a1408; }
+#touch.combo .stick[data-dir~="up"] .arms i.au, #touch.combo .stick[data-dir~="down"] .arms i.ad, #touch.combo .stick[data-dir~="left"] .arms i.al, #touch.combo .stick[data-dir~="right"] .arms i.ar {
+  background: linear-gradient(180deg, #fffbe8, #ffd84a 50%, #c9981f); color: #1a1408; text-shadow: none; border-color: #fff3c4; box-shadow: 0 0 12px rgba(255,216,74,0.7);
+}
 #touch .b-pause { right: calc(10px + env(safe-area-inset-right, 0px)); top: 10px; width: 44px; height: 44px; font-size: 16px; }
-#touch.portrait .b-pause { top: calc(var(--gb) + 10px); }
+#touch.portrait .b-pause { top: calc(var(--gb) + 10px - var(--gbx, 0px)); }
 /* 全画面ボタン。横持ちはポーズの下（画面右上の金貨・時間の表示にかぶせない）、縦持ちはポーズの左。
    全画面のあいだは、内向きの矢印（元に戻す）に替える。 */
 #touch .b-fs { right: calc(10px + env(safe-area-inset-right, 0px)); top: 62px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
 #touch .b-fs[hidden] { display: none; }
-#touch.portrait .b-fs { right: calc(62px + env(safe-area-inset-right, 0px)); top: calc(var(--gb) + 10px); }
+#touch.portrait .b-fs { right: calc(62px + env(safe-area-inset-right, 0px)); top: calc(var(--gb) + 10px - var(--gbx, 0px)); }
 #touch .b-fs .fs-out { display: none; }
 #touch.fs .b-fs .fs-in { display: none; }
 #touch.fs .b-fs .fs-out { display: inline; }
-#touch.portrait button { background: rgba(36,29,20,0.92); }
-/* 横持ちはゲーム画面の上に重なるので、下の絵（自機や敵）が透けて見える薄さにする。押している間は濃くなる。 */
-#touch:not(.portrait) button { background: rgba(21,18,23,0.26); border-color: rgba(212,167,44,0.55); color: rgba(255,243,196,0.85); }
-#touch:not(.portrait) button.on { background: rgba(212,167,44,0.55); }
 #touch .hint { display: none; }
 #touch.portrait .hint {
   display: block; position: absolute; left: 12px; right: 116px; top: calc(var(--gb) + 16px); line-height: 1.5;
   color: rgba(255,243,196,0.5); font-size: 12px; font-weight: 700; letter-spacing: 0.06em;
 }
+/* チュートリアルの間（#touch.tut）：いま習っている動作のボタン・スティックのまわりで、金の輪が広がる（data-need に、動作の名前が並ぶ） */
+#touch.tut .hint { display: none; }
+@keyframes za-need { from { transform: scale(0.94); opacity: 0.95; } to { transform: scale(1.2); opacity: 0; } }
+#touch.tut[data-need~="jump"] .b-jump::after, #touch.tut[data-need~="attack"] .b-atk::after, #touch.tut[data-need~="shot"] .b-shot::after,
+#touch.tut[data-need~="dash"] .b-dash::after, #touch.tut[data-need~="special"] .b-sp::after, #touch.tut[data-need~="ultimate"] .b-ult::after,
+#touch.tut[data-need~="pause"] .b-pause::after, #touch.tut[data-need~="move"] .stick::after {
+  content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 3px solid #ffd84a; box-shadow: 0 0 10px rgba(255,216,74,0.7);
+  pointer-events: none; animation: za-need 1.1s ease-out infinite;
+}
+#touch.tut[data-need~="move"] .stick::after { inset: 16px; }
+
+/* チュートリアル（操作のおけいこ。src/tutorial.js）の札。字が小さくならないよう、ゲーム画面の上に、端末の大きさのまま出す。
+   置き場所（left・top・bottom・width）は tutorial.js の layout() が入れる。--fs は字の大きさ（PC は画面の大きさに合わせる）。
+   札そのものは押せない（下のゲーム画面へ通す）。押せるのは、中のボタンだけ。 */
+#tut { position: fixed; inset: 0; z-index: 19; pointer-events: none; --fs: 13px; font-size: var(--fs); color: #fff3c4; line-height: 1.5; }
+#tut[hidden] { display: none; }
+#tut button { font-family: inherit; -webkit-tap-highlight-color: transparent; }
+#tut .tut-card, #tut .tut-switch { position: absolute; box-sizing: border-box; }
+#tut .tut-card {
+  padding: 0.5em 0.85em 0.6em; border: 1px solid rgba(212,167,44,0.85); border-top: 3px solid #d4a72c; border-radius: 0 0 0.6em 0.6em;
+  background: linear-gradient(180deg, rgba(36,28,38,0.93), rgba(21,18,23,0.9));
+  box-shadow: 0 0.3em 1em rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,243,196,0.06); transition: box-shadow 0.2s, border-color 0.2s;
+}
+#tut.ok .tut-card { border-color: #ffd84a; box-shadow: 0 0 1.3em rgba(255,216,74,0.75); }
+#tut .tut-head { display: flex; align-items: center; gap: 0.6em; min-height: 1.9em; }
+#tut .tut-step { font-family: "Cinzel", serif; font-weight: 900; font-size: 0.82em; color: #151217; background: linear-gradient(180deg, #ffe9a0, #d4a72c); padding: 0.1em 0.7em; border-radius: 1em; white-space: nowrap; letter-spacing: 0.04em; }
+#tut .tut-title { margin: 0; font: 800 1.38em "Kaisei Tokumin", serif; color: #ffd84a; letter-spacing: 0.1em; white-space: nowrap; text-shadow: 0 1px 0 #151217, 0 0 0.6em rgba(255,216,74,0.35); display: flex; align-items: center; gap: 0.4em; }
+/* 題の頭に、金の十字 */
+#tut .tut-title::before { content: ""; width: 0.62em; height: 0.92em; flex: none; background: linear-gradient(#d4a72c, #d4a72c) 50% 0 / 0.17em 100% no-repeat, linear-gradient(#d4a72c, #d4a72c) 0 26% / 100% 0.17em no-repeat; }
+#tut .tut-pips { display: flex; gap: 0.32em; }
+#tut .tut-pips i { width: 0.86em; height: 0.86em; border-radius: 50%; border: 1.5px solid #d4a72c; background: rgba(21,18,23,0.8); box-sizing: border-box; }
+#tut .tut-pips i.on { background: radial-gradient(circle at 35% 30%, #fffbe8, #ffd84a 55%, #d4a72c); box-shadow: 0 0 0.5em rgba(255,216,74,0.85); }
+#tut .tut-skip { margin-left: auto; pointer-events: auto; cursor: pointer; font-size: 0.82em; font-weight: 700; padding: 0.28em 0.9em; border-radius: 1em; border: 1px solid rgba(255,243,196,0.45); background: rgba(21,18,23,0.6); color: rgba(255,243,196,0.85); white-space: nowrap; }
+#tut .tut-skip.arm { border-color: #ff9c8a; color: #fff; background: rgba(150,30,40,0.85); }
+#tut .tut-text { margin: 0.3em 0 0; font-weight: 700; }
+#tut .tut-text b { color: #ffd84a; font-weight: 900; }
+#tut .tut-hint { margin: 0.25em 0 0; font-size: 0.86em; color: rgba(255,243,196,0.72); }
+#tut .tut-hint::before { content: "◆"; color: #d4a72c; margin-right: 0.4em; font-size: 0.8em; }
+/* キーの形 */
+#tut kbd {
+  display: inline-block; min-width: 1.5em; padding: 0 0.42em; margin: 0 0.14em; text-align: center; box-sizing: border-box;
+  font: 900 0.88em "Cinzel", "Zen Kaku Gothic New", sans-serif; line-height: 1.5; color: #151217;
+  background: linear-gradient(180deg, #fff8dc, #e2cd96); border: 1px solid #8a6a2a; border-bottom-width: 3px; border-radius: 0.36em; vertical-align: baseline; white-space: nowrap;
+}
+/* 画面のボタン（丸）・マウス */
+#tut kbd.tb { min-width: 1.75em; height: 1.75em; line-height: 1.6em; padding: 0; border-radius: 50%; border: 1.5px solid #d4a72c; background: radial-gradient(circle at 50% 30%, #42343e, #151217); color: #fff3c4; font-family: "Kaisei Tokumin", serif; font-weight: 800; }
+#tut kbd.ms { background: linear-gradient(180deg, #eef6ff, #a9c8e6); border-color: #3d6fa8; font-family: "Zen Kaku Gothic New", sans-serif; }
+#tut .tut-notes { margin: 0.4em 0 0; padding: 0; list-style: none; font-size: 0.9em; }
+#tut .tut-notes li { padding-left: 0.7em; border-left: 2px solid rgba(212,167,44,0.7); margin-top: 0.2em; }
+#tut .tut-notes li b { color: #ffd84a; margin-right: 0.7em; font-weight: 900; }
+#tut .tut-keys { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 0.2em 1.4em; margin: 0.5em 0 0; font-size: 0.88em; }
+#tut .tut-keys div { display: flex; align-items: center; gap: 0.5em; white-space: nowrap; }
+#tut .tut-keys dt { color: rgba(255,243,196,0.7); }
+#tut .tut-keys dd { margin: 0; }
+#tut .tut-acts { display: flex; gap: 0.6em; justify-content: flex-end; margin-top: 0.5em; }
+#tut .tut-acts:empty { display: none; }
+#tut .tut-acts button { pointer-events: auto; cursor: pointer; font: 800 1.08em "Kaisei Tokumin", serif; letter-spacing: 0.06em; padding: 0.42em 1.2em; border-radius: 0.4em; border: 1px solid #d4a72c; background: rgba(21,18,23,0.85); color: #fff3c4; white-space: nowrap; }
+#tut .tut-acts button.go { background: linear-gradient(180deg, #ffe9a0, #d4a72c); color: #151217; border-color: #fff3c4; animation: tut-go 1.4s ease-in-out infinite; }
+@keyframes tut-go { 0%, 100% { box-shadow: 0 0 0.4em rgba(255,216,74,0.4); } 50% { box-shadow: 0 0 1.1em rgba(255,216,74,0.95); } }
+#tut .tut-acts small { margin-left: 0.7em; font: 900 0.68em "Cinzel", serif; opacity: 0.72; border: 1px solid currentColor; border-radius: 0.3em; padding: 0.05em 0.4em; vertical-align: 0.12em; }
+/* 操作の切り替え（出しっぱなし）。上の行に「いまの操作」、下に、押すとすぐ変わる区切りボタン */
+#tut .tut-switch {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.3em 1em; padding: 0.4em 0.7em 0.5em;
+  border: 1px solid rgba(212,167,44,0.75); border-radius: 0.7em; background: linear-gradient(180deg, rgba(36,28,38,0.9), rgba(21,18,23,0.88)); box-shadow: 0 0.2em 0.8em rgba(0,0,0,0.4);
+}
+#tut.pick .tut-switch { border-color: #ffd84a; animation: tut-go 1.4s ease-in-out infinite; }
+#tut .tut-switch.flash { animation: tut-flash 0.45s ease-out; }
+@keyframes tut-flash { from { box-shadow: 0 0 1.6em rgba(255,216,74,1); border-color: #fff3c4; } to { box-shadow: 0 0.2em 0.8em rgba(0,0,0,0.4); } }
+#tut .tut-now { flex: 1 0 100%; text-align: center; font-size: 0.86em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tut .tut-now b { font-weight: 900; font-size: 0.86em; color: #151217; background: #d4a72c; padding: 0.08em 0.6em; border-radius: 0.3em; margin-right: 0.7em; letter-spacing: 0.06em; }
+#tut .tut-now span { color: #ffd84a; font-weight: 900; }
+#tut .tut-seg { display: flex; align-items: stretch; }
+#tut .tut-k { display: flex; align-items: center; font-size: 0.78em; color: rgba(255,243,196,0.7); margin-right: 0.6em; white-space: nowrap; }
+#tut .tut-seg button {
+  pointer-events: auto; cursor: pointer; display: flex; align-items: center; gap: 0.4em; padding: 0.3em 0.75em; margin-left: -1px; min-height: 2.7em;
+  border: 1px solid rgba(212,167,44,0.6); background: rgba(36,29,20,0.92); color: rgba(255,243,196,0.82); text-align: left; line-height: 1.2;
+}
+#tut .tut-seg button:first-of-type { border-radius: 0.5em 0 0 0.5em; margin-left: 0; }
+#tut .tut-seg button:last-of-type { border-radius: 0 0.5em 0.5em 0; }
+#tut .tut-seg button.on { background: linear-gradient(180deg, #ffe9a0, #d4a72c); color: #151217; border-color: #fff3c4; position: relative; z-index: 1; box-shadow: 0 0 0.7em rgba(255,216,74,0.6); }
+#tut .tut-seg i { display: block; width: 1.5em; height: 1.5em; flex: none; }
+#tut .tut-seg svg { display: block; width: 100%; height: 100%; }
+#tut .tut-seg b { display: block; font-weight: 900; font-size: 0.92em; white-space: nowrap; }
+#tut .tut-seg em { display: block; font-style: normal; font-size: 0.72em; opacity: 0.8; white-space: nowrap; }
+#tut .tut-seg u, #tut .tut-seg s { text-decoration: none; }
+#tut .tut-seg s { display: none; }
+/* タッチ端末：ボタンは指で押せる大きさに。絵の下に名前 */
+#tut.touch { --fs: 13px; }
+/* 2つの組（移動・ボタン）を横に並べ、組の名前は上に小さく。6つのボタンは、同じ幅で札いっぱいに広げる */
+#tut.touch .tut-switch { flex-wrap: wrap; gap: 0.2em 0.7em; padding: 0.35em 0.5em 0.45em; }
+#tut.touch .tut-seg { flex: 1 1 0; min-width: 0; flex-wrap: wrap; }
+#tut.touch .tut-k { flex: 1 0 100%; justify-content: center; margin: 0 0 0.15em; font-size: 0.72em; letter-spacing: 0.2em; }
+#tut.touch .tut-seg button { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 0.1em; padding: 0.25em 1px; min-height: 44px; text-align: center; }
+#tut.touch .tut-seg b { font-size: 0.8em; }
+#tut.touch .tut-seg em { font-size: 0.66em; }
+#tut.touch .tut-seg u { display: none; }
+#tut.touch .tut-seg s { display: inline; }
+/* 縦持ち：ポーズと全画面のボタン（ゲーム画面のすぐ下の右）を、札の題の行がよける */
+#tut.portrait .tut-head { padding-right: 104px; min-height: 44px; flex-wrap: wrap; gap: 0.2em 0.5em; }
+#tut.portrait .tut-title { font-size: 1.2em; letter-spacing: 0.04em; }
+#tut.portrait .tut-skip { padding: 0.28em 0.6em; }
+#tut.portrait .tut-step { font-size: 0.74em; padding: 0.1em 0.5em; }
+/* 進みの印は、題の下の行へ（題の行は、右のボタンをよけるぶん短い） */
+#tut.portrait .tut-pips { order: 5; flex: 1 0 100%; margin-top: -0.3em; }
+#tut.portrait .tut-pips:empty { display: none; }
+#tut.portrait .tut-card { border-radius: 0.6em; border-top-width: 1px; }
+#tut.land { --fs: 12px; }
+#tut.land .tut-card { background: linear-gradient(180deg, rgba(36,28,38,0.84), rgba(21,18,23,0.78)); }
+#tut.land .tut-switch { background: rgba(21,18,23,0.72); padding: 0.25em 0.5em 0.35em; gap: 0.2em 0.6em; }
+/* 横持ちは、ゲーム画面に重なる。えらぶ段・仕上げの段の札は、短くする（選んだ形の説明と、添え書きを出さない） */
+#tut.land .tut-notes, #tut.land.pick .tut-hint, #tut.land.free .tut-hint { display: none; }
+#tut.land .tut-acts { margin-top: 0.3em; }
+#tut.land .tut-acts button { padding: 0.3em 1em; font-size: 1em; }
+#tut.land .tut-text { line-height: 1.4; }
+/* せまいとき：字と間を詰める */
+#tut.tight { --fs: 11.5px; }
+#tut.tight .tut-seg em { display: none; }
+#tut.tight .tut-seg button { min-height: 40px; }
+#tut.tight .tut-notes { display: none; }
+/* 縦持ち：切り替えの札は、詰めるときも同じ大きさのまま（高さが変わると、下に置くボタンの位置が段ごとに動く）。
+   下の端は、ホームの線（safe-area）をよける */
+#tut.portrait .tut-switch { font-size: 13px; margin-bottom: env(safe-area-inset-bottom, 0px); }
+@media (max-height: 720px) { #tut.portrait .tut-k { display: none; } } /* 低い画面（アドレスバーのあるブラウザなど）：組の名前（移動・ボタン）を省いて、札を低くする */
+#tut.portrait.tight .tut-seg em { display: block; }
+#tut.portrait.tight .tut-seg button { min-height: 44px; }
+/* もっと低い画面（小さな端末）：「いまの操作」の行と、ボタンの数の添え書きも省く（選んでいる形は、金色のボタンで分かる）。札1つぶん、ゲーム画面を隠さずに済む */
+@media (max-height: 600px) { #tut.portrait .tut-now, #tut.portrait .tut-seg em, #tut.portrait.tight .tut-seg em { display: none; } #tut.portrait .tut-seg button, #tut.portrait.tight .tut-seg button { min-height: 40px; } }
+/* もっとせまいとき（縦持ちで、手引きの札がボタンに重なる）：補足（◆の行）を隠し、間をさらに詰める。操作の説明とボタンは残す */
+#tut.min .tut-hint { display: none; }
+#tut.min .tut-card { padding: 0.3em 0.7em 0.4em; }
+#tut.min .tut-text { margin-top: 0.15em; line-height: 1.4; }
+#tut.min .tut-acts { margin-top: 0.3em; }
+#tut.min .tut-acts button { padding: 0.3em 1em; font-size: 1em; }
+#tut.min .tut-keys { margin-top: 0.3em; gap: 0.1em 1em; }
+/* ※の注意書き（世界一ていねいなので、言わなくてよいことまで言う。src/tutorial-lines.js の NOTE）。操作の説明より、一段ひかえめに */
+#tut .tut-aside { margin: 0.28em 0 0; font-size: 0.78em; font-weight: 700; color: rgba(255,243,196,0.5); letter-spacing: 0.02em; }
+#tut.land .tut-aside, #tut.tight .tut-aside { display: none; }
+
+/* 修了式（修了証）と「完」。画面ぜんたいを覆い、スマホのボタン（#touch は 20）より上に出す */
+#tut .tut-grad, #tut .tut-fin { display: none; position: absolute; inset: 0; box-sizing: border-box; pointer-events: auto; align-items: center; justify-content: center; }
+#tut.grad, #tut.fin { z-index: 30; }
+#tut.grad .tut-card, #tut.grad .tut-switch, #tut.fin .tut-card, #tut.fin .tut-switch { display: none; }
+#tut.grad .tut-grad { display: flex; padding: 10px; background: radial-gradient(ellipse at 50% 40%, rgba(60,44,30,0.82), rgba(10,8,12,0.94)); animation: tg-in 0.5s ease-out both; }
+@keyframes tg-in { from { opacity: 0; } to { opacity: 1; } }
+#tut .tg-paper {
+  position: relative; box-sizing: border-box; width: min(94vw, 37em); max-height: 100%; overflow: auto; padding: 1.5em 2em 1.2em; text-align: center;
+  font-size: clamp(10px, min(2.7vw, 2.05vh), 17px); line-height: 1.6; color: #3a2a1c;
+  font-family: "Kaisei Tokumin", "Yu Mincho", "Hiragino Mincho ProN", serif; font-weight: 800;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255,255,255,0.55), rgba(255,255,255,0) 60%),
+    repeating-linear-gradient(0deg, rgba(120,90,40,0.035) 0 2px, rgba(120,90,40,0) 2px 5px),
+    linear-gradient(180deg, #f8efd6, #ead9ac);
+  border: 3px solid #b8892a; border-radius: 3px; outline: 1px solid #b8892a; outline-offset: -0.6em;
+  box-shadow: 0 0 0 1px #6b4e16, 0 1.2em 3em rgba(0,0,0,0.6), 0 0 4em rgba(255,216,74,0.25);
+  animation: tg-paper 0.6s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+@keyframes tg-paper { from { transform: translateY(1.5em) scale(0.94); opacity: 0; } to { transform: none; opacity: 1; } }
+#tut .tg-paper p, #tut .tg-paper h2, #tut .tg-paper dl { margin: 0; }
+#tut .tg-top { font-size: 0.9em; letter-spacing: 0.3em; color: #8a6a2a; }
+#tut .tg-top::before, #tut .tg-top::after { content: "◆"; font-size: 0.6em; margin: 0 1em; vertical-align: 0.2em; }
+#tut .tg-paper h2 { font-size: 3em; line-height: 1.25; letter-spacing: 0.45em; text-indent: 0.45em; color: #2a1c10; text-shadow: 0 1px 0 rgba(255,255,255,0.7); }
+#tut .tg-to { margin-top: 0.2em; display: flex; align-items: baseline; justify-content: center; gap: 0.5em; font-size: 1.05em; border-bottom: 1px solid rgba(138,106,42,0.55); padding-bottom: 0.2em; }
+#tut .tg-to b { font-size: 1.5em; letter-spacing: 0.2em; }
+#tut .tg-to span { margin-left: 1em; font: 700 0.72em "Zen Kaku Gothic New", sans-serif; color: #7a6238; }
+#tut .tg-body { margin-top: 0.5em; font-size: 1.02em; line-height: 1.75; }
+#tut .tg-body b { color: #a3211f; font-size: 1.12em; }
+#tut .tg-stats { margin-top: 0.6em; display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.6em; text-align: left; font-family: "Zen Kaku Gothic New", sans-serif; }
+#tut .tg-stats div { display: flex; align-items: baseline; gap: 0.5em; padding: 0.16em 0.2em; border-bottom: 1px dotted rgba(138,106,42,0.6); }
+#tut .tg-stats dt { font-size: 0.8em; font-weight: 700; color: #7a6238; white-space: nowrap; }
+#tut .tg-stats dd { margin: 0 0 0 auto; font: 800 1.08em "Kaisei Tokumin", serif; white-space: nowrap; text-align: right; }
+#tut .tg-stats dd small { display: block; font: 700 0.6em "Zen Kaku Gothic New", sans-serif; color: #a3211f; line-height: 1.2; }
+#tut .tg-stats div:last-child dd { font-size: 1.5em; color: #a3211f; }
+/* 課ごとの はんこ。順に、ぽん、ぽん、と押される */
+#tut .tg-seals { margin-top: 0.7em; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3em; }
+#tut .tg-seals i {
+  --r: -4deg; width: 1.9em; height: 1.9em; line-height: 1.82em; box-sizing: border-box; border-radius: 50%; font-style: normal; font-size: 0.95em;
+  color: #b3262a; border: 2px solid #b3262a; background: rgba(179,38,42,0.07); box-shadow: inset 0 0 0 1px rgba(179,38,42,0.25);
+  animation: tg-stamp 0.34s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+/* せまい画面（縦持ち）では、8個と7個の2行に分ける（1個だけ下の行へ落ちないように） */
+/* はんこ17個は、9個と8個の2行に分ける（横長の小さい画面だけ、下で1行に収める） */
+#tut .tg-seals .tg-brk { display: block; flex-basis: 100%; height: 0; }
+#tut .tg-seals i:nth-child(3n) { --r: 5deg; }
+#tut .tg-seals i:nth-child(4n + 1) { --r: -9deg; }
+#tut .tg-seals i:nth-child(5n + 2) { --r: 2deg; }
+@keyframes tg-stamp { 0% { opacity: 0; transform: scale(2.6) rotate(-20deg); } 55% { opacity: 1; transform: scale(0.88) rotate(var(--r)); } 100% { opacity: 0.9; transform: scale(1) rotate(var(--r)); } }
+#tut .tg-sign { margin-top: 0.6em; display: flex; align-items: center; justify-content: flex-end; gap: 0.7em; font-size: 1.15em; letter-spacing: 0.2em; }
+#tut .tg-sign i {
+  width: 2.5em; height: 2.5em; box-sizing: border-box; display: grid; place-items: center; font-style: normal; font-size: 0.95em; line-height: 1.05; letter-spacing: 0;
+  writing-mode: vertical-rl; color: #f8efd6; background: #b3262a; border-radius: 0.22em; box-shadow: 0 0 0 2px #f8efd6 inset, 0 0 0 3px #b3262a inset; transform: rotate(-5deg);
+  animation: tg-stamp 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) 2s both; --r: -5deg;
+}
+#tut .tg-note { margin-top: 0.3em; font: 700 0.68em "Zen Kaku Gothic New", sans-serif; color: rgba(58,42,28,0.55); text-align: right; }
+#tut .tg-paper .tut-acts { justify-content: center; margin-top: 0.6em; }
+#tut .tg-paper .tut-acts button { font-size: 1.15em; border-color: #6b4e16; }
+/* 横持ちなど、背の低い画面：左に証書の文、右に成績と はんこ */
+@media (orientation: landscape) and (max-height: 560px) {
+  #tut .tg-paper {
+    width: min(96vw, 62em); font-size: clamp(9.5px, min(1.75vw, 3.3vh), 15px); padding: 1em 1.8em 0.8em; display: grid; column-gap: 2em; align-items: center;
+    grid-template-columns: 1fr 1fr; grid-template-areas: "top stats" "h2 stats" "to stats" "body seals" "sign note" "sign acts";
+  }
+  #tut .tg-top { grid-area: top; } #tut .tg-paper h2 { grid-area: h2; font-size: 2.5em; } #tut .tg-to { grid-area: to; } #tut .tg-body { grid-area: body; }
+  #tut .tg-stats { grid-area: stats; margin-top: 0; } #tut .tg-seals { grid-area: seals; } #tut .tg-sign { grid-area: sign; } #tut .tg-note { grid-area: note; }
+  #tut .tg-paper .tut-acts { grid-area: acts; margin-top: 0.3em; }
+  /* はんこ17個を1行に収める（2行になると、紙からはみ出して スクロールが出た） */
+  #tut .tg-seals { margin-top: 0.4em; container-type: inline-size; flex-wrap: nowrap; gap: 0.15em; }
+  #tut .tg-seals .tg-brk { display: none; }
+  #tut .tg-seals i { font-size: 0.78em; font-size: min(0.78em, 2.4cqw); flex: none; }
+  #tut .tg-paper { overflow-x: hidden; }
+}
+/* 「完」。映画の終わりの体で、黒い幕に1文字。少し おいて、ほんとうのことを言う */
+#tut.fin .tut-fin { display: flex; background: #08060a; text-align: center; cursor: pointer; animation: tg-in 0.7s ease-out both; }
+#tut .tut-fin p { margin: 0; font-family: "Kaisei Tokumin", "Yu Mincho", serif; font-weight: 800; color: #fff3c4; }
+#tut .tf-1 { font-size: clamp(13px, 2.4vmin, 22px); letter-spacing: 0.5em; text-indent: 0.5em; color: #d4a72c !important; opacity: 0; animation: tg-in 0.8s ease-out 0.3s both; }
+#tut .tf-2 { font-size: clamp(90px, 34vmin, 260px); line-height: 1.15; color: #ffd84a !important; text-shadow: 0 0 0.18em rgba(255,216,74,0.55), 0 0.03em 0 #6b4e16; animation: tf-kan 1.1s cubic-bezier(0.2, 0.9, 0.3, 1) 0.5s both; }
+@keyframes tf-kan { from { opacity: 0; transform: scale(1.5); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+#tut .tf-3 { font-size: clamp(12px, 2.2vmin, 20px); letter-spacing: 0.3em; text-indent: 0.3em; animation: tg-in 0.8s ease-out 1.3s both; }
+#tut .tf-4 { margin-top: 1.4em !important; font-size: clamp(12px, 2.3vmin, 20px); color: rgba(255,243,196,0.78) !important; animation: tg-in 0.7s ease-out 2.3s both; }
 
 /* メニューなど DOM で出す部品の共通の見た目 */
 .zui-panel {
