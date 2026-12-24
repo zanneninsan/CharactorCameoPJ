@@ -88,7 +88,7 @@ const WAIT_MAX = 6;                  // 絵の読み込みを待つ上限
 const FLIP = 0.17;                   // まとめて引いたとき、札をめくる間隔
 
 export function createGachaScene(app) {
-  let p, list, top, phase, t, quiet, bgmOn, total, step, flips, clock, sparks, vid = null;
+  let p, list, top, phase, t, quiet, bgmOn, total, step, flips, clock, sparks, vid = null, hot = 0;
   loadGachaVideos();
   const multi = () => list.length > 1;
   const setPhase = (n) => { phase = n; t = 0; };
@@ -114,7 +114,7 @@ export function createGachaScene(app) {
       quiet = 0; clock = 0; bgmOn = !p.clear; step = 0; flips = 0; sparks = [];
       const ent = !p.fast && list.length ? pickGachaVideo(top, multi()) : null;
       if (vid) vid.stop();
-      vid = ent ? createGachaVideo(app, ent) : null;
+      vid = ent ? createGachaVideo(app, ent) : null; hot = 0;
       if (!p.fast && !vid) assets.loadLazy(...MACHINE);
       for (const x of list) { const ty = typeOf(x.prize); ty.loadThumb(x.prize); if (!multi()) ty.load(x.prize); } // 小さい絵は、結果の画面の札でも使う
       setPhase('wait');
@@ -139,6 +139,7 @@ export function createGachaScene(app) {
         }
       } else if (phase === 'video') {
         if (go || vid.state !== 'play') show(); // 景品を出す時刻・終わり・途中で読めなくなった、のどれでも、出た物へ進む
+        else if (vid.ent.hot && !hot && vid.el.currentTime >= vid.ent.hot[0]) { hot = 1; app.audio.sfx('gacha_hot', { vol: 0.72 }); }
       } else if (phase === 'turn') {
         // 機械のうしろの光が、レア度の段まで1段ずつ上がる
         const due = Math.min(top, Math.floor(t / (TURN_T[top] / (top + 1))));
@@ -163,7 +164,7 @@ export function createGachaScene(app) {
     get phase() { return phase; }, get list() { return list; }, get vid() { return vid; }, // 動作確認用
     draw(g) {
       if (!list.length) { g.fillStyle = '#151217'; g.fillRect(0, 0, W, H); return; }
-      if (vid && phase !== 'show') { vid.draw(g); if (phase === 'wait' && t > 0.6) loading(g); hint(g); return; }
+      if (vid && phase !== 'show') { vid.draw(g); if (hot) drawHot(g, vid.el.currentTime - vid.ent.hot[0], vid.ent.hot[1] - vid.el.currentTime); if (phase === 'wait' && t > 0.6) loading(g); hint(g); return; }
       room(g, phase === 'show' || phase === 'open' ? top : step, clock, phase !== 'wait');
       if (phase !== 'show') drawTurn(g);
       else if (multi()) drawMulti(g); else drawSingle(g);
@@ -192,6 +193,21 @@ export function createGachaScene(app) {
       g.globalAlpha = [0.05, 0.08, 0.13, 0.15][r]; g.fillStyle = r === 3 ? `hsl(${(i / n) * 360} 100% 66%)` : RARITY[r].color;
       const a = (i / n) * TAU, d = TAU / n / 4;
       g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a - d) * 900, Math.sin(a - d) * 900); g.lineTo(Math.cos(a + d) * 900, Math.sin(a + d) * 900); g.closePath(); g.fill();
+    }
+    g.restore();
+  }
+
+  // 動画の機械の両わきに出す「激熱」（前に作った動画の「激熱」にならった字。あの動画は別の機械なので、字だけをゲームで描く）。a：出てからの秒、left：消えるまでの秒
+  function drawHot(g, a, left) {
+    if (a < 0 || left <= 0) return;
+    const k = easeOut(a / 0.16), z = 1 + (1 - k) * 1.1, q = Math.max(0, 1 - a / 0.35) * 9;
+    g.save(); g.globalAlpha = clamp01(a / 0.06) * clamp01(left / 0.12); g.font = `800 300px ${DISP}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const gr = g.createLinearGradient(0, -140, 0, 140);
+    for (const [at, c] of [[0, '#fff8d8'], [0.38, '#ffd84a'], [0.55, '#b87708'], [0.62, '#ffe27a'], [1, '#c98a12']]) gr.addColorStop(at, c);
+    for (const [ch, x] of [['激', 214], ['熱', W - 214]]) {
+      g.save(); g.translate(x + Math.sin(a * 90) * q, 330 + Math.cos(a * 77) * q); g.scale(z, z);
+      g.shadowColor = 'rgba(0,0,0,0.75)'; g.shadowBlur = 26; g.lineWidth = 30; g.strokeStyle = '#1b0d05'; g.strokeText(ch, 0, 0); g.shadowBlur = 0;
+      g.lineWidth = 12; g.strokeStyle = '#fff3c4'; g.strokeText(ch, 0, 0); g.fillStyle = gr; g.fillText(ch, 0, 0); g.restore();
     }
     g.restore();
   }

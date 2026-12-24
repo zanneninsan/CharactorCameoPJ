@@ -1,8 +1,8 @@
 // ガチャの演出を、動画に差し替える（カットインの動画と同じ考え方。src/cutin.js）。2026-12-25 追加（ユーザー指定：前に作った動画を使いたい）。
 // 動画を assets/gacha/ に置き、assets/gacha/videos.json に書くと、機械の絵の演出（gacha-scene.js の drawTurn）の代わりに流れる。いまの動画の切り出し方は README「ガチャの演出の動画」と tools/make-gacha-video.sh。
-//   { "r1": "ファイル名.mp4", "r4": { "file": "…", "at": 3.2, "volume": 0.8, "se": false }, "many": "…", "all": "…" }
+//   { "r1": "ファイル名.mp4", "r4": { "file": "…", "at": 3.2, "volume": 0.8, "se": false, "hot": [2.4, 3.3] }, "many": "…", "all": "…" }
 //   鍵   r1〜r4：そのレア度（★の数）が出るとき。many：10回まとめて。all：書いていない所ぜんぶ。どれも無ければ、機械の絵の演出
-//   値   ファイル名だけか、{ file, at：景品を出す時刻（秒。省くと、動画の終わり）, volume：音量（0〜1）, se：false で、景品が出た瞬間の効果音を鳴らさない }
+//   値   ファイル名だけか、{ file, at：景品を出す時刻（秒。省くと、動画の終わり）, volume：音量（0〜1）, se：false で、景品が出た瞬間の効果音を鳴らさない, hot：[出す, 消す]（秒）。機械の両わきに、ゲームの側で「激熱」の字を出す（字は gacha-scene.js の drawHot） }
 import { W, H } from './level.js';
 
 let map = {};
@@ -19,7 +19,7 @@ export function pickGachaVideo(top, many, m = map) {
   const e = typeof ent === 'string' ? { file: ent } : ent;
   if (!e || typeof e.file !== 'string' || !e.file) return null;
   const n = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-  return { file: e.file, at: Math.max(0, n(e.at, 0)), volume: Math.max(0, Math.min(1, n(e.volume, 1))), se: e.se !== false };
+  return { file: e.file, at: Math.max(0, n(e.at, 0)), volume: Math.max(0, Math.min(1, n(e.volume, 1))), se: e.se !== false, hot: Array.isArray(e.hot) && n(e.hot[0], -1) >= 0 && n(e.hot[1], -1) > e.hot[0] ? [e.hot[0], e.hot[1]] : null };
 }
 
 // 先に読みはじめておく（クリアの演出の間に届くように。引いた物が決まったところで呼ぶ）。つぎに同じファイルを流すときに使う

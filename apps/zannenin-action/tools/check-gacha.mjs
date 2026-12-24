@@ -119,6 +119,7 @@ RARITY.forEach((q, r) => {
     ok(here(`assets/gacha/${e.file}`), `videos.json の ${k}: 動画が無い: assets/gacha/${e.file}`);
     ok(!e.file.startsWith('_'), `videos.json の ${k}: 「_」で始まるファイルは公開されない: ${e.file}`);
     if (v && typeof v === 'object') for (const [q, type] of [['at', 'number'], ['volume', 'number'], ['se', 'boolean']]) ok(v[q] === undefined || typeof v[q] === type, `videos.json の ${k}: ${q} の値の形が違う`);
+    if (v && v.hot !== undefined) ok(e.hot && (!e.at || e.hot[1] <= e.at), `videos.json の ${k}: hot は [出す秒, 消す秒]（消すのは at まで）`);
   }
   const t = { r4: { file: 'd.mp4', at: 2.5, volume: 3, se: false }, many: 'm.mp4', all: 'a.mp4' };
   const d = pickGachaVideo(3, false, t);
