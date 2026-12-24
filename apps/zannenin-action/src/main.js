@@ -11,7 +11,7 @@ import { createFeatsScene } from './featscene.js';
 import { createHistoryScene } from './historyscene.js';
 import { createEndingScene } from './ending.js';
 import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene, createDexScene } from './menus.js';
-import { charById, CHARACTERS, colorOf } from './characters.js';
+import { charById, CHARACTERS, HIDDEN_CHARS, colorOf } from './characters.js';
 import { createEditorScene } from './editor.js';
 import { createGameOverScene } from './gameover.js';
 import { decodeShare } from './userlevels.js';
@@ -220,7 +220,7 @@ function stepIdle(dt) {
 save.load();
 app.update = initUpdate(app);
 // キャラごとの「持っていれば読む絵」を、絵の読み込みへ知らせる
-for (const c of CHARACTERS) { assets.charExtra[c.key] = c.stills || []; assets.charSheets[c.key] = c.sheets || []; assets.charOpt[c.key] = c.optSheets || []; }
+for (const c of [...CHARACTERS, ...HIDDEN_CHARS]) { assets.charExtra[c.key] = c.stills || []; assets.charSheets[c.key] = c.sheets || []; assets.charOpt[c.key] = c.optSheets || []; }
 
 app.scenes.title = createTitleScene(app);
 app.scenes.select = createSelectScene(app);
