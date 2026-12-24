@@ -67,7 +67,8 @@ function createMovie(app, file, vol) {
   if (!REAL) return { state: 'fail', start() {}, update() {}, pause() {}, stop() {}, el: null }; // ブラウザの外（検査）
   let v;
   if (warm && warm.file === file && !warm.el.error) { v = warm.el; warm = null; } else v = newVideo(file).el;
-  let line = null, still = 0, last = -1, paused = false, dead = false;
+  let line = null, still = 0, last = -1, paused = false, dead = false, ducked = false;
+  const unduck = () => { if (ducked) app.audio.duck(0.05, 1); ducked = false; }; // 止めた BGM を戻す（終わり方によらず、必ず1回）
   const o = {
     state: v.readyState >= 3 ? 'ready' : 'load', el: v,
     start() {
@@ -82,7 +83,7 @@ function createMovie(app, file, vol) {
     run() {
       if (dead || paused || document.hidden || this.state !== 'play') return;
       // BGM は止めておく（ムービーに曲がある）。止める長さは残りの秒数なので、ポーズから戻るたびに掛け直す
-      app.audio.duck(Math.max(0.1, (Number.isFinite(v.duration) ? v.duration : 15) - v.currentTime), 0);
+      ducked = true; app.audio.duck(Math.max(0.1, (Number.isFinite(v.duration) ? v.duration : 15) - v.currentTime), 0);
       v.play().catch((e) => {
         if (dead || paused || document.hidden || e.name === 'AbortError') return;
         if (v.muted) { this.state = 'fail'; return; }
@@ -97,13 +98,13 @@ function createMovie(app, file, vol) {
       if (v.ended) { this.state = 'end'; return; }
       if (v.currentTime !== last) { last = v.currentTime; still = 0; } else if ((still += dt) > STALL) this.state = 'fail';
     },
-    pause(on) { paused = on; if (on) { v.pause(); app.audio.duck(0.05, 1); } else this.run(); },
+    pause(on) { paused = on; if (on) { v.pause(); unduck(); } else this.run(); },
     // 音を止めて、BGM を戻す（絵の最後のコマは残る）
-    hush() { v.pause(); app.audio.duck(0.05, 1); },
+    hush() { v.pause(); unduck(); },
     stop() {
       if (dead) return;
       dead = true; document.removeEventListener('visibilitychange', onVis); v.onerror = null;
-      if (this.state === 'play') app.audio.duck(0.05, 1);
+      unduck();
       if (line) { line.close(); line = null; }
       drop(v);
     },
@@ -165,11 +166,10 @@ export function createEntry(app, w, params) {
   const before = b && assets.charReady(b.key) ? b : null; // 絵が読めていなければ、はじめから選んだキャラの姿
   const movie = createMovie(app, e[kind], e.vol || 1);
   let phase = 'stand', t = 0, all = 0, quiet = 0, out = 0;
-  if (before) p.char = before; // 体力の横の顔も、通常の姿にする（強さは、作ったときに決まっているので変わらない）
 
   // 選んだキャラの姿になって、操作を始める。shown：ムービーを終わりまで見せた（見せていなければ、短い光でつなぐ）
   function finish(shown) {
-    p.char = me; phase = 'out'; out = shown ? FADE_OUT : 0;
+    phase = 'out'; out = shown ? FADE_OUT : 0;
     params.entryShown = true;
     if (!entrySeen(me.id)) { save.data.entry[me.id] = true; save.store(); }
     if (shown) movie.hush(); else { movie.stop(); app.audio.sfx('special_start'); w.fx.flash('#e6f2ff', 0.75, 0.5); }
@@ -181,6 +181,8 @@ export function createEntry(app, w, params) {
   return {
     get busy() { return phase === 'stand' || phase === 'movie'; },
     get phase() { return phase; },
+    // いま見せている姿（体力の横の顔）。自機のキャラそのもの（p.char）は替えない：対バンの掛け合い・記録・声が、これを見て決まる
+    get look() { return this.busy && before ? before : me; },
     // true の間は、ゲームを進めない
     update(dt) {
       if (phase === 'done') return false;
@@ -218,7 +220,7 @@ export function createEntry(app, w, params) {
       else if (phase === 'out' && out > 0) drawMovie(g, movie.el, out / FADE_OUT);
       if (this.busy) drawHint(app, g, quiet >= QUIET);
     },
-    destroy() { p.char = me; movie.stop(); phase = 'done'; },
+    destroy() { movie.stop(); phase = 'done'; },
   };
 }
 

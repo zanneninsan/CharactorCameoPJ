@@ -1437,8 +1437,9 @@ export function createPlayScene(app) {
     const w = world, p = w.player;
     g.save();
     // 顔
-    const faces = assets.img(`${p.char.key}hud-face`);
-    const face = faces ? null : assets.img(`${p.char.key}cutin-special`);
+    const look = w.entry?.look || p.char; // 変身の前は、通常の姿の顔
+    const faces = assets.img(`${look.key}hud-face`);
+    const face = faces ? null : assets.img(`${look.key}cutin-special`);
     g.fillStyle = '#151217'; g.beginPath(); g.arc(62, 62, 46, 0, Math.PI * 2); g.fill();
     if (faces) {
       // 顔アイコン（4つの表情：ふだん／攻めている／痛い／あぶない）

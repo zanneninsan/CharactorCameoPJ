@@ -56,6 +56,7 @@ test('動画を流せない所でも、止まらずに選んだキャラへ替�
   const w = { player: { char: mahou, x: 0, y: 0, facing: 1 }, fx, danmaku: { update() {} }, say() {} }, params = story('s1');
   const e = createEntry(app, w, params);
   assert.ok(e.busy);
+  assert.equal(w.player.char, mahou); // 見た目だけを替え、自機のキャラは替えない（対バンの掛け合いが、始めにこれを読む）
   let n = 0; while (e.update(1 / 60) && n < 600) n += 1;
   assert.ok(n >= 55 && n < 90, `立っている間は1秒ほど（${n}コマ）`);
   assert.equal(w.player.char, mahou); assert.equal(e.busy, false); assert.equal(params.entryShown, true); assert.equal(save.data.entry.mahou, true);
