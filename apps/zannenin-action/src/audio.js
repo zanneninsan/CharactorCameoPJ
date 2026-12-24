@@ -26,7 +26,7 @@ const st = {
   bgmBus: null,
   duckGain: null,
   noiseBuf: null,
-  vol: { master: 0.8, bgm: 0.6, sfx: 0.8 },
+  vol: { master: 0.8, bgm: 0.6, sfx: 0.8, voice: 0.8 }, // voice：キャラの声（2026-12-25 に効果音から分けた）
   files: { sfx: new Map(), bgm: new Map(), voice: new Map() }, // name -> { url, buffer, loading }
   voiceBus: null,
   voices: new Set(), // 鳴っている声と、鳴る予定の声 { src, g }（遅らせて鳴らす声があるので、1つとは限らない）
@@ -56,9 +56,11 @@ const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return;
     const v = JSON.parse(raw);
-    for (const k of ['master', 'bgm', 'sfx']) {
+    for (const k of ['master', 'bgm', 'sfx', 'voice']) {
       if (v && typeof v[k] === 'number' && Number.isFinite(v[k])) st.vol[k] = clamp(v[k], 0, 1);
     }
+    // 声の大きさを持っていない記録（分ける前）：それまでどおり、効果音と同じ大きさで始める
+    if (v && typeof v.voice !== 'number') st.vol.voice = st.vol.sfx;
   } catch (_) { /* 壊れた値は無視して既定値のまま */ }
 })();
 
@@ -75,7 +77,7 @@ function applyVolume() {
   st.master.gain.setTargetAtTime(st.vol.master, t, 0.02);
   st.bgmBus.gain.setTargetAtTime(st.vol.bgm, t, 0.02);
   st.sfxBus.gain.setTargetAtTime(st.vol.sfx, t, 0.02);
-  st.voiceBus.gain.setTargetAtTime(st.vol.sfx, t, 0.02); // 声の大きさは、効果音の設定に合わせる
+  st.voiceBus.gain.setTargetAtTime(st.vol.voice, t, 0.02);
 }
 
 // 鳴り終わったノードを切り離す（溜まり続けないように）
@@ -823,13 +825,16 @@ function buildGraph() {
   st.duckGain.gain.value = 1;
   st.sfxBus.connect(st.master);
   st.voiceBus = ctx.createGain();
-  st.voiceBus.gain.value = st.vol.sfx;
+  st.voiceBus.gain.value = st.vol.voice;
   st.voiceBus.connect(st.master);
   st.duckGain.connect(st.bgmBus);
   st.bgmBus.connect(st.master);
   st.master.connect(st.comp);
   st.comp.connect(ctx.destination);
 }
+
+// 測定用：いま出している音（コンプレッサーの後）の大きさを読む口。使うときに作る（audio.meter）。
+let meterNode = null, meterBuf = null, meterSilent = false;
 
 function hookVisibility() {
   if (st.visHooked || typeof document === 'undefined') return;
@@ -943,7 +948,52 @@ export const audio = {
     g.linearRampToValueAtTime(1, now + 0.08 + hold + 0.4);
   },
 
-  // 音量。kind: 'master' | 'bgm' | 'sfx'、v: 0..1
+  // <audio>・<video> の要素（長い曲・動画）を、ゲームの音の経路へつなぐ。kind：'bgm'（曲）／'sfx'（効果音）。
+  // つながないで要素のまま鳴らすと、最後のコンプレッサー（小さい音を約 6dB 持ち上げる）を通らないので、
+  // 同じ大きさの曲でも、ゲームの曲よりずっと小さく聞こえる（2026-12-25 ユーザーの指摘：対バンの3曲と MV）。
+  // つないだ要素の volume は 1 のままにして、大きさは返した物の set(倍率) で決める（設定の音量は、経路の側で掛かる）。
+  // 1つの要素は1回しかつなげない。つなげなかったら null（そのときは、呼ぶ側が要素の volume で鳴らす）。
+  media(el, kind = 'bgm') {
+    const ctx = st.ctx;
+    const to = kind === 'bgm' ? st.duckGain : st.sfxBus;
+    // 先に行き先を確かめる：要素を一度つないでしまうと、行き先が無いとき、その要素は鳴らなくなる
+    if (!ctx || !el || !to || typeof ctx.createMediaElementSource !== 'function') return null;
+    try {
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {}); // 止まっていたら起こす（止まったままだと、つないだ要素は無音になる）
+      const g = ctx.createGain();
+      g.connect(to);
+      const src = ctx.createMediaElementSource(el);
+      src.connect(g);
+      try { el.volume = 1; } catch (_) { /* 変えられない端末は、そのまま */ }
+      return {
+        set(v) { g.gain.value = clamp(finite(v, 1), 0, 8); },
+        close() { try { src.disconnect(); g.disconnect(); } catch (_) { /* 既に切れていてもよい */ } },
+      };
+    } catch (e) {
+      if (typeof console !== 'undefined') console.warn('[audio] media をつなげなかった', e);
+      return null;
+    }
+  },
+
+  // 測定用（確認の道具）：いま出している音の大きさ { rms, peak }（dBFS。直前の 0.2 秒弱）。音が無ければ -Infinity。
+  // silent=true を渡すと、スピーカーへは出さずに測る（false で戻す。渡さなければ変えない）。
+  // 曲どうしの大きさをそろえるときは、設定の音量をそろえ、数秒おきに何度か読んで平均する（README「音の大きさを測る」）。
+  meter(silent) {
+    const ctx = st.ctx;
+    if (!ctx) return null;
+    if (!meterNode) { meterNode = ctx.createAnalyser(); meterNode.fftSize = 8192; meterBuf = new Float32Array(meterNode.fftSize); st.comp.connect(meterNode); }
+    if (typeof silent === 'boolean' && silent !== meterSilent) {
+      meterSilent = silent;
+      try { if (silent) st.comp.disconnect(ctx.destination); else st.comp.connect(ctx.destination); } catch (_) { /* 既にその形ならよい */ }
+    }
+    meterNode.getFloatTimeDomainData(meterBuf);
+    let sum = 0, peak = 0;
+    for (let i = 0; i < meterBuf.length; i += 1) { const x = meterBuf[i]; sum += x * x; if (Math.abs(x) > peak) peak = Math.abs(x); }
+    const db = (x) => (x > 0 ? Math.round(200 * Math.log10(x)) / 10 : -Infinity);
+    return { rms: db(Math.sqrt(sum / meterBuf.length)), peak: db(peak), silent: meterSilent };
+  },
+
+  // 音量。kind: 'master' | 'bgm' | 'sfx' | 'voice'、v: 0..1
   setVolume(kind, v) {
     if (!(kind in st.vol)) return;
     st.vol[kind] = clamp(finite(v, st.vol[kind]), 0, 1);

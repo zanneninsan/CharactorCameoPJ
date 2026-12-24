@@ -3,7 +3,8 @@
 // 見出しの言葉もキャラごと（characters.js の fx.overWord。絵で持っている言葉は絵で、無い言葉は書体で描く）。
 import { W, H } from './level.js';
 import { assets, drawFrame } from './assets.js';
-import { save, DIFFS } from './save.js';
+import { save } from './save.js';
+import { nextDiff } from './quickmenu.js';
 import { createMenu, padEdge } from './ui.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
 import { currentChar } from './characters.js';
@@ -33,8 +34,7 @@ export function createGameOverScene(app) {
         { label: 'もう一度いどむ', sub: '最初から', onPick: () => p.retry() },
         // 難しさは、この場で変えられる（つぎの挑戦から効く）
         { label: diffLabel(), sub: diffSub(), onPick: (it) => {
-          const i = DIFFS.findIndex((x) => x.id === save.diff().id);
-          save.data.diff = DIFFS[(i + 1) % DIFFS.length].id; save.store();
+          nextDiff();
           it.label = diffLabel(); it.sub = diffSub();
         } },
       ];

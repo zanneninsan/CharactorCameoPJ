@@ -68,9 +68,11 @@ export function padFit(app, top, left) {
 }
 
 // items: [{ label, sub?, disabled?, onPick, slider? }]
-//   slider：{ get, set, step=0.1 }。0〜1 の値を、行の中の棒で決める（音量）。左右で step ずつ、棒を押す・なぞるとその位置へ（0.05 きざみ）。
-//           決定（と、行の見出しを押す）は step ずつ上げ、いちばん上の次は 0 に戻る。見出し（label）は短く。
-// opt: { x, y, w, lineH=58, onCancel, cancelTo, font, slide, fit, dodge }
+//   slider：{ get, set, step=0.1, toggle, on }。0〜1 の値を、行の中の棒で決める（音量）。左右で step ずつ、棒を押す・なぞるとその位置へ（0.05 きざみ）。
+//           決定（と、行の見出しを押す）は step ずつ上げ、いちばん上の次は 0 に戻る。見出し（label）は短く（3字まで）。
+//           toggle：決定で「消す／戻す」（0 と、消す前の値を行き来する。消す前の値が無ければ on。音量の行はこちら）。
+// opt: { x, y, w, lineH=58, onCancel, cancelTo, font, slide, fit, dodge, subSel }
+//   subSel：右の小さい字（sub）を、選んでいる行にだけ出す（題名のメニュー。行が多い画面を、すっきり見せる）。
 //   onCancel：「戻る」を押したときにすること。
 //   cancelTo：「戻る」を押すと、まずその行（ラベルで指す）へカーソルを移し、もう一度押すと、その行を選ぶ
 //            （結果・ゲームオーバーのように、押しまちがいで抜けたくない画面用）。
@@ -126,7 +128,7 @@ export function createMenu(app, items, opt = {}) {
       return pl.alt && opt.fit ? opt.fit().screen(test) : test();
     },
     // 棒の左右の端（行の枠から決める。描くのと押すのとで同じ）
-    bar(r) { return { x0: r.x + Math.min(104, r.w * 0.36), x1: r.x + r.w - 76 }; },
+    bar(r) { return { x0: r.x + Math.min(128, r.w * 0.36), x1: r.x + r.w - 76 }; },
     slide(it, v) {
       const cur = it.slider.get();
       v = Math.max(0, Math.min(1, Math.round(v * SLIDE_N) / SLIDE_N));
@@ -213,8 +215,11 @@ export function createMenu(app, items, opt = {}) {
       if (!it || it.disabled) { app.audio.sfx('ui_cancel'); return; }
       if (it.slider) {
         // 決定で step ずつ上げる。いちばん上の次は 0。音は、変えたあとの大きさで鳴らす
+        // toggle の行は、消す／戻す（消す前の値を、行に覚えておく）
         const v = it.slider.get();
-        this.slide(it, v > 1 - 1e-6 ? 0 : v + (it.slider.step ?? 0.1));
+        if (it.slider.toggle) {
+          if (v > 1e-6) { it.slider.last = v; this.slide(it, 0); } else this.slide(it, it.slider.last || it.slider.on || 0.8);
+        } else this.slide(it, v > 1 - 1e-6 ? 0 : v + (it.slider.step ?? 0.1));
         app.audio.sfx('ui_ok');
         return;
       }
@@ -241,7 +246,7 @@ export function createMenu(app, items, opt = {}) {
         if (sel) { const cx = mx + 20, cy = y + h / 2; g.fillRect(cx - 2, cy - 11, 4, 22); g.fillRect(cx - 8, cy - 5, 16, 4); }
         const lx = mx + (sel ? 40 : 24), cy = y + h / 2 + 1;
         // 幅を詰めた行・横に並べた行では、見出しと右の小さい字が重ならないようにする：見出しを横に少し縮め、2割より縮むなら小さい字を出さない
-        let sub = it.sub, fit;
+        let sub = opt.subSel && !sel ? '' : it.sub, fit;
         if (dx > 0 || pl.alt) {
           const lw = g.measureText(it.label).width, full = mw - (lx - mx) - 18;
           let room = full;
@@ -253,6 +258,8 @@ export function createMenu(app, items, opt = {}) {
           }
           if (lw > room) fit = Math.max(40, room);
         }
+        // 棒の行：見出しが棒の左端に掛からないようにする
+        if (it.slider) { const room = this.bar({ x: mx, y, w: mw, h }).x0 - lx - 18; if (g.measureText(it.label).width > room) fit = Math.max(30, Math.min(fit || room, room)); }
         if (fit) g.fillText(it.label, lx, cy, fit); else g.fillText(it.label, lx, cy);
         tracking(g, 0);
         if (it.slider) {
@@ -288,3 +295,23 @@ export function createMenu(app, items, opt = {}) {
   };
   return m;
 }
+
+// 音量の行（全体・BGM・効果音・ボイス）。設定とポーズの「音量」の中身。棒で決め、決定で消す／戻す。
+//   onVoice：ボイスの大きさを変えたあとに呼ぶ（声をためしに鳴らす）。
+export function volumeItems(app, onVoice) {
+  let said = 0; // ためしの声は、0.5 秒に1回まで（棒をなぞっている間、鳴らし直しつづけない）
+  const row = (label, kind, on) => ({ label, slider: {
+    get: () => app.audio.getVolume(kind),
+    set: (v) => {
+      app.audio.setVolume(kind, v);
+      if (kind !== 'voice') return;
+      if (v <= 0) { app.audio.stopVoice(); return; }
+      const now = Date.now();
+      if (onVoice && now - said > 500) { said = now; onVoice(); }
+    },
+    step: 0.1, toggle: true, on,
+  } });
+  return [row('全体', 'master', 0.8), row('BGM', 'bgm', 0.6), row('効果音', 'sfx', 0.8), row('ボイス', 'voice', 0.8)];
+}
+// 音量のまとめ（設定の「音量」の行の右に出す字）
+export const volumeNote = (app) => `全体 ${Math.round(app.audio.getVolume('master') * 100)}%`;
