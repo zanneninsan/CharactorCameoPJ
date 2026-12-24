@@ -24,6 +24,7 @@ import { tutorialFlag } from './tutorial-flag.js';
 import { askText } from './dialog.js';
 import { startStory } from './prologue.js';
 import { resultPlan, QUIET as RESULT_QUIET } from './result-show.js';
+import { createShare } from './share.js';
 
 export const GAME_TITLE = '残念院さんアクション';
 
@@ -582,6 +583,7 @@ export function createResultScene(app) {
   let menu = null, p = null, t = 0, bgmOn = false;
   // plan：出す順と音の表。cue：つぎに鳴らす音の番号。quiet：なにも押していない秒数。ready：メニューを使えるか（出そろって、手が止まってから）
   let plan = null, cue = 0, quiet = 0, ready = false;
+  const share = createShare(app); // 「シェア」（src/share.js）
   const play = (c) => { if (c) for (const [name, opts] of c.play) app.audio.sfx(name, opts); };
   return {
     enter(params) {
@@ -598,17 +600,18 @@ export function createResultScene(app) {
         items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: 'select' }) });
       }
       items.push({ label: 'もう一度', onPick: () => p.retry() });
+      items.push({ label: 'シェア', sub: '結果を画像で', onPick: () => share.start() });
       // 難しさは、この場で変えられる（つぎの挑戦から効く。ゲームオーバーの画面と同じ行）
       const diffLabel = () => `難しさ：${save.diff().name}`;
       items.push({ label: diffLabel(), sub: DIFF_NOTE[save.diff().id], onPick: (it) => { nextDiff(); it.label = diffLabel(); it.sub = DIFF_NOTE[save.diff().id]; } });
       items.push({ label: p.from === 'editor' ? 'エディタへ戻る' : 'もどる', onPick: () => (p.onExit ? p.onExit() : app.go('title')) });
-      // 5行になるとき（ものがたり）は、下の内訳の帯に掛からないよう、行を詰める
-      menu = createMenu(app, items, { x: 90, y: 440, w: 420, lineH: items.length > 4 ? 46 : 58, cancelTo: items[items.length - 1].label });
+      // 6行になるとき（ものがたり）は、下の内訳の帯に掛からないよう、少し上から始めて、行を詰める
+      menu = createMenu(app, items, { x: 90, y: items.length > 4 ? 430 : 440, w: 420, lineH: items.length > 4 ? 41 : 58, cancelTo: items[items.length - 1].label });
     },
-    exit() {},
+    exit() { share.reset(); },
     update(dt) {
       t += dt;
-      if (ready) menu.update(app.input);
+      if (ready) { if (share.open) share.update(app.input); else menu.update(app.input); }
       else {
         // 出している間：一押しで、残りを一度に出す（音は1回だけ）。出し切った一押しや連打が、そのままメニューの決定にならないよう、
         // 出そろったあと、いちど手が止まってから（RESULT_QUIET 秒）メニューを使えるようにする。
@@ -617,7 +620,7 @@ export function createResultScene(app) {
         if (press || app.pointer.down || keys.some((k) => input.down(k))) quiet = 0; else quiet += dt;
         if (press && armed && t < plan.done) { play(plan.rush(t)); t = plan.done; cue = plan.cues.length; }
         for (; cue < plan.cues.length && t >= plan.cues[cue].at; cue += 1) play(plan.cues[cue]);
-        if (t >= plan.done && quiet >= RESULT_QUIET) ready = true;
+        if (t >= plan.done && quiet >= RESULT_QUIET) { ready = true; share.prepare(p); } // 渡す画像は、押される前に作っておく
       }
       // クリアの短い曲が鳴り終わるころに、題名画面の曲を流す（結果画面が無音にならないように）
       if (!bgmOn && t > 0.8 && app.sceneName === 'result') { bgmOn = true; app.audio.bgm(app.audio.hasBgm && app.audio.hasBgm('result') ? 'result' : 'title'); }
@@ -699,6 +702,7 @@ export function createResultScene(app) {
         g.restore();
       }
       if (t >= plan.done) menu.draw(g); // メニューは、出そろってから
+      share.draw(g);
     },
   };
 }
