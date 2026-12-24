@@ -1,0 +1,82 @@
+// ステージの検査（src/stage-check.js）のテスト：node --test tools/stage-check.test.mjs
+// 1. 自機の数字が、本物のゲームと同じか　2. だめな例を、だめと言うか　3. 「行ける」と言った跳び方が、本物のゲームで跳べるか　4. からくりステージ3本
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { normalizeLevel } from '../src/level.js';
+import { checkStage, lintRaw, lintLevel, MOVE, BODY } from '../src/stage-check.js';
+import { CHARACTERS } from '../src/characters.js';
+import { TRICKS } from '../src/trick-levels.js';
+import { jumpStage, canJump } from './jump-table.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url)), read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const node = (args) => new Promise((ok) => { execFile(process.execPath, args, { cwd: root, encoding: 'utf8', timeout: 170000 }, (e, out, err) => ok({ code: e ? e.code ?? 1 : 0, out: `${out}\n${err}` })); });
+const rows = (w, h, floor = h - 2) => Array.from({ length: h }, (_, y) => (y >= floor ? '#' : '.').repeat(w));
+const stage = (o) => ({ version: 2, name: '試し', theme: 'cathedral', w: 24, h: 12, tiles: rows(24, 12), ents: [{ t: 'start', x: 2, y: 9 }, { t: 'goal', x: 21, y: 9 }], ...o });
+const has = (items, lv, re) => items.some((i) => i.lv === lv && re.test(i.text));
+
+test('自機の数字が、本物のゲームと同じ', () => {
+  const p = read('src/player.js'), g = read('src/gimmicks.js'), num = (s, k) => Number(new RegExp(`\\b${k} = (-?[\\d.]+)`).exec(s)[1]);
+  for (const k of ['RUN', 'ACC_G', 'ACC_A', 'GRAV', 'JUMP', 'DJUMP', 'MAXFALL']) assert.equal(MOVE[k], num(p, k), k);
+  for (const k of ['WIND_UP', 'WIND_SIDE']) assert.equal(MOVE[k], num(g, k), k);
+  assert.match(read('src/play.js'), new RegExp(`p\\.spring\\(${MOVE.SPRING}\\)`));
+  for (const c of CHARACTERS) assert.ok((c.stats?.run ?? 1) >= 1 && (c.stats?.jump ?? 1) >= 1, `${c.name}：走り・跳びが1倍より弱いキャラが入ったら、stage-check.js の BODY・MOVE を直す`);
+});
+
+test('形の間違いを見つける', () => {
+  assert.deepEqual(lintRaw(stage()), []);
+  const t = rows(24, 12); t[3] = '.'.repeat(23); t[4] = `Q${'.'.repeat(23)}`;
+  const bad = lintRaw(stage({ tiles: t, ents: [{ t: 'dragon', x: 1, y: 1 }, { t: 'orb', x: 99, y: 1, color: 'red', foo: 1 }] }));
+  assert.ok(has(bad, 'error', /3 行目の長さが 23/)); assert.ok(has(bad, 'error', /知らないマスの文字「Q」/)); assert.ok(has(bad, 'error', /知らない物「dragon」/));
+  assert.ok(has(bad, 'error', /範囲の外/)); assert.ok(has(bad, 'error', /color は "r" "a" "y"/)); assert.ok(has(bad, 'warn', /無い値「foo」/));
+  assert.ok(has(lintRaw(stage({ w: 401, h: 12 })), 'error', /幅は/)); assert.ok(has(lintRaw({}), 'error', /tiles/));
+});
+
+test('置き方の間違いを見つける', () => {
+  const see = (o) => lintLevel(normalizeLevel(stage(o)));
+  assert.deepEqual(see({}), []);
+  assert.ok(has(see({ ents: [{ t: 'goal', x: 21, y: 9 }] }), 'error', /スタートが無い/));
+  assert.ok(has(see({ ents: [{ t: 'start', x: 2, y: 9 }, { t: 'goal', x: 21, y: 11 }] }), 'error', /ゴール が地形の中/));
+  const e = [{ t: 'start', x: 2, y: 9 }, { t: 'goal', x: 21, y: 9 }];
+  assert.ok(has(see({ ents: [...e, { t: 'warp', x: 5, y: 9, id: 1 }] }), 'warn', /ワープの輪 1 番が 1 つ/));
+  assert.ok(has(see({ ents: [...e, { t: 'orb', x: 5, y: 7, color: 'r' }] }), 'warn', /赤で変わる物が無い/));
+  const t = rows(24, 12); t[9] = `${t[9].slice(0, 12)}K${t[9].slice(13)}`; t[8] = `${t[8].slice(0, 6)}1${t[8].slice(7)}`;
+  assert.ok(has(see({ tiles: t }), 'warn', /鍵の扉が 1 か所、鍵が 0 本/)); assert.ok(has(see({ tiles: t }), 'error', /ゆるい坂は/));
+});
+
+test('行ける・行けない・二段跳びなら行ける・詰み', async () => {
+  const see = (raw) => checkStage(normalizeLevel(raw), { raw });
+  assert.ok(has((await see(jumpStage(0, 3))).items, 'ok', /ゴールまで行ける/));
+  assert.ok(has((await see(jumpStage(0, 6))).items, 'warn', /二段跳びを覚えていないと/));
+  const far = await see(jumpStage(0, 12)); assert.ok(has(far.items, 'error', /ゴールまで行けない/)); assert.ok(far.reach.near, '近づけた所を出す');
+  // 深い穴（床あり）へ落ちると、登れない
+  const pit = jumpStage(0, 3); pit.tiles = pit.tiles.map((r, y) => (y >= 20 ? '#'.repeat(r.length) : r));
+  const p = await see(pit); assert.ok(has(p.items, 'ok', /ゴールまで行ける/)); assert.ok(has(p.items, 'error', /詰み/));
+  // 赤い柱：玉があれば開けて通れる。玉が無ければ通れない
+  const t = rows(24, 12).map((r, y) => (y < 10 ? `${r.slice(0, 12)}r${r.slice(13)}` : r)), e = stage().ents;
+  assert.ok(has((await see(stage({ tiles: t, ents: [...e, { t: 'orb', x: 8, y: 7, color: 'r' }] }))).items, 'ok', /行ける/));
+  assert.ok(has((await see(stage({ tiles: t }))).items, 'error', /ゴールまで行けない/));
+});
+
+test('「行ける」と言った いちばんきびしい跳び方が、本物のゲームで跳べる', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zastage-'));
+  try {
+    const list = [[2, 2, 0], [1, 3, 0], [0, 3, 0], [-2, 4, 0], [-6, 5, 0], [3, 4, 1], [0, 7, 1]];
+    const res = await Promise.all(list.map(async ([rise, gap, double]) => {
+      assert.ok(canJump(rise, gap, { double: !!double }), `検査では行ける：高さ${rise}・幅${gap}`);
+      const f = path.join(dir, `${rise}_${gap}.json`); fs.writeFileSync(f, JSON.stringify(jumpStage(rise, gap)));
+      return node(['tools/headless-duel.mjs', '--run', 'tools/stage-play.mjs', '--file', f, '--sec', '60', ...(double ? ['--double'] : [])]);
+    }));
+    res.forEach((r, i) => assert.equal(r.code, 0, `高さ${list[i][0]}・幅${list[i][1]}：${r.out}`));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('からくりステージ3本：だめな所・気になる所が1つも無く、ゴールまで行ける', async () => {
+  const out = await Promise.all(TRICKS.map((t) => node(['tools/stage-check.mjs', '--id', t.id])));
+  out.forEach((r, i) => { assert.equal(r.code, 0, r.out); assert.match(r.out, /○ ゴールまで行ける（二段跳びなし/, TRICKS[i].name); assert.doesNotMatch(r.out, /^[✖△]/m, r.out); });
+  assert.ok(BODY.h >= 168);
+});

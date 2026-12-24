@@ -24,6 +24,7 @@ import { tutorialDue } from './tutorial-flag.js';
 import { tutorialParams } from './tutorial.js';
 import { createQuickMenu } from './quickmenu.js';
 import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
+import { createTrickScene } from './trick-scene.js';
 import { createGachaScene, createGachaBoxScene, createGachaListScene } from './gacha-scene.js';
 
 const canvas = document.getElementById('game');
@@ -241,6 +242,7 @@ app.scenes.userlevels = createUserLevelsScene(app);
 app.scenes.result = createResultScene(app);
 app.scenes.medals = createMedalsScene(app);
 app.scenes.challenge = createChallengeScene(app);
+app.scenes.tricks = createTrickScene(app);
 app.scenes.dex = createDexScene(app);
 app.scenes.gacha = createGachaScene(app);
 app.scenes.gachabox = createGachaBoxScene(app);

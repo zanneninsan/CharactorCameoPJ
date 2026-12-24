@@ -13,6 +13,7 @@ import {
   saveDraft, loadDraft, loadDraftMeta,
   encodeShare, decodeShare, shareUrl, downloadLevelFile, readLevelFile, storageAvailable,
 } from './userlevels.js';
+import { openCheck } from './editor-check.js';
 
 const BAR_H = 52;
 const PAL_W = 200;
@@ -79,6 +80,7 @@ export function createEditorScene(app) {
   let root = null; // app.ui に足す一番外の要素
   let ui = {}; // 帯・パレットなどの参照
   let modal = null;
+  let mark = null; // 検査の窓で押した場所（少しの間、地図に印を出す）
   let listeners = [];
   let draftTimer = 0;
   let toastTimer = 0;
@@ -700,6 +702,7 @@ export function createEditorScene(app) {
       ui.undo, ui.redo, ui.test, ui.tryFrom, ui.save,
       btn('開く', '保存したステージを開く', openOpenDialog),
       btn('新規', '新しいステージ', newLevel),
+      btn('検査', '形の間違いと、ゴールまで行けるかを調べる', () => { sfx('ui_ok'); openCheck(checkHost, normalizeLevel(serializeLevel(L()))); }),
       btn('共有', '共有URL・ファイル', openShareDialog),
       btn('タイトル', 'タイトルへ戻る', goTitle, 'ze-quiet'),
     ]);
@@ -994,8 +997,13 @@ export function createEditorScene(app) {
     replaceLevel(raw, null, true);
     closeModal();
     sfx('ui_ok');
-    toast(`${msg}（まだ保存していません）`);
+    openCheck(checkHost, normalizeLevel(serializeLevel(L())), raw, `${msg}（まだ保存していません）`);
   }
+  // 検査の窓（src/editor-check.js）が、この画面に頼む事
+  const checkHost = {
+    el, btn, toast, open: openModal,
+    jump(x, y) { closeModal(); const s = S(); s.camX = (x + 0.5) * TILE - (MAP.x + W) / 2 / s.zoom; s.camY = (y + 0.5) * TILE - (MAP.y + H) / 2 / s.zoom; clampCam(); mark = { x, y, until: performance.now() + 2600 }; },
+  };
 
   // ---------------------------------------------------------------- 描画
   function drawMap(g) {
@@ -1034,6 +1042,11 @@ export function createEditorScene(app) {
         g.strokeRect(left + 1, top + 1, entW(e) * T - 2, d.h * T - 2);
         g.restore();
       }
+    }
+
+    // 検査の窓で押した場所
+    if (mark && performance.now() < mark.until) {
+      g.save(); g.strokeStyle = '#ff5a5a'; g.lineWidth = 5 / z; g.strokeRect(mark.x * T - 6, mark.y * T - 6, T + 12, T + 12); g.restore();
     }
 
     // 方眼

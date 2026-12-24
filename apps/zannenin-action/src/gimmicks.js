@@ -130,6 +130,8 @@ export function createGimmicks(w, env) {
 
   return {
     on, linked, tog, colors: usedColors, warps, orbs,
+    // いまの状態を読む（自動で通す道具 tools/stage-bot.js 用）
+    peek: () => ({ tog, held, back, beatT, got: keys.map((k) => k.got) }),
     get keys() { return nKeys; },
     // 顔の下に、使っている色の入・切と、持っている鍵の数を縦に並べる
     drawHud(g, outlined) {
