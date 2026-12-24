@@ -135,7 +135,9 @@ const HINT_PRESS = 'キーボードか画面のタッチで、もう一度押し
 
 export function createShare(app) {
   // d：カードの中身。cv：カードの絵。file：PNG。menu：開いている小さなメニュー。seq：開くのを待っている間に、画面が変わったかを見る番号
-  let d = null, cv = null, file = null, making = null, menu = null, msg = '', copied = false, busy = false, seq = 0;
+  // noCopy：コピーを断られた（つぎの押しからは、コピーを試さずに X を開く）
+  let d = null, cv = null, file = null, making = null, menu = null, msg = '', copied = false, noCopy = false, busy = false, seq = 0;
+  const willCopy = () => canCopy() && !noCopy;
 
   function make() {
     const C = currentChar(assets), pic = assets.img(`${C.key}result-clear`);
@@ -178,11 +180,13 @@ export function createShare(app) {
     say(copied ? 'X の投稿の欄で、画像を貼り付けてください' : file ? '保存した画像を、X の投稿に付けてください' : `X を開きました。${NO_IMAGE}`);
   }
   const copyX = () => once(async (still) => {
-    if (!copied && canCopy() && file) {
+    if (!copied && willCopy() && file) {
       if (!pressedNow()) { say(HINT_PRESS); return; }
       try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]); } catch (e) {
         console.warn('画像をコピーできません:', e);
-        if (still()) say('画像をコピーできませんでした。「画像を保存」から、投稿に付けてください');
+        if (!still()) return;
+        noCopy = true; relabel();
+        say('画像をコピーできませんでした。「画像を保存」のあと、「X を開く」で投稿に付けてください');
         return;
       }
       if (!still()) return;
@@ -198,7 +202,7 @@ export function createShare(app) {
     say('画像の保存を始めました');
   });
 
-  const xLabel = () => (copied ? 'X を開く（コピー済み）' : canCopy() ? '画像をコピーして X を開く' : 'X を開く');
+  const xLabel = () => (copied ? 'X を開く（コピー済み）' : willCopy() ? '画像をコピーして X を開く' : 'X を開く');
   function relabel() { if (menu) { const it = menu.items.find((i) => i.x); if (it) it.label = xLabel(); } }
   function close() { menu = null; msg = ''; seq += 1; busy = false; }
   function openMenu() {
@@ -218,7 +222,7 @@ export function createShare(app) {
       d = shareData(p, currentChar(assets).name);
       try { making = make().catch((e) => console.warn('シェアの画像を作れません:', e)); } catch (e) { cv = null; making = null; console.warn('シェアの画像を作れません:', e); }
     },
-    reset() { close(); d = null; cv = null; file = null; making = null; copied = false; },
+    reset() { close(); d = null; cv = null; file = null; making = null; copied = false; noCopy = false; },
     start() {
       if (!d) return;
       if (!SHEET_FIRST_ON_PC && !coarse()) { openMenu(); return; }
@@ -236,7 +240,7 @@ export function createShare(app) {
       const x = 600, y = 110, w = 520, h = (w * CARD.h) / CARD.w;
       if (cv) g.drawImage(cv, x, y, w, h);
       g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x, y, w, h);
-      const note = msg || (canCopy() ? 'X が開いたら、投稿の欄で画像を貼り付けてください' : '画像を保存してから、X の投稿に付けてください');
+      const note = msg || (willCopy() ? 'X が開いたら、投稿の欄で画像を貼り付けてください' : '画像を保存してから、X の投稿に付けてください');
       g.font = `700 18px ${BODY}`; g.fillStyle = msg ? '#9dffb0' : '#fff3c4';
       let ty = y + h + 30;
       for (const l of wrap((t) => g.measureText(t).width, note, w, 2)) { g.fillText(l, x, ty); ty += 26; }

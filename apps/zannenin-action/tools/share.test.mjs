@@ -82,6 +82,8 @@ test('PC：メニューから、コピーしてから X を開く。2回目は�
 test('コピーできないときは X を開かず、保存をすすめる。別タブが止められたら、もう一度押せる', async () => {
   let s = await setup({ nav: { clipboard: { write: async () => { throw new Error('no'); } } } }); s.start(); await press(s, '画像をコピー');
   assert.deepEqual(kinds(), []); assert.match(s.note, /画像を保存/);
+  // 断られたあとは、保存してから、コピーを試さずに X を開ける
+  await press(s, '画像を保存'); await press(s, 'X を開く'); assert.deepEqual(kinds(), ['save', 'open']); assert.match(s.note, /保存した画像/);
   s = await setup(); win = null; s.start(); await press(s, '画像をコピー'); assert.match(s.note, /もう一度/);
 });
 test('画像の保存と、画像を作れなかったとき', async () => {
