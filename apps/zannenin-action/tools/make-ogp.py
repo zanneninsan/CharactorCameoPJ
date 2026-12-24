@@ -52,7 +52,17 @@ DEFAULT_LAYOUT = {
     'thumbs': [],              # 新しい舞台などの小さな絵（3枚まで。プロジェクトからの相対パス）。帯の下に並べる
     'thumbScale': 1.0,         # 小さな絵の大きさ（1 で 120×72）
     'thumbFocus': [],          # 小さな絵ごとの、切り出す位置 [fx, fy]（0＝左／上、1＝右／下）。無ければ [0.5, 0.45]
+    'who': '残念院さん',        # 絵に描かれているキャラの名前（絵の説明文 og:image:alt に入る。ゲストの絵なら、そのキャラの名前に替える）
 }
+
+
+def read_layout(adir):
+    L = dict(DEFAULT_LAYOUT)
+    lp = os.path.join(adir, 'layout.json')
+    if os.path.exists(lp):
+        with open(lp, encoding='utf-8') as fh:
+            L.update(json.load(fh))
+    return L
 
 
 def read_version():
@@ -306,11 +316,7 @@ def build(info, adir=None):
     if not os.path.exists(kv_path):
         raise SystemExit(f"告知「{news['headline']}」（{news['v']}）のための絵が無い: {os.path.relpath(kv_path, ROOT)}\n"
                          '大きな更新のたびに、その更新の中身に合わせた絵を描き起こして置く（README の「バージョンとOGPの更新」）。')
-    L = dict(DEFAULT_LAYOUT)
-    lp = os.path.join(adir, 'layout.json')
-    if os.path.exists(lp):
-        with open(lp, encoding='utf-8') as fh:
-            L.update(json.load(fh))
+    L = read_layout(adir)
     ink, accent = tuple(L['ink']), tuple(L['accent'])
 
     kv = Image.open(kv_path).convert('RGB')
@@ -366,7 +372,7 @@ def build(info, adir=None):
     return out, kv_path
 
 
-def update_index(version, news):
+def update_index(version, news, who='残念院さん'):
     """index.html の絵のURLを ?v=番号 にする（共有先が前の絵を持ち続けないように）。絵の説明文にも告知を入れる。"""
     path = os.path.join(ROOT, 'index.html')
     with open(path, encoding='utf-8', newline='') as fh:
@@ -374,7 +380,7 @@ def update_index(version, news):
     s2, n = re.subn(r'(assets/ui/ogp\.jpg)(\?v=[0-9A-Za-z.\-]*)?(")', lambda m: f'{m.group(1)}?v={version}{m.group(3)}', s)
     if n < 2:
         raise SystemExit('index.html に、絵のURL（og:image と twitter:image）が見つからない')
-    alt = f"「残念院さんアクション」の告知の絵。残念院さんと、「{news['headline']}」の題字"
+    alt = f"「残念院さんアクション」の告知の絵。{who}と、「{news['headline']}」の題字"
     s2, n = re.subn(r'(<meta property="og:image:alt" content=")[^"]*(")', lambda m: m.group(1) + alt + m.group(2), s2)
     if n != 1:
         raise SystemExit('index.html に、絵の説明（og:image:alt）が見つからない')
@@ -420,7 +426,7 @@ def main():
     print('番号', info['version'], '／告知', news['headline'] + (' ／ ' + news['sub'] if news.get('sub') else ''), f"（{news['v']} の絵）")
     if trial:
         return
-    changed = update_index(info['version'], news)
+    changed = update_index(info['version'], news, read_layout(adir or art_dir(news))['who'])
     print('index.html', '絵のURLを直した' if changed else '変更なし')
     # どの番号・告知・絵で作ったかの控え（tools/check-version.mjs が、version.js や絵と合っているかを見る）
     built = {'version': info['version'], 'headline': news['headline'], 'sub': news.get('sub') or '', 'art': news['v'], 'kvSha1': sha1(kv_path)}

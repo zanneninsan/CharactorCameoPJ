@@ -867,7 +867,7 @@ export function setupRival(e, world) {
       g.strokeStyle = `rgba(${C.rgb},0.9)`; g.lineWidth = 8;
       g.beginPath(); g.arc(e.x, cy, 300 - 230 * k, 0, Math.PI * 2); g.stroke();
       g.restore();
-      const bw = 150, bx = e.x - bw / 2, by = e.y - e.h - 64;
+      const bw = 150, bx = e.x - bw / 2, by = e.y - C.standH - 34; // 絵の頭の上（体の箱 e.h は、絵より低い）
       g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillRect(bx - 2, by - 2, bw + 4, 14);
       g.fillStyle = '#ffd84a'; g.fillRect(bx, by, bw * Math.min(1, R.ultDmg / (e.maxHp * ULT_STOP)), 10);
       g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(bx - 2, by - 2, bw + 4, 14);
@@ -892,7 +892,7 @@ export function setupRival(e, world) {
       g.restore();
     }
     // 頭の上の印（同じキャラどうしでも、相手が分かるように）。息を入れている間は、しずくを出す。
-    const hy = e.y - e.h - 34 + Math.sin(e.animT * 4) * 3;
+    const hy = e.y - C.standH - 26 + Math.sin(e.animT * 4) * 3; // 体の箱（e.h）は絵より低い。絵の頭の上に出す（顔に重ねない）。
     g.fillStyle = two ? '#ff9fd6' : '#eaffff';
     g.beginPath(); g.moveTo(e.x - 9, hy); g.lineTo(e.x + 9, hy); g.lineTo(e.x, hy + 12); g.fill();
     if (e.state === 'dizzy') for (let i = 0; i < 3; i += 1) { const a = e.animT * 5 + i * 2.1; drawNote(g, e.x + Math.cos(a) * 34, e.y - e.h - 12 + Math.sin(a) * 8, 22, '#ffd84a', i % 3, 0); }
