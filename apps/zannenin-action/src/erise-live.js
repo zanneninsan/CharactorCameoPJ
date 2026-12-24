@@ -1,53 +1,79 @@
 // 対バン専用。演出中はプレイ時間・当たり判定を進めない。
+import { POP, BODY } from './fonts.js';
+
 const songs = ['FRAME011', '薄明Refrain', 'ワガママナアンコール'];
 const tint = ['#6bfff2', '#d6afff', '#ffb5d4'];
 const files = ['frame', 'refrain', 'encore'];
 const clamp = x => Math.max(0, Math.min(1, x));
+// 曲ごとの音量の倍率。3曲の大きさ（測った値は順に -23.7・-14.6・-15.1 LUFS）を、ゲームの曲（約 -22 LUFS）にそろえる。
+// 曲を差し替えたら測り直す：ffmpeg -i <曲> -af ebur128 -f null -
+const gain = [1.22, 0.43, 0.45];
+// 自機の側の台詞（開演・2曲目の前に2つ・アンコールの前）。キャラの口調が既定に合わないときは、ここへ足す。
+// 字幕の出る時刻は相手の台詞と共通なので、長さを大きく変えない。残念院さんの文は、ゲームの中だけの仮（2026-12-25）。
+const REPLY = {
+  default: ['十秒。……って言ったら、そこで終わっちゃう？', '……今の顔、初めて見た。', 'うん。そっちの歌も、聴かせてよ。', '……もう一回。'],
+  zannenin: ['十秒ですわ。……と申しましたら、そこで終わりますの？', '……今のお顔は、初めて見ましたわ。', 'ええ。そちらの歌も、聴かせてくださいな。', '……もう一回、ですわ。'],
+};
+REPLY.mahou = REPLY.zannenin;
+// 飛ばす操作を受けるまでに、何も押さずにいる秒数（連打の途中で体力の境を越えても、掛け合いが消えないように）
+const QUIET = 0.5;
+// ブラウザの外（tools/headless-duel.mjs）では、音と動画の代わりに、何もしない物を使う
+const dummy = () => ({ play: () => Promise.resolve(), pause() {}, load() {}, removeAttribute() {}, currentTime: 0, readyState: 0, paused: true, volume: 1 });
 
 export function createEriseLive(audio, img, player) {
   const me = player.id === 'erise' ? 'エリセ（あなた）' : player.name;
+  const say = REPLY[player.id] || REPLY.default;
   const lines = [
     [[0, 'エリセ', 'ねえ、何秒あれば私のこと、好きになってくれる？'],
-     [3.4, me, '十秒。……って言ったら、そこで終わっちゃう？'],
+     [3.4, me, say[0]],
      [7, 'エリセ', 'ふふっ。じゃ、十一秒目も見てて。']],
-    [[0, me, '……今の顔、初めて見た。'],
+    [[0, me, say[1]],
      [2.6, 'エリセ', '見えちゃった？　笑ってないときの私。'],
-     [5.6, me, 'うん。そっちの歌も、聴かせてよ。']],
+     [5.6, me, say[2]]],
     [[0.7, 'エリセ', '……ありがとうございました。'],
-     [4.2, me, '……もう一回。'],
+     [4.2, me, say[3]],
      [6.3, '客席', 'アンコール！　アンコール！'],
      [9.1, 'エリセ', '……もう。みんな、ワガママなんだから。'],
      [12.4, 'エリセ', 'でもね。いちばん歌いたいの、私だ。']]
   ];
   const duration = [10.5, 8.6, 15.7];
-  const video = document.createElement('video');
+  const real = typeof Audio === 'function' && typeof HTMLMediaElement === 'function';
+  const video = real ? document.createElement('video') : dummy();
   video.muted = true; video.playsInline = true; video.loop = true;
   video.preload = 'none'; video.src = 'assets/erise-live/encore.mp4';
   // 同じ要素を使い続け、曲の切替時にもユーザー操作による再生許可を保つ。
-  const track = new Audio();
+  const track = real ? new Audio() : dummy();
   track.loop = true;
   let phase = 0, t = 0, mode = '', elapsed = 0, paused = false, ended = false;
-  let blocked = false, fallback = false, active = false, waiting = 0;
+  let blocked = false, fallback = false, active = false, waiting = 0, quiet = 0;
   const stopped = () => paused || ended || document.hidden;
+  // 曲を読めなかったとき：無音で戦わせず、いつもの対決の曲を流す
+  function useFallback() {
+    if (fallback || ended) return;
+    fallback = true;
+    if (active) audio.bgm(audio.hasBgm('rival') ? 'rival' : 'boss');
+  }
   function play() {
     if (!active || stopped()) return;
-    if (!fallback) track.play().catch(e => { if (e.name === 'NotAllowedError') blocked = true; });
+    if (!fallback) track.play().catch(e => { if (e.name === 'NotAllowedError') blocked = true; else if (e.name !== 'AbortError') useFallback(); });
     if (phase === 3) video.play().catch(() => {});
   }
   function sync() {
     if (stopped()) { track.pause(); video.pause(); } else play();
   }
   function unlock() { if (blocked) { blocked = false; play(); } }
-  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, unlock);
+  // スマホは、指を離した時（pointerup・touchend）の操作でないと再生を許さないことがある
+  const UNLOCK = ['pointerdown', 'pointerup', 'touchend', 'keydown'];
+  for (const ev of UNLOCK) window.addEventListener(ev, unlock);
   document.addEventListener('visibilitychange', sync);
-  track.onerror = () => { if (active && !ended) fallback = true; };
+  track.onerror = () => { if (phase && !ended) useFallback(); };
   function stop() {
     active = false; track.pause(); video.pause();
   }
   function begin(n) {
     if (ended || n <= phase) return;
     stop(); audio.stopBgm(0.35);
-    phase = n; t = elapsed = waiting = 0; mode = 'talk';
+    phase = n; t = elapsed = waiting = quiet = 0; mode = 'talk';
     fallback = blocked = false;
     track.src = 'assets/erise-live/' + files[n-1] + '.mp3';
     track.preload = 'auto';
@@ -55,12 +81,18 @@ export function createEriseLive(audio, img, player) {
   }
   function startSong() {
     mode = phase === 3 ? 'movie' : '';
-    t = 0; active = true; play();
+    t = quiet = 0; active = true;
+    if (fallback) audio.bgm(audio.hasBgm('rival') ? 'rival' : 'boss');
+    play();
   }
   function update(dt, skip = false) {
     if (ended || !phase || stopped()) return false;
     t += dt;
-    track.volume = clamp(audio.getVolume('master') * audio.getVolume('bgm') * 0.85);
+    // 飛ばす：しばらく何も押していない所からの一押しだけを受ける
+    const armed = quiet >= QUIET;
+    if (skip) quiet = 0; else quiet += dt;
+    skip = skip && armed;
+    track.volume = clamp(audio.getVolume('master') * audio.getVolume('bgm') * gain[phase-1]);
     if (active) {
       if (fallback || blocked) elapsed += dt;
       else {
@@ -71,17 +103,18 @@ export function createEriseLive(audio, img, player) {
           Math.abs(video.currentTime - elapsed) > 0.22) video.currentTime = elapsed;
     }
     if (mode === 'talk') {
-      if ((skip && t > 0.25) || t >= duration[phase-1]) startSong();
+      if (skip || t >= duration[phase-1]) startSong();
       return true;
     }
     if (mode === 'movie') {
-      if ((skip && t > 0.25) || elapsed >= 17.8 || t > 21 || waiting > 3) { mode = ''; t = 0; }
+      if (skip || elapsed >= 17.8 || t > 21 || waiting > 3) { mode = ''; t = 0; }
       return true;
     }
     return false;
   }
-  function text(g, str, x, y, size, color, align = 'left', width = 1120) {
-    g.textAlign = align; g.font = 'bold ' + size + 'px "Yu Gothic",sans-serif';
+  // 書体はゲームの物（src/fonts.js）。face に POP を渡すと、大きな掛け声の書体になる。
+  function text(g, str, x, y, size, color, align = 'left', width = 1120, face = BODY) {
+    g.textAlign = align; g.font = (face === BODY ? '700 ' : '') + size + 'px ' + face;
     g.fillStyle = color; g.fillText(str, x, y, width);
   }
   function cover(g, pic, zoom = 1) {
@@ -131,7 +164,7 @@ export function createEriseLive(audio, img, player) {
         lights(g,t,clamp((t-4.2)/3));
         if (t>6.3 && t<9.1) {
           g.globalAlpha = clamp((t-6.3)*2)*clamp((9.1-t)*2);
-          text(g,'もう一回！',640,339,74,'#cafffd','center');
+          text(g,'もう一回！',640,339,74,'#cafffd','center',1120,POP);
           g.globalAlpha = 1;
         }
       }
@@ -154,20 +187,21 @@ export function createEriseLive(audio, img, player) {
       else { cover(g,img('erise/cutin-ultimate')); lights(g,t,1); }
     } else if (active) {
       if (phase===3) lights(g,elapsed,.65);
-      if (blocked || fallback) {
+      if (blocked || (fallback && elapsed < 5)) {
         g.fillStyle='#0b0b20e8'; g.fillRect(26,185,399,54);
         text(g,blocked?'タップで楽曲を再生':fallback?'音源を読み込めませんでした':'♪  '+songs[phase-1],46,221,23,color,'left',360);
       }
     }
     if (mode) {
-      g.globalAlpha=.9; g.fillStyle='#080816cf'; g.fillRect(1018,14,239,39);
+      // 飛ばせるようになるまで（押す手を止めてから QUIET 秒）は、薄く出す
+      g.globalAlpha=quiet >= QUIET ? .9 : .35; g.fillStyle='#080816cf'; g.fillRect(1018,14,239,39);
       text(g,'攻撃・タップでスキップ',1137,41,20,'white','center');
     }
     g.restore();
   }
   function destroy() {
     ended=true; stop(); document.removeEventListener('visibilitychange',sync);
-    for (const ev of ['pointerdown','keydown']) window.removeEventListener(ev,unlock);
+    for (const ev of UNLOCK) window.removeEventListener(ev,unlock);
     for (const m of [track,video]) { m.removeAttribute('src'); m.load(); }
   }
   return { begin,update,draw,backdrop,destroy,stop,

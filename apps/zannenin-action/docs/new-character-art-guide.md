@@ -792,11 +792,12 @@ python tools/slice-sheet.py <生成した画像> p-trans --cols 4 --rows 2 --out
 5. **切り出して置く**（9章）：動きの絵は `tools/slice-<ID>.sh` に控えを書いて `assets/sprites/<ID>/` へ。一枚絵は `python tools/pack-ui.py <ID> <名前>=<原本> ...` で `assets/ui/<ID>/` へ。
 6. **シートごとの倍率（`rel`）を測る**：各シートで、頭のてっぺんからあごまでの長さを測り、`p-move` の1番の長さ ÷ そのシートの長さ を書く（`p-move` は 1。頭が大きく描かれたシートは 1 より小さくなる）。`p-special` は、立ち姿の高さで比べても良い。
 7. **定義を1件書く**（12-3）。いちばん近い型のキャラクターを写して、書き換える。
-8. **書体を作り直す**：`python tools/build-fonts.py`（技名・見出し・特長の文など、画面に出す字に新しい漢字があると、作り直すまで出ない）。
-9. **画面で確かめる**（12-4）。
-10. **検査を流す**：`node --check`（`src/*.js`）、`node tools/check-version.mjs`・`check-dialogs.mjs`・`check-levels.mjs`・`check-save.mjs`・`check-balance.mjs`・`check-tutorial.mjs`、`node tools/make-site.mjs`。残念院さんの絵を足した・直したときは `python tools/check-lash.py` も。
-11. **版と告知**：新しいキャラクターは大きな更新なので、版の中の番号を上げる。`src/version.js` の `HISTORY` に、遊ぶ人向けの文で1件足し（`headline` は「新キャラ参戦！」など）、告知の絵（OGP）を、その回のために描き起こして `tools/ogp-art/<番号>/` に置く（`layout.json` の `who` にキャラクター名）。`python tools/make-ogp.py`。
-12. **README に書く**：受け取った物・了承の範囲・クレジット、採用した版、仮で決めた所、確かめた範囲と確かめていない所。
+8. **対バンの掛け合いの台詞**（任意）：スペシャルステージ「対バン！」の掛け合いで、自機の側が話す文は、既定ではくだけた口調（「……今の顔、初めて見た。」など4つ）。キャラクターの口調に合わなければ、`src/erise-live.js` の `REPLY` へ、そのキャラクターの文を4つ足す（長さは既定の文と同じくらい。台詞はゲームの中だけの仮）。
+9. **書体を作り直す**：`python tools/build-fonts.py`（技名・見出し・特長の文など、画面に出す字に新しい漢字があると、作り直すまで出ない）。
+10. **画面で確かめる**（12-4）。
+11. **検査を流す**：`node --check`（`src/*.js`）、`node tools/check-version.mjs`・`check-dialogs.mjs`・`check-levels.mjs`・`check-save.mjs`・`check-balance.mjs`・`check-tutorial.mjs`、`node tools/make-site.mjs`。残念院さんの絵を足した・直したときは `python tools/check-lash.py` も。
+12. **版と告知**：新しいキャラクターは大きな更新なので、版の中の番号を上げる。`src/version.js` の `HISTORY` に、遊ぶ人向けの文で1件足し（`headline` は「新キャラ参戦！」など）、告知の絵（OGP）を、その回のために描き起こして `tools/ogp-art/<番号>/` に置く（`layout.json` の `who` にキャラクター名）。`python tools/make-ogp.py`。
+13. **README に書く**：受け取った物・了承の範囲・クレジット、採用した版、仮で決めた所、確かめた範囲と確かめていない所。
 
 ### 12-3. 定義に書く項目
 
@@ -838,6 +839,7 @@ python tools/slice-sheet.py <生成した画像> p-trans --cols 4 --rows 2 --out
 - [ ] やられたときの絵、ゲームオーバーの画面（絵・見出し・メニューとの重なり）、クリアの画面（絵・見出し）。
 - [ ] 布教所とステージ選択（`p-special` の7番・8番が大きく出る）。
 - [ ] エンディング（歩く絵と、最後の一枚絵）。
+- [ ] スペシャルステージ「対バン！」の掛け合い：顔アイコンと名前が出る、自機の側の台詞が口調に合う。
 - [ ] 声があれば：場面ごとに鳴る、強い声を弱い声が止めない。
 - [ ] 記録を消した状態から始めて、足したキャラクターがレベル1で、ほかのキャラクターの成長が変わっていない。
 - [ ] 色ちがい：全部の動きで、色ちがいの絵が出る（元の色が混ざらない）。

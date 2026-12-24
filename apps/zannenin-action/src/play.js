@@ -292,7 +292,7 @@ export function createPlayScene(app) {
       // ライバル（ゲストとの対決）は、「警告」ではなく「登場」の帯と、対決の曲
       const rival = !!(e && e.def.rival);
       w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; w.bossRival = rival;
-      if (w.live && e.variant === 'boss5') w.live.begin(1);
+      if (w.live && e && e.variant === 'boss5') w.live.begin(1);
       else app.audio.bgm(rival && app.audio.hasBgm('rival') ? 'rival' : 'boss');
       w.say(e && e.variant !== 'boss' ? e.variant : 'boss', 7);
       say(w.player.char, 'boss');
@@ -1578,6 +1578,8 @@ export function createPlayScene(app) {
   function setPaused(v) {
     world.paused = v;
     world.live?.pause(v);
+    // 掛け合いの間は隠してあるタッチのボタンを、ポーズのメニューの間だけ戻す
+    if (world.live?.busy) app.input.setTouchVisible(v);
     syncMouse();
     // チュートリアル：ポーズの間は、手引きの札を隠す。開いて閉じたら、「ひとやすみ」の段が済む。
     const tut = world.tutorial;
@@ -1643,7 +1645,12 @@ export function createPlayScene(app) {
         return;
       }
       if (input.pressed('pause') && !world.cleared && (!world.cutin.active || world.live?.busy)) { setPaused(true); return; }
-      if (world.live?.update(dt, input.confirm || input.pressed('attack') || app.pointer.clicked)) return;
+      if (world.live) {
+        const hold = world.live.update(dt, input.confirm || input.pressed('attack') || app.pointer.clicked);
+        // 掛け合いとMVの間は、字幕に重なるタッチのボタンを隠す（飛ばすのは画面のタップ）
+        if (world.liveBusy !== world.live.busy) { world.liveBusy = world.live.busy; input.setTouchVisible(!world.liveBusy); }
+        if (hold) return;
+      }
       step(dt, input);
     },
     draw(g) { if (world) draw(g); },
