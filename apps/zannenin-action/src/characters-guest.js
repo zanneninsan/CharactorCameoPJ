@@ -204,6 +204,7 @@ export default [
     name: 'AIニケちゃん',
     blurb: '調べて、ためして、よく爆発するAIアシスタント。',
     notice: '非公式ファンメイド（原作・公式とは関係ありません）', // 公式のガイドラインが求める明記。消さない
+    fanwork: 'AIニケちゃんの非公式ファンメイド作品', // 同じく明記。題名の画面と、このキャラで出したシェアのカード・投稿の文に出る（src/menus.js・src/share.js）。消さない
     standH: 220,
     body: { w: 43, h: 152 },
     // 性能（BASE_STATS への上書き）。はじめは弱く、失敗するほど強くなる型。
@@ -261,7 +262,7 @@ export default [
       shout: 'はい！！！',
       clear: null,
       bossKill: null,
-      resultWord: 'タスク完了です！',
+      resultWord: 'タスク完了！',
       overWord: '1,882回目。',
       shot1: 'window',
       shot2: 'window',

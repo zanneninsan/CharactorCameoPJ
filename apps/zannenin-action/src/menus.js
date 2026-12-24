@@ -29,6 +29,7 @@ import { gachaMode, nextGachaMode, ownedPrizes } from './gacha.js';
 import { PRIZES } from './gacha-prizes.js';
 import { drawGachaNote, GACHA_NAME } from './gacha-scene.js';
 import { startStory } from './prologue.js';
+import { hasPickEntry, warmEntry } from './entry.js';
 import { resultPlan, QUIET as RESULT_QUIET } from './result-show.js';
 import { createShare } from './share.js';
 
@@ -276,6 +277,13 @@ export function createTitleScene(app) {
         g.font = `700 15px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(goal, x, cy, wGoal);
         g.restore();
       }
+      // 左下：権利の一言（キャラの定義の fanwork。ゲストの公式の決まりで、公開ページに明記が要る。消さない）。
+      // 題名の絵の人物から離して、メニューの下の空き（いちばん長い一覧でも 686 まで）に置く
+      const fan = CHARACTERS.filter((c) => c.fanwork).map((c) => c.fanwork).join('・');
+      if (fan) {
+        g.save(); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = `700 16px ${BODY}`;
+        outlined(g, `${fan}を含みます`, Math.max(94, Math.round(padEdge(app, 692, 712)) + 8), 709, 'rgba(255,243,196,0.95)', 4); g.restore();
+      }
       // 右上：バージョン番号（src/version.js）
       g.save();
       g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.font = `900 15px ${NUM}`; tracking(g, 1);
@@ -466,7 +474,8 @@ export function createCharsScene(app) {
         if (!assets.charReady(c.key)) { note = 'まだ絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
         const col = picked(c);
         if (col && !assets.charReady(col.key)) { note = 'まだ色ちがいの絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
-        setChar(c.id); setColor(c, col ? col.id : ''); say(c, 'select'); leave();
+        setChar(c.id); setColor(c, col ? col.id : ''); say(c, 'select');
+        if (hasPickEntry(c, cur.id)) app.go('entry', { char: c, onExit: leave }); else leave(); // 変身の短いムービー（src/entry.js）
       },
     }));
     items.push({ label: '実績を見る', sub: 'キャラ別', onPick: () => app.go('feats', { char: last.id }) });
@@ -497,6 +506,7 @@ export function createCharsScene(app) {
       const it = menu.items[menu.index], c = it && it.c;
       if (c) {
         last = c;
+        if (hasPickEntry(c, save.data.char || CHARACTERS[0].id)) warmEntry(c, 'short');
         if (app.input.pressed('left')) cycle(c, -1);
         else if (app.input.pressed('right')) cycle(c, 1);
         const p = app.pointer;

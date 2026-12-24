@@ -67,7 +67,7 @@ const SETS = [
 const me = () => charById(save.data.char);
 
 let from = 'start'; // 行き先で、どこから始めるか
-let opening = false; // 行き先から話を始めるとき、話の頭に出る物（小話・博士など。prologue.js の OPENERS）を流すか
+let opening = false; // 行き先から話を始めるとき、話の頭に出る物（小話・博士など。prologue.js の OPENERS と、変身のムービー）を流すか
 const FROM = { start: 'はじめから', boss: 'ボスの手前', goal: 'ゴールの手前' };
 
 export function openDebug(host) {
@@ -175,9 +175,12 @@ export function openDebug(host) {
       // 話えらびの「エンディング」の行は、この印か、最後の話のクリアで出る
       { label: `エンディング：${save.data.ending ? 'まだに戻す' : '見たことにする'}`, sub: save.data.ending ? 'いま 見た' : 'いま まだ', onPick: () => { const v = !save.data.ending; write(() => { save.data.ending = v; }, records, n + 2); } },
     );
+    // 登場のムービー（変身）を見た印。持っているキャラを選んでいるときだけ（第一話は、印によらず毎回流れる）
+    const c = me(), seen = save.data.entry[c.id] === true, k = rows.length;
+    if (c.entry) rows.push({ label: `変身のムービー：${seen ? 'まだに戻す' : '見たことにする'}`, sub: seen ? 'いま 見た' : 'いま まだ', onPick: () => write(() => { if (seen) delete save.data.entry[c.id]; else save.data.entry[c.id] = true; }, records, k) });
     // 更新のお知らせ：公開用に組んだ物でだけ動く。押すと、本当の版を確かめに行く（同じ版なら、お知らせは消える）
     const Z = typeof window !== 'undefined' ? window.__za : null;
-    if (!w && Z && Z.build) rows.push({ label: '更新のお知らせを 出してみる', sub: '題名の画面', onPick: () => { Z.latest = { build: '0000000', v: '9.9.9' }; app.update.sync(); records(n + 3); } });
+    if (!w && Z && Z.build) rows.push({ label: '更新のお知らせを 出してみる', sub: '題名の画面', onPick: () => { Z.latest = { build: '0000000', v: '9.9.9' }; app.update.sync(); records(rows.length - 1); } });
     show(rows, up('記録と解放'), cur);
   }
 
@@ -200,7 +203,7 @@ export function openDebug(host) {
       back(root, '行き先'),
       { label: `難しさ：${save.diff().name}`, onPick: (r) => { debug.write(nextDiff, true); r.label = `難しさ：${save.diff().name}`; } },
       { label: `始める所：${FROM[from]}`, sub: '無い話は、はじめから', onPick: (r) => { const k = Object.keys(FROM); from = k[(k.indexOf(from) + 1) % k.length]; r.label = `始める所：${FROM[from]}`; } },
-      { label: `話の前の小話・博士：${opening ? '流す' : '飛ばす'}`, onPick: (r) => { opening = !opening; r.label = `話の前の小話・博士：${opening ? '流す' : '飛ばす'}`; } },
+      { label: `話の前の小話・博士・変身：${opening ? '流す' : '飛ばす'}`, onPick: (r) => { opening = !opening; r.label = `話の前の小話・博士・変身：${opening ? '流す' : '飛ばす'}`; } },
       ...STAGES.map((s) => { const lv = stageLevel(s.id); return { label: lv.name, sub: lv.ents.some((e) => e.t.startsWith('boss')) ? 'ボス' : '', onPick: () => meet(STORY_GUEST[s.id], () => play(storyParams(s.id, home), lv)) }; }),
       { label: 'ボス連戦', onPick: () => play({ level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: home }) },
       { label: '生き残り戦', onPick: () => play({ level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: home }) },
@@ -231,7 +234,7 @@ export function openDebug(host) {
 
   // いまの話（ポーズから）。どれも、押した回は記録しない
   function now() {
-    const p = w.player, act = (fn) => () => { debug.taint(w); host.resume(); fn(); };
+    const p = w.player, act = (fn) => () => { debug.taint(w); host.resume(); w.entry?.skip(); fn(); };
     const jump = (s) => (s ? act(() => { warpTo(w, s.x, s.y + 1); w.lastSafe = { x: p.x, y: p.y }; }) : null);
     const boss = w.bosses.find((b) => !b.dead), cp = w.props.filter((q) => q.t === 'checkpoint' && q.x > p.x + TILE).sort((a, b) => a.x - b.x)[0];
     const live = !p.dead && !w.cleared && !w.over;

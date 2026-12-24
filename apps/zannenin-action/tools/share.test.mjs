@@ -39,6 +39,15 @@ test('投稿の文：話の名前・ランク・タグ。生き残り戦と、�
   assert.equal(shareData(P({ from: 'survival', stageId: null }, { name: '生き残り戦', wave: 7 }, { rank: 'B', label: '第 7 波まで' }), 'x').text, '「生き残り戦」で 第7波まで進んだ！（Bランク） #残念院さんアクション');
   assert.equal(shareData({ from: 'user', stats: { name: '' }, rec: null }, 'x').text, '「名前のないステージ」をクリア！ #残念院さんアクション');
 });
+test('権利の一言：明記の要るゲストだけ、カードと文に入る。題名の画面・公開ページにもある', async () => {
+  const { CHARACTERS } = await import('../src/characters.js'), nike = CHARACTERS.find((c) => c.id === 'nike');
+  assert.equal(nike.fanwork, 'AIニケちゃんの非公式ファンメイド作品');
+  const d = shareData(P(), nike.name, undefined, nike.fanwork);
+  assert.equal(d.fanwork, nike.fanwork); assert.equal(d.text, '「第一話 下北沢の夕暮れ」を S ランクでクリア！（AIニケちゃんの非公式ファンメイド作品） #残念院さんアクション');
+  assert.match(shareData(P({ from: 'survival' }, { name: '生き残り戦', wave: 7 }), 'x', undefined, nike.fanwork).text, /（AIニケちゃんの非公式ファンメイド作品） #/);
+  assert.equal(shareData(P(), 'x').fanwork, '');
+  assert.ok(readFileSync(new URL('../index.html', import.meta.url), 'utf8').includes(nike.fanwork));
+});
 test('カードの題：「第一話」と題に分ける。自作は分けない', () => {
   const a = shareData(P(), 'x'); assert.deepEqual([a.head, a.title], ['第一話', '下北沢の夕暮れ']);
   const b = shareData(P({ from: 'user' }, { name: 'ぼくの　面' }), 'x'); assert.deepEqual([b.head, b.title], ['自作ステージ', 'ぼくの　面']);
