@@ -34,9 +34,9 @@ export default [
     ghost: 'rgba(255,170,205,0.5)',
     skillNames: {},
     cutin: {
-      beam: { title: 'ちょっと本気うぱ', bandY: 0.36 },
-      pillar: { title: 'うちの子たち', bandY: 0.36 },
-      tea: { title: '再生', bandY: 0.36 },
+      beam: { title: 'ちょっと本気うぱ', bandY: 0.24 },
+      pillar: { title: 'うちの子たち', bandY: 0.24 },
+      tea: { title: '再生', bandY: 0.24 },
       ultimate: { title: 'おおぬるなみ', sub: '― もう しらないうぱ ―' },
     },
     fx: {

@@ -57,7 +57,7 @@ export function setupUpaBoss(e, world) {
     move: null, moveId: '', moveT: 0, fxDone: false, lunged: false, chain: [], landed: false,
     runD: 0, hitT: 9, comboN: 0, comboT: 0, lim: 6, down: false, sink: 0,
     regenDone: false, ultDone: false, ultDmg: 0, regenDmg: 0, saidKids: false,
-    bar: '', tag: '', // 体力の棒の色と、右の字（play.js の HUD）
+    bar: '', tag: '', // 体力の棒の色と、名前の右に出す段階の字（play.js の HUD）
   };
   let DT = 0, s = null;
 
@@ -382,7 +382,7 @@ export function setupUpaBoss(e, world) {
         go('intro'); world.bossIntro(e); audio.sfx('cheer', { vol: 0.6 });
         return;
       }
-      if (!p.dead && Math.abs(p.x - e.x) < 640 && Math.abs(p.y - e.y) < 500) { face(p.x); go('meet'); if (world.talk) world.talk.begin('before'); }
+      if (!p.dead && Math.abs(p.x - e.x) < 540 && Math.abs(p.y - e.y) < 500) { face(p.x); go('meet'); if (world.talk) world.talk.begin('before'); }
       return;
     }
     if (e.state === 'dizzy' && R.act !== 'dizzy') { endMove(); R.chain = []; go('dizzy'); }

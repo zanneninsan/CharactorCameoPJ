@@ -1128,7 +1128,9 @@ export function createPlayScene(app) {
     // 自機・相手（ボス）・立て札の吹き出しがコメント欄に掛かる間は、コメント欄を薄くする（遊ぶのと、説明を読むじゃまをしない）
     const chatOpt = w.tut ? { top: 186, rows: 6 } : {};
     const bubbles = [];
-    for (const pr of w.props) if (pr.t === 'sign') { const b = signBubble(g, pr, w); if (b) bubbles.push(b); }
+    // ラスボスと戦っている間は、立て札を出さない（「再生している！」などの知らせと重なる。ほかのボスの場所の立て札は、戦いながら読む物なので出す）
+    const inFight = w.boss && w.boss.def.lastBoss && w.boss.awake && !w.boss.dead;
+    if (!inFight) for (const pr of w.props) if (pr.t === 'sign') { const b = signBubble(g, pr, w); if (b) bubbles.push(b); }
     const box = w.danmaku.chatBox(chatOpt);
     if (box) {
       // 世界の座標の四角（左・上・幅・高さ）が、画面の上でコメント欄に重なるか
@@ -1548,12 +1550,14 @@ export function createPlayScene(app) {
       // ライバル：覚醒すると色が変わる。覚醒の境（半分）と、奥義の境（4分の1）に目印。
       const rv = w.boss.rv;
       const ratio = w.boss.hp / w.boss.maxHp;
-      // rv.bar・rv.tag・rv.marksAt：その相手だけの色・右の字・目印（段階が3つある うーぱ。boss-upa.js）
+      // rv.bar・rv.tag・rv.marksAt：その相手だけの色・段階の字・目印（段階が3つある うーぱ。boss-upa.js）
       g.fillStyle = (rv && rv.bar) || (rv && rv.phase === 2 ? '#ff9fd6' : (w.boss.def.color || '#7a3bd0')); g.fillRect(x, y, bw * (w.live ? w.live.ratio(ratio) : Math.max(0, ratio)), 18);
       if (rv && !w.live) { g.fillStyle = 'rgba(21,18,23,0.8)'; for (const m of rv.marksAt || [0.5, 0.25]) g.fillRect(x + bw * m - 1.5, y - 2, 3, 22); }
       g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x - 4, y - 4, bw + 8, 26);
       g.font = `800 24px ${DISP}`; g.textAlign = 'left'; tracking(g, 4); outlined(g, w.boss.def.title || '大ぬるぬる', x, y - 12, '#fff3c4', 5); tracking(g, 0);
-      if (w.live || (rv && rv.phase >= 2)) { g.textAlign = 'right'; outlined(g, w.live ? ['','01  FRAME011','02  薄明Refrain','03  ワガママナアンコール'][w.live.phase] : (rv.tag || '覚醒'), x + bw, y - 12, '#ff9fd6', 5); g.textAlign = 'left'; }
+      // 段階の字（rv.tag）は、名前のすぐ右に出す（棒の右端は、スマホ横持ちで「攻」のボタンに掛かる）
+      if (!w.live && rv && rv.tag) { tracking(g, 4); const nw = g.measureText(w.boss.def.title).width; tracking(g, 0); outlined(g, rv.tag, x + nw + 24, y - 12, '#ff9fd6', 5); }
+      else if (w.live || (rv && rv.phase >= 2)) { g.textAlign = 'right'; outlined(g, w.live ? ['','01  FRAME011','02  薄明Refrain','03  ワガママナアンコール'][w.live.phase] : '覚醒', x + bw, y - 12, '#ff9fd6', 5); g.textAlign = 'left'; }
       // ぬるぬるの膜を張っている間：体力の棒をうす緑で囲み、割り方を書く
       if (w.boss.veil > 0) {
         g.strokeStyle = `rgba(159,240,216,${0.7 + Math.sin(w.time * 8) * 0.3})`; g.lineWidth = 4; g.strokeRect(x - 8, y - 8, bw + 16, 34);
