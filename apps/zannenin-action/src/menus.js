@@ -287,7 +287,7 @@ export function createSelectScene(app) {
           label: lv.name,
           sub: save.data.cleared[s.id] ? `${b && b.luna ? '荒行　' : (b && b.hard ? '苦行　' : '')}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : `${THEMES[lv.theme].name}${s.tough > 1 ? '　敵が手ごわい' : ''}`,
           seals: sealsOf(s.id),
-          // 第一話は、そのキャラでまだ見ていなければ、先に物語の導入が出る（src/prologue.js）
+          // 小話のある話は、始めるたびに、先に小話が流れる（src/prologue.js）
           onPick: () => startStory(app, s.id, { level: stageLevel(s.id), from: 'story', stageId: s.id, onExit: () => app.go('select') }),
         };
       });

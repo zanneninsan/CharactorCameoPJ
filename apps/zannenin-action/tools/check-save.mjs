@@ -213,7 +213,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   ok('記録を消すと、チケットと景品は消え、出し方は残る', JSON.stringify(save.data.gacha) === '{"tickets":0,"got":{},"mode":"stock","fast":true}');
 }
 
-// ── 物語の導入を見たキャラ（src/prologue.js） ──
+// ── 物語の導入を見たキャラ（いまは使っていない欄。古い記録で落ちないことを見る） ──
 {
   ok('導入の欄が無い古い記録も読める（だれも見ていない扱い）', save.importText(HEAD + b64(JSON.stringify({ lv: 9, exp: 3, cleared: { s1: true } }))) === true
     && Object.keys(save.data.prologue).length === 0 && save.data.cleared.s1 === true);

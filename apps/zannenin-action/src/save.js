@@ -141,7 +141,7 @@ function clean(src) {
     for (const k of Object.keys(gg).slice(0, 1024)) { const v = Math.min(9999999, num(gg[k], 0, 0)); if (v && k !== '__proto__') d.gacha.got[k.slice(0, 32)] = v; }
     if (GACHA_MODES.includes(ga.mode)) d.gacha.mode = ga.mode;
     d.gacha.fast = ga.fast === true;
-    // 物語の導入を見たキャラ（キャラのID → true。src/prologue.js）。この欄の無い古い記録は「見ていない」
+    // 物語の導入を見たキャラ（キャラのID → true）。0.14.1 からは毎回流すので使っていない。古い記録のために、欄だけ残す
     const pr = obj(src.prologue);
     for (const k of Object.keys(pr).slice(0, 16)) if (pr[k] === true && k !== '__proto__') d.prologue[k.slice(0, 32)] = true;
     // 登場のムービーを見たキャラ（キャラのID → true。src/entry.js）。この欄の無い古い記録は「見ていない」

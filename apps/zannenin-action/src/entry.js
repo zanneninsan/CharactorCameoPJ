@@ -25,7 +25,8 @@ import { idleFrame, playerScale } from './player.js';
 const QUIET = 0.5;       // 飛ばす操作を受けるまでに、何も押さずにいる秒数
 const STAND = 1.0;       // ムービーの前に、立っている秒数
 const LOAD_MAX = 4;      // 読み込みを待つ秒数（立っている間も含む）
-const SCENE_LOAD_MAX = 1.5; // 同（キャラを選んだとき。短く）
+const SCENE_LOAD_MAX = 1.5, SCENE_TRY = 1; // 同（キャラを選んだとき。短く）
+const TRY = 2.5;         // 流し始めるまで中身を読まない端末がある（iPhone など）。長さが分かっていれば、この秒数で流してみる
 const STALL = 3;         // 流れはじめてから、止まったままをあきらめる秒数
 const FADE_IN = 0.3, FADE_OUT = 0.4;
 const VW = H * 0.75, VX = (W - VW) / 2; // ムービー（縦3:4）を、切らずに画面の高さいっぱいで置く所
@@ -63,11 +64,11 @@ export function warmEntryFor(p) {
 }
 
 // state：'load' → 'ready' →（start）→ 'play' → 'end'。だめなら 'fail'
-function createMovie(app, file, vol) {
+function createMovie(app, file, vol, tryAt = TRY) {
   if (!REAL) return { state: 'fail', start() {}, update() {}, pause() {}, stop() {}, el: null }; // ブラウザの外（検査）
   let v;
   if (warm && warm.file === file && !warm.el.error) { v = warm.el; warm = null; } else v = newVideo(file).el;
-  let line = null, still = 0, last = -1, paused = false, dead = false, ducked = false;
+  let line = null, still = 0, last = -1, paused = false, dead = false, ducked = false, wait = 0;
   const unduck = () => { if (ducked) app.audio.duck(0.05, 1); ducked = false; }; // 止めた BGM を戻す（終わり方によらず、必ず1回）
   const o = {
     state: v.readyState >= 3 ? 'ready' : 'load', el: v,
@@ -92,7 +93,7 @@ function createMovie(app, file, vol) {
     },
     update(dt) {
       if (dead) return;
-      if (this.state === 'load' && v.readyState >= 3) this.state = 'ready';
+      if (this.state === 'load' && (v.readyState >= 3 || ((wait += dt) > tryAt && v.readyState >= 1))) this.state = 'ready';
       if (this.state !== 'play') return;
       this.volume();
       if (v.ended) { this.state = 'end'; return; }
@@ -233,7 +234,7 @@ export function createEntryScene(app) {
   return {
     enter(p) {
       t = quiet = 0; playing = false; onExit = p.onExit;
-      movie = createMovie(app, p.char.entry.short, p.char.entry.vol || 1);
+      movie = createMovie(app, p.char.entry.short, p.char.entry.vol || 1, SCENE_TRY);
     },
     exit() { if (movie) movie.stop(); movie = null; },
     touchHide: () => 'cine',
