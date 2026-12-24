@@ -88,7 +88,8 @@ const WAIT_MAX = 6;                  // 絵の読み込みを待つ上限
 const FLIP = 0.17;                   // まとめて引いたとき、札をめくる間隔
 
 export function createGachaScene(app) {
-  let p, list, top, phase, t, quiet, bgmOn, total, step, flips, clock, sparks, vid = null, hot = 0;
+  let p, list, top, phase, t, quiet, bgmOn, total, step, flips, clock, sparks, vid = null, hot = 0, cue = 0;
+  let lit = 0, litMax = 0; // 開いた瞬間の光（1 → 0）と、そのはじめの濃さ
   loadGachaVideos();
   const multi = () => list.length > 1;
   const setPhase = (n) => { phase = n; t = 0; };
@@ -101,6 +102,8 @@ export function createGachaScene(app) {
   }
   function show() {
     const se = !vid || vid.ent.se;
+    // 動画は、画面いっぱいの光で終わる。同じ濃さの光から始めて、景品の絵が、その光の中から出てくるようにする
+    litMax = vid && vid.state === 'done' ? 1 : 0.8; lit = p.fast ? 0 : 1;
     if (vid) vid.end();
     setPhase('show'); flips = 0;
     if (!multi()) { if (se) app.audio.sfx(top >= 2 ? 'gacha_big' : 'gacha_get'); burst([10, 24, 60, 110][top], W / 2, 320, [260, 380, 560, 700][top]); }
@@ -114,7 +117,7 @@ export function createGachaScene(app) {
       quiet = 0; clock = 0; bgmOn = !p.clear; step = 0; flips = 0; sparks = [];
       const ent = !p.fast && list.length ? pickGachaVideo(top, multi()) : null;
       if (vid) vid.stop();
-      vid = ent ? createGachaVideo(app, ent) : null; hot = 0;
+      vid = ent ? createGachaVideo(app, ent) : null; hot = 0; cue = 0; lit = 0;
       if (!p.fast && !vid) assets.loadLazy(...MACHINE);
       for (const x of list) { const ty = typeOf(x.prize); ty.loadThumb(x.prize); if (!multi()) ty.load(x.prize); } // 小さい絵は、結果の画面の札でも使う
       setPhase('wait');
@@ -131,6 +134,7 @@ export function createGachaScene(app) {
       if (!bgmOn && clock > 0.8 && (!vid || phase === 'show')) { bgmOn = true; app.audio.bgm(app.audio.hasBgm && app.audio.hasBgm('result') ? 'result' : 'title'); }
       for (const s of sparks) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 420 * dt; s.vx *= 0.985; }
       sparks = sparks.filter((s) => s.t < s.life);
+      if (phase === 'show' && lit > 0) lit = Math.max(0, lit - dt / 0.5);
       if (phase === 'wait') {
         // 動画が読めない・なかなか届かないときは、機械の絵の演出にする
         if (vid && !go && (vid.state === 'fail' || t > WAIT_MAX)) { vid.stop(); vid = null; assets.loadLazy(...MACHINE); t = Math.min(t, WAIT_MAX - 1.5); }
@@ -138,6 +142,9 @@ export function createGachaScene(app) {
           if (p.fast || go) show(); else if (vid) { setPhase('video'); vid.start(); } else { setPhase('turn'); app.audio.duck(TURN_T[top] + 0.6, 0.35); }
         }
       } else if (phase === 'video') {
+        // 動画の動きに合わせた効果音（videos.json の cues）。端末が重くて何コマか飛んでも、過ぎた分は鳴らさずに進める
+        const at = vid.el.currentTime, cues = vid.ent.cues;
+        for (; !go && cue < cues.length && at >= cues[cue][0]; cue += 1) if (at < cues[cue][0] + 0.25) app.audio.sfx(cues[cue][1]);
         if (go || vid.state !== 'play') show(); // 景品を出す時刻・終わり・途中で読めなくなった、のどれでも、出た物へ進む
         else if (vid.ent.hot && !hot && vid.el.currentTime >= vid.ent.hot[0]) { hot = 1; app.audio.sfx('gacha_hot', { vol: 0.72 }); }
       } else if (phase === 'turn') {
@@ -176,7 +183,7 @@ export function createGachaScene(app) {
       }
       g.restore();
       // 開いた瞬間の光は、1回だけ（画面全体の点滅はさせない）
-      if (phase === 'show' && !p.fast && t < 0.5 && !(multi() && flips)) { g.save(); g.globalAlpha = 0.8 * (1 - t / 0.5) ** 2; g.fillStyle = '#fff7dc'; g.fillRect(0, 0, W, H); g.restore(); }
+      if (phase === 'show' && lit > 0) { g.save(); g.globalAlpha = litMax * lit ** 2; g.fillStyle = '#fff7dc'; g.fillRect(0, 0, W, H); g.restore(); }
       hint(g);
     },
   };

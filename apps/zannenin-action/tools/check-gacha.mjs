@@ -111,6 +111,7 @@ RARITY.forEach((q, r) => {
   const { pickGachaVideo } = await import('../src/gacha-video.js');
   let m = null;
   try { m = JSON.parse(fs.readFileSync(path.join(root, 'assets/gacha/videos.json'), 'utf8')); } catch { bad.push('assets/gacha/videos.json が無いか、読めない（動画が無いときは {} と書く）'); }
+  const sfxSrc = fs.readFileSync(path.join(root, 'src/audio.js'), 'utf8');
   const KEYS = [...RARITY.map((q, r) => `r${r + 1}`), 'many', 'all'];
   for (const [k, v] of Object.entries(m || {})) {
     ok(KEYS.includes(k), `videos.json: 知らない鍵「${k}」（使えるのは ${KEYS.join('・')}）`);
@@ -120,6 +121,10 @@ RARITY.forEach((q, r) => {
     ok(!e.file.startsWith('_'), `videos.json の ${k}: 「_」で始まるファイルは公開されない: ${e.file}`);
     if (v && typeof v === 'object') for (const [q, type] of [['at', 'number'], ['volume', 'number'], ['se', 'boolean']]) ok(v[q] === undefined || typeof v[q] === type, `videos.json の ${k}: ${q} の値の形が違う`);
     if (v && v.hot !== undefined) ok(e.hot && (!e.at || e.hot[1] <= e.at), `videos.json の ${k}: hot は [出す秒, 消す秒]（消すのは at まで）`);
+    if (v && v.cues !== undefined) {
+      ok(Array.isArray(v.cues) && e.cues.length === v.cues.length, `videos.json の ${k}: cues は [[秒, 効果音の名前], …]`);
+      for (const [at, name] of e.cues) { ok(new RegExp(`^  ${name}\\(k`, 'm').test(sfxSrc), `videos.json の ${k}: 知らない効果音「${name}」（src/audio.js）`); ok(!e.at || at < e.at, `videos.json の ${k}: 効果音「${name}」が、景品の出る時刻より後`); }
+    }
   }
   const t = { r4: { file: 'd.mp4', at: 2.5, volume: 3, se: false }, many: 'm.mp4', all: 'a.mp4' };
   const d = pickGachaVideo(3, false, t);
