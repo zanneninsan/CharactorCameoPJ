@@ -145,6 +145,7 @@ const BACKUP_KEY = 'zanact.save.backup'; // 読み込む前の記録の控え（
 const toB64 = (text) => { let b = ''; for (const c of new TextEncoder().encode(text)) b += String.fromCharCode(c); return btoa(b); };
 const fromB64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
 
+export const LV_MAX = 50; // レベルの上限（経験値で上がるのは、ここまで）
 let current = fresh();
 export const save = {
   get data() { return current; },
@@ -159,7 +160,10 @@ export const save = {
     } catch { this.data = fresh(); }
     return this.data;
   },
+  // hold：保存を止める（デバッグの「記録しない回」の間だけ。src/debug.js）
+  hold: false,
   store() {
+    if (this.hold) return;
     try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* 保存できない環境では何もしない */ }
   },
   // 記録を、引っこし用の文字にする。
@@ -210,7 +214,7 @@ export const save = {
   addExp(n) {
     this.data.exp += n;
     let ups = 0;
-    while (this.data.exp >= this.expNext() && this.data.lv < 50) { this.data.exp -= this.expNext(); this.data.lv += 1; ups += 1; }
+    while (this.data.exp >= this.expNext() && this.data.lv < LV_MAX) { this.data.exp -= this.expNext(); this.data.lv += 1; ups += 1; }
     return ups;
   },
 };

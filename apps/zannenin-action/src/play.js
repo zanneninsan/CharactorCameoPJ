@@ -27,6 +27,8 @@ import { createTutorial } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { createDopa, dopaOpt, dopaRows, DOPA_MENU } from './dopa.js'; // ドパモード（演出を大きく盛る設定）。w.dopa はノーマルでは null で、呼び出し口（w.dopa?.…）は何もしない
 import { turnLine } from './prologue-lines.js';
+import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
+import { openDebug, DEBUG_MENU } from './debug-menu.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
 const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
@@ -444,12 +446,14 @@ export function createPlayScene(app) {
     say(w.player.char, 'start');
     // チュートリアルの進行役。操作の形を切り替えたら、マウスの効き・カーソルもすぐ合わせる。
     if (w.tut) w.tutorial = createTutorial(w, app, { first: !!p.first, onScheme: () => syncMouse(), onClear: () => tutorialFlag.mark('clear') });
+    debug.begin(w, p.debug);
     return w;
   }
 
   // ---- 1ステップの更新 ----
   function step(dt, input) {
     const w = world, p = w.player, fx = w.fx, level = w.level;
+    debug.step(w);
     // チュートリアルでは、ふだんのコメントは流さず、チュートリアルが自分の文言を流す（tutorial-lines.js の CHAT）
     w.danmaku.update(dt, w.tut ? null : (!p.dead && p.hp / p.maxHp < 0.3 ? 'low' : 'idle'));
     w.dopa?.tick(dt);
@@ -878,7 +882,7 @@ export function createPlayScene(app) {
       name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: 1, dmg: Math.round(w.dmgTaken),
       par: 0, bosses: [], diff: w.diff.id, wave: w.survival.wave, char: w.player.char.id,
     };
-    const rec = recordSurvival(stats);
+    const rec = recordSurvival(stats, !w.dbg);
     app.go('result', { stats, rec, from: 'survival', onExit: params.onExit, retry: () => app.go('play', params) });
   }
 
@@ -916,7 +920,7 @@ export function createPlayScene(app) {
       seed: params.seed, char: w.player.char.id,
     };
     // ランク・最高記録・称号（ものがたりの話だけ記録に残す。自作ステージなどは、その場のランクだけ出す）
-    const rec = recordClear(params.stageId || null, stats);
+    const rec = recordClear((!w.dbg && params.stageId) || null, stats);
     // 対バン：記録を確定してから、結果画面の前に、勝ったあとの掛け合いをはさむ（update が、終わったら結果画面へ移す）
     const result = { stats, rec, from: params.from, stageId: params.stageId, onExit: params.onExit, retry: () => app.go('play', params) };
     if (w.live) {
@@ -1010,7 +1014,7 @@ export function createPlayScene(app) {
     p.draw(g);
     drawPlayerOver(g, w);
     w.dopa?.drawMid(g);
-    if (SHOW_BOXES || window.__boxes) drawBoxes(g, w);
+    if (SHOW_BOXES || window.__boxes || debug.boxes) drawBoxes(g, w);
     // 弾
     for (const s of w.shots) {
       g.save(); g.translate(s.x, s.y);
@@ -1659,6 +1663,7 @@ export function createPlayScene(app) {
         const rows = [...volumeItems(app, () => say(currentChar(assets), 'select')), { label: 'もどる', onPick: back }];
         pauseMenu = createMenu(app, rows, { x: W / 2 - 200, y: 214, w: 400, onCancel: back });
       } },
+      ...(debug.shown ? [{ label: 'デバッグ', sub: debug.on ? `${debug.marks().length}つ` : '', onPick: () => buildDebug() }] : []),
       { label: '最初からやり直す', onPick: () => app.go('play', params) },
       // チュートリアル：はじめての回は「スキップ」（済みの目印を立てて先へ）、もう一度遊んでいる回は「やめる」
       tut ? { label: params.first ? 'スキップして はじめる' : 'やめる', onPick: () => leaveTutorial(params.first ? 'skip' : 'quit') }
@@ -1666,6 +1671,12 @@ export function createPlayScene(app) {
     ];
     pauseMenu = createMenu(app, items, { x: W / 2 - 200, y: items.length > 4 ? 214 : 240, w: 400, ...(items.length > 6 ? { lineH: Math.floor(350 / items.length) } : {}), onCancel: () => setPaused(false) });
     if (at) pauseMenu.index = Math.max(0, items.findIndex((i) => i.label === at));
+  }
+  function buildDebug() {
+    openDebug({
+      app, world, close: () => buildPause('デバッグ'), resume: () => setPaused(false), clear,
+      show: (rows, onCancel, at) => { pauseMenu = createMenu(app, rows, { x: W / 2 - DEBUG_MENU.w / 2, y: 226, ...DEBUG_MENU, maxRows: 7, onCancel }); pauseMenu.index = at; },
+    });
   }
   // 演出の切り替えを、いま遊んでいる画面へ反映する
   function syncDopa() { world.dopa?.destroy(); world.dopa = dopaOpt.on ? createDopa(world, app) : null; }
@@ -1692,7 +1703,7 @@ export function createPlayScene(app) {
       app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
-    exit() { world?.live?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
+    exit() { debug.end(); world?.live?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
     update(dt) {
       const input = app.input;
       if (!world) return;

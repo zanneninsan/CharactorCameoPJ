@@ -235,6 +235,8 @@ export const input = {
   // パッドの割り当ての画面用：次に押されたボタンの番号を cb(番号) へ渡す。null で取りやめ。
   // 待っている間と、そのボタンを離すまでは、パッドのボタンを動作にしない（割り当てに使った押下で、メニューが動かないように）。
   capturePad(cb) { this._padCapture = cb || null; },
+  // このキーは、ポーズか（デバッグのコマ送りが使う）
+  isPauseKey(code) { return code === 'Escape' || !!codeMap().get(code)?.includes('pause'); },
   // 直前にマウスで出した動作か（押してから少しの間だけ真。攻撃の先行入力や「止め」の持ち越しをまたいで分かるように）
   byMouse(a) { return this._mouseOn && this.mouseT[a] <= 14; },
   // 移動スティック。指の向きを 8 方向（左右・上下・ななめ）に読み替えて left/right/up/down にする。

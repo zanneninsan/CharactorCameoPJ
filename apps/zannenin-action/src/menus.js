@@ -23,6 +23,8 @@ import { tutorialParams } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { dopaOpt, dopaRows, DOPA_MENU } from './dopa.js';
 import { askText } from './dialog.js';
+import { debug, secretStep } from './debug.js';
+import { openDebug, DEBUG_MENU } from './debug-menu.js';
 import { startStory } from './prologue.js';
 import { resultPlan, QUIET as RESULT_QUIET } from './result-show.js';
 
@@ -52,7 +54,7 @@ export function heading(g, text, sub) {
 }
 
 export function createTitleScene(app) {
-  let menu = null, t = 0, comp = null, goal = String(), live = false;   // live：この場面が出ている間だけ true（待っている入力の窓を、出たあとに開かないため）
+  let menu = null, t = 0, comp = null, goal = String(), live = false, settings = null;   // live：この場面が出ている間だけ true（待っている入力の窓を、出たあとに開かないため）
   const diffLabel = () => `難しさ：${save.diff().name}`;
   // 題名のメニューの置き場所。行の高さは、行の数に合わせる（下の端まで使える。2026-12-25 に、下の操作の案内をやめた）
   const MENU = { x: 90, y: 318, w: 430 };
@@ -92,8 +94,18 @@ export function createTitleScene(app) {
       { label: '記録の引っこし', sub: '書き出す・読み込む', onPick: () => buildPort() },
       // 更新履歴（src/historyscene.js。中身は src/version.js の HISTORY）
       { label: '更新履歴', sub: `いまの版 ${VERSION}`, onPick: () => app.go('history') },
+      ...(debug.shown ? [{ label: 'デバッグ', sub: debug.on ? `${debug.marks().length}つ` : '確認用', onPick: () => buildDebug() }] : []),
       { label: 'もどる', onPick: back },
     ], back);
+    settings = menu; // デバッグの隠し操作は、この段の間だけ見る
+  }
+  // デバッグ（ふだんは出ない。src/debug-menu.js）
+  function buildDebug() {
+    openDebug({
+      app, close: () => { buildSettings(); at('デバッグ'); }, refresh: () => { comp = completion(); goal = nextGoal(); },
+      show: (rows, onCancel, cur) => { open(rows, onCancel, { ...DEBUG_MENU, y: 336, maxRows: 8 }); menu.index = cur; },
+      showing: (rows) => live && menu.items === rows,
+    });
   }
   // ドパの内わけ：19行あるので、8行ずつ送って見せる（上下の ▲▼、カーソル）
   function buildDopa() {
@@ -197,7 +209,7 @@ export function createTitleScene(app) {
       comp = completion(); goal = nextGoal(); app.audio.bgm('title');
     },
     exit() { live = false; },
-    update(dt) { t += dt; menu.update(app.input); },
+    update(dt) { t += dt; if (menu === settings && secretStep(app)) { buildSettings(); at('デバッグ'); } menu.update(app.input); },
     draw(g) {
       g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
       // 後ろの絵は、いま選んでいるキャラのもの（assets/ui/<key>title-kv.jpg。characters.js の stills に 'title-kv' を書いたキャラだけ。無ければ残念院さんの絵）

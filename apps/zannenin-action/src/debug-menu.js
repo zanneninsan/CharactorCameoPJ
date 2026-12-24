@@ -1,0 +1,247 @@
+// デバッグのメニュー（題名の「設定」と、ポーズの両方で、同じ物を使う）。効き目の中身は debug.js。README の「デバッグ」。
+//   openDebug(host)：いちばん上の段を開く。
+//   host：{ app, show(rows, onCancel, at), close(), world, resume(), clear(), refresh() }
+//     show    … 行を並べて出す（at：カーソルを置く行の番号）
+//     close   … デバッグを閉じて、元のメニューへ戻る
+//     world   … ポーズから開いたとき、遊んでいる舞台（題名からなら無い）
+//     resume  … ポーズを解く　　clear … クリアの演出を始める（どちらもポーズのときだけ）
+//     refresh … 記録が変わった（題名の達成率などを数え直す）
+import { debug, DEBUG_ITEMS, warpTo, bossSpot, goalSpot, spotBefore } from './debug.js';
+import { save, SKILLS, LV_MAX } from './save.js';
+import { assets } from './assets.js';
+import { TILE, normalizeLevel } from './level.js';
+import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
+import { charById, colorOf } from './characters.js';
+import { MEDALS, DEX, dexCount, sealCount, SEAL_TOTAL, medalCount } from './records.js';
+import { FEATS, featCount } from './feats.js';
+import { GAUGE_MAX } from './player.js';
+import { nextDiff } from './quickmenu.js';
+import { tutorialFlag } from './tutorial-flag.js';
+
+// メニューの置き方（幅が要るので、ふつうの設定より広い）。y と maxRows は呼ぶ側で決める
+export const DEBUG_MENU = { w: 640, lineH: 44 };
+
+// ---- 行き先（tools/test-helper.js の startS・startSpecial も、これを使う） ----
+export const storyParams = (id, onExit) => ({ level: stageLevel(id), from: 'story', stageId: id, onExit });
+// スペシャルステージの相手の絵は、入る前に読んでおく（guest：絵の接頭辞）
+export const SPECIAL = {
+  1: { name: '対バン！エリセ・ヴーガ', guest: 'erise/', params: (onExit) => ({ level: specialLevel(), from: 'challenge', stageId: 'special1', par: SPECIAL_PAR, onExit }) },
+  2: { name: '対戦！夜桜はなび', guest: 'hanabi/', params: (onExit) => ({ level: special2Level(), from: 'challenge', stageId: 'special2', par: SPECIAL2_PAR, ambient: 'none', onExit }) },
+};
+
+// ---- 書きかえ（どれも save.data を書きかえるだけ。保存は debug.write がする） ----
+// いま選んでいるキャラに、技と強化をぜんぶ授ける
+export function learnAll() { for (const s of SKILLS) save.learn(s.id, s.max); }
+// 技の数を決める。全キャラ共通の技（二段跳び）を外すときは、全キャラから外す（1人でも持っていると、全員が使えるため）
+function setSkill(sk, n) {
+  if (n > 0) { save.learn(sk.id, n); return; }
+  delete save.data.skills[sk.id];
+  if (sk.shared) for (const g of Object.values(save.data.grow)) delete g.skills[sk.id];
+}
+let keepExp = false; // レベルを変えたとき、経験値をそのままにするか（false：0 へ戻す）
+function setLevel(n) {
+  const d = save.data;
+  d.lv = Math.max(1, Math.min(LV_MAX, Math.round(n)));
+  d.exp = keepExp ? Math.min(d.exp, save.expNext() - 1) : 0;
+}
+const each = (list, v) => Object.fromEntries(list.map((x) => [x.id, v]));
+// 「そろえる／消す」を行き来する物。have・all：いまの数と全部の数
+const SETS = [
+  { name: '話のクリア', have: () => STAGES.filter((s) => save.data.cleared[s.id]).length, all: () => STAGES.length,
+    fill: () => { Object.assign(save.data.cleared, each(STAGES, true)); },
+    drop: () => { for (const s of STAGES) { delete save.data.cleared[s.id]; delete save.data.best[s.id]; } } },
+  { name: '金の印', have: () => sealCount(), all: () => SEAL_TOTAL, fill: () => { Object.assign(save.data.seals, each(STAGES, 7)); }, drop: () => { save.data.seals = {}; } },
+  { name: '図鑑', have: () => dexCount(), all: () => DEX.length, fill: () => { for (const e of DEX) save.data.dex[e.id] = save.data.dex[e.id] || 1; }, drop: () => { save.data.dex = {}; } },
+  { name: '称号', have: () => medalCount(), all: () => MEDALS.length, fill: () => { Object.assign(save.data.medals, each(MEDALS, true)); }, drop: () => { save.data.medals = {}; } },
+  { name: 'このキャラの実績（色ちがい）', have: () => featCount(me().id), all: () => FEATS.length,
+    fill: () => { save.data.feats[me().id] = { st: each(STAGES, true), kills: 300, combo: 30, boss: 1, s: true, nd: true, hard: true, sp: true }; },
+    drop: () => { delete save.data.feats[me().id]; delete save.data.colors[me().id]; } },
+];
+const me = () => charById(save.data.char);
+
+let from = 'start'; // 行き先で、どこから始めるか
+const FROM = { start: 'はじめから', boss: 'ボスの手前', goal: 'ゴールの手前' };
+
+export function openDebug(host) {
+  const { app } = host, w = host.world;
+  const back = (page, at) => ({ label: 'もどる', onPick: () => page(at) });
+  // 段を出す。cur：カーソルを置く行の番号
+  const show = (rows, up, cur = 0) => host.show(rows, up, Math.max(0, Math.min(rows.length - 1, cur)));
+  // 記録を書きかえ、舞台・題名の表示を合わせて、同じ段を出し直す
+  const write = (fn, page, cur) => {
+    debug.write(fn);
+    if (w) { w.atk = save.atk(); const p = w.player, k = p.hp / p.maxHp; p.maxHp = save.maxHp(); if (!p.dead) p.hp = Math.max(1, Math.round(p.maxHp * k)); }
+    host.refresh?.();
+    page(cur);
+  };
+  // はい／いいえ（「やめる」が先頭）
+  const ask = (text, yes, fn, page, cur) => show([
+    { label: text, disabled: true },
+    { label: 'やめる', onPick: () => page(cur) },
+    { label: yes, onPick: fn },
+  ], () => page(cur), 1);
+
+  const summary = (group) => DEBUG_ITEMS.filter((it) => it.group === group && debug.get(it.id) !== it.opts[0][0]).map((it) => it.mark(debug.get(it.id)).replace(/（.*）/, '')).join('・') || '切';
+
+  function root(cur = 0) {
+    const rows = [
+      { label: 'もどる', onPick: () => host.close() },
+      ...(w && !w.tut ? [{ label: 'いまの話', sub: 'クリア・ゲームオーバー・飛ぶ', onPick: () => now() }] : []),
+      { label: '強さ', sub: summary('power'), onPick: () => items('power') },
+      { label: 'レベルと技', sub: `${me().name}　レベル ${save.data.lv}`, onPick: () => growth() },
+      { label: '記録と解放', sub: `金貨 ${save.data.coins}`, onPick: () => records() },
+      { label: '行き先', sub: '話・ボス・スペシャル・画面', onPick: () => goto() },
+      { label: '画面の確認', sub: summary('view'), onPick: () => items('view') },
+      ...(!w ? [{ label: '記録の控え', sub: debug.backup() ? `${stamp()} の控えあり` : 'まだ無い', onPick: () => backup() }] : []),
+      { label: '効いている項目を ぜんぶ切る', sub: `${debug.marks().length}つ`, onPick: () => { debug.allOff(); root(i('効いて')); } },
+      { label: 'デバッグの行を隠す', sub: '項目もぜんぶ切る', onPick: () => { debug.show(false); host.close(); } },
+    ];
+    const i = (head) => rows.findIndex((r) => r.label.startsWith(head));
+    show(rows, () => host.close(), typeof cur === 'string' ? i(cur) : cur);
+  }
+  const up = (label) => () => root(label);
+
+  // 強さ・画面の確認：項目の一覧（DEBUG_ITEMS）を、そのまま並べる
+  function items(group) {
+    const name = group === 'power' ? '強さ' : '画面の確認';
+    show([
+      back(root, name),
+      ...DEBUG_ITEMS.filter((it) => it.group === group).map((it) => ({ label: debug.label(it.id), sub: it.note, onPick: (r) => { debug.next(it.id); r.label = debug.label(it.id); } })),
+    ], up(name));
+  }
+
+  function growth(cur = 0) {
+    const set = (n) => (r) => { void r; write(() => setLevel(typeof n === 'function' ? n(save.data.lv) : n), growth, at()); };
+    let rows = [];
+    const at = () => pos;
+    let pos = cur;
+    const row = (label, sub, onPick) => { const n = rows.length; rows.push({ label, sub, onPick: (r) => { pos = n; onPick(r); } }); };
+    rows.push(back(root, 'レベルと技'));
+    row('レベルを 1 へ戻す', `いま ${save.data.lv}`, set(1));
+    row('レベル ＋1', `いま ${save.data.lv}`, set((v) => v + 1));
+    row('レベル −1', `いま ${save.data.lv}`, set((v) => v - 1));
+    row('レベルを えらぶ', '5 きざみ', () => levels());
+    row(`レベルを 最大（${LV_MAX}）へ`, `いま ${save.data.lv}`, set(LV_MAX));
+    row(`レベルを変えたら経験値は：${keepExp ? 'そのまま' : '0へ'}`, '', () => { keepExp = !keepExp; growth(pos); });
+    row('経験値を つぎのレベルの直前に', `いま ${save.data.exp} / ${save.expNext()}`, () => write(() => { save.data.exp = save.expNext() - 1; }, growth, pos));
+    const got = SKILLS.filter((s) => save.skill(s.id) >= s.max).length;
+    row('技と強化を ぜんぶ授ける', `${got} / ${SKILLS.length}`, () => write(learnAll, growth, pos));
+    row('技と強化を ぜんぶ外す', '二段跳びは全キャラから', () => write(() => { for (const s of SKILLS) setSkill(s, 0); }, growth, pos));
+    row('技と強化を 1つずつ', '', () => skills());
+    show(rows, up('レベルと技'), cur);
+  }
+  function levels() {
+    const list = []; for (let n = 5; n <= LV_MAX; n += 5) list.push(n);
+    show([back(growth, 4), ...list.map((n) => ({ label: `レベル ${n}`, onPick: () => write(() => setLevel(n), growth, 4) }))], () => growth(4));
+  }
+  function skills(cur = 0) {
+    show([back(growth, 10), ...SKILLS.map((s, n) => ({
+      label: `${s.name}：${s.max > 1 ? `${save.skill(s.id)} / ${s.max}` : (save.skill(s.id) ? 'あり' : 'なし')}`, sub: s.shared ? '全キャラ共通' : '',
+      onPick: () => write(() => setSkill(s, (save.skill(s.id) + 1) % (s.max + 1)), skills, n + 1),
+    }))], () => growth(10), cur);
+  }
+
+  function records(cur = 0) {
+    const coin = (n) => (() => { save.data.coins = n == null ? 0 : save.data.coins + n; });
+    const rows = [
+      back(root, '記録と解放'),
+      { label: '金貨 ＋100', sub: `いま ${save.data.coins}`, onPick: () => write(coin(100), records, 1) },
+      { label: '金貨 ＋1000', sub: `いま ${save.data.coins}`, onPick: () => write(coin(1000), records, 2) },
+      { label: '金貨を 0 に', sub: `いま ${save.data.coins}`, onPick: () => write(coin(null), records, 3) },
+    ];
+    for (const s of SETS) {
+      const n = rows.length, have = s.have(), all = s.all();
+      rows.push({ label: `${s.name}：${have >= all ? '消す' : 'そろえる'}`, sub: `${have} / ${all}`, onPick: () => write(have >= all ? s.drop : s.fill, records, n) });
+    }
+    const n = rows.length;
+    rows.push(
+      { label: `操作のおけいこ：${tutorialFlag.done ? 'まだに戻す' : '済みにする'}`, sub: tutorialFlag.done ? 'いま 済み' : 'いま まだ', onPick: () => { if (tutorialFlag.done) tutorialFlag.clear(); else tutorialFlag.mark('skip'); records(n); } },
+      { label: `はじまりの話：${save.data.prologue[me().id] ? 'まだに戻す' : '見たことにする'}`, sub: save.data.prologue[me().id] ? 'いま 見た' : 'いま まだ', onPick: () => write(() => { if (save.data.prologue[me().id]) delete save.data.prologue[me().id]; else save.data.prologue[me().id] = true; }, records, n + 1) },
+    );
+    // 更新のお知らせ：公開用に組んだ物でだけ動く。押すと、本当の版を確かめに行く（同じ版なら、お知らせは消える）
+    const Z = typeof window !== 'undefined' ? window.__za : null;
+    if (!w && Z && Z.build) rows.push({ label: '更新のお知らせを 出してみる', sub: '題名の画面', onPick: () => { Z.latest = { build: '0000000', v: '9.9.9' }; app.update.sync(); records(n + 2); } });
+    show(rows, up('記録と解放'), cur);
+  }
+
+  // 行き先。ここから始めた回は、記録しない（params.debug）
+  function goto(cur = 0) {
+    const home = () => app.go('title', { open: 'settings', at: 'デバッグ' });
+    const play = (params, level = params.level) => {
+      let startAt = null;
+      if (from !== 'start') { const lv = normalizeLevel(level); startAt = (from === 'boss' && bossSpot(lv)) || (from === 'goal' && goalSpot(lv)) || null; }
+      app.go('play', { ...params, debug: true, ...(startAt ? { startAt } : {}) });
+    };
+    const special = (k) => (r) => {
+      const s = SPECIAL[k];
+      if (assets.charReady(s.guest)) { play(s.params(home)); return; }
+      r.sub = '相手の絵を読み込んでいる…';
+      const name = app.sceneName, scene = app.scene;
+      assets.loadChar(s.guest).then((ok) => { if (app.sceneName === name && app.scene === scene) r.sub = ok ? '読めた。もう一度えらぶ' : '読み込めなかった'; });
+    };
+    const d = new Date();
+    show([
+      back(root, '行き先'),
+      { label: `難しさ：${save.diff().name}`, onPick: (r) => { debug.write(nextDiff, true); r.label = `難しさ：${save.diff().name}`; } },
+      { label: `始める所：${FROM[from]}`, sub: '無い話は、はじめから', onPick: (r) => { const k = Object.keys(FROM); from = k[(k.indexOf(from) + 1) % k.length]; r.label = `始める所：${FROM[from]}`; } },
+      ...STAGES.map((s) => { const lv = stageLevel(s.id); return { label: lv.name, sub: lv.ents.some((e) => e.t.startsWith('boss')) ? 'ボス' : '', onPick: () => play(storyParams(s.id, home), lv) }; }),
+      { label: 'ボス連戦', onPick: () => play({ level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: home }) },
+      { label: '生き残り戦', onPick: () => play({ level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: home }) },
+      { label: '日替わりの道', onPick: () => play({ level: dailyLevel(d), from: 'challenge', stageId: 'daily', seed: dailySeed(d), onExit: home }) },
+      { label: `スペシャル　${SPECIAL[1].name}`, onPick: special(1) },
+      { label: `スペシャル　${SPECIAL[2].name}`, onPick: special(2) },
+      { label: '修行場', onPick: () => play({ level: trainingLevel(), from: 'training', onExit: home }) },
+      { label: 'はじまりの話', sub: '画面', onPick: () => app.go('prologue', { onExit: home }) },
+      { label: 'エンディング', sub: '画面', onPick: () => app.go('ending', { back: 'title' }) },
+    ], up('行き先'), cur);
+  }
+
+  // いまの話（ポーズから）。どれも、押した回は記録しない
+  function now() {
+    const p = w.player, act = (fn) => () => { debug.taint(w); host.resume(); fn(); };
+    const jump = (s) => (s ? act(() => { warpTo(w, s.x, s.y + 1); w.lastSafe = { x: p.x, y: p.y }; }) : null);
+    const boss = w.bosses.find((b) => !b.dead), cp = w.props.filter((q) => q.t === 'checkpoint' && q.x > p.x + TILE).sort((a, b) => a.x - b.x)[0];
+    const live = !p.dead && !w.cleared && !w.over;
+    // 対バンは、曲の変わり目（体力の半分・4分の1）を飛びこえない
+    const low = (k) => act(() => { for (const b of w.bosses) if (!b.dead) b.hp = Math.min(b.hp, Math.max(1, Math.round(b.maxHp * (w.live && w.live.phase < 3 ? Math.max(k, w.live.phase < 2 ? 0.5 : 0.25) : k)))); });
+    const row = (label, onPick, sub) => ({ label, sub, disabled: !live || !onPick, onPick });
+    const bossJump = boss && jump(spotBefore(w.level, { x: Math.floor(boss.x / TILE), y: Math.round(boss.y / TILE) - 1 }, 12, 3));
+    show([
+      back(root, 'いまの話'),
+      ...(w.training || w.survival ? [] : [row('クリアにする', act(() => host.clear()), '結果の画面へ')]),
+      ...(w.training ? [] : [row('ゲームオーバーにする', act(() => { w.dbg.kill = true; }), w.survival ? '結果の画面へ' : '')]),
+      row('ボスの手前へ飛ぶ', bossJump),
+      row('ボスの体力を 残り1割に', boss && low(0.1)),
+      row('ボスの体力を 残り1に', boss && low(0)),
+      row('つぎの中間地点へ飛ぶ', cp && act(() => { p.x = cp.x; p.y = cp.y; p.vx = p.vy = 0; })),
+      row('ゴールの手前へ飛ぶ', jump(goalSpot(w.level))),
+      row('体力を 満タンに', act(() => { p.hp = p.maxHp; })),
+      row('体力を 残り1割に', act(() => { p.hp = Math.max(1, Math.round(p.maxHp * 0.1)); }), 'あぶない時の表示'),
+      row('ゲージを 満タンに', act(() => { p.gauge = GAUGE_MAX; })),
+    ], up('いまの話'));
+  }
+
+  const stamp = () => { const b = debug.backup(), d = new Date(b && b.at); return Number.isFinite(d.getTime()) ? `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : ''; };
+  function backup(cur = 0) {
+    const have = !!debug.backup();
+    // 戻したキャラ（色ちがい）の絵がまだ無いときは、読み終わるまで待つ（絵が無いまま始めると、残念院さんになるため）
+    const restore = () => {
+      if (!debug.restore()) { app.audio.sfx('ui_cancel'); backup(); return; }
+      host.refresh?.();
+      const c = me(), col = colorOf(c);
+      if (assets.charReady(c.key) && (!col || assets.charReady(col.key))) { root(); return; }
+      const rows = [{ label: 'キャラクターの絵を読み込んでいる…', disabled: true }];
+      host.show(rows, undefined, 0);
+      Promise.all([assets.loadChar(c.key), col ? assets.loadSkin(col.key, c.key) : true]).then(() => { if (host.showing(rows)) root(); });
+    };
+    show([
+      back(root, '記録の控え'),
+      { label: 'デバッグ前へ戻す', sub: have ? `${stamp()} の記録へ` : '控えが無い', disabled: !have, onPick: () => ask(`${stamp()} の記録へ戻す（いまの記録は消える）`, '戻す', restore, backup, 1) },
+      { label: 'いまの記録を 控える', sub: have ? '控えを置きかえる' : '', onPick: () => {
+        const go = () => { debug.saveBackup(); backup(2); };
+        if (have) ask('控えを、いまの記録に置きかえる', '置きかえる', go, backup, 2); else go();
+      } },
+    ], up('記録の控え'), cur);
+  }
+  root();
+}
