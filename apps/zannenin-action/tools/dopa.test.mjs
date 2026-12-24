@@ -46,6 +46,22 @@ test('粒・音は、上限を超えない', () => {
   d.destroy();
 });
 
+test('必殺・奥義は、カットインと同じコマで始まっても、入りと終わりを祝う', () => {
+  for (const spec of ['wave', 'ultimate']) {
+    const { w, sounds, d } = stage();
+    d.tick(1 / 60);
+    w.player.state = 'special'; w.player.spec = spec; w.cutin.active = true;
+    for (let f = 0; f < 60; f += 1) d.tick(1 / 60);
+    assert.ok(!sounds.includes('cheer'));
+    w.cutin.active = false; d.tick(1 / 60); d.tick(1 / 60);
+    assert.equal(sounds.filter((n) => n === 'cheer').length, 1, `${spec} の歓声`);
+    w.player.state = 'idle'; w.player.spec = null;
+    for (let f = 0; f < 3; f += 1) d.tick(1 / 60);
+    if (spec === 'ultimate') assert.equal(d.state.banner?.kind, 'special');
+    d.destroy();
+  }
+});
+
 test('全部切ると、褒めも粒も出ない', () => {
   dopaOpt.setAll(false);
   const { w, d } = stage();

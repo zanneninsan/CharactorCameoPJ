@@ -400,7 +400,9 @@ export function createDopa(w, app) {
           if (!p.dead && rnd() < dt * 26) glow(p.x + (rnd() - 0.5) * 120 * p.k, p.y - rnd() * 190 * p.k, (rnd() - 0.5) * 40, -120 - rnd() * 120, 16 + rnd() * 16, 0.6, pickOf(['#ffd84a', '#fff3c4', '#ff9fd6']), { drag: 1 });
         }
       } else if (S.joy >= S.joyMax && has('fever') && !p.dead && !w.cleared && !w.cutin.active) startFever();
-      if (!w.cutin.active) watch(p, dt);
+      // カットインの間は、前のようすも そのままにしておく（必殺技はカットインと同じコマで始まるので、明けてから「技に入った」と分かるように）
+      if (w.cutin.active) return;
+      watch(p, dt);
       prev = { x: p.x, vy: p.vy, ground: p.onGround, state: p.state, hp: p.hp, jumps: p.jumps, dead: p.dead, spec: p.spec, shots: w.shots.length, crouch: p.crouch };
     },
 
