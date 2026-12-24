@@ -1578,8 +1578,6 @@ export function createPlayScene(app) {
   function setPaused(v) {
     world.paused = v;
     world.live?.pause(v);
-    // 掛け合いの間は隠してあるスティックとボタンを、ポーズのメニューの間だけ戻す
-    if (world.live?.busy) app.input.setTouchCine(!v);
     syncMouse();
     // チュートリアル：ポーズの間は、手引きの札を隠す。開いて閉じたら、「ひとやすみ」の段が済む。
     const tut = world.tutorial;
@@ -1623,7 +1621,7 @@ export function createPlayScene(app) {
       app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
-    exit() { world?.live?.destroy(); app.input.setTouchCine(false); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
+    exit() { world?.live?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
     update(dt) {
       const input = app.input;
       if (!world) return;
@@ -1647,11 +1645,19 @@ export function createPlayScene(app) {
       if (input.pressed('pause') && !world.cleared && (!world.cutin.active || world.live?.busy)) { setPaused(true); return; }
       if (world.live) {
         const hold = world.live.update(dt, input.confirm || input.pressed('attack') || app.pointer.clicked);
-        // 掛け合いとMVの間は、字幕に重なるスティックと動作のボタンを隠す（飛ばすのは画面のタップ。ポーズのボタンは残す）
-        if (world.liveBusy !== world.live.busy) { world.liveBusy = world.live.busy; input.setTouchCine(world.liveBusy); }
         if (hold) return;
       }
       step(dt, input);
+    },
+    // タッチのスティックとボタンを、いま消すか（消し方は src/input.js の setTouchHide）。ポーズと出張布教所のメニューの間は消さない。
+    touchHide() {
+      const w = world;
+      if (!w || w.paused || w.stallUI) return '';
+      if (w.live?.busy) return 'cine';          // 対バンの掛け合いとMV：字幕に重なる。飛ばすのは画面のタップ。ポーズは残す
+      if (w.over || w.cleared) return 'all';    // ゲームオーバーとクリアの演出：操作もポーズも受けない
+      if (w.cutin.active && w.cutin.opt && w.cutin.opt.kind === 'full' && !w.cutin.video) return 'veil'; // 超必殺などの全画面の絵（動画は、飛ばすボタンを見せておく）
+      if (w.player.dead) return 'veil';         // やられたときの絵
+      return '';
     },
     draw(g) { if (world) draw(g); },
     get world() { return world; },

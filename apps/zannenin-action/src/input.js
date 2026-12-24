@@ -111,6 +111,8 @@ const FLICK_MS = 320;   // 同じ向きへ、この時間のうちに2回入れ�
 const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'shot', 'dash', 'special', 'ultimate', 'pause', 'ok', 'cancel'];
 const MENU_ACTS = new Set(['left', 'right', 'up', 'down', 'ok', 'cancel']); // メニューで使う動作
 
+// タッチの操作部品の消し方（setTouchHide）
+const TOUCH_HIDES = ['pad', 'cine', 'all', 'veil'];
 export const input = {
   now: {}, prev: {},
   _keys: new Set(), _latch: new Set(), _touch: new Set(), _touchLatch: new Set(), _stick: new Set(), _pad: {},
@@ -312,19 +314,27 @@ export const input = {
       for (const b of el.querySelectorAll('button.on')) b.classList.remove('on');
     }
   },
-  // 演出の間（対バンの掛け合い・MV）：移動スティックと動作のボタンだけを隠す。ポーズと全画面のボタンは残す
-  // （タッチだけの端末で、ポーズのメニューへ入る道を消さないため）。見た目は css/game.css の #touch.cine。
-  setTouchCine(v) {
+  // タッチの操作部品を、場面に合わせて消す（2026-12-25 ユーザー指定「シーンによってはスティックやボタンを消す仕様にしたい」）。
+  // 場面（scene）が touchHide() で「いまの消し方」を返すと、main.js が毎コマここへ渡す。見た目は css/game.css の #touch.hide-*。
+  //   ''     ……… 消さない
+  //   'pad'  ……… 移動スティックだけ消す（スティックを使わない画面。「決定」「戻る」は残す）
+  //   'cine' ……… スティックと動作のボタンを消す。ポーズと全画面のボタンは残す（操作を受けない長い演出。タッチだけの端末で、ポーズへ入る道を消さない）
+  //   'all'  ……… ポーズのボタンも消す（ポーズも受けない演出）。全画面のボタンは残す
+  //   'veil' ……… 見た目だけ消す。指は受けつづける（短い全画面の絵。押しっぱなしのスティックを切らないため）
+  setTouchHide(mode) {
+    mode = TOUCH_HIDES.includes(mode) ? mode : '';
     const el = this._touchEl;
-    if (!el || !this._coarse || el.classList.contains('cine') === !!v) return;
-    el.classList.toggle('cine', !!v);
-    if (v) {
-      // 押したまま隠れると「離した」が届かないので、ここで全部離す
-      this._touch.clear(); this._touchLatch.clear();
-      if (this._stickRelease) this._stickRelease();
-      for (const b of el.querySelectorAll('button.on')) b.classList.remove('on');
-    }
+    if (!el || !this._coarse || (this._hide || '') === mode) return;
+    this._hide = mode;
+    for (const m of TOUCH_HIDES) el.classList.toggle(`hide-${m}`, m === mode);
+    if (!mode || mode === 'veil') return;
+    // 指を受けなくなる物は、押したまま隠れると「離した」が届かないので、ここで離す
+    if (this._stickRelease) this._stickRelease();
+    if (mode === 'pad') return;
+    this._touch.clear(); this._touchLatch.clear();
+    for (const b of el.querySelectorAll('button.on')) b.classList.remove('on');
   },
+  get touchHide() { return this._hide || ''; },
   // ボタンを減らした配置（4つ・3つ）の読み替え。touches（このコマに入っている動作）を書きかえる。
   //   攻：押してすぐ打撃。押しつづけると、弾を撃ちつづける。
   //   技：ゲージが満タンでなければ、押してすぐ必殺技。満タンのときは、短く押して離すと必殺技、押しつづけると奥義。

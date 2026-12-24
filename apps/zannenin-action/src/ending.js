@@ -12,7 +12,7 @@
 import { W, H, TILE, THEMES, ZOOM, drawBackground, drawTileChar } from './level.js';
 import { assets, drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking, outlined } from './fonts.js';
-import { createMenu } from './ui.js';
+import { createMenu, btnEdge } from './ui.js';
 import { save } from './save.js';
 import { STAGES, stageLevel } from './levels.js';
 import { DEX, dexStagesOf, dexCount, MEDALS, medalCount, sealCount, SEAL_TOTAL, RANK_COLOR } from './records.js';
@@ -30,6 +30,8 @@ const LEAD = 700, GAP = 330, GAP_BIG = 430, GAP_BOSS = 620, TAIL = 260, HOME = 9
 const BOSS_FIT = 0.62;     // ボスは、上の文字にかからないように、少し小さく出す
 const BAND = { top: 26, bottom: 384 };   // 流れる文字を出す帯（画面の座標）
 const SKIP = { x: W - 168, y: H - 56, w: 148, h: 38 };
+// スマホの横持ちでは、右下の「決定」「戻る」の左へ寄せる（ボタンの下に入らないように）
+const skipBox = (app) => ({ ...SKIP, x: Math.min(SKIP.x, Math.round(btnEdge(app, SKIP.y, SKIP.y + SKIP.h)) - SKIP.w) });
 const STOP_T = 0.6, DONE_AT = 1.2, STILL_AT = 5.0, STILL_FADE = 1.2;
 const inside = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -243,6 +245,8 @@ export function createEndingScene(app) {
       app.audio.bgm(app.audio.hasBgm && app.audio.hasBgm('ending') ? 'ending' : 'result');
     },
     exit() {},
+    // スティックは使わない（「戻る」で飛ばす、「決定」を押しつづけて早送り、最後は「もどる」の1行だけ）。絵に重ならないよう消す
+    touchHide: () => 'pad',
     update(dt) {
       const input = app.input, p = app.pointer;
       if (phase === 'still') {
@@ -250,7 +254,7 @@ export function createEndingScene(app) {
         if (stillT > 1.4) menu.update(input);
         return;
       }
-      if (input.pressed('cancel') || (p.clicked && inside(p, SKIP))) { p.clicked = false; toStill(); return; }
+      if (input.pressed('cancel') || (p.clicked && inside(p, skipBox(app)))) { p.clicked = false; toStill(); return; }
       fast = phase === 'run' && input.down('ok') ? 4 : 1;
       const d = dt * fast;
       t += d;
@@ -283,6 +287,7 @@ export function createEndingScene(app) {
       drawWalk(g);
       // 右下：とばす
       g.save();
+      const SKIP = skipBox(app);
       const on = inside(app.pointer, SKIP);
       g.globalAlpha = on ? 0.95 : 0.6;
       g.fillStyle = 'rgba(21,18,23,0.82)'; g.beginPath(); g.roundRect(SKIP.x, SKIP.y, SKIP.w, SKIP.h, 6); g.fill();

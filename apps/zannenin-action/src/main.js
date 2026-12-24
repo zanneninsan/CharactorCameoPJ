@@ -66,7 +66,7 @@ const app = {
   _zones() {
     const el = document.getElementById('touch');
     const key = !el || el.hidden || el.classList.contains('portrait') ? ''
-      : `${window.innerWidth}x${window.innerHeight}:${canvas.style.width}:${stage.style.left}:${stage.style.top}:${touchOpt.move}:${el.style.getPropertyValue('--ts')}:${el.style.getPropertyValue('--tb')}:${el.classList.contains('menu') ? 'm' : 'p'}`;
+      : `${window.innerWidth}x${window.innerHeight}:${canvas.style.width}:${stage.style.left}:${stage.style.top}:${touchOpt.move}:${el.style.getPropertyValue('--ts')}:${el.style.getPropertyValue('--tb')}:${el.classList.contains('menu') ? 'm' : 'p'}:${input.touchHide}`;
     const now = performance.now();
     if (key !== this._padKey || (key && now - this._padAt > 500)) {
       this._padKey = key; this._padAt = now;
@@ -168,6 +168,8 @@ function playing() {
   const w = app.sceneName === 'play' && app.scene ? app.scene.world : null;
   return !!(w && !w.paused && !w.stallUI); // 出張布教所の画面（play.js）も、メニューの扱い
 }
+// タッチのスティックとボタンの消し方（場面が touchHide() で決める。無い場面は消さない）
+function touchHide() { const sc = app.scene; return sc && sc.touchHide ? sc.touchHide() || '' : ''; }
 function stepIdle(dt) {
   const eligible = app.sceneName !== 'editor' && !playing();
   // キーとタッチ・マウスは uiIdle が自分で見ている（スクリーンショットのキー操作を数えないため）。ここでは、ゲームパッドだけを見る。
@@ -261,6 +263,7 @@ drawLoading();
 // 戻る（キャンセル）で題名へ戻れる。棒は、残りの読み込みの進み具合。
 app.scenes.wait = {
   enter(p) { this.dest = p; },
+  touchHide: () => 'pad', // 待つだけの画面：スティックは使わない（「戻る」は残す）
   update() {
     if (app.heavyReady) { const d = this.dest; this.dest = null; app.go(d.name, d.params); return; }
     if (input.pressed('cancel')) app.go('title');
@@ -279,7 +282,7 @@ function frame(now) {
   acc += dt;
   let n = 0;
   while (acc >= STEP && n < 4) {
-    input.setContext(playing() ? 'play' : 'menu');
+    input.setContext(playing() ? 'play' : 'menu'); input.setTouchHide(touchHide());
     input.step();
     stepIdle(STEP);
     try { app.scene.update(STEP); } catch (e) { console.error(e); }
@@ -295,7 +298,7 @@ function frame(now) {
 
 // 動作確認用：タブが裏にあって描画が止まっているときでも、指定ステップ数だけ進めて描く
 window.__tick = (n = 1) => {
-  for (let i = 0; i < n; i += 1) { input.setContext(playing() ? 'play' : 'menu'); input.step(); stepIdle(STEP); app.scene.update(STEP); app.pointer.clicked = false; app.pointer.moved = false; }
+  for (let i = 0; i < n; i += 1) { input.setContext(playing() ? 'play' : 'menu'); input.setTouchHide(touchHide()); input.step(); stepIdle(STEP); app.scene.update(STEP); app.pointer.clicked = false; app.pointer.moved = false; }
   g.setTransform(app.renderScale, 0, 0, app.renderScale, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   app.scene.draw(g);
