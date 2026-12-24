@@ -10,6 +10,8 @@ const { STORY, TALES, TURNS, panelsOf, turnLine, panelTime, hasTale } = await im
 const { startStory } = await import('../src/prologue.js');
 const { CHARACTERS } = await import('../src/characters.js');
 const { STAGES } = await import('../src/levels.js');
+const { save } = await import('../src/save.js');
+save.data.doctor = true; // 1度だけ出る博士は、もう見たことにする（博士の出方は dopa.test.mjs が見る）
 
 const MAX = 22; // 1行の字数（全角）
 const root = fileURLToPath(new URL('..', import.meta.url));
