@@ -1,0 +1,17 @@
+upa-p-move	MIRROR MFACE imagegen/p-move-a/image.png
+upa-p-run	MIRROR MFACE imagegen/p-run-c/image.png OWN:p-move
+upa-p-attack	MIRROR MFACE imagegen/p-attack-a/image.png
+upa-p-attack2	MIRROR MFACE imagegen/p-attack2-a/image.png OWN:p-move
+upa-p-attack3	MIRROR MFACE imagegen/p-attack3-a/image.png OWN:p-move
+upa-p-special	MIRROR MFACE imagegen/p-special-a/image.png
+upa-p-idle	MIRROR MFACE OWN:p-move
+upa-p-tail	MIRROR MFACE OWN:p-attack
+upa-p-trans	MIRROR MFACE OWN:p-move OWN:p-run
+upa-hud-face	FACE imagegen/hud-face-a/image.png
+upa-cutin-special	SETTEI FACE
+upa-cutin-pillar	SETTEI FACE
+upa-cutin-tea	SETTEI FACE
+upa-cutin-ultimate	SETTEI FACE
+upa-cutin-defeat	SETTEI FACE
+upa-talk-before	SETTEI FACE
+upa-talk-after	SETTEI FACE

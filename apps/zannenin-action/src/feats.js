@@ -22,7 +22,7 @@ export const FEATS = [
   { id: 'clear1', name: 'はじめの一話', desc: '話を1つ終える', test: (f) => stories(f) >= 1 },
   { id: 'clear3', name: '三話めぐり', desc: 'ちがう話を3つ終える', test: (f) => stories(f) >= 3 },
   { id: 'clear9', name: '九話めぐり', desc: 'ちがう話を9つ終える', test: (f) => stories(f) >= 9 },
-  { id: 'clearAll', name: '全話めぐり', desc: 'すべての話を終える', test: (f) => !!STORY && stories(f) >= STORY.length },
+  { id: 'clearAll', name: '全話めぐり', desc: 'すべての話を終える', test: (f) => f.all === true || (!!STORY && stories(f) >= STORY.length) }, // all：いちど取ったら、話が増えても取れたまま
   { id: 'boss', name: '大物しとめ', desc: 'ボスを1体倒す', test: (f) => (f.boss || 0) >= 1 },
   { id: 'kills100', name: '百体', desc: '敵を合わせて100体倒す', test: (f) => (f.kills || 0) >= 100 },
   { id: 'kills300', name: '三百体', desc: '敵を合わせて300体倒す', test: (f) => (f.kills || 0) >= 300 },
@@ -59,6 +59,7 @@ export function recordFeats(charId, stageId, stats, rank) {
   f.boss = (f.boss || 0) + (Array.isArray(stats.bosses) ? stats.bosses.length : 0);
   if (isStory(stageId)) {
     f.st[stageId] = true;
+    if (STORY && stories(f) >= STORY.length) f.all = true;
     if (rank === 'S') f.s = true;
     if (stats.dmg <= 0 && stats.deaths <= 0) f.nd = true;
     if (stats.diff === 'hard' || stats.diff === 'lunatic') f.hard = true;

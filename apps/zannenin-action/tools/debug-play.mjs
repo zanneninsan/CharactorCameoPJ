@@ -176,6 +176,43 @@ export default async function run(errors) {
   startStory(app, 's3', { level: stageLevel('s3'), from: 'story', stageId: 's3', onExit: () => app.go('title') });
   assert.equal(app.sceneName, 'doctor'); assert.ok(skip('doctor', 'play')); assert.equal(disk().doctor, true);
   app.go('title', { open: 'settings', at: 'デバッグ' });
+  // 第一章の終わり：第十九話の前の小話 → うーぱ戦（ボスの手前から）→ 掛け合い → ガチャ → 結果の「エンディングへ」。記録には残らない
+  const last = stageLevel('s19').name, g19 = localStorage.getItem('zanact.save.v1');
+  const { assets } = await import('/src/assets.js');
+  const ready = async () => { for (let i = 0; i < 400 && app.sceneName === 'title'; i += 1) { await new Promise((r) => setTimeout(r, 5)); tick(1); } };
+  pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士・変身：飛ばす'); pick(last); await ready();
+  assert.equal(app.sceneName, 'prologue', '第十九話の前の小話が出ない'); assert.ok(assets.charReady('upa/'), 'うーぱの絵を読まずに始まった');
+  assert.ok(skip('prologue', 'play'), app.sceneName);
+  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士・変身：流す');
+  pick(stageLevel('s18').name); assert.equal(app.sceneName, 'play'); tick(5); assert.ok(W().turn, '第十八話のひとことが無い');
+  let n19 = 0;
+  // 掛け合いを攻撃のキーで飛ばす（Enter はポーズも兼ねるので、終わりぎわに押すとポーズが開く）
+  const skipTalk = (w) => { if (w.talk.busy) { tick(40); if (w.talk.busy) window.tapk('KeyJ'); } };
+  for (const how of ['ボスの体力を 残り1に', 'クリアにする']) {
+    app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('始める所：はじめから'); pick(last);
+    assert.equal(app.sceneName, 'play'); tick(5); const w = W();
+    assert.ok(w.dbg && w.boss.x - w.player.x < 64 * 15, 'うーぱの手前から始まらない');
+    const hp0 = w.boss.hp; w.boss.takeHit({ dmg: 60, kb: [0, 0], stun: 0.1, special: true }, 1); assert.equal(w.boss.hp, hp0, '登場の前に、傷が入る');
+    if (how !== 'クリアにする') {
+      // 近づくと掛け合い。飛ばすと、戦いが始まる
+      window.warp(Math.floor(w.boss.x / 64) - 6, Math.round(w.boss.y / 64));
+      assert.ok(until(() => { skipTalk(w); return w.boss.awake && !w.boss.invAll; }, 900), '戦いが始まらない');
+    }
+    pause(); pick('デバッグ'); pick('いまの話'); pick(how);
+    if (how !== 'クリアにする') {
+      debug.set('inv', true);
+      assert.ok(until(() => { const b = w.bosses[0]; if (b && !b.dead && (n19 += 1) % 12 === 0) b.takeHit({ dmg: 60, kb: [0, 0], stun: 0.1 }, 1); return w.cleared; }, 9000), 'うーぱが倒れない');
+      debug.set('inv', false);
+    }
+    assert.ok(until(() => { if (app.sceneName === 'play') skipTalk(w); if (app.sceneName === 'gacha') { tick(60); if (app.sceneName === 'gacha') window.tapk('Enter'); } return app.sceneName === 'result'; }, 3000), `${how}：結果まで進まない（${app.sceneName}）`);
+    assert.ok(until(() => labels().includes('エンディングへ')), `${how}：「エンディングへ」が無い（${labels().join(' / ')}）`);
+    app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('始める所：ボスの手前'); pick('始める所：ゴールの手前');
+    app.go('title', { open: 'settings', at: 'デバッグ' });
+  }
+  save.store(); assert.equal(localStorage.getItem('zanact.save.v1'), g19, '第十九話の回が記録に残った');
+  pick('デバッグ'); pick('記録と解放'); pick('エンディング：見た'); assert.equal(disk().ending, true); pick('エンディング：まだ'); assert.equal(disk().ending, false);
+  app.go('title', { open: 'settings', at: 'デバッグ' });
+  ok('第十八・十九話と、うーぱ戦');
   // ガチャの演出：レア度を選べて、チケットも出た物も記録に触らない
   const g0 = localStorage.getItem('zanact.save.v1');
   for (const row of [...RARITY.map((q) => `1回：${q.name}`), '10回']) {

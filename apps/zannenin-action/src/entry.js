@@ -6,7 +6,8 @@
 //     stage：毎回流す、ものがたりの話の id。vol：音の大きさの倍率
 // 流す所：
 //   A. その話を始めるとき（毎回、長い版。同じ挑戦のやり直しでは、短い版）
-//   B. ほかの話・うでだめしで、まだ一度も見ていないとき（1度だけ、長い版。印は save.data.entry[キャラのid]）
+//   B. ほかの話・うでだめしで、まだ一度も見ていないとき（1度だけ、長い版。印は save.data.entry[キャラのid]）。
+//      小話のある話（prologue-lines.js の TALES）では流さない：小話の中で、もう変身した姿を見せているため。印も付けず、次の機会へ回す
 //   C. キャラを選ぶ画面で、ほかのキャラから替えたとき（短い版。下の createEntryScene）
 // 話の頭の順：導入・小話（prologue.js の startStory）→ ステージが始まる → 変身（ここ）→ 操作。
 // 決まり：
@@ -21,6 +22,7 @@ import { save } from './save.js';
 import { say } from './voice.js';
 import { charById, currentChar } from './characters.js';
 import { idleFrame, playerScale } from './player.js';
+import { hasTale } from './prologue-lines.js';
 
 const QUIET = 0.5;       // 飛ばす操作を受けるまでに、何も押さずにいる秒数
 const STAND = 1.0;       // ムービーの前に、立っている秒数
@@ -37,7 +39,8 @@ export const entrySeen = (id) => save.data.entry[id] === true;
 export function pickEntry(c, p, seen) {
   const e = c && c.entry;
   if (!e || p.skipEntry || p.skipOpening || !['story', 'challenge', 'survival'].includes(p.from)) return '';
-  const kind = p.from === 'story' && p.stageId === e.stage ? (p.entryShown ? 'short' : 'long') : seen ? '' : 'long';
+  const story = p.from === 'story', own = story && p.stageId === e.stage;
+  const kind = own ? (p.entryShown ? 'short' : 'long') : seen || (story && hasTale(p.stageId)) ? '' : 'long';
   return e[kind] ? kind : ''; // 片方だけ持っているキャラでは、無い版の所は出さない
 }
 

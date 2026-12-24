@@ -107,14 +107,21 @@ window.sbot = (steps) => {
 };
 
 // ---- スペシャルステージ（ライバル） ----
-// 相手の絵を読んでから入る。near：true なら、広間の手前まで自機を運ぶ。which：1＝対バン（エリセ・ヴーガ）、2＝対戦（夜桜はなび）。
+// 相手の絵を読んでから入る。near：true なら、広間の手前まで自機を運ぶ。which：1＝対バン（エリセ・ヴーガ）、2＝対戦（夜桜はなび）、3＝第一章のラスボス（うーぱ。第十九話）。
 window.startSpecial = async (near = true, skip = 30, which = 1) => {
   const A = await import('/src/assets.js');
-  const sp = SPECIAL[which === 2 ? 2 : 1];
-  await A.assets.loadChar(sp.guest);
-  window.__app.go('play', { ...sp.params(() => window.__app.go('challenge')), skipEntry: true });
+  if (which === 3) {
+    await A.assets.loadChar('upa/');
+    window.__app.go('play', { ...storyParams('s19', () => window.__app.go('select')), skipEntry: true });
+  } else {
+    const sp = SPECIAL[which === 2 ? 2 : 1];
+    await A.assets.loadChar(sp.guest);
+    window.__app.go('play', { ...sp.params(() => window.__app.go('challenge')), skipEntry: true });
+  }
   window.__tick(skip);
-  if (near) window.warp(18, 12);
+  // 第十九話は、道中に穴がある。先に中間の鐘を鳴らしておく（やられたとき、道中からでなく、鐘から戻るように）
+  if (near && which === 3) { window.warp(33, 12); window.__tick(5); }
+  if (near) window.warp(which === 3 ? 37 : 18, 12);
   return 'ok';
 };
 // ライバル戦のボット。skill（0〜1）：危ない合図を見て、よけられる割合。steps ステップ進める。snapEvery ごとに画面を残す。
@@ -131,9 +138,9 @@ window.duelBot = (steps, skill = 0.6, snapEvery = 0) => {
     const w = window.W(); if (!w || window.__app.sceneName !== 'play') break;
     const p = w.player, b = w.enemies.find((e) => e.rv);
     if (!b) break;
-    const R = b.rv, hanabi = b.variant === 'boss6';
+    const R = b.rv, upa = b.variant === 'boss7', hanabi = b.variant === 'boss6' || upa;
     if (R.act !== lastAct) { acts[R.act] = (acts[R.act] || 0) + 1; if (R.act === 'ult') ultAt = Math.round(w.time); if (lastAct === 'ult' && R.act === 'dizzy') ultStopped += 1; if (R.act === 'ultfire') ultFired += 1; lastAct = R.act; }
-    if (R.phase === 2 && awakeAt == null) awakeAt = Math.round(w.time);
+    if (R.phase >= 2 && awakeAt == null) awakeAt = Math.round(w.time);
     minHpPct = Math.min(minHpPct, p.hp / p.maxHp);
     if (w.cleared || b.dead) { window.__tick(1); if (w.cleared && w.clearT > 1) break; continue; }
     const dx = b.x - p.x, d = Math.abs(dx), dir = Math.sign(dx) || 1;
@@ -162,7 +169,12 @@ window.duelBot = (steps, skill = 0.6, snapEvery = 0) => {
         wantAway = p.x - l < r - p.x ? -1 : 1;
       }
     }
-    if (R.act === 'ult' && R.t > R.o.dur - 0.12 && Math.random() < skill) wantDash = true;
+    if (!upa && R.act === 'ult' && R.t > R.o.dur - 0.12 && Math.random() < skill) wantDash = true;
+    if (upa) {
+      // しっぽのなぎ払い：払う直前に跳ぶ。大波：近づいたら跳ぶ。手下のスライム：目の前なら跳ばずにたたく（下の fight）
+      if (R.act === 'sweep' && d < 215 && R.t > R.o.tell - 0.12 && !seen.has(R.o)) { seen.add(R.o); if (Math.random() < skill) wantJump = true; }
+      for (const v of R.tides) if (v.on && !seen.has(v) && Math.abs(v.x - p.x) < 170 && Math.sign(p.x - v.x) === v.dir) { seen.add(v); if (Math.random() < skill) wantJump = true; }
+    }
     if (wantJump && p.onGround) jumpT = 14;
     if (wantDash) dashT = 3;
     const fight = d < 185 && Math.abs(b.y - p.y) < 190;

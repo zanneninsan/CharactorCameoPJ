@@ -8,6 +8,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 const { pickEntry, hasPickEntry, createEntry } = await import('../src/entry.js');
 const { CHARACTERS, charById } = await import('../src/characters.js');
 const { STAGES } = await import('../src/levels.js');
+const { hasTale } = await import('../src/prologue-lines.js');
 const { save } = await import('../src/save.js');
 const root = fileURLToPath(new URL('..', import.meta.url));
 const mahou = charById('mahou'), story = (stageId, o = {}) => ({ from: 'story', stageId, ...o });
@@ -23,6 +24,10 @@ test('ほかの話・うでだめし：まだ見ていないときだけ', () =>
     assert.equal(pickEntry(mahou, p, false), 'long');
     assert.equal(pickEntry(mahou, p, true), '');
   }
+});
+test('小話のある話：第一話のほかは、出さない（小話の中で、もう変身した姿のため）', () => {
+  for (const s of STAGES.filter((x) => hasTale(x.id) && x.id !== 's1')) assert.equal(pickEntry(mahou, story(s.id), false), '', s.id);
+  assert.equal(pickEntry(mahou, story('s18'), false), 'long');
 });
 test('おけいこ・修行場・自作・共有・エディタ・確認の道具では、出さない', () => {
   for (const from of ['tutorial', 'training', 'user', 'share', 'editor', undefined]) assert.equal(pickEntry(mahou, { from, stageId: 's1' }, false), '');
