@@ -58,7 +58,7 @@ export function setupUpaBoss(e, world) {
     think: 0.6, hist: [], last: [], cd: {}, marks: [], zones: [], rects: [], tides: [], spawns: [], slicks: [], kids: [], kidsMade: 0,
     move: null, moveId: '', moveT: 0, fxDone: false, lunged: false, chain: [], landed: false,
     runD: 0, hitT: 9, comboN: 0, comboT: 0, lim: 6, down: false, sink: 0,
-    regenDone: false, ultDone: false, ultDmg: 0, regenDmg: 0, saidKids: false,
+    regenDone: false, ultDone: false, ultDmg: 0, regenDmg: 0, saidKids: false, introT: 0,
     bar: '', tag: '', // 体力の棒の色と、名前の右に出す段階の字（play.js の HUD）
   };
   let DT = 0, s = null;
@@ -370,6 +370,8 @@ export function setupUpaBoss(e, world) {
     while (R.hist.length > 2 && R.hist[1].t < R.time - 0.7) R.hist.shift();
     s = sampleAt(R.time - by(0.26, 0.22, 0.18) / SK);
     stepField(dt, p);
+    // 登場の台詞：自機の声（0.9秒後から）のあと、空いた所で1度だけ。5秒のうちに言えなければ、言わない
+    if (R.introT > 0) { R.introT -= dt; if (R.introT < 2.8 && voice('intro')) R.introT = 0; }
     act(dt, p);
     if (e.awake && ((e.x < L - 30 && e.vx < 0) || (e.x > RB + 30 && e.vx > 0))) e.vx = 0;
     e.vy = Math.min(MAXFALL, e.vy + GRAV * dt);
@@ -382,7 +384,7 @@ export function setupUpaBoss(e, world) {
         // 戦う前の掛け合い（upa-talk.js。play.js が、終わるまで時間を止める）が済んだら、始まる
         if (world.talk && world.talk.busy) return;
         e.awake = true; e.inv = 1.7; face(p.x);
-        go('intro'); world.bossIntro(e); audio.sfx('cheer', { vol: 0.6 }); voice('intro');
+        go('intro'); world.bossIntro(e); audio.sfx('cheer', { vol: 0.6 }); R.introT = 5;
         return;
       }
       if (!p.dead && Math.abs(p.x - e.x) < 540 && Math.abs(p.y - e.y) < 500) { face(p.x); go('meet'); if (world.talk) world.talk.begin('before'); }

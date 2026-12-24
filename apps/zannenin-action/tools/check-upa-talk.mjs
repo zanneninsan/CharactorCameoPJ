@@ -2,7 +2,7 @@
 // 使い方：node tools/check-upa-talk.mjs
 // 見る所：前5行・あと5行、1行の字数、うーぱの語尾（ユーザー指定の「うぱ」）、自機の全員ぶんがあるか、読む時間、絵のファイルがあるか、
 //         飛ばし方（連打では飛ばず、手を止めてからの一押しで飛ぶ）、うーぱが自機として選べないこと。
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
@@ -42,6 +42,17 @@ for (const n of ['p-run', 'p-move', 'p-attack', 'p-attack2', 'p-attack3', 'p-spe
 for (const n of ['hud-face', 'cutin-special', 'cutin-pillar', 'cutin-tea', 'cutin-ultimate', 'result-clear', ...C.stills]) {
   const there = existsSync(`${root}/assets/ui/upa/${n}.jpg`), lack = (C.lacks || []).includes(n);
   ok(`絵 ui/upa/${n}.jpg が、あるか、lacks に書いてある（両方ではない）`, there !== lack);
+}
+
+// 声：場面に書いた名前が、台詞の一覧と、鳴らせる音声の一覧の両方にある
+{
+  const { VOICE_LINES } = await import('./voice-lines.mjs');
+  const files = JSON.parse(readFileSync(`${root}/assets/audio/manifest.json`, 'utf8')).voice;
+  const used = new Set(Object.values(C.voice).flat());
+  for (const n of used) ok(`声 ${n} が、台詞の一覧と音声にある`, VOICE_LINES.some((l) => l.id === n) && !!files[n] && existsSync(`${root}/${files[n]}`));
+  for (const l of VOICE_LINES) if (l.id.startsWith('upa_')) { ok(`声 ${l.id} を、どこかの場面で使っている`, used.has(l.id)); ok(`声 ${l.id} の台詞に「うぱ」がある（短い掛け声のほか）`, /うぱ/.test(l.line) || ['upa_atk1', 'upa_atk2'].includes(l.id)); }
+  const boss = readFileSync(`${root}/src/boss-upa.js`, 'utf8');
+  for (const m of boss.matchAll(/voice\('(\w+)'\)/g)) ok(`boss-upa.js の声の場面 ${m[1]} が、voice にある`, !!C.voice[`foe_${m[1]}`]);
 }
 
 // 飛ばし方

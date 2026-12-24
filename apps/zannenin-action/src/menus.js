@@ -25,6 +25,7 @@ import { dopaOpt, dopaRows, DOPA_MENU } from './dopa.js';
 import { askText } from './dialog.js';
 import { startStory } from './prologue.js';
 import { resultPlan, QUIET as RESULT_QUIET } from './result-show.js';
+import { createShare } from './share.js';
 
 export const GAME_TITLE = '残念院さんアクション';
 
@@ -95,7 +96,7 @@ export function createTitleScene(app) {
       { label: 'もどる', onPick: back },
     ], back);
   }
-  // ドパの内わけ：19行あるので、8行ずつ送って見せる（上下の ▲▼、カーソル）
+  // ドパの内わけ：19行あるので、8行ずつ送って見せる（右の ▲▼、カーソル）
   function buildDopa() {
     const back = () => { buildSettings(); at('ドパの内わけ'); };
     open(dopaRows(back), back, { ...DOPA_MENU, y: 336 });
@@ -236,8 +237,9 @@ export function createTitleScene(app) {
       }
       g.restore();
       menu.draw(g);
-      // 右下：達成率と、つぎの目標（1行の札）。横持ちのスマホで、右下の「決定」「戻る」に掛かるときは、ボタンの上へ上げる
-      if (comp) {
+      // 右下：達成率と、つぎの目標（1行の札）。横持ちのスマホで、右下の「決定」「戻る」に掛かるときは、ボタンの上へ上げる。
+      // 行を送る一覧（ドパの内わけ）の間は、右の送りの ▲▼ に掛かるので出さない
+      if (comp && menu.items.length <= menu.maxRows) {
         g.save();
         g.textBaseline = 'middle'; g.textAlign = 'left';
         const pct = `${comp.pct}%`;
@@ -296,7 +298,8 @@ export function createSelectScene(app) {
       items.push({ label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop', { back: 'select' }) });
       items.push({ label: 'もどる', onPick: () => app.go('title') });
       // 話数が増えたので、画面に入る行数だけ見せて送る。開いたときは、まだ済んでいない最初の話に合わせる。
-      menu = createMenu(app, items, { x: 90, y: 140, w: 720, lineH: 58, maxRows: 9, onCancel: () => app.go('title') });
+      // 上下に、指で押しやすい大きさの、送りの ▲▼ を置く（2026-12-25 ユーザー指定：1話減らして、押せる幅と矢印を大きく）
+      menu = createMenu(app, items, { x: 90, y: 176, w: 720, lineH: 56, maxRows: 8, nav: 'bands', onCancel: () => app.go('title') });
       const firstOpen = STAGES.findIndex((s) => !save.data.cleared[s.id]);
       if (nearLast(firstOpen)) loadLastBoss();
       // （先頭に「操作のおけいこ」が1行あるので、話の行は1つ下。まだ済んでいない話が無ければ、第一話に合わせる）
@@ -568,7 +571,8 @@ export function createUserLevelsScene(app) {
     } });
     items.push({ label: 'ステージをつくる', onPick: () => app.go('editor') });
     items.push({ label: 'もどる', onPick: toTitle });
-    menu = createMenu(app, items, { x: 90, y: 150, w: 760, lineH: 58, maxRows: 8, onCancel: toTitle });
+    // 8行までは、そのまま並べる。入りきらないときは、ものがたりの一覧と同じ、大きな送りの ▲▼ を置く（下の知らせの文に掛からないよう、行は7つ）
+    menu = createMenu(app, items, { x: 90, w: 760, onCancel: toTitle, ...(items.length > 8 ? { y: 176, lineH: 56, maxRows: 7, nav: 'bands' } : { y: 150, lineH: 58 }) });
     if (!list.length) note = 'まだ保存したステージがありません。「ステージをつくる」から作れます。';
   }
   return {
@@ -599,6 +603,7 @@ export function createResultScene(app) {
   let menu = null, p = null, t = 0, bgmOn = false;
   // plan：出す順と音の表。cue：つぎに鳴らす音の番号。quiet：なにも押していない秒数。ready：メニューを使えるか（出そろって、手が止まってから）
   let plan = null, cue = 0, quiet = 0, ready = false;
+  const share = createShare(app); // 「シェア」（src/share.js）
   const play = (c) => { if (c) for (const [name, opts] of c.play) app.audio.sfx(name, opts); };
   return {
     enter(params) {
@@ -616,17 +621,18 @@ export function createResultScene(app) {
         items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: 'select' }) });
       }
       items.push({ label: 'もう一度', onPick: () => p.retry() });
+      items.push({ label: 'シェア', sub: '結果を画像で', onPick: () => share.start() });
       // 難しさは、この場で変えられる（つぎの挑戦から効く。ゲームオーバーの画面と同じ行）
       const diffLabel = () => `難しさ：${save.diff().name}`;
       items.push({ label: diffLabel(), sub: DIFF_NOTE[save.diff().id], onPick: (it) => { nextDiff(); it.label = diffLabel(); it.sub = DIFF_NOTE[save.diff().id]; } });
       items.push({ label: p.from === 'editor' ? 'エディタへ戻る' : 'もどる', onPick: () => (p.onExit ? p.onExit() : app.go('title')) });
-      // 5行になるとき（ものがたり）は、下の内訳の帯に掛からないよう、行を詰める
-      menu = createMenu(app, items, { x: 90, y: 440, w: 420, lineH: items.length > 4 ? 46 : 58, cancelTo: items[items.length - 1].label });
+      // 6行になるとき（ものがたり）は、下の内訳の帯に掛からないよう、少し上から始めて、行を詰める
+      menu = createMenu(app, items, { x: 90, y: items.length > 4 ? 430 : 440, w: 420, lineH: items.length > 4 ? 41 : 58, cancelTo: items[items.length - 1].label });
     },
-    exit() {},
+    exit() { share.reset(); },
     update(dt) {
       t += dt;
-      if (ready) menu.update(app.input);
+      if (ready) { if (share.open) share.update(app.input); else menu.update(app.input); }
       else {
         // 出している間：一押しで、残りを一度に出す（音は1回だけ）。出し切った一押しや連打が、そのままメニューの決定にならないよう、
         // 出そろったあと、いちど手が止まってから（RESULT_QUIET 秒）メニューを使えるようにする。
@@ -635,7 +641,7 @@ export function createResultScene(app) {
         if (press || app.pointer.down || keys.some((k) => input.down(k))) quiet = 0; else quiet += dt;
         if (press && armed && t < plan.done) { play(plan.rush(t)); t = plan.done; cue = plan.cues.length; }
         for (; cue < plan.cues.length && t >= plan.cues[cue].at; cue += 1) play(plan.cues[cue]);
-        if (t >= plan.done && quiet >= RESULT_QUIET) ready = true;
+        if (t >= plan.done && quiet >= RESULT_QUIET) { ready = true; share.prepare(p); } // 渡す画像は、押される前に作っておく
       }
       // クリアの短い曲が鳴り終わるころに、題名画面の曲を流す（結果画面が無音にならないように）
       if (!bgmOn && t > 0.8 && app.sceneName === 'result') { bgmOn = true; app.audio.bgm(app.audio.hasBgm && app.audio.hasBgm('result') ? 'result' : 'title'); }
@@ -717,6 +723,7 @@ export function createResultScene(app) {
         g.restore();
       }
       if (t >= plan.done) menu.draw(g); // メニューは、出そろってから
+      share.draw(g);
     },
   };
 }
