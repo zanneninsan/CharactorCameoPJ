@@ -977,6 +977,16 @@ export function createEditorScene(app) {
       try { loadExternal(await decodeShare(codeIn.value), '貼り付けた文字から読み込みました'); } catch (err) { toast(err.message || '読み込めませんでした', 2200, true); }
     });
 
+    // AIに渡す手引き。押したらすぐコピーできるように、窓を開いた時に読んでおく
+    let guide = null;
+    const guideReady = fetch('docs/stage-authoring-for-agents.md').then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text(); }).then((t) => { guide = t; }).catch(() => {});
+    const copyGuide = btn('手引きをコピー', 'AIに渡す手引きをコピーする', async () => {
+      if (!guide) await guideReady;
+      if (!guide) { toast('手引きを読み込めませんでした', 1800, true); return; }
+      try { await navigator.clipboard.writeText(guide); toast('手引きをコピーしました。AIに渡して、作ってほしいステージを伝えてください', 2600); sfx('ui_ok'); } catch { toast('コピーできませんでした。「手引きを保存」を使ってください', 2200, true); }
+    });
+    const saveGuide = el('a', { class: 'ze-btn', href: 'docs/stage-authoring-for-agents.md', download: 'zannenin-stage-guide.md', title: '手引きをファイルで保存する', text: '手引きを保存' });
+
     openModal('共有', el('div', { class: 'ze-modal-body' }, [
       el('div', { class: 'ze-sec', text: 'このステージを渡す' }),
       urlBox, info,
@@ -989,6 +999,9 @@ export function createEditorScene(app) {
       el('div', { class: 'ze-sec', text: 'ステージを受け取る' }),
       codeIn,
       el('div', { class: 'ze-row' }, [loadCode, btn('ファイルから読み込む', '.zanstage.json を選ぶ', () => fileInput.click()), fileInput]),
+      el('div', { class: 'ze-sec', text: 'AIに作ってもらう' }),
+      el('div', { class: 'ze-note', text: 'この手引きをAIに渡して、作ってほしいステージを伝える。返ってきた文字を、上の欄に貼り付ける。' }),
+      el('div', { class: 'ze-row' }, [copyGuide, saveGuide]),
     ]));
   }
 

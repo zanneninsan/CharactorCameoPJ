@@ -33,6 +33,7 @@
   cursor: pointer;
   touch-action: manipulation;
 }
+a.ze-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .ze-btn:hover { background: #2f2733; border-color: #d4a72c; }
 .ze-btn:active { background: #3a2f12; }
 .ze-btn:disabled { opacity: 0.35; cursor: default; background: #221c25; border-color: #6b5418; }

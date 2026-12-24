@@ -202,11 +202,14 @@ export function createStageBot(plan, w, keys, { log = null } = {}) {
         yield; continue;
       }
       if (n.kind === 'a') {
-        if (e.act === 'fly') { const p = P(); if (Math.abs(p.x - n.x) < 14 && Math.abs(p.y - n.y) < 12 && p.vy < -380 && timed(e, pathOf(l, e))) { yield* fly(l, e); continue; } }
+        // 風の下の端で、出たり入ったりして進まないとき：下を押し続けて、まっすぐ下へ抜ける
+        const sink = stale > 90 && (l.out || []).filter((c) => c.edge.prof?.down && c.edge.to?.kind !== 'a').sort((x, y) => left[x.to] - left[y.to])[0];
+        if (sink) { stale = 0; yield* fly(l, sink.edge); continue; }
+        if (e.act === 'fly') { const p = P(); if (Math.abs(p.x - n.x) < 14 && Math.abs(p.y - n.y) < 26 && (e.prof?.down || p.vy < -380) && timed(e, pathOf(l, e))) { yield* fly(l, e); continue; } }
         let q = l, ex = o; for (let i = 0; i < 4 && ex && ex.edge.act === 'float'; i += 1) { q = r.labels[ex.to]; ex = bestOf(q); }
         const p = P(), dx = q.node.x - p.x;
         ax(Math.abs(dx) < 8 ? (Math.abs(p.vx) > 60 ? -Math.sign(p.vx) : 0) : Math.sign(dx - p.vx * 0.08));
-        set('ArrowDown', q.node.y > p.y + 24);
+        set('ArrowDown', q.node.y > p.y + (ex?.edge.prof?.down ? 0 : e.act === 'fly' ? 26 : 8)); // 跳び出す所まで来たら、押さずに上向きの勢いを待つ
         yield; set('ArrowDown', false); continue;
       }
       if (e.act === 'walk') {
