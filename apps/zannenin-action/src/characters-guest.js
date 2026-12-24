@@ -8,7 +8,7 @@ export default [
   {
     id: 'erise',
     key: 'erise/',
-    stills: ['cutin-defeat'],
+    stills: ['cutin-defeat', 'title-kv'],
     // 色ちがい（2026-12-23 追加。絵は作者のチームから受け取ったもの）。このキャラの実績が need 個たまると選べる（数は仮）。
     // 絵は assets/sprites/erise-2p/ に、元の絵と同じ名前・同じ切り出しで置く。顔・カットインは元の色のまま。
     colors: [{ id: '2p', label: '2P', name: 'シルバー', key: 'erise-2p/', need: 5 }],
@@ -95,7 +95,9 @@ export default [
   {
     id: 'hanabi',
     key: 'hanabi/',
-    stills: ['result-over'],
+    // 色ちがい：衣装のえんじを紺に替えた 2P（髪・肌・緑・金は元のまま）。絵は tools/recolor-2p.py で元の絵から作る（形とコマの並びは同じ）
+    colors: [{ id: '2p', label: '2P', name: 'ネイビー', key: 'hanabi-2p/', need: 5 }],
+    stills: ['result-over', 'title-kv'],
     name: '夜桜はなび',
     blurb: 'ゲームとカードゲームが好きな17歳。カードと蹴りで戦う。',
     standH: 226,
