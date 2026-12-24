@@ -2,7 +2,7 @@
 // 定義（名前・値・範囲）は stage-parts.js、絵は parts-draw.js。play.js からは、決まった呼び口だけを使う：
 //   solid（地形の固さ）→ moverPath（動く床の位置）→ before（自機が動く前：風）→ after（動いた後：板・鍵・輪）→ hit（攻撃が当たった）→ drawBack・drawTile・drawMover・drawHud
 // 使っていないステージでは作らない（createGimmicks が null を返す）ので、いまのステージの動きは変わらない。
-import { PART_ENTS, PART_TILES, COLORS, COLOR_KEYS, isColorTile, BEAT, BEAT_WARN, moverAt, moverSec } from './stage-parts.js';
+import { PART_ENTS, PART_TILES, SLOPES, COLORS, COLOR_KEYS, isColorTile, BEAT, BEAT_WARN, moverAt, moverSec } from './stage-parts.js';
 import { BODY } from './fonts.js';
 import { drawMark, drawOrb, drawPlate, drawKey, drawWarp, drawWind, drawMoverBody, drawMoverPath, drawPartTile } from './parts-draw.js';
 
@@ -44,10 +44,11 @@ export function createGimmicks(w, env) {
   const ckey = (tx, ty) => tx + ty * level.w;
 
   for (const e of level.ents) {
-    const x = (e.x + 0.5) * T, y = (e.y + 1) * T;
-    if (e.t === 'orb') orbs.push({ e, x, y: y - T / 2, cd: 0, hitT: 9 });
+    // y0：マスの下の辺、y：足もと（坂の上に置いた物は、坂の面の高さ）
+    const x = (e.x + 0.5) * T, y0 = (e.y + 1) * T, sl = SLOPES[tile(e.x, e.y)], y = sl ? y0 - T * (sl[0] + sl[1]) / 2 : y0;
+    if (e.t === 'orb') orbs.push({ e, x, y: y0 - T / 2, cd: 0, hitT: 9 });
     else if (e.t === 'plate') plates.push({ e, x, y, k: 0 });
-    else if (e.t === 'key') keys.push({ e, x, y: y - T / 2, got: false });
+    else if (e.t === 'key') keys.push({ e, x, y: y0 - T / 2, got: false });
     else if (e.t === 'warp') warps.push({ e, x, y, id: e.id });
     else if (e.t === 'wind') {
       const len = e.len * T, wid = e.wid * T, x0 = e.x * T;

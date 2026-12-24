@@ -64,6 +64,13 @@ export default async function run(errors) {
   // 5. ふみ板：乗っている間だけ。降りて sec 秒で戻る
   go(flat([[20, 11, 'y']], [{ t: 'plate', x: 10, y: 11, color: 'y', sec: 1 }])); w = W();
   p = at(10.5, 12); assert.ok(w.gim.on('y') && !w.solid(20, 11)); p = at(14, 12); assert.ok(w.gim.on('y')); tick(70); assert.ok(!w.gim.on('y') && w.solid(20, 11));
+  // 坂の上のふみ板・ワープの輪も、坂の面の高さで効く
+  for (const [i, c] of ['J', 'L', '1', '4'].entries()) {
+    const x = 10 + i * 10;
+    go(flat([[x, 11, c]], [{ t: 'plate', x, y: 11, color: 'a', sec: 0 }])); w = W();
+    p = at(x + 0.5, 11.3); assert.ok(p.onGround && w.gim.on('a'), `坂 ${c} の上のふみ板が効かない`);
+    go(flat([[x, 11, c]], [{ t: 'warp', x, y: 11, id: 1 }, { t: 'warp', x: 55, y: 11, id: 1 }])); p = at(x + 0.5, 11.3); assert.ok(p.x > 50 * T, `坂 ${c} の上の輪が効かない`);
+  }
   ok('ふみ板');
 
   // 6. 動く床：ななめ・乗ると動く・回る・色で止まる。乗ったまま運ばれる
