@@ -71,7 +71,10 @@ export function padFit(app, top, left) {
 //   slider：{ get, set, step=0.1, toggle, on }。0〜1 の値を、行の中の棒で決める（音量）。左右で step ずつ、棒を押す・なぞるとその位置へ（0.05 きざみ）。
 //           決定（と、行の見出しを押す）は step ずつ上げ、いちばん上の次は 0 に戻る。見出し（label）は短く（3字まで）。
 //           toggle：決定で「消す／戻す」（0 と、消す前の値を行き来する。消す前の値が無ければ on。音量の行はこちら）。
-// opt: { x, y, w, lineH=58, onCancel, cancelTo, font, slide, fit, dodge, subSel }
+// opt: { x, y, w, lineH=58, onCancel, cancelTo, font, slide, fit, dodge, subSel, maxRows, nav }
+//   maxRows：いちどに見せる行の数。入りきらないときは、送りの ▲▼ が出る（押すと1行ずつ）。
+//   nav：送りの ▲▼ の形。'bands'＝行の上と下に、行と同じ幅の大きな帯（上下に NAV+6 ずつ空けて置く）。'side'＝行の右に、縦に2つ（幅 NAV+10 を空けて置く）。
+//        どちらも、押せる範囲は NAV 以上（スマホの横持ち 640×360 で、実寸 44px 以上）。書かなければ、行のすぐ上下の小さな印（隙間の無い画面用）。
 //   subSel：右の小さい字（sub）を、選んでいる行にだけ出す（題名のメニュー。行が多い画面を、すっきり見せる）。
 //   onCancel：「戻る」を押したときにすること。
 //   cancelTo：「戻る」を押すと、まずその行（ラベルで指す）へカーソルを移し、もう一度押すと、その行を選ぶ
@@ -81,6 +84,8 @@ export function padFit(app, top, left) {
 //   fit：() => padFit(…)。このメニューを、縮めた配置（padFit の point・apply）の中で update・draw する画面が渡す。
 //        掛かるかどうかを画面の上の位置で確かめ、移した先では縮めを戻して置く。
 const SLIDE_N = 20; // 棒のきざみの数（0.05 きざみ）
+export const NAV = 88; // 送りの ▲▼ の、押せる範囲の大きさ（ゲーム画面の座標。1280 の幅を 640px に縮めて 44px）
+const NAV_SEEN = 66; // 'bands' の、見えている帯の高さ（押せる範囲は、行と反対の側へ、これより広い）
 export function createMenu(app, items, opt = {}) {
   const m = {
     items, index: Math.max(0, items.findIndex((i) => !i.disabled)), t: 0,
@@ -113,6 +118,21 @@ export function createMenu(app, items, opt = {}) {
       }
       const mx = this.x + dx, mw = this.w - squeeze;
       return { alt: false, dx, lineH: this.lineH, mx, mw, rect: (i) => ({ x: mx, y: this.y + i * this.lineH, w: mw, h: this.lineH - 8 }) };
+    },
+    // 送りの ▲▼。hit：押せる範囲、seen：見えている枠（小さな印のときは null）、on：その向きに、まだ行があるか。行が入りきるときは空
+    navs(pl) {
+      const n = this.items.length;
+      if (pl.alt || n <= this.maxRows) return [];
+      const top = this.y, bot = this.y + this.maxRows * this.lineH - 8, up = this.scroll > 0, down = this.scroll + this.maxRows < n;
+      if (opt.nav === 'side') {
+        const x = pl.mx + pl.mw + 10, h = (bot - top - 8) / 2, a = { x, y: top, w: NAV, h }, b = { x, y: bot - h, w: NAV, h };
+        return [{ d: -1, hit: a, seen: a, on: up }, { d: 1, hit: b, seen: b, on: down }];
+      }
+      const box = (y, h) => ({ x: pl.mx, y, w: pl.mw, h });
+      if (opt.nav === 'bands') {
+        return [{ d: -1, hit: box(top - 6 - NAV, NAV), seen: box(top - 6 - NAV_SEEN, NAV_SEEN), on: up }, { d: 1, hit: box(bot + 6, NAV), seen: box(bot + 6, NAV_SEEN), on: down }];
+      }
+      return [{ d: -1, hit: box(top - 34, 32), seen: null, on: up }, { d: 1, hit: box(bot + 2, 32), seen: null, on: down }];
     },
     // 指・マウスが、行のどれかに乗っているか（行を移していても、いまの置き場所で確かめる。padFit の point の中から呼んでよい）
     over() {
@@ -148,12 +168,11 @@ export function createMenu(app, items, opt = {}) {
         return true;
       }
       // 行が画面に入りきらないとき：上下の ▲▼ を押すと1行ずつ送る（マウス・タッチ用）
-      if (!pl.alt && p.clicked && n > this.maxRows && p.x >= pl.mx && p.x <= pl.mx + pl.mw) {
-        const bottom = this.y + this.maxRows * this.lineH;
-        const d = p.y >= this.y - 34 && p.y < this.y - 2 && this.scroll > 0 ? -1 : (p.y > bottom - 8 && p.y <= bottom + 26 && this.scroll + this.maxRows < n ? 1 : 0);
-        if (d) {
+      if (p.clicked) {
+        const v = this.navs(pl).find(({ hit: r, on }) => on && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
+        if (v) {
           p.clicked = false;
-          this.scroll += d;
+          this.scroll += v.d;
           this.index = Math.max(this.scroll, Math.min(this.scroll + this.maxRows - 1, this.index));
           app.audio.sfx('ui_move');
           return true;
@@ -285,10 +304,17 @@ export function createMenu(app, items, opt = {}) {
           g.fillText(sub, mx + mw - 18, cy);
         }
       }
-      if (!pl.alt && n > this.maxRows) {
-        g.globalAlpha = 1; g.fillStyle = '#d4a72c'; g.font = `700 16px ${BODY}`; g.textAlign = 'center';
-        if (this.scroll > 0) g.fillText('▲', pl.mx + pl.mw / 2, this.y - 10);
-        if (this.scroll + this.maxRows < n) g.fillText('▼', pl.mx + pl.mw / 2, this.y + this.maxRows * this.lineH + 6);
+      // 送りの ▲▼。端では、その向きを薄くする（小さな印のときは、いままでどおり出さない）
+      for (const { d, hit, seen, on } of this.navs(pl)) {
+        if (!seen && !on) continue;
+        const r = seen || hit, cx = r.x + r.w / 2, cy = seen ? r.y + r.h / 2 : (d < 0 ? this.y - 10 : hit.y + 12), a = seen ? 26 : 8, b = seen ? 15 : 6;
+        g.globalAlpha = on ? 1 : 0.3;
+        if (seen) {
+          g.fillStyle = 'rgba(21,18,23,0.82)'; g.strokeStyle = '#d4a72c'; g.lineWidth = 2;
+          g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 6); g.fill(); g.stroke();
+        }
+        g.fillStyle = seen ? '#ffd84a' : '#d4a72c';
+        g.beginPath(); g.moveTo(cx, cy + d * b); g.lineTo(cx - a, cy - d * b); g.lineTo(cx + a, cy - d * b); g.closePath(); g.fill();
       }
       g.restore();
     },
