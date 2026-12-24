@@ -905,7 +905,11 @@ export function createPlayScene(app) {
     };
     // ランク・最高記録・称号（ものがたりの話だけ記録に残す。自作ステージなどは、その場のランクだけ出す）
     const rec = recordClear(params.stageId || null, stats);
-    app.go('result', { stats, rec, from: params.from, stageId: params.stageId, onExit: params.onExit, retry: () => app.go('play', params) });
+    const result = { stats, rec, from: params.from, stageId: params.stageId, onExit: params.onExit, retry: () => app.go('play', params) };
+    if (w.live) {
+      w.afterLiveResult = result;
+      w.live.begin(4);
+    } else app.go('result', result);
   }
 
   function updateCamera(dt) {
@@ -1650,6 +1654,7 @@ export function createPlayScene(app) {
         // 掛け合いとMVの間は、字幕に重なるスティックと動作のボタンを隠す（飛ばすのは画面のタップ。ポーズのボタンは残す）
         if (world.liveBusy !== world.live.busy) { world.liveBusy = world.live.busy; input.setTouchCine(world.liveBusy); }
         if (hold) return;
+        if (world.afterLiveResult) { app.go('result', world.afterLiveResult); return; }
       }
       step(dt, input);
     },

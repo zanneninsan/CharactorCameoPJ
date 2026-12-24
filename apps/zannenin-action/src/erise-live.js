@@ -21,6 +21,10 @@ const exchanges = {
      '……もう一回。',
      '……もう。みんな、ワガママなんだから。',
      'でもね。いちばん歌いたいの、私だ。'],
+    ['……負けちゃった。最後の歌、届いた？',
+     'うん。ほら、まだみんな歌ってる。',
+     '……ほんとだ。私、もうマイク置いたのに。',
+     'ちょっとだけ、このまま聴いてよっか。'],
   ],
   zannenin: [
     ['教祖さま。今日のライブ、何曲で満足してくれる？',
@@ -33,6 +37,10 @@ const exchanges = {
      '替え玉、お願いしますわ！',
      'ふふっ。教祖さまったら、ワガママ！',
      'じゃあ、最後の一曲。熱いうちに召し上がれ！'],
+    ['はぁ……負けたぁ。今度こそ、満足してくれた？',
+     'ええ、大満足ですわ！　……あら？',
+     '今の音、スピーカー？',
+     '……わたくしのお腹ですわ。ラーメン、行きません？'],
   ],
   mahou: [
     ['ねえ、その杖ってペンライトにもなる？',
@@ -45,6 +53,10 @@ const exchanges = {
      'ここですわ！　もう一曲！',
      '……見える。こんなにたくさん、星が。',
      '今度は私が、みんなを照らす番だね！'],
+    ['……負けちゃった。あれ、杖、まだ光らないの？',
+     'ええ。杖はしまって、両手を空けましたの。',
+     '……あっ。ずっと拍手してくれてたの、あなただ。',
+     'ふふっ。今夜いちばん効いた魔法でしょう？'],
   ],
   hanabi: [
     ['はなびちゃん、その一枚だけ、なんで裏向きなの？',
@@ -57,6 +69,10 @@ const exchanges = {
      'ここで使うよ。アンコール！',
      'えっ、それ……手書き？　いつから持ってたの？',
      '……もうっ。そんなの、何回だって効いちゃうよ！'],
+    ['負けたぁ……。ね、その切り札、私にくれない？',
+     'いいよ！　けど、裏もちゃんと見てね。',
+     '「次のライブも、最前列で」……もう予約してるの！？',
+     'うん。今度は両手でペンライト振りたいし！'],
   ],
   erise: [
     ['……鏡？　でも、そっちも左手にマイク……。',
@@ -69,17 +85,22 @@ const exchanges = {
      '十一秒目、歌おうよ。',
      '……そっか。あの続きを、私が選んでいいんだ。',
      '今度は二人で！　……せーのっ！'],
+    ['……負けちゃった。ねえ、今の私、どんな顔してた？',
+     '見てなかった。私も一緒に歌ってたから。',
+     '……ふふっ。じゃあ、誰も撮ってないんだ。',
+     'うん。十一秒目からは、私たちだけの思い出。'],
   ],
 };
 
 function dialogue(player) {
   const me = player.id === 'erise' ? 'エリセ（あなた）' : player.name;
-  const [open, awake, encore] = exchanges[player.id] ?? exchanges.common;
+  const [open, awake, encore, after] = exchanges[player.id] ?? exchanges.common;
   return [
     [[0, 'エリセ', open[0]], [3.4, me, open[1]], [7, 'エリセ', open[2]]],
     [[0, me, awake[0]], [2.6, 'エリセ', awake[1]], [5.6, me, awake[2]]],
     [[0.7, 'エリセ', encore[0]], [4.2, me, encore[1]], [6.3, '客席', 'アンコール！　アンコール！'],
      [9.1, 'エリセ', encore[2]], [12.4, 'エリセ', encore[3]]],
+    [[0, 'エリセ', after[0]], [3.5, me, after[1]], [6.8, 'エリセ', after[2]], [10.4, me, after[3]]],
   ];
 }
 
@@ -90,7 +111,7 @@ const dummy = () => ({ play: () => Promise.resolve(), pause() {}, load() {}, rem
 
 export function createEriseLive(audio, img, player) {
   const lines = dialogue(player);
-  const duration = [10.5, 8.6, 15.7];
+  const duration = [10.5, 8.6, 15.7, 14.5];
   const real = typeof Audio === 'function' && typeof HTMLMediaElement === 'function';
   const video = real ? document.createElement('video') : dummy();
   video.muted = true; video.playsInline = true; video.loop = true;
@@ -126,9 +147,11 @@ export function createEriseLive(audio, img, player) {
   }
   function begin(n) {
     if (ended || n <= phase) return;
-    stop(); audio.stopBgm(0.35);
+    stop();
+    if (n !== 4) audio.stopBgm(0.35);
     phase = n; t = elapsed = waiting = quiet = 0; mode = 'talk';
     fallback = blocked = false;
+    if (n === 4) return; // 終演後はクリアの曲をそのまま流す
     track.src = 'assets/erise-live/' + files[n-1] + '.mp3';
     track.preload = 'auto';
     if (n === 3) { video.preload = 'auto'; video.load(); }
@@ -146,7 +169,7 @@ export function createEriseLive(audio, img, player) {
     const armed = quiet >= QUIET;
     if (skip) quiet = 0; else quiet += dt;
     skip = skip && armed;
-    track.volume = clamp(audio.getVolume('master') * audio.getVolume('bgm') * gain[phase-1]);
+    if (phase !== 4) track.volume = clamp(audio.getVolume('master') * audio.getVolume('bgm') * gain[phase-1]);
     if (active) {
       if (fallback || blocked) elapsed += dt;
       else {
@@ -157,7 +180,10 @@ export function createEriseLive(audio, img, player) {
           Math.abs(video.currentTime - elapsed) > 0.22) video.currentTime = elapsed;
     }
     if (mode === 'talk') {
-      if (skip || t >= duration[phase-1]) startSong();
+      if (skip || t >= duration[phase-1]) {
+        if (phase === 4) { mode = ''; return false; }
+        startSong();
+      }
       return true;
     }
     if (mode === 'movie') {
@@ -202,15 +228,21 @@ export function createEriseLive(audio, img, player) {
   }
   function draw(g) {
     if (ended || !phase) return;
-    const color = tint[phase-1];
+    const color = phase === 4 ? '#ffe3b6' : tint[phase-1];
     g.save(); g.textBaseline = 'alphabetic';
     if (mode === 'talk') {
       const last = phase === 3;
       const line = lines[phase-1].filter(a => t >= a[0]).at(-1);
       g.fillStyle = '#070815'; g.fillRect(0,0,1280,720);
-      const pic = last ? (t<9.1?'cutin-defeat':'cutin-ultimate') : phase===2?'cutin-special':'title-kv';
+      const pic = phase === 4 ? 'cutin-defeat' : last ? (t<9.1?'cutin-defeat':'cutin-ultimate') : phase===2?'cutin-special':'title-kv';
       g.globalAlpha = last && t>3 && t<9.1 ? Math.max(.09,1-(t-3)) : .92;
       cover(g,img('erise/'+pic),1+t*.004); g.globalAlpha = 1;
+      if (phase === 4) {
+        // 負けを認めたあとの笑顔へ。
+        g.globalAlpha = clamp((t-5.9)/.9);
+        cover(g,img('erise/title-kv'),1.04);
+        g.globalAlpha = 1;
+      }
       const grad = g.createLinearGradient(0,280,0,720);
       grad.addColorStop(0,'#08081a00'); grad.addColorStop(.69,'#08081aef'); grad.addColorStop(1,'#060814');
       g.fillStyle = grad; g.fillRect(0,0,1280,720);
@@ -223,14 +255,14 @@ export function createEriseLive(audio, img, player) {
         }
       }
       g.fillStyle = '#090b1be6'; g.fillRect(0,0,1280,64);
-      text(g,last && t<9.1?'LIVE   /   FINISH':'LIVE   /   0'+phase+'    '+songs[phase-1],50,43,24,color);
+      text(g,phase === 4 ? 'AFTER LIVE     /     終演後' : last && t<9.1?'LIVE   /   FINISH':'LIVE   /   0'+phase+'    '+songs[phase-1],50,43,24,color);
       if (line) {
         const [since,who,words] = line;
         const side = who === 'エリセ' ? 'erise/' : player.key;
         const face = who === '客席' || last && who === 'エリセ' ? null : img(side+'hud-face');
         const x = face ? 191 : 70;
         g.globalAlpha = clamp((t-since)*6);
-        if (face) { g.save(); g.beginPath(); g.arc(114,574,56,0,Math.PI*2); g.clip(); const frame = phase === 1 && who === 'エリセ' ? 1 : 0; g.drawImage(face,frame*face.width/2,0,face.width/2,face.height/2,58,518,112,112); g.restore(); }
+        if (face) { g.save(); g.beginPath(); g.arc(114,574,56,0,Math.PI*2); g.clip(); const frame = phase === 4 && since === 0 ? 2 : phase === 1 && who === 'エリセ' ? 1 : 0; g.drawImage(face,frame*face.width/2,0,face.width/2,face.height/2,58,518,112,112); g.restore(); }
         text(g,who,x,549,26,color);
         text(g,words,x,613,37,'white','left',1200-x);
       }
