@@ -35,7 +35,6 @@ const INTENDED = {
 // ---- 決まっていない物。'項目:だれ' → 何を決めるか ----
 const ASK = {
   'gacha-hidden:upa': '相手役の絵（カットインなど）を、景品に入れるか',
-  'notice-share:nike': 'シェアの文に「非公式ファンメイド」を入れるか（いまは、キャラ選びの札だけ）',
 };
 // 教祖ご本人（共通の弾幕の「教祖さま」「満足」などが、そのまま合うキャラ）
 const GURU = ['zannenin', 'mahou'];
@@ -54,6 +53,7 @@ const { HISTORY } = await load('src/version.js');
 const { SPECIAL } = await load('src/debug-menu.js');
 const { save } = await load('src/save.js');
 const { EXCHANGES } = await load('src/upa-talk.js');
+const { shareData, drawCard } = await load('src/share.js');
 // export されていない表は、書いてある所を切り出して読む。形が変わって読めなければ、黙って飛ばさずに止める
 const literal = (f, name) => {
   const src = text(f), i = src.search(new RegExp(`^(export )?const ${name} = \\{`, 'm')), j = src.indexOf('\n};', i);
@@ -147,7 +147,21 @@ group('台詞と文', CHARACTERS);
   // 結果の画面の見出しは、すぐ右にガチャの札が出る（gacha-scene.js の drawGachaNote）。8字目から、札の下に入る
   row('result-word', '結果の見出しが、ガチャの札に隠れない（7字まで）', (c) => { const w = c.fx?.resultWord || ''; return [...w].length > 7 ? `「${w}」が ${[...w].length}字` : ''; });
   row('entry', '登場のムービー（持つキャラだけ）', (c) => { const l = c.entry ? [c.entry.long, c.entry.short].filter((f) => f && !here(f) && !here(`assets/entry/${f}`)) : []; return c.entry ? (l.length ? `動画が無い：${l.join('、')}` : '') : null; });
-  if (CHARACTERS.some((c) => c.notice)) row('notice-share', 'ことわり書き（notice）が、シェアの文に入る', (c) => (c.notice ? (/notice/.test(text('src/share.js')) ? '' : '入らない') : null));
+  // 公式の決まりで「非公式ファンメイド」などの明記が要るキャラ：キャラ選びの札（notice）、シェアのカードと投稿の文・題名の画面・公開ページ（fanwork）
+  const marked = (f) => (c) => (c.notice || c.fanwork ? half(f(c)) : null);
+  if (CHARACTERS.some((c) => c.notice || c.fanwork)) {
+    row('notice-select', 'ことわり書き：キャラ選びの札（notice）', marked((c) => (!c.notice ? 'notice が無い' : /fillText\(c\.notice/.test(text('src/menus.js')) ? '' : 'menus.js が、描いていない')));
+    row('notice-share', 'ことわり書き：シェアのカードと投稿の文（fanwork）', marked((c) => {
+      if (!c.fanwork) return 'fanwork が無い';
+      if (!shareData) return 'share.js が、まだ無い';
+      const d = shareData({ from: 'story', stageId: 's1', stats: { name: '点検', time: 1, kills: 1, maxCombo: 1, diff: 'normal' }, rec: { rank: 'S', score: 1 } }, c.name, undefined, c.fanwork);
+      const drawn = []; // カードを描かせて、出た字を集める（measureText・グラデーションのほかは、何もしない）
+      drawCard(new Proxy({}, { get: (_, k) => (k === 'fillText' ? (t) => drawn.push(String(t)) : k === 'measureText' ? () => ({ width: 1 }) : () => ({ addColorStop() {} })), set: () => true }), d, null, null);
+      return [!drawn.includes(c.fanwork) && 'カードに出ない', !d.text.includes(c.fanwork) && '投稿の文に入らない', !/shareData\([^\n]*\.fanwork\)/.test(text('src/share.js')) && '結果の画面が、渡していない'].filter(Boolean).join('、');
+    }));
+    row('notice-page', 'ことわり書き：題名の画面と公開ページ（fanwork）', marked((c) => (!c.fanwork ? 'fanwork が無い'
+      : [!/\.filter\(\(c\) => c\.fanwork\)/.test(text('src/menus.js')) && '題名の画面（menus.js）に出ない', !text('index.html').includes(c.fanwork) && 'index.html に無い'].filter(Boolean).join('、'))));
+  }
 }
 
 // ---- 4. 相手役（ボスとして出るキャラ） ----
