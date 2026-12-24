@@ -15,7 +15,7 @@
 // skillDescs：布教所に出す、技の説明（キャラごとに中身が違う技だけ。\n で2行にできる）。
 // stills：持っていれば読む絵の名前（例：['result-over']＝ゲームオーバーの画面の絵）。残念院さんの絵は、はじめから読む。
 // 名前・数値・文言はすべて仮。
-import { save } from './save.js';
+import { save, setGrowChars } from './save.js';
 // 残念院さん以外の自機（src/characters-guest.js）。公開の了承が取れているキャラだけをリポジトリへ入れる。
 import GUESTS from './characters-guest.js';
 import { featCount } from './feats.js';
@@ -251,6 +251,10 @@ export const CHARACTERS = [
 // skey：動きの絵（スプライト）の接頭辞。ふつうは key と同じで、色ちがいのときだけ替わる。
 // 顔・カットイン・クリア絵（assets/ui/）は、色ちがいでも key（元のキャラ）のものを使う。
 for (const c of CHARACTERS) c.skey = c.key;
+
+// 成長（レベル・経験値・授かった技と強化）は、キャラごとに持つ。記録（save.js）へ、キャラの一覧を知らせる。
+// 色ちがいは元のキャラと同じ成長を使う（成長の入れ物の名前は、キャラのID）。
+setGrowChars(CHARACTERS.map((c) => c.id));
 
 export function charById(id) { return CHARACTERS.find((c) => c.id === id) || CHARACTERS[0]; }
 

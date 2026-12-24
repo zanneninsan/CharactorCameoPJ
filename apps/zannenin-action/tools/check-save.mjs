@@ -4,6 +4,7 @@
 //   記録の引っこし …… 書き出した文字を読み込むと同じ記録に戻るか、形のおかしい文字を「何も変えずに」断るか、
 //                      読み込む前の記録の控えと入れかえて戻せるか
 //   記録の確かめ（clean）…… おかしな値の入った記録を読んでも落ちず、数字・入れ物の形に直るか
+//   キャラごとの成長 …… 分ける前の記録の成長が全キャラへ写るか、そのあとはキャラごとに別々に育つか、二段跳びだけは共通か
 //   保存が使えない環境 …… localStorage が例外を投げても落ちないか
 // 記録の欄を足したり、確かめ方を変えたりしたあとに走らせる。画面（設定 →「記録の引っこし」）の確認の代わりにはならない。
 
@@ -15,7 +16,7 @@ const memoryStorage = {
   removeItem: (k) => { store.delete(k); },
 };
 globalThis.localStorage = memoryStorage;
-const { save } = await import('../src/save.js');
+const { save, setGrowChars, growAll, skillIn, SKILLS } = await import('../src/save.js');
 
 const KEY = 'zanact.save.v1', BACKUP = 'zanact.save.backup', HEAD = 'ZANACT1:';
 const bad = [];
@@ -27,7 +28,9 @@ const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
 // ── 記録の引っこし ──
 save.load();
 // 記録A：育てた記録。いちど保存して読み直し、起動のときと同じ形にしてから比べる
-Object.assign(save.data, { lv: 12, exp: 40, coins: 345, char: 'erise', diff: 'hard' });
+// 使うキャラを先に決める（lv・exp・skills は、いま選んでいるキャラの成長を指す）
+save.data.char = 'erise';
+Object.assign(save.data, { lv: 12, exp: 40, coins: 345, diff: 'hard' });
 save.data.cleared = { s1: true, s2: true };
 save.data.best = { s1: { time: 61.5, maxCombo: 12, rank: 'A' }, daily: { time: 80, maxCombo: 3, score: 1200 } };
 save.data.skills = { rising: 1 };
@@ -57,7 +60,8 @@ ok('書き出した文字は目印で始まる', text.startsWith(HEAD));
 ok('書き出した文字は1行で、目印のあとは base64 だけ', /^[A-Za-z0-9+/]+={0,2}$/.test(text.slice(HEAD.length)));
 ok('書き出しても記録は変わらない', now() === A);
 
-Object.assign(save.data, { lv: 3, coins: 7, char: '', diff: 'normal' }); save.data.cleared = {}; save.store();
+save.data.char = '';
+Object.assign(save.data, { lv: 3, coins: 7, diff: 'normal' }); save.data.cleared = {}; save.store();
 const B = now();
 ok('読み込みが通る', save.importText(text) === true);
 ok('読み込むと、書き出したときと同じ記録になる', now() === A);
@@ -131,6 +135,67 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   const again = save.exportText();
   ok('実績と色ちがいは、書き出して読み直しても同じ', save.importText(again) === true && JSON.stringify(save.data.feats) === JSON.stringify(f) && save.data.colors.erise === '2p');
   ok('実績の欄が無い古い記録は、空で始まる', save.importText(HEAD + b64('{"lv":3}')) === true && Object.keys(save.data.feats).length === 0 && Object.keys(save.data.colors).length === 0);
+}
+
+// ── キャラごとの成長（2026-12-24 追加）──
+{
+  const IDS = ['zannenin', 'mahou', 'erise', 'hanabi'];
+  // キャラの一覧を知る前に読んだ、分ける前の記録：成長は「引きつぐ元」に残り、どのキャラを見ても同じ値
+  ok('分ける前の記録を読める', save.importText(HEAD + b64(JSON.stringify({ lv: 7, exp: 33, coins: 50, skills: { doubleJump: 1, hpUp: 2 }, char: 'erise' }))) === true);
+  ok('一覧を知る前でも、いまのキャラの成長が読める', save.data.lv === 7 && save.data.exp === 33 && save.skill('hpUp') === 2 && save.growOf('hanabi').lv === 7);
+  // 一覧を知らせると、全キャラへ写る
+  setGrowChars(IDS);
+  ok('分ける前の成長が、全キャラへ写る', IDS.every((id) => save.data.grow[id] && save.data.grow[id].lv === 7 && save.data.grow[id].exp === 33 && save.data.grow[id].skills.hpUp === 2) && !('carry' in save.data));
+  ok('写しは別々の入れ物（1人を変えても、ほかは変わらない）', new Set(IDS.map((id) => save.data.grow[id])).size === IDS.length && new Set(IDS.map((id) => save.data.grow[id].skills)).size === IDS.length);
+  // そのあとは、キャラごとに育つ
+  save.data.char = 'hanabi';
+  save.data.exp = 0; const ups = save.addExp(save.expNext());
+  save.learn('atkUp', 3);
+  ok('経験値は、いま選んでいるキャラだけに入る', ups === 1 && save.data.lv === 8 && save.data.grow.hanabi.lv === 8 && save.data.grow.erise.lv === 7 && save.data.grow.zannenin.lv === 7);
+  ok('授かった強化は、いま選んでいるキャラだけのもの', save.skill('atkUp') === 3 && !save.data.grow.erise.skills.atkUp);
+  const atkH = save.atk(), hpH = save.maxHp();
+  save.data.char = 'erise';
+  ok('キャラを替えると、そのキャラの成長になる', save.data.lv === 7 && save.skill('atkUp') === 0 && save.atk() < atkH && save.maxHp() < hpH);
+  save.data.char = '';
+  ok("使うキャラ '' は、残念院さんの成長", save.data.lv === 7 && save.data.skills === save.data.grow.zannenin.skills);
+  save.data.char = 'だれか';
+  ok('知らないキャラは、残念院さんの成長（入れ物を増やさない）', save.data.skills === save.data.grow.zannenin.skills && Object.keys(save.data.grow).length === IDS.length);
+  // 保存と読み直し・書き出しと読み込み
+  save.data.char = 'hanabi'; save.store(); save.load();
+  ok('キャラごとの成長が、保存と読み直しで残る', save.data.lv === 8 && save.data.grow.hanabi.skills.atkUp === 3 && save.data.grow.erise.lv === 7);
+  const raw = JSON.parse(store.get(KEY));
+  ok('保存した文字の頭に、いまのキャラの成長も入る（古い版のゲーム向け）', raw.lv === 8 && raw.skills.atkUp === 3 && raw.grow.hanabi.lv === 8);
+  const moved = save.exportText(), keep = now();
+  save.reset();
+  ok('記録を消すと、全キャラの成長が消える', save.data.lv === 1 && IDS.every((id) => save.growOf(id).lv === 1) && save.data.char === 'hanabi');
+  ok('書き出して読み込むと、キャラごとの成長が戻る', save.importText(moved) === true && now() === keep);
+  // grow のある記録は、頭の lv・exp・skills（窓の写し）を読まない
+  ok('grow のある記録は、キャラごとの値を使う', save.importText(HEAD + b64(JSON.stringify({ lv: 40, exp: 9, skills: { atkUp: 5 }, char: 'erise', grow: { erise: { lv: 4, exp: 1, skills: {} } } }))) === true && save.data.lv === 4 && save.skill('atkUp') === 0);
+  ok('成長をまだ持たないキャラは、レベル1から', save.growOf('hanabi').lv === 1 && save.growOf('zannenin').lv === 1);
+  // 二段跳びは、だれか1人が覚えれば全キャラが使える
+  save.data.char = 'erise';
+  ok('覚える前は、二段跳びを持たない', save.skill('doubleJump') === 0);
+  save.learn('doubleJump', 1);
+  save.data.char = 'hanabi';
+  ok('二段跳びは、だれか1人が覚えれば全キャラが使える', save.skill('doubleJump') === 1 && !save.data.skills.doubleJump);
+  ok('ほかの技は共通にならない', (() => { save.data.char = 'erise'; save.learn('dive', 1); save.data.char = 'hanabi'; return save.skill('dive') === 0; })());
+  // 称号「免許皆伝」「修行の成果」のもと：だれか1人が満たせばよい
+  save.data.char = 'hanabi';
+  for (const sk of SKILLS) if (sk.id !== 'doubleJump') save.learn(sk.id, sk.max);
+  ok('全部の技：二段跳びは共通ぶんで数える', growAll(save.data).some((g) => SKILLS.every((sk) => skillIn(save.data, g, sk.id) >= sk.max)) && !SKILLS.every((sk) => skillIn(save.data, save.data.grow.erise, sk.id) >= sk.max));
+  // おかしな値
+  const odd = { lv: 2, grow: { erise: { lv: 'x', exp: -4, skills: [1] }, hanabi: 'こわれた', zannenin: { lv: 1e9, exp: 2.9, skills: { hpUp: '3', atkUp: -1 } } }, carry: 5 };
+  ok('おかしな成長の入った記録も読める', save.importText(HEAD + b64(JSON.stringify(odd))) === true);
+  const g = save.data.grow;
+  ok('成長の数字は、0以上の整数になる（レベルは 1〜999）', g.erise.lv === 1 && g.erise.exp === 0 && Object.keys(g.erise.skills).length === 0 && g.hanabi.lv === 1 && g.zannenin.lv === 999 && g.zannenin.exp === 2 && g.zannenin.skills.hpUp === 3 && g.zannenin.skills.atkUp === 0 && !('carry' in save.data));
+  // ただの入れ物を置いても、成長の窓が付く（撮影の道具が、控えた記録を戻すときの形）
+  {
+    const plain = JSON.parse(JSON.stringify(save.data));
+    save.data = plain; save.data.char = 'erise'; save.data.lv = 21;
+    ok('ただの入れ物を置いても、成長はキャラごとに書かれる', save.data !== plain && save.data.grow.erise.lv === 21 && save.data.grow.zannenin.lv === 999);
+  }
+  // 古い版のゲームが書いた記録（grow が落ちている）を、もう一度読む：そのときの成長を全キャラへ写す
+  ok('grow の落ちた記録は、分ける前の記録として読む', save.importText(HEAD + b64(JSON.stringify({ lv: 5, exp: 0, skills: { dive: 1 }, char: 'mahou' }))) === true && IDS.every((id) => save.data.grow[id].lv === 5 && save.data.grow[id].skills.dive === 1));
 }
 
 // 起動のとき：保存の中身が壊れていても、はじめの記録で始まる

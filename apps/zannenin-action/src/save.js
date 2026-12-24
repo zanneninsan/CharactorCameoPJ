@@ -1,9 +1,16 @@
 // 進行状況（レベル、経験値、金貨、覚えた技、クリア記録）の保存。
+//
+// 成長（レベル・経験値・布教所で授かった技と強化）は、キャラごとに持つ（2026-12-24 ユーザー指定）。
+//   記録の形：data.grow[キャラのID] = { lv, exp, skills }。金貨・クリア記録・称号・図鑑などは、全キャラ共通のまま。
+//   data.lv・data.exp・data.skills は「いま選んでいるキャラの成長」を指す窓で、読み書きとも data.grow へ届く。
+//   保存した文字にも、この3つは入る（いま選んでいるキャラの値）。開いたままの古い版のゲームが読んでも、レベル1に戻らないようにするため。
+//   grow の無い記録（キャラごとに分ける前の記録）は、その成長を全キャラへ写す（今あそんでいる人の成長を、一旦全キャラへ）。
+//   二段跳びは、この先ずっと要る技なので、だれか1人が覚えれば全キャラが使える（SKILLS の shared）。
 const KEY = 'zanact.save.v1';
 
 // 布教所で覚える技・強化。max は買える回数。名前と値段は仮。
 export const SKILLS = [
-  { id: 'doubleJump', name: '二段跳び', desc: '空中でもう一度跳べる', price: 30, max: 1 },
+  { id: 'doubleJump', name: '二段跳び', desc: '空中でもう一度跳べる', price: 30, max: 1, shared: true },
   { id: 'launcher', name: '打ち上げ', desc: '↑＋攻撃。敵を上へ打ち上げる', price: 30, max: 1 },
   { id: 'dive', name: '急降下蹴り', desc: '空中で ↓＋攻撃', price: 30, max: 1 },
   { id: 'airDash', name: '空中ダッシュ', desc: '空中でもダッシュできる', price: 40, max: 1 },
@@ -32,8 +39,46 @@ export const DIFFS = [
   { id: 'lunatic', name: 'ルナティック', dmg: 2.6, floor: 0.25, hp: 1.5, foe: 0.75, gain: 1.6, lives: 1, drop: 0, speed: 1.2, luna: true },
 ];
 
+// ---- キャラごとの成長 ----
+// 成長を持つキャラのID（先頭が残念院さん）。characters.js が、読み込まれたときに知らせる（save.js からは characters.js を読まない）。
+let GROW_IDS = null;
+const VIEWS = new WeakSet(); // fresh() で作った記録（成長の窓が付いている）
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const growBlank = () => ({ lv: 1, exp: 0, skills: {} });
+const growCopy = (g) => ({ lv: g.lv, exp: g.exp, skills: { ...g.skills } });
+// いま選んでいるキャラの、成長の入れ物の名前。知らないキャラは、残念院さんとして扱う（characters.js の charById と同じ）。
+const growKey = (d) => { const c = (typeof d.char === 'string' && d.char) || (GROW_IDS ? GROW_IDS[0] : 'zannenin'); return !GROW_IDS || GROW_IDS.includes(c) ? c : GROW_IDS[0]; };
+// キャラの成長（無ければ作る。引きつぐ元 carry があれば、その写し）。
+function growOf(d, id = growKey(d)) {
+  if (!has(d.grow, id)) d.grow[id] = d.carry ? growCopy(d.carry) : growBlank();
+  return d.grow[id];
+}
+// 引きつぐ元（分ける前の記録の成長）を、まだ成長を持たない全キャラへ写して、片づける。キャラの一覧を知ってから行う。
+function settle(d) {
+  if (!GROW_IDS || !d || !d.carry || !d.grow) return;
+  for (const id of GROW_IDS) if (!has(d.grow, id)) d.grow[id] = growCopy(d.carry);
+  delete d.carry;
+}
+// 記録の中の、すべてのキャラの成長（称号の「だれか1人が〜」に使う）。
+export const growAll = (d) => [...Object.values(d.grow || {}), ...(d.carry ? [d.carry] : [])];
+// 成長 g での技の数。全キャラ共通の技（shared）は、だれか1人が覚えていれば 1。
+export function skillIn(d, g, id) {
+  const own = (g && g.skills && g.skills[id]) || 0;
+  if (own || !SKILLS.some((sk) => sk.id === id && sk.shared)) return own;
+  return growAll(d).some((x) => x.skills && x.skills[id] > 0) ? 1 : 0;
+}
+export function setGrowChars(ids) { GROW_IDS = [...ids]; settle(save.data); }
+
 function fresh() {
-  return { lv: 1, exp: 0, coins: 0, skills: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {} };
+  // lv・exp・skills は、いま選んでいるキャラの成長を指す窓（頭の説明）。grow より先に置く（書き出すとき、窓を読んでから grow を書くため）。
+  const d = {};
+  Object.defineProperties(d, {
+    lv: { enumerable: true, get() { return growOf(d).lv; }, set(v) { growOf(d).lv = v; } },
+    exp: { enumerable: true, get() { return growOf(d).exp; }, set(v) { growOf(d).exp = v; } },
+    skills: { enumerable: true, get() { return growOf(d).skills; }, set(v) { growOf(d).skills = v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } },
+  });
+  VIEWS.add(d);
+  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {} });
 }
 
 // 読み込んだ記録を、1つずつ確かめて取り込む（欄が欠けている・型が違う記録でも起動できるように）。知らない欄は捨てる。
@@ -42,11 +87,22 @@ function clean(src) {
   if (src && typeof src === 'object') {
     const num = (v, min, def) => (Number.isFinite(Number(v)) ? Math.max(min, Math.floor(Number(v))) : def);
     const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-    d.lv = Math.min(999, num(src.lv, 1, 1)); d.exp = num(src.exp, 0, 0); d.coins = num(src.coins, 0, 0);
-    d.skills = obj(src.skills); d.cleared = obj(src.cleared); d.best = obj(src.best);
+    d.coins = num(src.coins, 0, 0);
+    d.cleared = obj(src.cleared); d.best = obj(src.best);
     // 使うキャラ（'' は残念院さん）。知らない名前は characters.js が残念院さんとして扱う。
     d.char = typeof src.char === 'string' ? src.char.slice(0, 32) : '';
-    for (const k of Object.keys(d.skills)) d.skills[k] = num(d.skills[k], 0, 0);
+    // 成長（キャラごと）。grow のある記録は、キャラごとに取り込む（頭の lv・exp・skills は窓の写しなので読まない）。
+    // grow の無い記録は、分ける前の記録：頭の lv・exp・skills を「引きつぐ元」に置き、全キャラへ写す（settle）。
+    const growIn = (v) => {
+      const o = obj(v), sk = obj(o.skills), skills = {};
+      for (const k of Object.keys(sk).slice(0, 64)) if (k !== '__proto__') skills[k.slice(0, 32)] = num(sk[k], 0, 0);
+      return { lv: Math.min(999, num(o.lv, 1, 1)), exp: num(o.exp, 0, 0), skills };
+    };
+    if (src.grow && typeof src.grow === 'object' && !Array.isArray(src.grow)) {
+      for (const k of Object.keys(src.grow).slice(0, 16)) if (k !== '__proto__') d.grow[k.slice(0, 32)] = growIn(src.grow[k]);
+      if (src.carry && typeof src.carry === 'object' && !Array.isArray(src.carry)) d.carry = growIn(src.carry);
+    } else d.carry = growIn(src);
+    settle(d);
     for (const k of Object.keys(d.best)) {
       const b = d.best[k];
       if (!b || typeof b !== 'object' || !Number.isFinite(b.time)) { delete d.best[k]; continue; }
@@ -86,8 +142,11 @@ const BACKUP_KEY = 'zanact.save.backup'; // 読み込む前の記録の控え（
 const toB64 = (text) => { let b = ''; for (const c of new TextEncoder().encode(text)) b += String.fromCharCode(c); return btoa(b); };
 const fromB64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
 
+let current = fresh();
 export const save = {
-  data: fresh(),
+  get data() { return current; },
+  // ただの入れ物（JSON から戻した記録など）を置かれても、確かめ直して、成長の窓が付いた形にする（撮影の道具が、控えた記録を戻すときに置く）。
+  set data(v) { current = VIEWS.has(v) ? v : clean(v); },
   load() {
     try {
       const raw = localStorage.getItem(KEY);
@@ -131,10 +190,15 @@ export const save = {
       return true;
     } catch { return false; }
   },
-  // 記録を消す。使うキャラと難しさ（遊び方の設定）は残す。キャラ別の実績も消えるので、色ちがいは元の色へ戻る。
+  // 記録を消す。使うキャラと難しさ（遊び方の設定）は残す。全キャラの成長も、キャラ別の実績も消える（色ちがいは元の色へ戻る）。
   reset() { const ch = this.data.char, df = this.data.diff; this.data = fresh(); this.data.char = ch; this.data.diff = df; this.store(); },
   diff() { return DIFFS.find((x) => x.id === this.data.diff) || DIFFS[1]; },
-  skill(id) { return this.data.skills[id] || 0; },
+  // いま選んでいるキャラが覚えている技の数（全キャラ共通の技は、だれか1人が覚えていれば 1）。
+  skill(id) { return skillIn(this.data, this.data, id); },
+  // いま選んでいるキャラに、技・強化を授ける（n：授かったあとの数）。
+  learn(id, n = 1) { this.data.skills[id] = n; },
+  // キャラの成長を見る（キャラを選ぶ画面などの表示用。記録は変えない）。
+  growOf(id) { const d = this.data; return (has(d.grow, id) && d.grow[id]) || d.carry || growBlank(); },
   maxHp() { return 100 + (this.data.lv - 1) * 12 + this.skill('hpUp') * 20; },
   atk() { return 1 + (this.data.lv - 1) * 0.08 + this.skill('atkUp') * 0.15; },
   gaugeRate() { return 1 + this.skill('gaugeUp') * 0.25; },

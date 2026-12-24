@@ -1101,7 +1101,7 @@ export function createPlayScene(app) {
     const pay = Math.min(save.data.coins, sk.price), short = pay < sk.price;
     p.vx = 0;
     const buy = () => {
-      save.data.coins -= pay; save.data.skills[sk.id] = 1; save.store();
+      save.data.coins -= pay; save.learn(sk.id, 1); save.store();
       w.stallUI = null; syncMouse();
       app.audio.sfx('levelup'); w.fx.flash('#fff3c4', 0.35, 0.4);
       w.fx.ring(p.x, p.y - 90, { r1: 240, life: 0.5, width: 14 });
