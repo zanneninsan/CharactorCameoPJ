@@ -91,9 +91,18 @@ test('塗る指示（draw・slope・repeat）を、マスの文字へ直す', as
   assert.deepEqual(lv.ents, [[3, 5], [5, 6], [7, 7]].map(([x, y]) => ({ t: 'coin', x, y })));
   const bad = lintRaw(expandDraw({ ...base, draw: [['#', 0, 9, 24, 11], ['slope', 1, 2, 1, 'Z'], ['##', 1, 1], 'x'], ents: [] }));
   for (const re of [/draw の 1 番目.*外へ出ている/, /draw の 2 番目の坂/, /draw の 3 番目/, /draw の 4 番目/]) assert.ok(has(bad, 'error', re), String(re));
+  const huge = expandDraw({ ...base, draw: [['slope', 1, 4, 1, 'J', '#', 1e20]], ents: [] }); // 大きすぎる数でも、すぐ終わる
+  assert.equal(huge.tiles[11][1], '#'); assert.ok(has(lintRaw(huge), 'error', /下に敷く行/));
   // 前後に説明の文が付いた JSON も、貼り付けて読める
   const text = `できました。\n\`\`\`json\n${JSON.stringify({ ...base, draw: [['#', 0, 9, 23, 11]], ents: [{ t: 'start', x: 1, y: 8 }] })}\n\`\`\`\n遊んでみてください。`;
   const read = await decodeShare(text); assert.equal((read.level || read).tiles[9], '#'.repeat(24));
+});
+
+test('鍵と扉がたくさんあっても、行けると分かる。多すぎるときは、調べられないと言う', async () => {
+  const hall = (n) => normalizeLevel(expandDraw({ version: 2, name: '扉', theme: 'harbor', w: 8 + n * 4, h: 12, draw: [['#', 0, 9, 7 + n * 4, 11], ...Array.from({ length: n }, (_, i) => ['K', 6 + i * 4, 0, 6 + i * 4, 8])],
+    ents: [{ t: 'start', x: 1, y: 8 }, { t: 'key', x: 4, y: 8, repeat: [n, 4, 0] }, { t: 'goal', x: 5 + n * 4, y: 8 }] }));
+  assert.ok((await checkStage(hall(16))).reach.ok);
+  const many = await checkStage(hall(27)); assert.ok(has(many.items, 'warn', /調べられない/)); assert.ok(!many.items.some((i) => i.lv === 'error'));
 });
 
 test('AI向けの手引きの数字とカタログが、いまのコードと同じ', async () => {

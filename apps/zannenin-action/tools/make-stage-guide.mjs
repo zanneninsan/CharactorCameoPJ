@@ -26,7 +26,7 @@ const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'ut
 const pick = (s, re, what) => { const m = re.exec(s); if (!m) throw new Error(`コードから読めない：${what}`); return Number(m[1]); };
 const play = read('play.js');
 const N = {
-  shake: pick(play, /shake: ([\d.]+), gone: false/, '崩れる床の、消えるまで'), back: pick(play, /st\.back = ([\d.]+)/, '崩れる床の、戻るまで'),
+  shake: pick(play, /shake: ([\d.]+), gone: false/, '崩れる床の、消えるまで'), back: pick(play, /st\.gone = true; st\.back = ([\d.]+)/, '崩れる床の、戻るまで'),
   pit: pick(play, /w\.dmgOf\((\d+), true\); \/\/ 穴に落ちた傷/, '穴の傷'), spike: pick(play, /w\.dmgOf\((\d+), true\); \/\/ トゲの傷/, 'トゲの傷'),
   geyser: pick(play, /GEYSER_H = T \* (\d+)/, '噴き出し口の高さ'),
 };

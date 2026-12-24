@@ -137,6 +137,7 @@ const FALLTHRU = [{ ax: [[999, 0]] }, { ax: [[999, 1]] }, { ax: [[999, -1]] }, {
 const axOf = (p, f) => { for (const [n, a] of p.ax) if (f < n) return a; return 0; };
 const COLS = [10, 32, 54]; // 1マスの中で、立つ所として見る点（px）
 const MID_SHOT = [5, 12, 20, 28]; // 跳びながら撃つコマ
+export const MAX_LOCKS = 26; // 行き着けるかを調べられる、鍵の数・扉の数（1本ずつの印を、1つの整数に入れるため）
 const bit = (n) => { let c = 0; while (n) { n &= n - 1; c += 1; } return c; };
 
 export function createReach(level, opt = {}) {
@@ -151,7 +152,7 @@ export function createReach(level, opt = {}) {
   for (const s of list('inkpost')) orbs.push({ c: 3, by: 'both', f: 0, x: s.x + T / 2, y: s.y - 60, r: 26, tall: 58 }); // 墨柱：墨を3つ消すと開く門（消せる物として見る）
   const plates = list('plate').map((q) => ({ c: COLOR_KEYS.indexOf(q.e.color), f: Math.max(3, Math.round(q.e.sec * 60)), x: q.x, y: q.y }));
   const springs = list('spring'), bells = list('checkpoint');
-  const keys = level.ents.filter((e) => e.t === 'key').slice(0, 12).map((e) => ({ x: (e.x + 0.5) * T, y: (e.y + 1) * T - T / 2 }));
+  const keys = level.ents.filter((e) => e.t === 'key').slice(0, MAX_LOCKS).map((e) => ({ x: (e.x + 0.5) * T, y: (e.y + 1) * T - T / 2 }));
   const warps = list('warp').map((q) => ({ ...q, id: q.e.id }));
   for (const a of warps) a.to = warps.find((b, i) => b !== a && b.id === a.id && i > warps.indexOf(a)) || warps.find((b) => b !== a && b.id === a.id) || null;
   const winds = list('wind').map(({ e, x, y }) => {
@@ -179,7 +180,7 @@ export function createReach(level, opt = {}) {
     if (c) return c;
     const color = (ch) => { const i = COLOR_KEYS.indexOf(ch.toLowerCase()), v = !!(on & (1 << i)); return ch === ch.toLowerCase() ? !v : v; };
     const table = {}; for (const t of TILE_DEFS) table[t.ch] = '#~CB'.includes(t.ch) || (t.ch === 'G' && !gate) || (isColorTile(t.ch) && color(t.ch));
-    const solid = (tx, ty) => { const ch = tileAt(level, tx, ty); return ch === 'K' ? !(doors & (1 << Math.min(15, door.id.get(tx + ty * level.w)))) : !!table[ch]; };
+    const solid = (tx, ty) => { const ch = tileAt(level, tx, ty); return ch === 'K' ? !(doors & (1 << Math.min(MAX_LOCKS - 1, door.id.get(tx + ty * level.w)))) : !!table[ch]; };
     const oneway = (tx, ty) => { const ch = tileAt(level, tx, ty); return ch === '=' || ch === 't' || ch === 'T'; };
     const tr = createTerrain({ T, tile: (tx, ty) => tileAt(level, tx, ty), solid, oneway });
     const open = createTerrain({ T, tile: (tx, ty) => tileAt(level, tx, ty), solid: (tx, ty) => tileAt(level, tx, ty) !== 'B' && solid(tx, ty), oneway }); // 箱をこわしたあと
@@ -345,7 +346,7 @@ export function createReach(level, opt = {}) {
   const D = Math.ceil((Math.min(level.h, 60) * T / M.MAXFALL + 1.8) * (M.RUN + (winds.length ? M.WIND_SIDE : 0)) / T) + 12, colMask = new Array(level.w).fill(0), edgeStore = [];
   const markAt = (x, m) => { for (let i = Math.max(0, Math.floor(x)); i <= Math.min(level.w - 1, Math.floor(x)); i += 1) colMask[i] |= m; };
   const linkBit = (l) => (l ? 1 << COLOR_KEYS.indexOf(l.toLowerCase()) : 0);
-  for (let y = 0; y < level.h; y += 1) for (let x = 0; x < level.w; x += 1) { const ch = tileAt(level, x, y); if (isColorTile(ch)) markAt(x, linkBit(ch)); else if (ch === 'G') markAt(x, 8); else if (ch === 'K') markAt(x, 1 << (4 + Math.min(15, door.id.get(x + y * level.w)))); }
+  for (let y = 0; y < level.h; y += 1) for (let x = 0; x < level.w; x += 1) { const ch = tileAt(level, x, y); if (isColorTile(ch)) markAt(x, linkBit(ch)); else if (ch === 'G') markAt(x, 8); else if (ch === 'K') markAt(x, 1 << (4 + Math.min(MAX_LOCKS - 1, door.id.get(x + y * level.w)))); }
   for (const m of movers) if (m.o.link) for (const [x] of m.at) markAt(x / T, linkBit(m.o.link));
   for (const q of winds) if (q.link) for (let x = q.x; x < q.x + q.w; x += T) markAt(x / T, linkBit(q.link));
   const around = (n) => {
@@ -565,6 +566,8 @@ export async function checkStage(level, { raw = null, yieldMs = 0, limitMs = 600
   const res = { items, reach: null, notes: REACH_NOTES };
   const hasEnd = level.ents.some((e) => e.t === 'goal' || e.t.startsWith('boss'));
   if (!reach || !level.ents.some((e) => e.t === 'start') || !hasEnd) return res;
+  const locks = Math.max(level.ents.filter((e) => e.t === 'key').length, groups(level).n);
+  if (locks > MAX_LOCKS) { items.push({ lv: 'warn', text: `鍵か扉が ${locks} あって多すぎるので、ゴールまで行けるかは調べられない（${MAX_LOCKS} まで）` }); return res; }
   const run = async (opt) => {
     const r = createReach(level, opt), t0 = performance.now();
     while (!r.step(yieldMs || 1000)) {

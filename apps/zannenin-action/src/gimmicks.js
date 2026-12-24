@@ -136,16 +136,17 @@ export function createGimmicks(w, env) {
     // 顔の下に、使っている色の入・切と、持っている鍵の数を縦に並べる
     drawHud(g, outlined) {
       let y = 138;
-      const row = (paint, label, color) => {
-        g.fillStyle = 'rgba(21,18,23,0.88)'; g.beginPath(); g.roundRect(20, y - 14, 76, 28, 8); g.fill();
+      const row = (paint, label, color, wide = 0) => {
+        g.fillStyle = 'rgba(21,18,23,0.88)'; g.beginPath(); g.roundRect(20, y - 14, 76 + wide, 28, 8); g.fill();
         paint(y);
         g.textAlign = 'left'; g.font = `900 16px ${BODY}`; outlined(g, label, 56, y + 6, color, 3);
         y += 33;
       };
       g.save();
       for (const c of usedColors) {
-        const on1 = on(c);
-        row((yy) => { g.fillStyle = on1 ? COLORS[c].hex : 'rgba(255,255,255,0.12)'; g.strokeStyle = COLORS[c].hex; g.lineWidth = 2.5; g.beginPath(); g.arc(38, yy, 11, 0, Math.PI * 2); g.fill(); g.stroke(); drawMark(g, c, 38, yy, 6); }, on1 ? '入' : '切', on1 ? '#fff' : '#b9b2c4');
+        // 時間で戻る玉・ふみ板は、玉が画面の外でも分かるように、残り秒も出す
+        const on1 = on(c), rest = Math.ceil(back[c] > 0 ? back[c] : held[c] > 0.3 ? held[c] : 0);
+        row((yy) => { g.fillStyle = on1 ? COLORS[c].hex : 'rgba(255,255,255,0.12)'; g.strokeStyle = COLORS[c].hex; g.lineWidth = 2.5; g.beginPath(); g.arc(38, yy, 11, 0, Math.PI * 2); g.fill(); g.stroke(); drawMark(g, c, 38, yy, 6); }, `${on1 ? '入' : '切'}${rest ? `　${rest}` : ''}`, on1 ? '#fff' : '#b9b2c4', rest ? 36 : 0);
       }
       if (nKeys > 0) row((yy) => { g.save(); g.translate(38, yy); g.scale(0.5, 0.5); drawKey(g, 0, 0, 1); g.restore(); }, `×${nKeys}`, '#ffd84a');
       g.restore();

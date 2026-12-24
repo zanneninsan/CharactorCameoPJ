@@ -20,12 +20,14 @@ export function expandDraw(data) {
       if (c[0] === 'slope') {
         const [, x, y, n, kind = 'J', under = '#', bottom] = c, k = SLOPE_KIND[kind], x0 = int(x, NaN), y0 = int(y, NaN), m = Math.min(400, int(n, 1));
         if (!k || !Number.isFinite(x0) || !Number.isFinite(y0)) { issues.push([`draw の ${i + 1} 番目の坂は ["slope", x, y, 個数, "J"・"L"・"12"・"34"]`, x0, y0]); return; }
+        if (int(bottom, y0) >= h) issues.push([`draw の ${i + 1} 番目の坂の、下に敷く行 ${bottom} が、ステージの外（y は 0〜${h - 1}）`, x0, y0]);
+        const deep = Math.min(h - 1, int(bottom, 0)); // 大きすぎる数で、止まらないように
         const last = [x0 + m * k[0].length - 1, y0 + (m - 1) * k[1]];
         if (x0 < 0 || last[0] >= w || Math.min(y0, last[1]) < 0 || Math.max(y0, last[1]) >= h) issues.push([`draw の ${i + 1} 番目の坂が、ステージの外へ出ている`, x0, y0]);
         for (let j = 0; j < m; j += 1) [...k[0]].forEach((ch, q) => {
           const sx = x0 + j * k[0].length + q, sy = y0 + j * k[1];
           put(sx, sy, ch);
-          for (let b = sy + 1; b <= Math.max(sy + 1, int(bottom, sy + 1)); b += 1) put(sx, b, String(under)[0] || '#');
+          for (let b = sy + 1; b <= Math.max(sy + 1, deep); b += 1) put(sx, b, String(under)[0] || '#');
         });
         return;
       }

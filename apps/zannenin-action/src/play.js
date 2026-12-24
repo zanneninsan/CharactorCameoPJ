@@ -546,7 +546,7 @@ export function createPlayScene(app) {
       // 残機なし：演出（ゆっくりになり、自機へ向かって丸く暗くなる）のあと、ゲームオーバーの画面へ。進め方は update。
       // （クリアの演出に入ったあとは、ゲームオーバーにしない。勝ちのポーズ中は無敵だが、足場ごと穴へ落ちることはありうる）
       else if (w.lives <= 0 && !w.cleared) { if (!w.over) { w.over = { t: 0 }; w.live?.stop(); app.audio.stopBgm(1.4); fx.shake(10, 0.5); } }
-      else if (w.deadT > RESPAWN_DELAY) { w.deadT = 0; w.deaths += 1; w.lives = Math.max(0, w.lives - 1); w.lifeFlash = 1.6; w.checkpoint = w.safeSpot(w.checkpoint.x, w.checkpoint.y); w.lastSafe = { ...w.checkpoint }; p.respawn(w.checkpoint.x, w.checkpoint.y); w.gim?.restore(); w.eshots.length = 0; app.audio.sfx('heal'); fx.flash('#000', 0.9, 0.5); }
+      else if (w.deadT > RESPAWN_DELAY) { w.deadT = 0; w.deaths += 1; w.lives = Math.max(0, w.lives - 1); w.lifeFlash = 1.6; w.checkpoint = w.safeSpot(w.checkpoint.x, w.checkpoint.y); w.lastSafe = { ...w.checkpoint }; p.respawn(w.checkpoint.x, w.checkpoint.y); w.gim?.restore(); for (const [k, st] of w.crumble) if (st.gone) st.back = 0; else w.crumble.delete(k); w.eshots.length = 0; app.audio.sfx('heal'); fx.flash('#000', 0.9, 0.5); }
     }
 
     // 敵と敵の弾は、難しさで速くなる（ルナティック）。時間の進みごと速めるので、動きも攻めの間隔も詰まる。

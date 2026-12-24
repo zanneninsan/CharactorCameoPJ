@@ -38,13 +38,13 @@ export function createStageBot(plan, w, keys, { log = null } = {}) {
   const P = () => w().player;
   const note = (s) => { if (log) log(`${((w().time || 0)).toFixed(1)}秒 (${(P().x / T).toFixed(2)},${(P().y / T).toFixed(2)}) ${s}`); };
   let lifts = null;
-  const liftOf = (m) => { if (!lifts) lifts = r.movers.map((q) => w().lifts.find((l) => (l.part ? l.part.x0 === q.o.x0 && l.part.y0 === q.o.y0 && l.part.mode === q.o.mode && l.part.dx === q.o.dx : Math.abs(l.x0 - q.o.x0) < 1 && Math.abs(l.y0 - q.o.y0) < 1 && Math.abs(l.mx - q.o.dx * T) < 1))); return lifts[m]; };
+  const liftOf = (m) => { if (!lifts) { const got = new Set(); lifts = r.movers.map((q) => { const hit = w().lifts.find((l) => !got.has(l) && (l.part ? l.part.x0 === q.o.x0 && l.part.y0 === q.o.y0 && l.part.mode === q.o.mode && l.part.dx === q.o.dx : Math.abs(l.x0 - q.o.x0) < 1 && Math.abs(l.y0 - q.o.y0) < 1 && Math.abs(l.mx - q.o.dx * T) < 1)); got.add(hit); return hit; }); } return lifts[m]; }; // 同じ形の床が2つあっても、別々に対応させる
 
   function state() {
     const g = w().gim ? w().gim.peek() : null, s = { P: 0, t: [0, 0, 0, 0, 0, 0], gate: w().gateWant ? 1 : 0, kg: 0, dr: 0 };
     if (g) {
       COLOR_KEYS.forEach((c, i) => { s.t[i] = Math.max(0, Math.round(g.back[c] * 60)); s.t[3 + i] = Math.max(0, Math.round(g.held[c] * 60)); if (g.tog[c] !== s.t[i] > 0) s.P |= 1 << i; });
-      g.got.slice(0, 12).forEach((v, i) => { if (v) s.kg |= 1 << i; });
+      g.got.slice(0, 26).forEach((v, i) => { if (v) s.kg |= 1 << i; });
       for (const [cell, id] of r.doors.id) if (w().level.tiles[Math.floor(cell / w().level.w)][cell % w().level.w] !== 'K') s.dr |= 1 << id;
     }
     return s;
