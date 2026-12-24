@@ -18,4 +18,4 @@ s p-special-b p-special 4 2 --anchor-feet all
 s p-idle-a p-idle 4 2 --anchor-feet all
 s p-tail-c p-tail 4 2 --anchor-feet all
 # 動きのつなぎ（走りだし・ブレーキ・立ち直り・振り向き・踏み切り・頂点・二段跳び・立ち上がり）
-s p-trans-a p-trans 4 2 --anchor-feet 0,1,2,3,7
+s p-trans-c p-trans 4 2 --anchor-feet 0,1,2,3,7

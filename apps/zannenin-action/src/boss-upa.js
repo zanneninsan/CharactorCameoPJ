@@ -18,11 +18,11 @@ const RUN_CYCLE = 210;
 const TAU = Math.PI * 2;
 const SEE = 500; // 見えている距離（画面の幅 984 の半分）。これより遠くへは撃たない
 // 技ごとの、もとの傷（受ける傷は、難しさなどを掛けて play.js が決める）。tools/check-balance.mjs がこの表を読む。
-export const UPA_DMG = { a1: 11, a2: 11, a3: 14, a4: 19, sweep: 17, bubble: 8, water: 10, dive: 20, tide: 21 };
+export const UPA_DMG = { a1: 9, a2: 9, a3: 11, a4: 15, sweep: 13, bubble: 7, water: 8, dive: 16, tide: 17 };
 // 段階の境（体力の割合）。HUD の目印にも使う。
 export const UPA_PHASES = [0.6, 0.3];
-const REGEN_AT = 0.45, REGEN_HEAL = 0.1, REGEN_STOP = 0.02, REGEN_SEC = 2.4;
-const ULT_AT = 0.2, ULT_FLOOR = 0.14, ULT_STOP = 0.03;
+const REGEN_AT = 0.45, REGEN_HEAL = 0.1, REGEN_STOP = 0.025, REGEN_SEC = 2.4;
+const ULT_AT = 0.2, ULT_FLOOR = 0.14, ULT_STOP = 0.045;
 // 難しさごとの腕前（考える間・合図の長さに掛かる）
 const SKILL = { easy: 0.6, normal: 0.8, hard: 1, lunatic: 1.12 };
 // たたかれても、ひるまない行動
@@ -57,6 +57,7 @@ export function setupUpaBoss(e, world) {
     move: null, moveId: '', moveT: 0, fxDone: false, lunged: false, chain: [], landed: false,
     runD: 0, hitT: 9, comboN: 0, comboT: 0, lim: 6, down: false, sink: 0,
     regenDone: false, ultDone: false, ultDmg: 0, regenDmg: 0, saidKids: false,
+    bar: '', tag: '', // 体力の棒の色と、右の字（play.js の HUD）
   };
   let DT = 0, s = null;
 
@@ -220,6 +221,7 @@ export function setupUpaBoss(e, world) {
   // 段階が進む
   function startShift(n) {
     endMove(); R.chain = []; R.marks.length = 0; R.tides.length = 0; R.phase = n;
+    R.bar = n === 2 ? '#ff7fb2' : '#ff4f78'; R.tag = n === 2 ? 'ちょっと本気' : 'おこった';
     e.state = 'idle'; e.dizzy = 0; e.hitstunAcc = 0; e.jx = 0; e.noDizzy = true; e.inv = 9; e.vx = 0; R.sink = 0;
     face(P().x);
     go('shift', { burst: false });
@@ -610,14 +612,14 @@ export function setupUpaBoss(e, world) {
     }
     if (R.move || ARMOR.has(R.act) || (R.act === 'windup' && (R.phase > 1 || !spec.heavy)) || e.state === 'dizzy') return;
     if (!spec.special) {
-      if (R.comboT > 0) R.comboN += 1; else { R.comboN = 1; R.lim = by(7, 6, 5) + (Math.random() < 0.4 ? 1 : 0); }
+      if (R.comboT > 0) R.comboN += 1; else { R.comboN = 1; R.lim = by(5, 4, 4) + (Math.random() < 0.4 ? 1 : 0); }
       R.comboT = 0.9;
     }
     R.chain = [];
     // 押しこまれつづけたら、もぐって離れる（傷は無い）。覚えのすき（recover）で始まった連撃は、少し長く受ける
     if (R.comboN >= R.lim) { R.comboN = 0; R.comboT = 0; fx.text(e.x, e.y - e.h - 50, 'ぬるっ', { size: 24, color: '#ffe6f1' }); startDive(true); return; }
     e.vx = adir * 140;
-    go('flinch', { dur: 0.3 });
+    go('flinch', { dur: 0.26 });
   };
   e.onDodge = (cx, cy) => {
     if (R.act !== 'dive' || R.time - (R.dodgeSaid || -9) < 0.6) return;

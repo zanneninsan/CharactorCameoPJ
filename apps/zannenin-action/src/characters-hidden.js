@@ -15,6 +15,7 @@ export default [
     sheets: ['p-idle', 'p-tail'],
     optSheets: ['p-trans'],
     stills: ['cutin-defeat', 'talk-before', 'talk-after'],
+    lacks: ['result-clear'], // まだ描いていない一枚絵（自機にするときに要る。描いたら、ここから消す）
     name: 'うーぱ',
     blurb: 'ウーパールーパーの少女。長い袖と、太いしっぽで戦う。',
     standH: 214,

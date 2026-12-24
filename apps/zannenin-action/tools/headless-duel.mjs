@@ -1,8 +1,8 @@
 // スペシャルステージ（ライバル戦）を、ブラウザを開かずに自動操作で測る。
 // 使い方（apps/zannenin-action で）:
-//   node tools/headless-duel.mjs [--which 1|2] [--char <ID>] [--diff easy|normal|hard|lunatic] [--lv 30] [--skills max|none]
+//   node tools/headless-duel.mjs [--which 1|2|3] [--char <ID>] [--diff easy|normal|hard|lunatic] [--lv 30] [--skills max|none]
 //                                [--skill 0.6] [--runs 3] [--sec 400] [--diag] [--hits]
-//   which：1＝対バン（エリセ・ヴーガ）、2＝対戦（夜桜はなび）。char：自機（省くと残念院さん）。skill：よける割合。
+//   which：1＝対バン（エリセ・ヴーガ）、2＝対戦（夜桜はなび）、3＝第一章のラスボス（うーぱ。第十九話）。char：自機（省くと残念院さん）。skill：よける割合。
 // 中身：画面まわり（window・document・絵・音・保存）を何もしない代用品に差し替えて src/main.js を読み、
 // tools/test-helper.js の startSpecial・duelBot・duelDiag をそのまま呼ぶ。ゲームの進み方（update）は本物と同じ。
 // 確かめられるのは、時間・やられ回数・落ちないこと（描く処理も、何も描かない代用品へ向けて全部通る）。
@@ -160,8 +160,8 @@ for (let n = 0; n < runs; n += 1) {
     if (r.scene !== 'result') errors.push(`勝ったあと、結果画面へ進まない（${r.scene}）`);
   }
   out.push(r);
-  const best = save.data.best[which === 2 ? 'special2' : 'special1'];
-  console.log(JSON.stringify({ run: n + 1, t: r.t, cleared: r.cleared, scene: r.scene, deaths: r.deaths, dmg: r.dmg, pmax: r.pmax, minHpPct: r.minHpPct, boss: r.boss, awakeAt: r.awakeAt, ultAt: r.ultAt, ultStopped: r.ultStopped, ultFired: r.ultFired, acts: r.acts, rows: r.rows, err: r.err, best: best ? 1 : 0 }));
+  const best = save.data.best[which === 3 ? 's19' : (which === 2 ? 'special2' : 'special1')];
+  console.log(JSON.stringify({ run: n + 1, t: r.t, cleared: r.cleared, scene: r.scene, deaths: r.deaths, dmg: r.dmg, pmax: r.pmax, minHpPct: r.minHpPct, boss: r.boss, awakeAt: r.awakeAt, ultAt: r.ultAt, ultStopped: r.ultStopped, ultFired: r.ultFired, acts: r.acts, rows: r.rows, err: r.err, best: best ? 1 : 0, rank: best ? best.rank : null }));
   if (window.__app.sceneName !== 'title') { try { window.__app.go('title'); window.__tick(5); } catch (e) { errors.push(String(e && e.stack || e)); } }
 }
 const cl = out.filter((r) => r.cleared);

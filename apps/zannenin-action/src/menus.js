@@ -12,11 +12,11 @@ import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
 import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, nextGoal } from './records.js';
 import { drawSealPip } from './seals.js';
-import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
+import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { mouseOpt, MOUSE_CAPABLE, touchOpt, TOUCH_CAPABLE } from './input.js';
 import { playerScale, idleFrame } from './player.js';
-import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor } from './characters.js';
+import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor, hiddenChar } from './characters.js';
 import { FEATS, featCount } from './feats.js';
 import { say } from './voice.js';
 import { tutorialParams } from './tutorial.js';
@@ -256,6 +256,12 @@ export function createTitleScene(app) {
   };
 }
 
+// ものがたりの話を始めるときに、遊びの画面へ渡す物
+const storyParams = (app, id) => ({ level: stageLevel(id), from: 'story', stageId: id, par: stagePar(id), onExit: () => app.go('select') });
+// 第一章のラスボス（うーぱ）の絵は、第十八話まで来てから読む（はじめから読むには大きいので）。間に合わなければ、boss-upa.js が読む
+const nearLast = (firstOpen) => firstOpen < 0 || firstOpen >= STAGES.length - 2;
+function loadLastBoss() { const c = hiddenChar('upa'); if (c && !assets.charReady(c.key)) assets.loadChar(c.key); }
+
 export function createSelectScene(app) {
   let menu = null;
   return {
@@ -269,19 +275,21 @@ export function createSelectScene(app) {
           sub: save.data.cleared[s.id] ? `${b && b.luna ? '荒行　' : (b && b.hard ? '苦行　' : '')}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : `${THEMES[lv.theme].name}${s.tough > 1 ? '　敵が手ごわい' : ''}`,
           seals: sealsOf(s.id),
           // 第一話は、そのキャラでまだ見ていなければ、先に物語の導入が出る（src/prologue.js）
-          onPick: () => startStory(app, s.id, { level: stageLevel(s.id), from: 'story', stageId: s.id, onExit: () => app.go('select') }),
+          onPick: () => startStory(app, s.id, storyParams(app, s.id)),
         };
       });
       // 先頭に、操作のおけいこ（チュートリアル）。いつでも、もう一度遊べる。
       items.unshift({ label: '操作のおけいこ', sub: tutorialFlag.how === 'clear' ? '修了　※ こちらが本編、という声もあります' : 'チュートリアル　世界一 ていねいに、操作を1つずつ', onPick: () => app.go('play', tutorialParams(app, { onExit: () => app.go('select') })) });
-      // 最後の話を終えた人には、エンディングをもう一度見る行（第一章のエンディング。2026-12-24）
-      if (save.data.cleared[STAGES[STAGES.length - 1].id]) items.push({ label: 'エンディング', sub: '第一章のしめくくりを、もう一度', onPick: () => app.go('ending', { back: 'select' }) });
+      // 最後の話を終えた人には、エンディングをもう一度見る行（第一章のエンディング。2026-12-24）。
+      // save.data.ending：第十八話が最後だったころに終えた人（save.js）と、いちど見た人
+      if (save.data.ending || save.data.cleared[STAGES[STAGES.length - 1].id]) items.push({ label: 'エンディング', sub: '第一章のしめくくりを、もう一度', onPick: () => app.go('ending', { back: 'select' }) });
       items.push({ label: '修行場', sub: '技を好きなだけ試す', onPick: () => app.go('play', { level: trainingLevel(), from: 'training', onExit: () => app.go('select') }) });
       items.push({ label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop', { back: 'select' }) });
       items.push({ label: 'もどる', onPick: () => app.go('title') });
       // 話数が増えたので、画面に入る行数だけ見せて送る。開いたときは、まだ済んでいない最初の話に合わせる。
       menu = createMenu(app, items, { x: 90, y: 140, w: 720, lineH: 58, maxRows: 9, onCancel: () => app.go('title') });
       const firstOpen = STAGES.findIndex((s) => !save.data.cleared[s.id]);
+      if (nearLast(firstOpen)) loadLastBoss();
       // （先頭に「操作のおけいこ」が1行あるので、話の行は1つ下。まだ済んでいない話が無ければ、第一話に合わせる）
       const at = Math.max(0, firstOpen) + 1;
       menu.index = at; menu.scroll = Math.max(0, Math.min(items.length - menu.maxRows, at - 3));
@@ -592,9 +600,10 @@ export function createResultScene(app) {
       if (p.from === 'story') {
         const i = STAGES.findIndex((s) => s.id === p.stageId);
         const next = STAGES[i + 1];
+        if (next && next.id === 's19') loadLastBoss();
         // 最後の話を終えたら、先頭に「エンディングへ」（第一章のエンディング。src/ending.js）
         if (!next && i >= 0) items.push({ label: 'エンディングへ', onPick: () => app.go('ending', { back: 'select' }) });
-        if (next) items.push({ label: 'つぎの話へ', onPick: () => app.go('play', { level: stageLevel(next.id), from: 'story', stageId: next.id, onExit: () => app.go('select') }) });
+        if (next) items.push({ label: 'つぎの話へ', onPick: () => app.go('play', storyParams(app, next.id)) });
         items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: 'select' }) });
       }
       items.push({ label: 'もう一度', onPick: () => p.retry() });
