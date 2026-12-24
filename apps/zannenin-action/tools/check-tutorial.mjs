@@ -5,7 +5,7 @@
 //   済ませ方 …… とばした（skip）あとで最後までやる（clear）と clear になり、clear は skip で戻らない
 //   保存が使えない環境 …… localStorage が例外を投げても落ちず、その回のうちは「済み」を覚えている
 //   記録とは別の置き場 …… 記録（save.js）を消しても・引っこしで入れかえても、目印は動かない
-//   出し方（tutorialDue）…… 題名とキー・パッドの割り当ては通す、ほかは回す、チュートリアルそのものは回さない、済みなら回さない
+//   出し方（tutorialDue）…… 題名とキー・パッドの割り当て・更新履歴は通す、ほかは回す、チュートリアルそのものは回さない、済みなら回さない
 // 目印の決まりや、出す場面を変えたあとに走らせる。画面での通し（tools/tutorial-run.js）の代わりにはならない。
 
 const store = new Map();
@@ -101,6 +101,7 @@ fresh();
 ok('まだ：題名は通す', due('title', null) === false);
 ok('まだ：キーの割り当ては通す', due('keys', null) === false);
 ok('まだ：パッドの割り当ては通す', due('pad', null) === false);
+ok('まだ：更新履歴は通す', due('history', null) === false);
 for (const s of ['select', 'chars', 'shop', 'editor', 'records', 'survival', 'daily', 'play']) ok(`まだ：${s} は回す`, due(s, null) === true);
 ok('まだ：ステージ（共有されたステージなど）は回す', due('play', { from: 'shared' }) === true && due('play', { from: 'story', stageId: 's1' }) === true);
 ok('まだ：チュートリアルそのものは回さない', due('play', { from: 'tutorial' }) === false);
