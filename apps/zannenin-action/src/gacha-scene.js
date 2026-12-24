@@ -1,6 +1,6 @@
 // ガチャの画面。2026-12-25 追加（ユーザー指定）。見た目・秒数・文言は仮。
-//   gacha     …… 引いた物を見せる（演出あり：動画（gacha-video.js）か、動画が無ければ、扉が開く「ご開帳」／演出なし：すぐに見せる）。クリアのあとと、チケットで引いたときの両方で使う
-//   gachabox  …… おたのしみの「ガチャ」。チケットで引く。「出るもの」（確率）もここ
+//   gacha     …… 引いた物を見せる（演出あり：動画（gacha-video.js）か、動画が無い・読めないときは、ガチャ機の絵を動かす短い演出／演出なし：すぐに見せる）。クリアのあとと、チケットで引いたときの両方で使う
+//   gachabox  …… おたのしみの「満足教幸運ガチャ」。チケットで引く。「出るもの」（確率）もここ
 //   gachalist …… おたのしみの「コレクション」。集めた景品の一覧
 //   drawGachaNote …… 結果の画面に出す、小さな札
 // 何が出たかは、この画面に来る前に決まっていて、記録も済んでいる（src/gacha.js）。ここは見せるだけ。
@@ -19,7 +19,21 @@ const TAU = Math.PI * 2;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const easeOut = (v) => 1 - (1 - clamp01(v)) ** 3;
 const inside = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
-const DOOR = ['gacha/door', 'assets/gacha/door.jpg'];
+export const GACHA_NAME = '満足教幸運ガチャ'; // ガチャの名前（ユーザー指定。機械の看板の字）
+// ガチャ機の絵（tools/make-gacha-machine.py）。つまみ・出口の場所は、絵の幅・高さに対する割合
+const MACHINE = ['gacha/machine', 'assets/gacha/machine.webp'];
+const KNOB = { x: 0.5, y: 0.694, r: 0.1 }, OUTLET = { x: 0.5, y: 0.87 };
+// 機械を、中央 (cx, cy)・高さ h で描く。turn：つまみの角度
+function drawMachine(g, cx, cy, h, turn = 0) {
+  const im = assets.img(MACHINE[0]), w = im ? (h * im.width) / im.height : h * 0.61, x = cx - w / 2, y = cy - h / 2;
+  if (!im) { g.fillStyle = '#120d12'; g.fillRect(x, y, w, h); g.strokeStyle = '#d4a72c'; g.lineWidth = 6; g.strokeRect(x, y, w, h); return { x, y, w, h }; }
+  g.drawImage(im, x, y, w, h);
+  if (turn) { // つまみの円の中だけを、回して重ねる
+    const kx = x + w * KNOB.x, ky = y + h * KNOB.y;
+    g.save(); g.translate(kx, ky); g.beginPath(); g.arc(0, 0, w * KNOB.r, 0, TAU); g.clip(); g.rotate(turn); g.drawImage(im, x - kx, y - ky, w, h); g.restore();
+  }
+  return { x, y, w, h };
+}
 
 // レア度の色（虹は、時間で色が回る）
 export const rareColor = (r, t = 0) => (RARITY[r].rainbow ? `hsl(${Math.round((t * 90) % 360)} 100% 74%)` : RARITY[r].color);
@@ -67,8 +81,8 @@ function fitBox(prize, cx, cy, mw, mh) {
 // ---- 引いた物を見せる ----
 // 飛ばす操作：手を止めて QUIET 秒たってからの一押しだけを受ける（クリアの勢いの連打で、出た物を見ないまま結果まで飛ばない）。
 const QUIET = 0.35;
-const DOOR_T = [0.9, 1.2, 1.6, 2.0]; // 扉が開くまでの秒数（いちばん上のレア度で決まる。動画が無いときの演出なので、短くする）
-const OPEN_T = 0.5;                  // 扉が開ききるまで
+const TURN_T = [0.9, 1.2, 1.6, 2.0]; // つまみを回す秒数（いちばん上のレア度で決まる。動画が無いときの演出なので、短くする）
+const OPEN_T = 0.5;                  // カプセルが出て、光るまで
 const SHOW_MIN = 0.7;                // 出た物を、少なくとも見せる秒数
 const WAIT_MAX = 6;                  // 絵の読み込みを待つ上限
 const FLIP = 0.17;                   // まとめて引いたとき、札をめくる間隔
@@ -101,7 +115,7 @@ export function createGachaScene(app) {
       const ent = !p.fast && list.length ? pickGachaVideo(top, multi()) : null;
       if (vid) vid.stop();
       vid = ent ? createGachaVideo(app, ent) : null;
-      if (!p.fast && !vid) assets.loadLazy(...DOOR);
+      if (!p.fast && !vid) assets.loadLazy(...MACHINE);
       for (const x of list) { const ty = typeOf(x.prize); ty.loadThumb(x.prize); if (!multi()) ty.load(x.prize); } // 小さい絵は、結果の画面の札でも使う
       setPhase('wait');
     },
@@ -118,20 +132,20 @@ export function createGachaScene(app) {
       for (const s of sparks) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 420 * dt; s.vx *= 0.985; }
       sparks = sparks.filter((s) => s.t < s.life);
       if (phase === 'wait') {
-        // 動画が読めない・なかなか届かないときは、扉の演出にする
-        if (vid && !go && (vid.state === 'fail' || t > WAIT_MAX)) { vid.stop(); vid = null; assets.loadLazy(...DOOR); t = Math.min(t, WAIT_MAX - 1.5); }
-        if (go || (ready() && (vid ? vid.state === 'ready' : p.fast || assets.img(DOOR[0]))) || t > WAIT_MAX) {
-          if (p.fast || go) show(); else if (vid) { setPhase('video'); vid.start(); } else { setPhase('door'); app.audio.duck(DOOR_T[top] + 0.6, 0.35); }
+        // 動画が読めない・なかなか届かないときは、機械の絵の演出にする
+        if (vid && !go && (vid.state === 'fail' || t > WAIT_MAX)) { vid.stop(); vid = null; assets.loadLazy(...MACHINE); t = Math.min(t, WAIT_MAX - 1.5); }
+        if (go || (ready() && (vid ? vid.state === 'ready' : p.fast || assets.img(MACHINE[0]))) || t > WAIT_MAX) {
+          if (p.fast || go) show(); else if (vid) { setPhase('video'); vid.start(); } else { setPhase('turn'); app.audio.duck(TURN_T[top] + 0.6, 0.35); }
         }
       } else if (phase === 'video') {
         if (go || vid.state !== 'play') show(); // 景品を出す時刻・終わり・途中で読めなくなった、のどれでも、出た物へ進む
-      } else if (phase === 'door') {
-        // 合わせ目の光が、レア度の段まで1段ずつ上がる
-        const due = Math.min(top, Math.floor(t / (DOOR_T[top] / (top + 1))));
+      } else if (phase === 'turn') {
+        // 機械のうしろの光が、レア度の段まで1段ずつ上がる
+        const due = Math.min(top, Math.floor(t / (TURN_T[top] / (top + 1))));
         if (t < dt * 1.5) app.audio.sfx('gacha_step');
-        if (due > step) { step = due; app.audio.sfx('gacha_step', { rate: 1 + step * 0.22 }); burst(8 + step * 8, W / 2, H / 2, 260 + step * 90); }
+        if (due > step) { step = due; app.audio.sfx('gacha_step', { rate: 1 + step * 0.22 }); burst(8 + step * 8, W / 2, H * KNOB.y, 260 + step * 90); }
         if (go) show();
-        else if (t >= DOOR_T[top]) { step = top; setPhase('open'); app.audio.sfx('gacha_open'); }
+        else if (t >= TURN_T[top]) { step = top; setPhase('open'); app.audio.sfx('gacha_open'); }
       } else if (phase === 'open') {
         if (go || t >= OPEN_T) show();
       } else {
@@ -150,9 +164,8 @@ export function createGachaScene(app) {
     draw(g) {
       if (!list.length) { g.fillStyle = '#151217'; g.fillRect(0, 0, W, H); return; }
       if (vid && phase !== 'show') { vid.draw(g); if (phase === 'wait' && t > 0.6) loading(g); hint(g); return; }
-      const behind = phase === 'show' || phase === 'open';
-      room(g, behind ? top : 0, clock, behind);
-      if (phase !== 'show') drawDoor(g);
+      room(g, phase === 'show' || phase === 'open' ? top : step, clock, phase !== 'wait');
+      if (phase !== 'show') drawTurn(g);
       else if (multi()) drawMulti(g); else drawSingle(g);
       // 光の粒
       g.save(); g.globalCompositeOperation = 'lighter';
@@ -183,41 +196,30 @@ export function createGachaScene(app) {
     g.restore();
   }
 
-  // 扉（左右に割った1枚の絵）。開くときは、外側の端を軸に、手前へ開くように幅を縮める
-  function drawDoor(g) {
-    const im = assets.img(DOOR[0]), k = phase === 'open' ? easeOut(t / OPEN_T) : 0;
-    const DW = 1080, DH = 720, x0 = (W - DW) / 2, y0 = 0, half = DW / 2;
-    const near = phase === 'door' ? clamp01(t / DOOR_T[top]) : (phase === 'open' ? 1 : 0);
-    const c = rareColor(phase === 'open' ? top : step, clock), pulse = 0.75 + Math.sin(clock * 7) * 0.12;
+  // ガチャ機：つまみが、段のたびに半回転する。機械のうしろの光は、いまの段の色。最後に、カプセルが出口から飛び出して光る
+  function drawTurn(g) {
+    const k = phase === 'open' ? clamp01(t / OPEN_T) : 0, near = phase === 'turn' ? clamp01(t / TURN_T[top]) : k > 0 ? 1 : 0;
+    const each = TURN_T[top] / (top + 1), turn = phase === 'turn' ? (step + easeOut((t - step * each) / Math.min(0.6, each))) * Math.PI : 0;
+    const c = rareColor(phase === 'open' ? top : step, clock), h = 640, cy = H / 2 - 4;
     g.save();
-    // 扉が、力をためるように、わずかに震える（段が上がるほど大きい）
-    if (phase === 'door') g.translate(Math.sin(clock * 61) * near * (0.6 + step * 0.9), 0);
-    const zoom = 1 + near * 0.05 + k * 0.12; g.translate(W / 2, H / 2); g.scale(zoom, zoom); g.translate(-W / 2, -H / 2);
-    // 奥の光（すき間から見える）
-    const glow = g.createLinearGradient(W / 2 - 540, 0, W / 2 + 540, 0);
-    glow.addColorStop(0, 'rgba(0,0,0,0)'); glow.addColorStop(0.5, '#fffdf0'); glow.addColorStop(1, 'rgba(0,0,0,0)');
-    g.globalAlpha = 0.35 + k * 0.6; g.fillStyle = glow; g.fillRect(x0, y0, DW, DH); g.globalAlpha = 1;
-    const gap = near * near * 5;
-    for (const side of [-1, 1]) {
-      const w = (half - gap) * (1 - k * 0.92);
-      const x = side < 0 ? x0 : x0 + DW - w;
-      if (im) g.drawImage(im, side < 0 ? 0 : im.width / 2, 0, im.width / 2, im.height, x, y0, w, DH);
-      else { g.fillStyle = '#120d12'; g.fillRect(x, y0, w, DH); g.strokeStyle = '#d4a72c'; g.lineWidth = 6; g.strokeRect(x + 10, y0 + 10, Math.max(0, w - 20), DH - 20); }
-      if (k > 0) { g.fillStyle = `rgba(8,4,6,${k * 0.55})`; g.fillRect(x, y0, w, DH); }
-    }
-    // 合わせ目の光
-    if (near > 0) {
-      g.globalCompositeOperation = 'lighter';
-      const bw = (26 + near * 90 + step * 40) * pulse * (1 + k * 3);
-      const gr = g.createLinearGradient(W / 2 - bw, 0, W / 2 + bw, 0);
-      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, c); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.globalAlpha = Math.min(0.9, 0.3 + near * 0.55); g.fillStyle = gr; g.fillRect(W / 2 - bw, 0, bw * 2, H);
-      g.globalAlpha = Math.min(1, 0.4 + near); g.fillStyle = '#fffdf0'; g.fillRect(W / 2 - 1.5 - gap, 0, 3 + gap * 2, H);
+    if (phase === 'turn') g.translate(Math.sin(clock * 61) * near * (0.6 + step * 0.9), 0); // 力をためるように、わずかに震える
+    const zoom = 1 + near * 0.04 + k * 0.1; g.translate(W / 2, H / 2); g.scale(zoom, zoom); g.translate(-W / 2, -H / 2);
+    if (phase !== 'wait') { g.shadowColor = c; g.shadowBlur = 30 + step * 14 + near * 20; }
+    const m = drawMachine(g, W / 2, cy, h); g.shadowBlur = 0;
+    if (turn) drawMachine(g, W / 2, cy, h, turn);
+    if (k > 0) {
+      const e = easeOut(k), x = W / 2, y = m.y + h * OUTLET.y + (H / 2 - m.y - h * OUTLET.y) * e, r = 26 + e * 120;
+      g.save(); g.translate(x, y); g.rotate(-0.5 + e * 2.2); g.shadowColor = c; g.shadowBlur = 50;
+      g.fillStyle = '#151217'; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.shadowBlur = 0;
+      g.fillStyle = c; g.beginPath(); g.arc(0, 0, r, Math.PI, TAU); g.fill();
+      g.fillStyle = '#ffd84a'; g.fillRect(-r, -r * 0.07, r * 2, r * 0.14); g.restore();
+      g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(x, y, 0, x, y, 200 + e * 500);
+      gr.addColorStop(0, '#fffdf0'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = e * e * 0.9; g.fillStyle = gr; g.fillRect(-W, -H, W * 3, H * 3);
     }
     g.restore();
     if (phase === 'wait' && t > 0.6) loading(g);
-    // 段の印（星）。いまの段まで、合わせ目の上に灯る
-    if (phase === 'door') { const s = 20, w = starsW(s, step); g.save(); stars(g, W / 2 - w / 2 + s, 84, s, step, clock); g.restore(); }
+    // 段の印（星）。いまの段まで、機械の右に灯る
+    if (phase === 'turn') { const s = 24; stars(g, W / 2 + 250, H / 2, s, step, clock); }
   }
 
   function drawSingle(g) {
@@ -294,11 +296,11 @@ export function createGachaScene(app) {
   }
 }
 
-// ---- おたのしみの「ガチャ」 ----
+// ---- おたのしみの「満足教幸運ガチャ」 ----
 export function createGachaBoxScene(app) {
   let menu = null, odds = false, t = 0;
   const g0 = () => save.data.gacha;
-  const back = () => app.go('title', { open: 'extras', at: 'ガチャ' });
+  const back = () => app.go('title', { open: 'extras', at: GACHA_NAME });
   const pull = (n) => { const results = useTickets(n); if (!results) { app.audio.sfx('ui_cancel'); return; } app.go('gacha', { results, fast: g0().fast, next: () => app.go('gachabox', { at: n }) }); };
   const fastLabel = () => `引くときの演出：${g0().fast ? 'なし' : 'あり'}`;
   function build(at = 0) {
@@ -315,12 +317,12 @@ export function createGachaBoxScene(app) {
     const i = at === 10 && n >= 10 ? 1 : (at && n >= 1 ? 0 : -1); if (i >= 0) menu.index = i;
   }
   return {
-    enter(params) { t = 0; assets.loadLazy(...DOOR); build(params && params.at); app.audio.bgm('title'); },
+    enter(params) { t = 0; assets.loadLazy(...MACHINE); build(params && params.at); app.audio.bgm('title'); },
     exit() {},
     update(dt) { t += dt; menu.update(app.input); },
     draw(g) {
       backdrop(g);
-      heading(g, 'ガチャ', 'ステージを終えるたびに、1回引ける');
+      heading(g, GACHA_NAME, 'ステージを終えるたびに、1回引ける');
       // チケットの枚数
       const n = g0().tickets, tx = Math.max(90, Math.round(padEdge(app, 126, 280)));
       g.fillStyle = 'rgba(21,18,23,0.82)'; g.beginPath(); g.roundRect(tx, 126, 460, 150, 8); g.fill(); g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
@@ -332,18 +334,19 @@ export function createGachaBoxScene(app) {
       g.fillText(gachaMode().id === 'stock' ? 'ステージを終えると、1枚もらえる。' : '設定で「ガチャチケを貯める」を選ぶと、もらえる。', tx + 186, 256, 262);
       // 右の枠：横持ちのスマホでは、右へよけたメニュー・全画面のボタン・「戻る」「決定」に掛からない大きさに縮める
       const pl = menu.place(), x = Math.max(610, Math.ceil(pl.mx + pl.mw + 18)), w = (app.btnZone ? 1166 : 1220) - x, h = Math.min(442, btnTop(app, x, x + w) - 136);
-      if (odds) drawOdds(g, x, 126, w, h); else drawDoorPanel(g, x, 126, w, Math.min(h, w / 1.5));
+      if (odds) drawOdds(g, x, 126, w, h); else drawMachinePanel(g, x, 126, w, h);
       menu.draw(g);
     },
   };
-  function drawDoorPanel(g, x, y, w, h) {
-    const im = assets.img(DOOR[0]), cx = x + w / 2;
-    if (im) {
-      const dh = w / 1.5; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.drawImage(im, x, y + (h - dh) / 2, w, dh);
-      g.globalCompositeOperation = 'lighter'; const gr = g.createLinearGradient(cx - 50, 0, cx + 50, 0);
-      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, rareColor(3, t)); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.globalAlpha = 0.45 + Math.sin(t * 2) * 0.15; g.fillStyle = gr; g.fillRect(cx - 50, y, 100, h); g.restore();
-    }
+  function drawMachinePanel(g, x, y, w, h) {
+    const cx = x + w / 2, ch = h - 42, cy = y + ch / 2;
+    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+    const bg = g.createRadialGradient(cx, cy, 20, cx, cy, w * 0.6); bg.addColorStop(0, '#7a5a16'); bg.addColorStop(0.5, '#2a1812'); bg.addColorStop(1, '#0d070b');
+    g.fillStyle = bg; g.fillRect(x, y, w, h);
+    g.translate(cx, cy); g.rotate(t * 0.05); g.fillStyle = 'rgba(255,216,74,0.13)'; // うしろの集中線
+    for (let i = 0; i < 18; i += 1) { const a = (i / 18) * TAU, d = TAU / 80; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a - d) * w, Math.sin(a - d) * w); g.lineTo(Math.cos(a + d) * w, Math.sin(a + d) * w); g.closePath(); g.fill(); }
+    g.restore();
+    drawMachine(g, cx, cy, ch - 16);
     g.fillStyle = 'rgba(15,9,13,0.88)'; g.fillRect(x, y + h - 42, w, 42);
     g.strokeStyle = '#d4a72c'; g.lineWidth = 3; g.strokeRect(x, y, w, h);
     g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'center'; g.fillText('絵が出る。持っている物がもう一度出たら、金貨に替わる。', cx, y + h - 15, w - 24);

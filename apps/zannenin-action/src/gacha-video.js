@@ -1,7 +1,7 @@
 // ガチャの演出を、動画に差し替える（カットインの動画と同じ考え方。src/cutin.js）。2026-12-25 追加（ユーザー指定：前に作った動画を使いたい）。
-// 動画を assets/gacha/ に置き、assets/gacha/videos.json に書くと、扉の演出（gacha-scene.js の drawDoor）の代わりに流れる。
+// 動画を assets/gacha/ に置き、assets/gacha/videos.json に書くと、機械の絵の演出（gacha-scene.js の drawTurn）の代わりに流れる。いまの動画の切り出し方は README「ガチャの演出の動画」と tools/make-gacha-video.sh。
 //   { "r1": "ファイル名.mp4", "r4": { "file": "…", "at": 3.2, "volume": 0.8, "se": false }, "many": "…", "all": "…" }
-//   鍵   r1〜r4：そのレア度（★の数）が出るとき。many：10回まとめて。all：書いていない所ぜんぶ。どれも無ければ、扉の演出
+//   鍵   r1〜r4：そのレア度（★の数）が出るとき。many：10回まとめて。all：書いていない所ぜんぶ。どれも無ければ、機械の絵の演出
 //   値   ファイル名だけか、{ file, at：景品を出す時刻（秒。省くと、動画の終わり）, volume：音量（0〜1）, se：false で、景品が出た瞬間の効果音を鳴らさない }
 import { W, H } from './level.js';
 
@@ -22,12 +22,26 @@ export function pickGachaVideo(top, many, m = map) {
   return { file: e.file, at: Math.max(0, n(e.at, 0)), volume: Math.max(0, Math.min(1, n(e.volume, 1))), se: e.se !== false };
 }
 
+// 先に読みはじめておく（クリアの演出の間に届くように。引いた物が決まったところで呼ぶ）。つぎに同じファイルを流すときに使う
+let warm = null;
+export function warmGachaVideo(top, many = false) {
+  const ent = typeof document === 'undefined' ? null : pickGachaVideo(top, many);
+  if (!ent || (warm && warm.file === ent.file)) return;
+  dropWarm();
+  const el = document.createElement('video');
+  el.playsInline = true; el.preload = 'auto'; el.src = `assets/gacha/${ent.file}`; if (el.load) el.load();
+  warm = { file: ent.file, el };
+}
+function dropWarm() { if (warm) { warm.el.removeAttribute('src'); try { warm.el.load(); } catch { /* 何もしない */ } warm = null; } }
+
 const STALL = 4;    // 止まったまま進まないとき、あきらめるまでの秒数
 const FADE = 0.4;   // 景品を出したあと、残りの音を小さくしていく秒数
 
 // 動画1本。state：'load'（読んでいる）→ 'ready' →（start）→ 'play' → 'done'（景品を出す時刻・終わり）。読めない・流せないと 'fail'
 export function createGachaVideo(app, ent) {
-  const v = document.createElement('video');
+  const hot = warm && warm.file === ent.file && !warm.el.error ? warm.el : null;
+  if (hot) warm = null; else dropWarm();
+  const v = hot || document.createElement('video');
   let line = null, wait = 0, still = 0, last = 0, fade = -1, dead = false;
   const o = {
     state: 'load', ent, el: v,
@@ -80,6 +94,6 @@ export function createGachaVideo(app, ent) {
   v.playsInline = true; v.preload = 'auto';
   v.oncanplay = () => { if (o.state === 'load') o.state = 'ready'; };
   v.onerror = () => { if (!dead) o.fail(); };
-  v.src = `assets/gacha/${ent.file}`; v.load();
+  if (!hot) { v.src = `assets/gacha/${ent.file}`; v.load(); } else if (v.readyState >= 3) o.state = 'ready';
   return o;
 }

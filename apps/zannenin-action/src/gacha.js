@@ -9,6 +9,7 @@
 import { save } from './save.js';
 import { PRIZES, RARITY, prizeById } from './gacha-prizes.js';
 import { typeOf } from './gacha-types.js';
+import { warmGachaVideo } from './gacha-video.js';
 
 // 出し方の名前（ユーザー指定の言い方）
 export const MODES = [
@@ -61,6 +62,7 @@ export function gachaForClear(params) {
   const mode = gachaMode().id;
   const out = { mode };
   if (mode === 'stock') { save.data.gacha.tickets += 1; out.tickets = save.data.gacha.tickets; } else out.results = [drawOne()];
+  if (mode === 'show') warmGachaVideo(prizeById(out.results[0].id).r);
   save.store();
   return out;
 }

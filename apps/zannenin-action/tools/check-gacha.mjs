@@ -38,7 +38,7 @@ for (const p of PRIZES) {
   }
 }
 for (const f of fs.readdirSync(path.join(root, 'assets/gacha/th'))) ok(ids.has(f.replace(/\.jpg$/, '')), `assets/gacha/th/${f}: 景品の表に無い絵が残っている`);
-ok(here('assets/gacha/door.jpg'), 'assets/gacha/door.jpg（扉の絵）が無い');
+ok(here('assets/gacha/machine.webp'), 'assets/gacha/machine.webp（ガチャ機の絵）が無い');
 
 // レア度
 const sum = RARITY.reduce((a, q) => a + q.rate, 0);
@@ -106,7 +106,7 @@ RARITY.forEach((q, r) => {
   ok(ownedPrizes() === 0 && prizeById('someday-new') === null, '表に無い id を、持っている数に入れている');
 }
 
-// 演出の動画（assets/gacha/videos.json。無い鍵は扉の演出になる）
+// 演出の動画（assets/gacha/videos.json。無い鍵は、機械の絵の演出になる）
 {
   const { pickGachaVideo } = await import('../src/gacha-video.js');
   let m = null;

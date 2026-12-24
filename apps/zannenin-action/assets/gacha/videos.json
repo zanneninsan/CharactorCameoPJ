@@ -1,1 +1,6 @@
-{}
+{
+  "r1": { "file": "gacha-r1.mp4", "at": 2.167 },
+  "r2": { "file": "gacha-r2.mp4", "at": 3.167, "volume": 0.8 },
+  "r3": { "file": "gacha-r3.mp4", "at": 4.458, "volume": 0.8 },
+  "r4": { "file": "gacha-r4.mp4", "at": 4.042 }
+}

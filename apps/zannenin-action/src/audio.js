@@ -315,7 +315,7 @@ const SFX = {
     k.tone('triangle', 0, 0.4, 2000, 600, 0.2);
   },
   // 超必殺技：約1秒の上昇音から大爆発（全体約1.8秒）
-  // ガチャ（src/gacha-scene.js）。step：扉の光が1段上がる（rate で段ごとに高くする）。open：扉が開く。get・big：出た（big は上の2段）。flip：札をめくる
+  // ガチャ（src/gacha-scene.js）。step：機械のうしろの光が1段上がる（rate で段ごとに高くする）。open：カプセルが飛び出す。get・big：出た（big は上の2段）。flip：札をめくる
   gacha_step(k) {
     k.tone('sine', 0, 0.5, 110, 82, 0.38, 0.004);
     k.tone('triangle', 0, 0.45, 660, 0, 0.2, 0.004);
