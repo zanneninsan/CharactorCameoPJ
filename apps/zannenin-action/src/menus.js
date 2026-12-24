@@ -96,7 +96,7 @@ export function createTitleScene(app) {
       { label: 'もどる', onPick: back },
     ], back);
   }
-  // ドパの内わけ：19行あるので、8行ずつ送って見せる（上下の ▲▼、カーソル）
+  // ドパの内わけ：19行あるので、8行ずつ送って見せる（右の ▲▼、カーソル）
   function buildDopa() {
     const back = () => { buildSettings(); at('ドパの内わけ'); };
     open(dopaRows(back), back, { ...DOPA_MENU, y: 336 });
@@ -237,8 +237,9 @@ export function createTitleScene(app) {
       }
       g.restore();
       menu.draw(g);
-      // 右下：達成率と、つぎの目標（1行の札）。横持ちのスマホで、右下の「決定」「戻る」に掛かるときは、ボタンの上へ上げる
-      if (comp) {
+      // 右下：達成率と、つぎの目標（1行の札）。横持ちのスマホで、右下の「決定」「戻る」に掛かるときは、ボタンの上へ上げる。
+      // 行を送る一覧（ドパの内わけ）の間は、右の送りの ▲▼ に掛かるので出さない
+      if (comp && menu.items.length <= menu.maxRows) {
         g.save();
         g.textBaseline = 'middle'; g.textAlign = 'left';
         const pct = `${comp.pct}%`;
@@ -290,7 +291,8 @@ export function createSelectScene(app) {
       items.push({ label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop', { back: 'select' }) });
       items.push({ label: 'もどる', onPick: () => app.go('title') });
       // 話数が増えたので、画面に入る行数だけ見せて送る。開いたときは、まだ済んでいない最初の話に合わせる。
-      menu = createMenu(app, items, { x: 90, y: 140, w: 720, lineH: 58, maxRows: 9, onCancel: () => app.go('title') });
+      // 上下に、指で押しやすい大きさの、送りの ▲▼ を置く（2026-12-25 ユーザー指定：1話減らして、押せる幅と矢印を大きく）
+      menu = createMenu(app, items, { x: 90, y: 176, w: 720, lineH: 56, maxRows: 8, nav: 'bands', onCancel: () => app.go('title') });
       const firstOpen = STAGES.findIndex((s) => !save.data.cleared[s.id]);
       // （先頭に「操作のおけいこ」が1行あるので、話の行は1つ下。まだ済んでいない話が無ければ、第一話に合わせる）
       const at = Math.max(0, firstOpen) + 1;
@@ -561,7 +563,8 @@ export function createUserLevelsScene(app) {
     } });
     items.push({ label: 'ステージをつくる', onPick: () => app.go('editor') });
     items.push({ label: 'もどる', onPick: toTitle });
-    menu = createMenu(app, items, { x: 90, y: 150, w: 760, lineH: 58, maxRows: 8, onCancel: toTitle });
+    // 8行までは、そのまま並べる。入りきらないときは、ものがたりの一覧と同じ、大きな送りの ▲▼ を置く（下の知らせの文に掛からないよう、行は7つ）
+    menu = createMenu(app, items, { x: 90, w: 760, onCancel: toTitle, ...(items.length > 8 ? { y: 176, lineH: 56, maxRows: 7, nav: 'bands' } : { y: 150, lineH: 58 }) });
     if (!list.length) note = 'まだ保存したステージがありません。「ステージをつくる」から作れます。';
   }
   return {
