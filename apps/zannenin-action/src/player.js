@@ -15,6 +15,11 @@ export const GAUGE_MAX = 300;
 // 走りの1周期（2歩）で進む距離(px)と、走り始めに入るコマ番号。
 let RUN_CYCLE = 200, RUN_START = 1;
 export function setRunAnim(cycle, start) { if (cycle) RUN_CYCLE = cycle; if (start != null) RUN_START = start; }
+// 走りのコマ。進んだ距離（px）から選ぶ（プレイ画面と同じ送り方。エンディングの帰り道で使う）
+export function runFrame(c, dist) {
+  const rs = assets.sheet(`${c.skey}p-run`), rn = rs ? rs.n : 6;
+  return { sheet: 'p-run', frame: Math.floor((dist + RUN_CYCLE * (RUN_START / rn)) / RUN_CYCLE * rn) % rn };
+}
 
 // 見た目の大きさ。立ち姿（p-move の 0 コマ目）の高さをキャラの背丈（standH）に合わせ、ほかのシートは頭の大きさが合う比率（rel）を掛ける。
 // 背丈と比率はキャラごとに src/characters.js で持つ。
