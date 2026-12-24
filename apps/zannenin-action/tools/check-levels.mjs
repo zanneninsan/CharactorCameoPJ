@@ -101,6 +101,16 @@ for (const [name, make, par, foe] of [['スペシャル（対バン）', special
   if (of('goal').length) bad.push(`${name}: ゴールが置かれている（相手を倒すと終わる作り）`);
   if (of('start').length !== 1) bad.push(`${name}: スタートが1つではない`);
   if (!of('checkpoint').length) bad.push(`${name}: 中間の鐘が無い`);
+  // 立て札は2行まで（3行だと、吹き出しが左上の体力・残機の表示に重なる）。吹き出しは幅 420（20px の字）で折り返すので、
+  // 1行の幅を、全角 20・半角 11 のめやすで数える（play.js の drawSignBubble と wrap）。
+  for (const s of of('sign')) {
+    for (const text of [s.text, s.textMouse].filter(Boolean)) {
+      const rows = text.split('\n');
+      const wide = rows.filter((l) => [...l].reduce((a, ch) => a + (ch.charCodeAt(0) < 0x80 ? 11 : 20), 0) > 410);
+      if (rows.length > 2) bad.push(`${name}: 立て札が ${rows.length} 行ある（2行まで）「${rows[0]}」`);
+      for (const l of wide) bad.push(`${name}: 立て札の1行が長くて折り返す「${l}」`);
+    }
+  }
   const boss = foes[0], start = of('start')[0];
   if (boss && start) {
     // 相手の足もとの床（左右3列まで）に、スタートから行ける所があること
