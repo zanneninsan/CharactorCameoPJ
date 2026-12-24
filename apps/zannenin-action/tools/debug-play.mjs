@@ -213,6 +213,18 @@ export default async function run(errors) {
   pick('デバッグ'); pick('記録と解放'); pick('エンディング：見た'); assert.equal(disk().ending, true); pick('エンディング：まだ'); assert.equal(disk().ending, false);
   app.go('title', { open: 'settings', at: 'デバッグ' });
   ok('第十八・十九話と、うーぱ戦');
+  // 対バン・対戦の相手も、登場の前は（必殺技でも）傷が入らない。登場して構えたら、入る
+  for (const which of [1, 2]) {
+    await window.startSpecial(false, 0, which); // 0：1コマも進んでいないうちから
+    const w = W(), b = w.boss, hp0 = b.hp, hit = () => { for (const special of [false, true]) b.takeHit({ dmg: 60, kb: [0, 0], stun: 0.1, special, heavy: true }, 1); };
+    hit(); for (let i = 0; i < 40; i += 1) { tick(1); hit(); }
+    assert.ok(!b.awake, '始まった所で、もう気づいている'); assert.equal(b.hp, hp0, `${b.def.title}：登場の前に、傷が入る`); assert.equal(b.hitstunAcc || 0, 0);
+    window.warp(Math.floor(b.x / 64) - 6, Math.round(b.y / 64));
+    assert.ok(until(() => b.awake && b.rv.act === 'intro'), '登場しない'); hit(); assert.equal(b.hp, hp0, '登場の間に、傷が入る');
+    assert.ok(until(() => { if (b.rv.act !== 'intro') hit(); return b.hp < hp0; }), `${b.def.title}：登場のあとも、傷が入らない`);
+  }
+  app.go('title', { open: 'settings', at: 'デバッグ' });
+  ok('対バン・対戦の相手は、登場の前に傷が入らない');
   // ガチャの演出：レア度を選べて、チケットも出た物も記録に触らない
   const g0 = localStorage.getItem('zanact.save.v1');
   for (const row of [...RARITY.map((q) => `1回：${q.name}`), '10回']) {
