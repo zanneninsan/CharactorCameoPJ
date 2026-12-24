@@ -21,6 +21,7 @@ import { FEATS, featCount } from './feats.js';
 import { say } from './voice.js';
 import { tutorialParams } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
+import { dopaOpt, dopaRows, DOPA_MENU } from './dopa.js';
 import { askText } from './dialog.js';
 
 export const GAME_TITLE = '残念院さんアクション';
@@ -79,6 +80,9 @@ export function createTitleScene(app) {
       { label: danmakuOpt.label, onPick: (it) => { danmakuOpt.next(); it.label = danmakuOpt.label; } },
       // 舞台ごとの飾り（ほこり・雨・かもめ・泡）。遊びには関わらない
       { label: `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { ambientOpt.on = !ambientOpt.on; it.label = `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`; } },
+      // 演出：ノーマル／ドパ（src/dopa.js）。ドパのときだけ、演出を1つずつ入り切りする「ドパの内わけ」が出る
+      { label: dopaOpt.label, onPick: () => { dopaOpt.on = !dopaOpt.on; buildSettings(); at(dopaOpt.label); } },
+      ...(dopaOpt.on ? [{ label: 'ドパの内わけ', sub: dopaOpt.count, onPick: () => buildDopa() }] : []),
       // 操作の設定（キーの割り当て、マウス、タッチのボタン）は、行が多いので中で分ける
       { label: '操作の設定', sub: TOUCH_CAPABLE ? 'ボタン・キー' : 'キー・マウス', onPick: () => buildControls() },
       { label: '記録の引っこし', sub: '書き出す・読み込む', onPick: () => buildPort() },
@@ -86,6 +90,11 @@ export function createTitleScene(app) {
       { label: '更新履歴', sub: `いまの版 ${VERSION}`, onPick: () => app.go('history') },
       { label: 'もどる', onPick: back },
     ], back);
+  }
+  // ドパの内わけ：19行あるので、8行ずつ送って見せる（上下の ▲▼、カーソル）
+  function buildDopa() {
+    const back = () => { buildSettings(); at('ドパの内わけ'); };
+    open(dopaRows(back), back, { ...DOPA_MENU, y: 336 });
   }
   // 音量：全体・BGM・効果音・ボイス（src/ui.js の volumeItems。棒で決め、決定で消す／戻す）。
   // ボイスを変えたら、選んであるキャラの声をためしに鳴らす（声を持つキャラだけ）。

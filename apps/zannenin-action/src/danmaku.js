@@ -178,6 +178,7 @@ export function createDanmaku(W, own = null) {
       g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
       g.globalAlpha = 0.9;
       for (const c of flows) {
+        if (opt && opt.fade) g.globalAlpha = 0.9 * opt.fade(c); // ドパモード：大きな字に重なるコメントを薄くする（src/dopa.js）
         g.font = `900 ${c.size}px ${BODY}`;
         g.lineWidth = Math.max(4, c.size * 0.16); g.strokeStyle = 'rgba(0,0,0,0.82)'; g.strokeText(c.text, c.x, c.y);
         g.fillStyle = c.color; g.fillText(c.text, c.x, c.y);
