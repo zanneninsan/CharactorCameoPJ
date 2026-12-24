@@ -162,6 +162,7 @@ export function createPrologueScene(app) {
   let want = '', said = false; // want：このコマで、まだ言っていない声。said：言いはじめた
 
   const charOf = (p) => (p.by ? hiddenChar(p.by) : p.as ? charById(p.as) : me);
+  const selfOf = (p) => (p.as ? charById(p.as) : me); // 相づちのコマで、いっしょに映る自機（魔法少女の第一話は、まだ変身する前の姿）
   const speak = () => { app.audio.stopVoice(); said = false; want = panels[i].voice && voiceOpt.on ? panels[i].voice : ''; };
   const voices = () => panels.map((p) => p.voice).filter(Boolean);
   const leave = () => {
@@ -194,7 +195,7 @@ export function createPrologueScene(app) {
 
   function drawPlace(g, p, pt) {
     // 'meet'：歩かずに、ほかの人（by）と向き合って立つ
-    const pal = p.view === 'meet' ? charOf(p) : null, c = pal ? me : charOf(p), k = pal ? 1 : clamp01(pt / WALK), x = pal ? 300 : FROM + (TO - FROM) * k, y = at(spot, 0, spot.feet).y;
+    const pal = p.view === 'meet' ? charOf(p) : null, c = pal ? selfOf(p) : charOf(p), k = pal ? 1 : clamp01(pt / WALK), x = pal ? 300 : FROM + (TO - FROM) * k, y = at(spot, 0, spot.feet).y;
     // 歩いている間、少しだけ寄っていく
     const z = 1 + ease(pt / 6) * 0.05;
     const shade = (sx, rx) => { g.fillStyle = 'rgba(20,10,24,0.35)'; g.beginPath(); g.ellipse(sx, y + 2, rx, 9, 0, 0, Math.PI * 2); g.fill(); };
@@ -215,12 +216,12 @@ export function createPrologueScene(app) {
   // 足もとのふたの下から、声だけがする（うーぱ）。地面が字の上に来るよう、その場所を大きめに切り出す
   function drawBelow(g, p, pt) {
     const w = 760, ground = 408, q = { ...spot, w, x: spot.x + (spot.w - w) * 0.45, y: spot.feet - ground * (w / W) }, big = spot.w / w;
-    const f = idleFrame(me, pt), z = 1 + ease(pt / 6) * 0.05;
+    const who = selfOf(p), f = idleFrame(who, pt), z = 1 + ease(pt / 6) * 0.05;
     g.save(); g.translate(800, 380); g.scale(z, z); g.translate(-800, -380);
     drawSpot(g, q);
     g.fillStyle = 'rgba(20,10,30,0.34)'; g.fillRect(-80, -80, W + 160, H + 160);
     g.fillStyle = 'rgba(20,10,24,0.4)'; g.beginPath(); g.ellipse(430, ground + 3, 84, 12, 0, 0, Math.PI * 2); g.fill();
-    drawFrame(g, me.skey + f.sheet, f.frame, 430, ground + 5, playerScale(f.sheet, me) * 1.22 * big, false);
+    drawFrame(g, who.skey + f.sheet, f.frame, 430, ground + 5, playerScale(f.sheet, who) * 1.22 * big, false);
     drawDrain(g, 800, ground + 12, pt);
     g.restore();
   }
