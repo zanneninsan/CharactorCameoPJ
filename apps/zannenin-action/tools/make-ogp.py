@@ -307,6 +307,32 @@ def sparkle(size, color=(255, 255, 255)):
     return Image.alpha_composite(halo, glow)
 
 
+def gacha_art(news):
+    """ガチャの景品にする、その版の告知の絵（番号の札は、その版のもの）。assets/gacha/ へ、大きい絵と、一覧用の小さい絵を置く。"""
+    out, _ = build({'version': news['v'], 'news': news})
+    im = out.convert('RGB')
+    big, th = gacha_paths(f"ogp-{news['v']}")
+    os.makedirs(os.path.dirname(th), exist_ok=True)
+    im.save(big, 'JPEG', quality=86, optimize=True, progressive=True)
+    small = Image.new('RGB', (360, 236), (13, 7, 11))  # 題字が切れないよう、上下を空けて全体を入れる
+    small.paste(im.resize((360, 189), Image.LANCZOS), (0, 23))
+    small.save(th, 'JPEG', quality=82, optimize=True, progressive=True)
+    return big
+
+
+def gacha_paths(pid):
+    base = os.path.join(ROOT, 'assets/gacha')
+    return os.path.join(base, f'{pid}.jpg'), os.path.join(base, 'th', f'{pid}.jpg')
+
+
+def gacha_thumb(im, dst, size=(360, 236)):
+    """一覧用の小さい絵。枠の比に、上寄りの中央を切り出す（src/gacha-types.js の coverImg と同じ寄せ方）。"""
+    k = max(size[0] / im.width, size[1] / im.height)
+    im = im.resize((max(size[0], round(im.width * k)), max(size[1], round(im.height * k))), Image.LANCZOS)
+    x, y = (im.width - size[0]) // 2, round((im.height - size[1]) * 0.3)
+    im.crop((x, y, x + size[0], y + size[1])).save(dst, 'JPEG', quality=80, optimize=True, progressive=True)
+
+
 def build(info, adir=None):
     news = info.get('news')
     if not news:
@@ -426,6 +452,8 @@ def main():
     print('番号', info['version'], '／告知', news['headline'] + (' ／ ' + news['sub'] if news.get('sub') else ''), f"（{news['v']} の絵）")
     if trial:
         return
+    # ガチャの景品（src/gacha-prizes.js が、告知つきの版を自動で景品に入れる）。いまの告知の版の絵も、ここで一緒に置く
+    print('ガチャの景品', gacha_art(news))
     changed = update_index(info['version'], news, read_layout(adir or art_dir(news))['who'])
     print('index.html', '絵のURLを直した' if changed else '変更なし')
     # どの番号・告知・絵で作ったかの控え（tools/check-version.mjs が、version.js や絵と合っているかを見る）
@@ -435,4 +463,5 @@ def main():
         fh.write('\n')
 
 
-main()
+if __name__ == '__main__':
+    main()
