@@ -965,7 +965,7 @@ export const audio = {
         hookVisibility();
         // 登録済みのファイルを読み込み始める
         for (const e of st.files.sfx.values()) loadFile(e);
-        for (const e of st.files.voice.values()) loadFile(e);
+        for (const e of st.files.voice.values()) if (!e.lazy) loadFile(e);
         // BGM は長いので、鳴らすときに読み込む（先に全部読むとメモリを使いすぎる）
       }
       if (typeof document !== 'undefined' && document.hidden) st.hiddenSuspended = true;
@@ -1104,12 +1104,17 @@ export const audio = {
   },
 
   // 音声ファイルの登録。kind: 'sfx' | 'bgm' | 'voice'
-  registerFile(kind, name, url) {
+  // opts.lazy：はじめには読まない（loadVoices か、はじめて鳴らそうとしたときに読む）
+  registerFile(kind, name, url, opts) {
     if (kind !== 'sfx' && kind !== 'bgm' && kind !== 'voice') return;
     if (typeof name !== 'string' || typeof url !== 'string') return;
-    const entry = { url, buffer: null, loading: null };
+    const entry = { url, buffer: null, loading: null, lazy: !!(opts && opts.lazy) };
     st.files[kind].set(name, entry);
-    if (st.ctx && kind !== 'bgm') loadFile(entry);
+    if (st.ctx && kind !== 'bgm' && !entry.lazy) loadFile(entry);
+  },
+  // あとまわしにした声（lazy）を、名前の頭で選んで読みはじめる（ボスとして出るキャラの声）
+  loadVoices(prefix) {
+    for (const [name, e] of st.files.voice) if (e.lazy && name.startsWith(prefix)) { e.lazy = false; if (st.ctx) loadFile(e); }
   },
 
   // 声（キャラのボイス）。登録されたファイルだけが鳴る（合成の代わりは無い）。同時に鳴るのは1つ。

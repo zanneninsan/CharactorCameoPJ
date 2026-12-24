@@ -25,6 +25,19 @@ export default [
     special: { beam: { type: 'beam' }, pillar: { type: 'pillar' }, tea: { heal: 0.5 } },
     anim: { idle: { sheet: 'p-idle', fps: 5 }, trans: { sheet: 'p-trans' } },
     moves: {},
+    // 声（台詞は tools/voice-lines.mjs。音声が無い名前は、鳴らないだけ）。foe_ は、ボスとして出るときの場面（src/voice.js の KIND・boss-upa.js）
+    voice: {
+      atk: ['upa_atk1', 'upa_atk2', 'upa_atk3'], heavy: 'upa_heavy',
+      beam: 'upa_beam', pillar: 'upa_pillar', tea: 'upa_tea', ultimate: 'upa_ultimate',
+      combo5: 'upa_combo5', combo10: 'upa_combo10', combo20: 'upa_combo20', combo30: 'upa_combo30', combo50: 'upa_combo50',
+      hurt: ['upa_hurt1', 'upa_hurt2', 'upa_hurt3'], pinch: 'upa_pinch', down: 'upa_down', over: 'upa_over', retry: 'upa_retry',
+      start: ['upa_start1', 'upa_start2'], boss: 'upa_boss', bossKill: 'upa_bosskill', clear: 'upa_clear', result: 'upa_result',
+      ramen: 'upa_ramen', icetea: 'upa_icetea', tarako: 'upa_tarako', levelup: 'upa_levelup', select: 'upa_select', buy: 'upa_buy',
+      foe_intro: 'upa_b_intro', foe_atk: ['upa_atk1', 'upa_atk2', 'upa_atk3'], foe_heavy: 'upa_heavy', foe_hurt: ['upa_hurt1', 'upa_hurt2', 'upa_hurt3'],
+      foe_sweep: 'upa_b_sweep', foe_bubble: 'upa_b_bubble', foe_water: 'upa_b_water', foe_dive: 'upa_b_dive', foe_slick: 'upa_b_slick', foe_tide: 'upa_b_tide',
+      foe_call: 'upa_pillar', foe_kids: 'upa_b_kids', foe_regen: 'upa_tea', foe_shift2: 'upa_beam', foe_shift3: 'upa_b_angry', foe_ult: 'upa_ultimate',
+      foe_stop: 'upa_b_stop', foe_dizzy: 'upa_b_dizzy', foe_win: 'upa_b_win', foe_down: 'upa_b_down',
+    },
     traits: ['長い袖が、遠くまで届く', '泡の弾は、大きくてゆっくり', '回復が大きい'],
     // シートごとの倍率（頭の大きさが p-move と合う比率。tools/slice-upa.sh のあとに測って決めた）
     rel: { 'p-move': 1, 'p-run': 0.88, 'p-attack': 0.94, 'p-attack2': 1, 'p-attack3': 0.98, 'p-special': 0.88, 'p-idle': 0.96, 'p-tail': 0.94, 'p-trans': 1 },

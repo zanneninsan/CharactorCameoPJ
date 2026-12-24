@@ -12,6 +12,7 @@ import { drawFrame, assets } from './assets.js';
 import { TILE, tileAt, setTile } from './level.js';
 import { hiddenChar, charStats, BASE_STAND_H } from './characters.js';
 import { buildMoves, playerScale } from './player.js';
+import { say } from './voice.js';
 
 const RUN = 300, ACC = 2600, GRAV = 2700, MAXFALL = 1300;
 const RUN_CYCLE = 210;
@@ -37,6 +38,7 @@ export function setupUpaBoss(e, world) {
   const C = hiddenChar(e.def.char);
   // 絵は、話を選ぶ画面で先に読む。読む前にここへ来たときは、ここから読みはじめる（読めるまでは四角で出るだけで、止まらない）。
   if (!assets.charReady(C.key)) assets.loadChar(C.key);
+  world.app.audio.loadVoices?.(`${C.id}_`); // 声も、戦う話に入ってから読む（main.js）
   const S = charStats(C);
   const MV = buildMoves(C, S);
   const K = C.standH / BASE_STAND_H;
@@ -68,6 +70,7 @@ export function setupUpaBoss(e, world) {
   const pose = (sheet, frame) => { R.sheet = sheet; R.frame = frame; };
   const callout = (text, color = '#ffe6f1') => fx.text(e.x, e.y - e.h - 72, text, { size: 26, color, life: 1.1, vy: -30 });
   const sampleAt = (t) => { const h = R.hist; for (let i = h.length - 1; i >= 0; i -= 1) if (h[i].t <= t) return h[i]; return h[0]; };
+  const voice = (key) => say(C, `foe_${key}`); // うーぱの声（場面は characters-hidden.js の voice、鳴らし方は voice.js の KIND）
   const clampX = (x) => Math.max(L, Math.min(RB, x));
   // 段階ごとの値（1・2・3）
   const by = (a, b, c) => (R.phase === 1 ? a : (R.phase === 2 ? b : c));
@@ -111,7 +114,7 @@ export function setupUpaBoss(e, world) {
   function startString(chain) {
     face(s.x); R.chain = chain.slice(); R.landed = false;
     const tell = by(0.42, 0.34, 0.28) / QK;
-    go('windup', { tell });
+    go('windup', { tell }); voice(chain.includes('a4') ? 'heavy' : 'atk');
     const m = MV[chain[0]];
     pose(m.seq[0][2] || m.sheet, m.seq[0][1]);
     fx.ring(e.x + e.facing * 36 * K, e.y - 112 * K, { r0: 56, r1: 8, life: tell, width: 5, color: '#ffffff' });
@@ -162,13 +165,13 @@ export function setupUpaBoss(e, world) {
   }
 
   // ---- 技の始め方 ----
-  function startSweep(n) { face(s.x); go('sweep', { n: n || 1, tell: by(0.62, 0.54, 0.46) / QK, stage: 0 }); audio.sfx('swing1', { vol: 0.5 }); }
-  function startBubbles() { face(s.x); go('bubbles', { n: by(3, 4, 5), fired: 0, tell: by(0.55, 0.45, 0.38) / QK }); }
+  function startSweep(n) { face(s.x); go('sweep', { n: n || 1, tell: by(0.62, 0.54, 0.46) / QK, stage: 0 }); audio.sfx('swing1', { vol: 0.5 }); voice('sweep'); }
+  function startBubbles() { face(s.x); go('bubbles', { n: by(3, 4, 5), fired: 0, tell: by(0.55, 0.45, 0.38) / QK }); voice('bubble'); }
   function startWater() {
     face(s.x);
     const n = by(2, 3, 3) + (R.phase === 3 && Math.random() < 0.5 ? 1 : 0);
     const seq = []; for (let i = 0; i < n; i += 1) seq.push(Math.random() < 0.45);
-    go('water', { seq, fired: 0, next: by(0.5, 0.42, 0.36) / QK, gap: by(0.56, 0.5, 0.44) / QK });
+    go('water', { seq, fired: 0, next: by(0.5, 0.42, 0.36) / QK, gap: by(0.56, 0.5, 0.44) / QK }); voice('water');
   }
   // もぐる。evade：連撃から逃げるだけ（飛び出しても当たらない）
   function startDive(evade = false) {
@@ -182,7 +185,7 @@ export function setupUpaBoss(e, world) {
       if (Math.abs(Math.abs(a - p.x) - Math.abs(b - p.x)) < 60 && Math.random() < 0.5) tx = a;
     }
     go('dive', { evade, tx, stage: 'sink', x0: e.x });
-    if (!evade) { callout('もぐった！'); }
+    if (!evade) { callout('もぐった！'); voice('dive'); }
     audio.sfx('slime', { vol: 0.7 }); fx.debris(e.x, e.y, NURU, 10, 300);
   }
   function startSummon() {
@@ -190,10 +193,10 @@ export function setupUpaBoss(e, world) {
     const n = Math.min(2, KIDS.alive - alive(), KIDS.total - R.kidsMade);
     go('summon', { n, cast: false });
     audio.sfx('special_start', { vol: 0.7 });
-    if (!R.saidKids) { R.saidKids = true; world.cutin.play({ kind: 'band', image: `${C.key}cutin-pillar`, title: C.cutin.pillar.title, bandY: C.cutin.pillar.bandY, dur: 1.0 }); } else callout(C.cutin.pillar.title);
+    if (!R.saidKids) { R.saidKids = true; world.cutin.play({ kind: 'band', image: `${C.key}cutin-pillar`, title: C.cutin.pillar.title, bandY: C.cutin.pillar.bandY, dur: 1.0 }); voice('call'); } else { callout(C.cutin.pillar.title); voice('kids'); }
   }
   const alive = () => { R.kids = R.kids.filter((k) => !k.dead && !k.remove); return R.kids.length; };
-  function startSlick() { face(s.x); R.cd.slick = 15; go('slick', { cast: false }); audio.sfx('special_start', { vol: 0.5 }); callout('床が ぬるぬるに…'); }
+  function startSlick() { face(s.x); R.cd.slick = 15; go('slick', { cast: false }); audio.sfx('special_start', { vol: 0.5 }); callout('床が ぬるぬるに…'); voice('slick'); }
   function castSlick() {
     const ty = Math.floor((e.homeY + 4) / TILE), c = Math.floor(P().x / TILE);
     const cols = [];
@@ -204,7 +207,7 @@ export function setupUpaBoss(e, world) {
     for (const z of R.slicks) if (z.on) for (const tx of z.cols) if (tileAt(world.level, tx, z.ty) === '~') setTile(world.level, tx, z.ty, '#');
     R.slicks.length = 0;
   }
-  function startTide() { face(s.x); R.cd.tide = 9; go('tide', { cast: false }); audio.sfx('special_start', { vol: 0.7 }); callout('大波が来る！'); }
+  function startTide() { face(s.x); R.cd.tide = 9; go('tide', { cast: false }); audio.sfx('special_start', { vol: 0.7 }); callout('大波が来る！'); voice('tide'); }
   // 大波：画面の端から、床を走ってくる。dir：進む向き
   function castTide(dir) {
     R.tides.push({ dir, t: 0, tell: TIDE.tell / QK, x: edge(dir), on: false, hit: false });
@@ -214,7 +217,7 @@ export function setupUpaBoss(e, world) {
   function startRegen() {
     endMove(); R.chain = []; R.regenDone = true; R.regenDmg = 0; e.vx = 0; e.noDizzy = true; e.hitstunAcc = 0;
     go('regen');
-    audio.sfx('heal', { vol: 0.7 });
+    audio.sfx('heal', { vol: 0.7 }); voice('regen');
     world.msg = { text: '再生している！　たたいて止めよう', t: 2.2 };
     world.cutin.play({ kind: 'band', image: `${C.key}cutin-tea`, title: C.cutin.tea.title, bandY: C.cutin.tea.bandY, dur: 0.9 });
   }
@@ -225,7 +228,7 @@ export function setupUpaBoss(e, world) {
     e.state = 'idle'; e.dizzy = 0; e.hitstunAcc = 0; e.jx = 0; e.noDizzy = true; e.inv = 9; e.vx = 0; R.sink = 0;
     face(P().x);
     go('shift', { burst: false });
-    audio.sfx('special_start'); audio.sfx('cheer', { vol: 0.6 });
+    audio.sfx('special_start'); audio.sfx('cheer', { vol: 0.6 }); voice(`shift${n}`);
     world.say('awake7', 7);
     world.cutin.play({ kind: 'band', image: `${C.key}cutin-special`, title: n === 2 ? 'ちょっと本気うぱ' : 'もう おこったうぱ', bandY: C.cutin.beam.bandY, dur: 1.1 });
   }
@@ -234,7 +237,7 @@ export function setupUpaBoss(e, world) {
     e.noDizzy = true; e.vx = 0; e.inv = 0.35; R.comboN = 0;
     face(s.x);
     go('ult', { dur: 3.1 / Math.min(1.15, SK + 0.2) });
-    audio.sfx('ultimate', { vol: 0.8 });
+    audio.sfx('ultimate', { vol: 0.8 }); voice('ult');
     world.msg = { text: '波を呼ぶ前に、たたいて止めろ！', t: 2.6 };
     world.say('awake7', 5);
     world.cutin.play({ kind: 'full', image: `${C.key}cutin-ultimate`, title: C.cutin.ultimate.title, sub: C.cutin.ultimate.sub, dur: 1.3 });
@@ -379,13 +382,13 @@ export function setupUpaBoss(e, world) {
         // 戦う前の掛け合い（upa-talk.js。play.js が、終わるまで時間を止める）が済んだら、始まる
         if (world.talk && world.talk.busy) return;
         e.awake = true; e.inv = 1.7; face(p.x);
-        go('intro'); world.bossIntro(e); audio.sfx('cheer', { vol: 0.6 });
+        go('intro'); world.bossIntro(e); audio.sfx('cheer', { vol: 0.6 }); voice('intro');
         return;
       }
       if (!p.dead && Math.abs(p.x - e.x) < 540 && Math.abs(p.y - e.y) < 500) { face(p.x); go('meet'); if (world.talk) world.talk.begin('before'); }
       return;
     }
-    if (e.state === 'dizzy' && R.act !== 'dizzy') { endMove(); R.chain = []; go('dizzy'); }
+    if (e.state === 'dizzy' && R.act !== 'dizzy') { endMove(); R.chain = []; go('dizzy'); voice('dizzy'); }
     const hp = e.hp / e.maxHp, busy = R.act === 'shift' || R.act === 'dive' || R.act === 'ult' || R.act === 'ultfire' || R.act === 'regen';
     if (!busy && !p.dead) {
       if (R.phase === 1 && hp <= UPA_PHASES[0] + 0.0005) { startShift(2); return; }
@@ -394,7 +397,7 @@ export function setupUpaBoss(e, world) {
       if (R.phase === 3 && !R.ultDone && hp <= ULT_AT && e.state !== 'dizzy') { startUlt(); return; }
     }
     // 相手が倒れた：場を片づけて、待つ
-    if (p.dead && R.act !== 'victory' && R.act !== 'shift' && R.act !== 'dizzy' && R.act !== 'dive') { endMove(); R.chain = []; clearField(); e.noDizzy = false; go('victory'); }
+    if (p.dead && R.act !== 'victory' && R.act !== 'shift' && R.act !== 'dizzy' && R.act !== 'dive') { endMove(); R.chain = []; clearField(); e.noDizzy = false; go('victory'); voice('win'); }
 
     if (R.move) {
       if (!stepMove()) return;
@@ -549,7 +552,7 @@ export function setupUpaBoss(e, world) {
         if (Math.random() < 0.5) fx.mote(e.x + rnd(-50, 50), e.y - rnd(10, 180), '#9dffb0');
         if (R.regenDmg >= e.maxHp * REGEN_STOP) {
           e.noDizzy = false; go('flinch', { dur: 1.1 });
-          fx.text(e.x, e.y - e.h - 60, '中断！', { size: 34, color: '#ffd84a', life: 1.1 }); audio.sfx('guard'); fx.shake(6, 0.25); world.msg = null;
+          fx.text(e.x, e.y - e.h - 60, '中断！', { size: 34, color: '#ffd84a', life: 1.1 }); audio.sfx('guard'); voice('stop'); fx.shake(6, 0.25); world.msg = null;
           break;
         }
         if (R.t > REGEN_SEC) { e.noDizzy = false; go('idle'); R.think = 0.2; }
@@ -574,7 +577,7 @@ export function setupUpaBoss(e, world) {
         if (Math.random() < 0.6) { const a = Math.random() * TAU, r0 = rnd(180, 320); fx.add({ kind: 'spark', x: e.x + Math.cos(a) * r0, y: e.y - 110 * K + Math.sin(a) * r0, vx: -Math.cos(a) * r0 * 2.2, vy: -Math.sin(a) * r0 * 2.2, life: 0.4, size: 4, color: Math.random() < 0.5 ? AQUA : PINK }); }
         if (R.ultDmg >= e.maxHp * ULT_STOP) {
           e.noDizzy = false; e.state = 'dizzy'; e.dizzy = 3.2; e.hitstunAcc = 0; go('dizzy');
-          fx.text(e.x, e.y - e.h - 60, '止めた！', { size: 34, color: '#ffd84a', life: 1.2 }); audio.sfx('guard'); fx.shake(8, 0.3);
+          fx.text(e.x, e.y - e.h - 60, '止めた！', { size: 34, color: '#ffd84a', life: 1.2 }); audio.sfx('guard'); voice('stop'); fx.shake(8, 0.3);
           world.msg = null;
           break;
         }
@@ -619,7 +622,7 @@ export function setupUpaBoss(e, world) {
     // 押しこまれつづけたら、もぐって離れる（傷は無い）。覚えのすき（recover）で始まった連撃は、少し長く受ける
     if (R.comboN >= R.lim) { R.comboN = 0; R.comboT = 0; fx.text(e.x, e.y - e.h - 50, 'ぬるっ', { size: 24, color: '#ffe6f1' }); startDive(true); return; }
     e.vx = adir * 140;
-    go('flinch', { dur: 0.26 });
+    go('flinch', { dur: 0.26 }); voice('hurt');
   };
   e.onDodge = (cx, cy) => {
     if (R.act !== 'dive' || R.time - (R.dodgeSaid || -9) < 0.6) return;
@@ -632,7 +635,7 @@ export function setupUpaBoss(e, world) {
     DT = dt; R.t += dt; e.inv = 0; e.jx = 0;
     if (!R.down) {
       R.down = true; R.t = 0; R.sink = 0; endMove(); clearField(); e.vx = -e.facing * 200; e.vy = -340; e.onGround = false;
-      world.clearEnemyShots(null);
+      world.clearEnemyShots(null); voice('down');
       for (const k of world.enemies) if (k.upaKid && !k.remove) { k.remove = true; if (!k.dead) { fx.ring(k.x, k.y - 20, { r0: 60, r1: 8, life: 0.4, color: NURU, width: 6 }); fx.debris(k.x, k.y - 20, '#a05be0', 6, 200); } }
       R.kids.length = 0;
     }

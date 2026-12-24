@@ -248,7 +248,10 @@ async function loadAudioFiles() {
     const r = await fetch('assets/audio/manifest.json', { cache: 'no-cache' });
     if (!r.ok) return;
     const m = await r.json();
-    for (const kind of ['sfx', 'bgm', 'voice']) for (const [name, url] of Object.entries(m[kind] || {})) audio.registerFile(kind, name, url);
+    for (const kind of ['sfx', 'bgm', 'voice']) for (const [name, url] of Object.entries(m[kind] || {})) {
+      // まだ選べないキャラ（うーぱ）の声は、出てくる話に入ってから読む（boss-upa.js の loadVoices）
+      audio.registerFile(kind, name, url, { lazy: kind === 'voice' && HIDDEN_CHARS.some((c) => name.startsWith(`${c.id}_`)) });
+    }
   } catch { /* 無ければ合成音だけで鳴らす */ }
 }
 
