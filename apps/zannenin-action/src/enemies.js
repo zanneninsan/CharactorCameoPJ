@@ -143,7 +143,12 @@ export function createEnemy(world, type, x, y) {
     }
     // dmgMul：受ける傷の倍率（ライバルの「まもりの札」。ふだんは無い）
     const dmg = Math.max(1, Math.round(spec.dmg * world.atk * (e.dmgMul || 1) * (0.9 + Math.random() * 0.2)));
-    e.hp -= dmg; e.flash = 0.12; e.guard = false; e.guardFront = false; e.squash = 0.8;
+    e.hp -= dmg;
+    // 対バンは残りのHPを次の曲に引き継ぐ。大ダメージで演出を飛び越えない。
+    if (world.live && e.variant === 'boss5' && world.live.phase < 3) {
+      e.hp = Math.max(e.hp, Math.floor(e.maxHp * (world.live.phase < 2 ? 0.5 : 0.25)));
+    }
+    e.flash = 0.12; e.guard = false; e.guardFront = false; e.squash = 0.8;
     fx.hit(cx + (Math.random() - 0.5) * 20, cy + (Math.random() - 0.5) * 20, !!spec.heavy);
     fx.text(cx + (Math.random() - 0.5) * 30, cy - 30, dmg, { color: spec.heavy ? '#ffd84a' : '#fff', size: spec.heavy ? 34 : 24 });
     audio.sfx(spec.heavy ? 'hit_heavy' : (Math.random() < 0.5 ? 'hit1' : 'hit2'));

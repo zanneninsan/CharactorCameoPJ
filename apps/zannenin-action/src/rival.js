@@ -210,6 +210,7 @@ export function setupRival(e, world) {
     endMove(); R.marks.length = 0; R.chain = [];
     e.state = 'idle'; e.dizzy = 0; e.hitstunAcc = 0; e.noDizzy = true; e.inv = 9; e.vx = 0;
     R.phase = 2;
+    world.live?.begin(2);
     go('awaken', { burst: false });
     face(P().x);
     audio.sfx('special_start'); audio.sfx('cheer');
@@ -224,7 +225,7 @@ export function setupRival(e, world) {
     audio.sfx('ultimate', { vol: 0.8 });
     world.msg = { text: '歌いきる前に、たたいて止めろ！', t: 2.4 };
     world.say('awake5', 5);
-    world.cutin.play({ kind: 'full', image: `${C.key}cutin-ultimate`, title: C.cutin.ultimate.title, dur: 1.3 });
+    if (!world.live) world.cutin.play({ kind: 'full', image: `${C.key}cutin-ultimate`, title: C.cutin.ultimate.title, dur: 1.3 });
   }
   // 受け身：連撃を受けつづけたら、後ろへ跳んで仕切り直す。少しの間は当たらない。壁ぎわなら、相手の頭上を越えて入れ替わる。
   function ukemi(adir) {
@@ -497,7 +498,10 @@ export function setupRival(e, world) {
     // 体力が半分を切ったら、覚醒
     if (R.phase === 1 && e.hp <= e.maxHp * 0.5) { startAwaken(); return; }
     // 体力が4分の1を切ったら、奥義をためる（1回だけ）
-    if (R.phase === 2 && !R.ultDone && e.hp <= e.maxHp * 0.25 && !p.dead && e.state !== 'dizzy' && R.act !== 'awaken' && R.act !== 'dash') { startUlt(); return; }
+    if (R.phase === 2 && !R.ultDone && e.hp <= e.maxHp * 0.25 && !p.dead && e.state !== 'dizzy' && R.act !== 'awaken' && R.act !== 'dash') {
+      if (world.live && world.live.phase < 3) { world.live.begin(3); return; }
+      startUlt(); return;
+    }
     // 相手が倒れた
     if (p.dead && R.act !== 'victory' && R.act !== 'awaken' && R.act !== 'dizzy') { endMove(); R.chain = []; e.noDizzy = false; go('victory'); }
 

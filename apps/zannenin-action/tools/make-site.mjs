@@ -62,6 +62,7 @@ export function buildActionSite(outDir) {
   copyDir('assets/sprites');
   copyDir('assets/bg');
   copyDir('assets/ui');
+  copyDir('assets/erise-live');
   copyDir('assets/fonts');
   copyDir('assets/video', (n) => !n.startsWith('_'));
 

@@ -312,6 +312,19 @@ export const input = {
       for (const b of el.querySelectorAll('button.on')) b.classList.remove('on');
     }
   },
+  // 演出の間（対バンの掛け合い・MV）：移動スティックと動作のボタンだけを隠す。ポーズと全画面のボタンは残す
+  // （タッチだけの端末で、ポーズのメニューへ入る道を消さないため）。見た目は css/game.css の #touch.cine。
+  setTouchCine(v) {
+    const el = this._touchEl;
+    if (!el || !this._coarse || el.classList.contains('cine') === !!v) return;
+    el.classList.toggle('cine', !!v);
+    if (v) {
+      // 押したまま隠れると「離した」が届かないので、ここで全部離す
+      this._touch.clear(); this._touchLatch.clear();
+      if (this._stickRelease) this._stickRelease();
+      for (const b of el.querySelectorAll('button.on')) b.classList.remove('on');
+    }
+  },
   // ボタンを減らした配置（4つ・3つ）の読み替え。touches（このコマに入っている動作）を書きかえる。
   //   攻：押してすぐ打撃。押しつづけると、弾を撃ちつづける。
   //   技：ゲージが満タンでなければ、押してすぐ必殺技。満タンのときは、短く押して離すと必殺技、押しつづけると奥義。

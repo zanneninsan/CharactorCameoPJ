@@ -1,4 +1,5 @@
 // プレイ画面。ステージの読み込み、当たり判定、アイテム、カメラ、HUD。
+import { createEriseLive } from './erise-live.js';
 import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawBackground } from './level.js';
 import { assets, drawFrame } from './assets.js';
 import { createFx, MINCHO, drawNote, drawGem, drawCard } from './fx.js';
@@ -291,11 +292,13 @@ export function createPlayScene(app) {
       // ライバル（ゲストとの対決）は、「警告」ではなく「登場」の帯と、対決の曲
       const rival = !!(e && e.def.rival);
       w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; w.bossRival = rival;
-      app.audio.bgm(rival && app.audio.hasBgm('rival') ? 'rival' : 'boss');
+      if (w.live && e && e.variant === 'boss5') w.live.begin(1);
+      else app.audio.bgm(rival && app.audio.hasBgm('rival') ? 'rival' : 'boss');
       w.say(e && e.variant !== 'boss' ? e.variant : 'boss', 7);
       say(w.player.char, 'boss');
     };
     w.onEnemyKilled = (e) => {
+      if (e.variant === 'boss5') w.live?.stop();
       w.kills += 1;
       if (e.placed) w.foeKills += 1;
       // 図鑑：種類ごとの倒した数（修行場・自作ステージでも数える）
@@ -501,7 +504,7 @@ export function createPlayScene(app) {
       if (w.survival) { if (w.deadT > RESPAWN_DELAY && !w.done) { w.done = true; finishSurvival(); return; } }
       // 残機なし：演出（ゆっくりになり、自機へ向かって丸く暗くなる）のあと、ゲームオーバーの画面へ。進め方は update。
       // （クリアの演出に入ったあとは、ゲームオーバーにしない。勝ちのポーズ中は無敵だが、足場ごと穴へ落ちることはありうる）
-      else if (w.lives <= 0 && !w.cleared) { if (!w.over) { w.over = { t: 0 }; app.audio.stopBgm(1.4); fx.shake(10, 0.5); } }
+      else if (w.lives <= 0 && !w.cleared) { if (!w.over) { w.over = { t: 0 }; w.live?.stop(); app.audio.stopBgm(1.4); fx.shake(10, 0.5); } }
       else if (w.deadT > RESPAWN_DELAY) { w.deadT = 0; w.deaths += 1; w.lives = Math.max(0, w.lives - 1); w.lifeFlash = 1.6; w.checkpoint = w.safeSpot(w.checkpoint.x, w.checkpoint.y); w.lastSafe = { ...w.checkpoint }; p.respawn(w.checkpoint.x, w.checkpoint.y); w.eshots.length = 0; app.audio.sfx('heal'); fx.flash('#000', 0.9, 0.5); }
     }
 
@@ -930,6 +933,7 @@ export function createPlayScene(app) {
     };
     drawBackground(g, level.theme, w.camX * Z, w.camY, level.h * T - VH + H);
     // 空気の演出（雨・ほこりなど）は、舞台のもの。params.ambient があれば、そちら（'none'＝出さない。スペシャル「対戦！」は、花火の夜なので雨を止める）。
+    w.live?.backdrop(g);
     drawAmbient(g, params.ambient || level.theme, w.time, w.camX * Z, w.camY, false);
     g.save();
     applyCam();
@@ -1116,6 +1120,7 @@ export function createPlayScene(app) {
     fx.drawScreen(g, W, H);
     if (w.tutorial && !w.paused) w.tutorial.drawScreen(g);
     w.cutin.draw(g);
+    w.live?.draw(g);
     if (w.over) drawOver(g, w);
     if (w.player.dead && !w.cleared) {
       // 最後の一機はスローになるので、暗転と同じ時計を使う。
@@ -1503,11 +1508,12 @@ export function createPlayScene(app) {
       g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(x - 4, y - 4, bw + 8, 26);
       // ライバル：覚醒すると色が変わる。覚醒の境（半分）と、奥義の境（4分の1）に目印。
       const rv = w.boss.rv;
-      g.fillStyle = rv && rv.phase === 2 ? '#ff9fd6' : (w.boss.def.color || '#7a3bd0'); g.fillRect(x, y, bw * Math.max(0, w.boss.hp / w.boss.maxHp), 18);
-      if (rv) { g.fillStyle = 'rgba(21,18,23,0.8)'; g.fillRect(x + bw * 0.5 - 1.5, y - 2, 3, 22); g.fillRect(x + bw * 0.25 - 1.5, y - 2, 3, 22); }
+      const ratio = w.boss.hp / w.boss.maxHp;
+      g.fillStyle = rv && rv.phase === 2 ? '#ff9fd6' : (w.boss.def.color || '#7a3bd0'); g.fillRect(x, y, bw * (w.live ? w.live.ratio(ratio) : Math.max(0, ratio)), 18);
+      if (rv && !w.live) { g.fillStyle = 'rgba(21,18,23,0.8)'; g.fillRect(x + bw * 0.5 - 1.5, y - 2, 3, 22); g.fillRect(x + bw * 0.25 - 1.5, y - 2, 3, 22); }
       g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x - 4, y - 4, bw + 8, 26);
       g.font = `800 24px ${DISP}`; g.textAlign = 'left'; tracking(g, 4); outlined(g, w.boss.def.title || '大ぬるぬる', x, y - 12, '#fff3c4', 5); tracking(g, 0);
-      if (rv && rv.phase === 2) { g.textAlign = 'right'; outlined(g, '覚醒', x + bw, y - 12, '#ff9fd6', 5); g.textAlign = 'left'; }
+      if (w.live || (rv && rv.phase === 2)) { g.textAlign = 'right'; outlined(g, w.live ? ['','01  FRAME011','02  薄明Refrain','03  ワガママナアンコール'][w.live.phase] : '覚醒', x + bw, y - 12, '#ff9fd6', 5); g.textAlign = 'left'; }
       // ぬるぬるの膜を張っている間：体力の棒をうす緑で囲み、割り方を書く
       if (w.boss.veil > 0) {
         g.strokeStyle = `rgba(159,240,216,${0.7 + Math.sin(w.time * 8) * 0.3})`; g.lineWidth = 4; g.strokeRect(x - 8, y - 8, bw + 16, 34);
@@ -1571,6 +1577,9 @@ export function createPlayScene(app) {
   }
   function setPaused(v) {
     world.paused = v;
+    world.live?.pause(v);
+    // 掛け合いの間は隠してあるスティックとボタンを、ポーズのメニューの間だけ戻す
+    if (world.live?.busy) app.input.setTouchCine(!v);
     syncMouse();
     // チュートリアル：ポーズの間は、手引きの札を隠す。開いて閉じたら、「ひとやすみ」の段が済む。
     const tut = world.tutorial;
@@ -1608,12 +1617,13 @@ export function createPlayScene(app) {
     enter(p) {
       params = p;
       world = build(p);
+      if (p.stageId === 'special1') world.live = createEriseLive(app.audio, key => assets.img(key), world.player.char);
       pauseMenu = null;
       const th = THEMES[world.level.theme];
       app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
-    exit() { save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
+    exit() { world?.live?.destroy(); app.input.setTouchCine(false); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
     update(dt) {
       const input = app.input;
       if (!world) return;
@@ -1634,7 +1644,13 @@ export function createPlayScene(app) {
         step(dt * 0.4, input);
         return;
       }
-      if (input.pressed('pause') && !world.cleared && !world.cutin.active) { setPaused(true); return; }
+      if (input.pressed('pause') && !world.cleared && (!world.cutin.active || world.live?.busy)) { setPaused(true); return; }
+      if (world.live) {
+        const hold = world.live.update(dt, input.confirm || input.pressed('attack') || app.pointer.clicked);
+        // 掛け合いとMVの間は、字幕に重なるスティックと動作のボタンを隠す（飛ばすのは画面のタップ。ポーズのボタンは残す）
+        if (world.liveBusy !== world.live.busy) { world.liveBusy = world.live.busy; input.setTouchCine(world.liveBusy); }
+        if (hold) return;
+      }
       step(dt, input);
     },
     draw(g) { if (world) draw(g); },
