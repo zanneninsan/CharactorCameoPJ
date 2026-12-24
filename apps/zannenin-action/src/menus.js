@@ -302,18 +302,18 @@ export function createShopScene(app) {
         onPick: () => {
           if (full) { note = 'もう覚えている。'; app.audio.sfx('ui_cancel'); return; }
           if (save.data.coins < sk.price) { note = '金貨が足りない。'; app.audio.sfx('ui_cancel'); return; }
-          save.data.coins -= sk.price; save.data.skills[sk.id] = have + 1; save.store();
+          save.data.coins -= sk.price; save.learn(sk.id, have + 1); save.store();
           app.audio.sfx('levelup'); say(currentChar(assets), 'buy'); note = `「${skillName(currentChar(assets), sk)}」を授かった。`;
           medalNote();
           build(menu.index);
         },
       };
     });
-    items.push({ label: '全部授かる（開発中のお試し）', sub: '無料', sk: { name: 'お試し', desc: '技と強化をすべて覚えた状態にする。確認用。' }, onPick: () => {
-      for (const sk of SKILLS) save.data.skills[sk.id] = sk.max;
+    items.push({ label: '全部授かる（開発中のお試し）', sub: '無料', sk: { name: 'お試し', desc: 'いまのキャラが、技と強化を\nすべて覚えた状態にする。確認用。' }, onPick: () => {
+      for (const sk of SKILLS) save.learn(sk.id, sk.max);
       save.store(); app.audio.sfx('levelup'); note = 'すべて授かった。'; medalNote(); build(menu.index);
     } });
-    items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: 'レベル・金貨・技・クリア記録をすべて消す。\n選ぶと、確認の画面が出る。' }, onPick: () => askReset(menu.index) });
+    items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: '全キャラのレベル・技と、金貨・記録を消す。\n選ぶと、確認の画面が出る。' }, onPick: () => askReset(menu.index) });
     items.push({ label: 'もどる', onPick: () => app.go(back) });
     menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: 45, onCancel: () => app.go(back) });
     if (keep != null) menu.index = keep;
@@ -326,16 +326,16 @@ export function createShopScene(app) {
     asking = true; note = '記録を消すと、元には戻せない。';
     menu = createMenu(app, [
       { label: 'やめる', sub: '記録を残す', sk: { name: '記録を消しますか？', desc: 'いまの記録を、このまま残す。' }, onPick: () => done('やめた。記録はそのまま。') },
-      { label: '記録をすべて消す', sub: '元に戻せない', sk: { name: '記録を消しますか？', desc: 'レベル・金貨・技・クリア記録をすべて消す。\n使うキャラと難しさは残る。' }, onPick: () => { save.reset(); done('記録を消した。'); } },
+      { label: '記録をすべて消す', sub: '元に戻せない', sk: { name: '記録を消しますか？', desc: '全キャラのレベル・技と、金貨・記録を消す。\n使うキャラと難しさは残る。' }, onPick: () => { save.reset(); done('記録を消した。'); } },
     ], { x: 90, y: 118, w: 640, lineH: 45, onCancel: () => done('やめた。記録はそのまま。') });
   }
   return {
-    enter(p) { back = (p && p.back) || 'title'; asking = false; note = '敵を倒して集めた金貨で、技と力を授かる。'; build(); app.audio.bgm('shop'); },
+    enter(p) { back = (p && p.back) || 'title'; asking = false; note = '技と力は、いまのキャラが授かる。金貨は共通。'; build(); app.audio.bgm('shop'); },
     exit() {},
     update() { menu.update(app.input); },
     draw(g) {
       backdrop(g);
-      heading(g, asking ? '布教所　記録を消す' : '布教所', `レベル ${save.data.lv}　金貨 ${save.data.coins}`);
+      heading(g, asking ? '布教所　記録を消す' : '布教所', `${currentChar(assets).name}　レベル ${save.data.lv}　金貨 ${save.data.coins}`);
       menu.draw(g);
       const it = menu.items[menu.index];
       g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(770, 130, 450, 200);
@@ -346,8 +346,11 @@ export function createShopScene(app) {
       // 技の説明（キャラごとに中身が違う技は、そのキャラの説明。\n で2行）
       (it && it.sk ? skillDesc(currentChar(assets), it.sk) : '').split('\n').forEach((ln, i) => g.fillText(ln, 794, 214 + i * 27));
       g.fillStyle = asking ? '#ff9d8a' : '#9dffb0'; g.fillText(note, 794, 300);
-      const C = currentChar(assets);
-      drawFrame(g, `${C.skey}p-special`, 6, 1000, 690, playerScale('p-special', C) * 1.9 * menuFit(C));
+      // 立ち絵。頭が説明の札（下のへりは y=330）にかかるキャラは、かからない大きさまで詰める（札の下の行に、知らせの文が出るため）
+      const C = currentChar(assets), sh = assets.sheet(`${C.skey}p-special`), bb = sh && sh.bbox && sh.bbox[6];
+      let sc = playerScale('p-special', C) * 1.9 * menuFit(C);
+      if (bb && sh.ay - bb.y > 0) sc = Math.min(sc, (690 - 338) / (sh.ay - bb.y));
+      drawFrame(g, `${C.skey}p-special`, 6, 1000, 690, sc);
     },
   };
 }
@@ -388,7 +391,7 @@ export function createCharsScene(app) {
     const cur = currentChar(assets);
     const items = CHARACTERS.map((c) => ({
       label: c.name,
-      sub: c.id === cur.id ? 'えらんでいる' : '',
+      sub: `${c.id === cur.id ? 'えらんでいる　' : ''}レベル ${save.growOf(c.id).lv}`,
       c,
       onPick: () => {
         if (!assets.charReady(c.key)) { note = 'まだ絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
@@ -477,7 +480,7 @@ export function createCharsScene(app) {
         }
       }
       g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 708);
-      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベル・金貨・覚えた技は、どのキャラでも共通。実績は、キャラごとに数える。', 90, 682);
+      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベルと授かった技・強化は、キャラごと（二段跳びは共通）。金貨とクリア記録は共通。', 90, 682);
     },
   };
 }

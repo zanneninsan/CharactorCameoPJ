@@ -1,5 +1,5 @@
 // 評価（ランク）と称号。名前・条件・点の配分はすべて仮。
-import { save, SKILLS } from './save.js';
+import { save, SKILLS, growAll, skillIn } from './save.js';
 import { STAGES, stageLevel, dailySeed } from './levels.js';
 import { ENT_DEFS } from './level.js';
 import { recordFeats, featCount, setStories } from './feats.js';
@@ -117,8 +117,8 @@ export const MEDALS = [
   { id: 'kills100', name: '百体供養', desc: '敵を合わせて100体倒す', test: (d) => d.total.kills >= 100 },
   { id: 'kills500', name: '五百体供養', desc: '敵を合わせて500体倒す', test: (d) => d.total.kills >= 500 },
   { id: 'coins500', name: 'お布施あつめ', desc: '金貨を合わせて500枚ひろう', test: (d) => d.total.coins >= 500 },
-  { id: 'skills', name: '免許皆伝', desc: '布教所の技と強化をすべて授かる', test: (d) => SKILLS.every((sk) => (d.skills[sk.id] || 0) >= sk.max) },
-  { id: 'lv10', name: '修行の成果', desc: 'レベル10になる', test: (d) => d.lv >= 10 },
+  { id: 'skills', name: '免許皆伝', desc: '布教所の技と強化をすべて授かる', test: (d) => growAll(d).some((g) => SKILLS.every((sk) => skillIn(d, g, sk.id) >= sk.max)) },
+  { id: 'lv10', name: '修行の成果', desc: 'レベル10になる', test: (d) => growAll(d).some((g) => g.lv >= 10) },
   { id: 'hard', name: '苦行', desc: '「むずかしい」で話を終える', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].hard) },
   { id: 'hardAll', name: '大苦行', desc: '「むずかしい」ですべての話を終える', test: (d) => allStages(d, (b) => !!b.hard) },
   { id: 'luna', name: '荒行', desc: '「ルナティック」で話を終える', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].luna) },
