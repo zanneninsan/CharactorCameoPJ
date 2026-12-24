@@ -639,11 +639,12 @@ export function createDopa(w, app) {
       if (has('recover')) { praise('hurt', 5); crowd('hurt', 3, true); }
     }
     // 必殺技・奥義・お茶
-    if (p.state === 'special' && prev.state !== 'special') {
+    const casting = (st) => st === 'special' || st === 'tea'; // お茶だけは、別の状態になる（player.js の startSpecial）
+    if (casting(p.state) && !casting(prev.state)) {
       warm(8); S.wasSpec = p.spec;
       if (has('special') && p.spec !== 'tea') { rays(p.spec === 'ultimate' ? 3 : 1.6); crowd('special', p.spec === 'ultimate' ? 8 : 4, true); app.audio.sfx('cheer', { vol: p.spec === 'ultimate' ? 0.55 : 0.3 }); }
     }
-    if (prev.state === 'special' && p.state !== 'special') {
+    if (casting(prev.state) && !casting(p.state)) {
       if (S.wasSpec === 'tea') praise('tea', 4);
       else if (S.wasSpec === 'ultimate' && has('special')) { const [big, sub, note] = draw1('ult', ULTIMATE); show({ kind: 'special', big: big + '！！', sub, note, stamp: true, pri: 3 }); rain(2); fireworks(3); counted(8); } else if (has('special')) { praise('special', 4); confetti(p.x, p.y - 80 * p.k, 16); }
       S.wasSpec = null;
@@ -669,7 +670,7 @@ export function createDopa(w, app) {
     if (p.jumps > prev.jumps) {
       warm(1); S.jumps += 1; praise('air2', 2);
       if (has('steps')) { ring(p.x, p.y, 90, 0.3, '#a8f4ff', 0.35); sparkle(p.x, p.y, 6, 260, ['#a8f4ff', '#fff3c4']); snd('dp_step', 0.8, 2.25); }
-    } else if (prev.ground && !p.onGround && p.vy < -200) {
+    } else if (prev.ground && !p.onGround && p.vy < -200 && p.state !== 'hurt') { // 当たって浮いたのは、跳んだうちに入れない
       warm(0.6); S.jumps += 1;
       if (S.jumps % 25 === 0) praise('jump', 3, S.jumps); else if (S.jumps < 3 || S.jumps % 2) praise('jump', S.jumps === 1 ? 3 : 1);
       if (S.jumps % 4 === 1) crowd('jump', 1);

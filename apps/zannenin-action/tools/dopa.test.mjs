@@ -62,6 +62,18 @@ test('必殺・奥義は、カットインと同じコマで始まっても、�
   }
 });
 
+test('お茶は、飲み終えたら褒める。当たって浮いたのは、跳んだと数えない', () => {
+  const { w, d } = stage(), p = w.player;
+  d.tick(1 / 60);
+  p.state = 'tea'; p.spec = 'tea'; w.cutin.active = true; d.tick(1 / 60);
+  w.cutin.active = false; d.tick(1 / 60);
+  p.state = 'idle'; p.spec = null; d.tick(1 / 60);
+  assert.ok(L.ACT.tea.some(([big]) => d.state.cur?.big.startsWith(big)), d.state.cur?.big);
+  p.state = 'hurt'; p.hp = 50; p.onGround = false; p.vy = -420; d.tick(1 / 60);
+  assert.equal(d.state.jumps, 0);
+  d.destroy();
+});
+
 test('全部切ると、褒めも粒も出ない', () => {
   dopaOpt.setAll(false);
   const { w, d } = stage();
