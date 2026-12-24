@@ -14,7 +14,9 @@ const clamp = x => Math.max(0, Math.min(1, x));
 const gain = [2.8, 0.66, 1.1];
 // 経路へつなげなかったとき（音の用意ができていない・対応していないブラウザ）：要素の volume で鳴らす（1 が上限）
 const plain = [1, 0.7, 0.75];
-// 曲の入りと暗転のタイミングは共通。色ちがいでも操作キャラの id で選ぶ。
+// 掛け合いの台詞。キャラの id ごとに4場面（開演・2曲目の前・アンコールの前・勝ったあと）で、エリセの返事も変わる。色ちがいも同じ。
+// 話す順と字幕の出る時刻は共通（下の dialogue）なので、長さを大きく変えない。無いキャラは common を使う。
+// どの台詞も、ゲームの中だけの仮（公式設定ではない）。
 const exchanges = {
   common: [
     ['ねえ、何秒あれば私のこと、好きになってくれる？',
@@ -103,7 +105,7 @@ function dialogue(player) {
   const [open, awake, encore, after] = exchanges[player.id] ?? exchanges.common;
   return [
     [[0, 'エリセ', open[0]], [3.4, me, open[1]], [7, 'エリセ', open[2]]],
-    [[0, me, awake[0]], [2.6, 'エリセ', awake[1]], [5.6, me, awake[2]]],
+    [[0, me, awake[0]], [3, 'エリセ', awake[1]], [6.4, me, awake[2]]],
     [[0.7, 'エリセ', encore[0]], [4.2, me, encore[1]], [6.3, '客席', 'アンコール！　アンコール！'],
      [9.1, 'エリセ', encore[2]], [12.4, 'エリセ', encore[3]]],
     [[0, 'エリセ', after[0]], [3.5, me, after[1]], [6.8, 'エリセ', after[2]], [10.4, me, after[3]]],
@@ -117,7 +119,7 @@ const dummy = () => ({ play: () => Promise.resolve(), pause() {}, load() {}, rem
 
 export function createEriseLive(audio, img, player) {
   const lines = dialogue(player);
-  const duration = [10.5, 8.6, 15.7, 14.5];
+  const duration = [10.5, 9.6, 15.7, 14.5];
   const real = typeof Audio === 'function' && typeof HTMLMediaElement === 'function';
   const video = real ? document.createElement('video') : dummy();
   video.muted = true; video.playsInline = true; video.loop = true;
@@ -126,7 +128,7 @@ export function createEriseLive(audio, img, player) {
   const track = real ? new Audio() : dummy();
   track.loop = true;
   let phase = 0, t = 0, mode = '', elapsed = 0, paused = false, ended = false;
-  let blocked = false, fallback = false, active = false, waiting = 0, quiet = 0;
+  let blocked = false, fallback = false, active = false, waiting = 0, quiet = 0, afterBgm = false;
   let line = null, lineTried = false; // 曲を、ゲームの音の経路へつないだ口（audio.media）。つなぐのは、はじめて鳴らすとき
   const stopped = () => paused || ended || document.hidden;
   // 曲を読めなかったとき：無音で戦わせず、いつもの対決の曲を流す
@@ -164,7 +166,7 @@ export function createEriseLive(audio, img, player) {
     if (n !== 4) audio.stopBgm(0.35);
     phase = n; t = elapsed = waiting = quiet = 0; mode = 'talk';
     fallback = blocked = false;
-    if (n === 4) return; // 終演後はクリアの曲をそのまま流す
+    if (n === 4) return; // 勝ったあと：クリアの短い曲を鳴らし終えてから、結果画面の曲へつなぐ（update）
     track.src = 'assets/erise-live/' + files[n-1] + '.mp3';
     track.preload = 'auto';
     if (n === 3) { video.preload = 'auto'; video.load(); }
@@ -192,6 +194,8 @@ export function createEriseLive(audio, img, player) {
       if (phase === 3 && video.readyState >= 2 && !video.seeking && !fallback && !blocked &&
           Math.abs(video.currentTime - elapsed) > 0.22) video.currentTime = elapsed;
     }
+    // クリアの曲は3秒で終わるので、会話が無音にならないよう、結果画面の曲を先に流す（結果画面へ移っても、頭から鳴り直さない）
+    if (phase === 4 && !afterBgm && t > 0.8) { afterBgm = true; audio.bgm(audio.hasBgm('result') ? 'result' : 'title'); }
     if (mode === 'talk') {
       if (skip || t >= duration[phase-1]) {
         if (phase === 4) { mode = ''; return false; }
@@ -275,7 +279,7 @@ export function createEriseLive(audio, img, player) {
         const face = who === '客席' || last && who === 'エリセ' ? null : img(side+'hud-face');
         const x = face ? 191 : 70;
         g.globalAlpha = clamp((t-since)*6);
-        if (face) { g.save(); g.beginPath(); g.arc(114,574,56,0,Math.PI*2); g.clip(); const frame = phase === 4 && since === 0 ? 2 : phase === 1 && who === 'エリセ' ? 1 : 0; g.drawImage(face,frame*face.width/2,0,face.width/2,face.height/2,58,518,112,112); g.restore(); }
+        if (face) { g.save(); g.beginPath(); g.arc(114,574,56,0,Math.PI*2); g.clip(); const cs = face.width/2, frame = phase === 4 && since === 0 ? 2 : phase === 1 && who === 'エリセ' ? 1 : 0; g.drawImage(face,(frame%2)*cs,Math.floor(frame/2)*cs,cs,cs,58,518,112,112); g.restore(); }
         text(g,who,x,549,26,color);
         text(g,words,x,613,37,'white','left',1200-x);
       }

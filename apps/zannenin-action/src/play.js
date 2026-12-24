@@ -905,6 +905,7 @@ export function createPlayScene(app) {
     };
     // ランク・最高記録・称号（ものがたりの話だけ記録に残す。自作ステージなどは、その場のランクだけ出す）
     const rec = recordClear(params.stageId || null, stats);
+    // 対バン：記録を確定してから、結果画面の前に、勝ったあとの掛け合いをはさむ（update が、終わったら結果画面へ移す）
     const result = { stats, rec, from: params.from, stageId: params.stageId, onExit: params.onExit, retry: () => app.go('play', params) };
     if (w.live) {
       w.afterLiveResult = result;
@@ -1653,10 +1654,10 @@ export function createPlayScene(app) {
         step(dt * 0.4, input);
         return;
       }
-      if (input.pressed('pause') && !world.cleared && (!world.cutin.active || world.live?.busy)) { setPaused(true); return; }
+      if (input.pressed('pause') && (world.live?.busy || (!world.cleared && !world.cutin.active))) { setPaused(true); return; }
       if (world.live) {
         const hold = world.live.update(dt, input.confirm || input.pressed('attack') || app.pointer.clicked);
-        if (hold) return;
+        if (hold || world.live.busy) return; // busy：画面が隠れて掛け合いが止まっている間も、先へ進めない
         if (world.afterLiveResult) { app.go('result', world.afterLiveResult); return; }
       }
       step(dt, input);
