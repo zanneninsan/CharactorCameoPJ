@@ -8,7 +8,9 @@ export default [
   {
     id: 'erise',
     key: 'erise/',
-    stills: ['cutin-defeat'],
+    sheets: ['p-idle'],
+    anim: { idle: { sheet: 'p-idle', fps: 7 } },
+    stills: ['cutin-defeat', 'title-kv'],
     // 色ちがい（2026-12-23 追加。絵は作者のチームから受け取ったもの）。このキャラの実績が need 個たまると選べる（数は仮）。
     // 絵は assets/sprites/erise-2p/ に、元の絵と同じ名前・同じ切り出しで置く。顔・カットインは元の色のまま。
     colors: [{ id: '2p', label: '2P', name: 'シルバー', key: 'erise-2p/', need: 5 }],
@@ -41,7 +43,7 @@ export default [
     },
     moves: {},
     traits: ['長身で、遠くまで届く（当たりやすい）', '手数が多く、足が速い（一発は軽い）', '必殺技で、声の輪を広げる／舞台を置く', 'ひと休みのあとは、足と技がさらに速い'],
-    rel: { 'p-move': 1, 'p-run': 0.938, 'p-attack': 1.055, 'p-attack2': 1.012, 'p-attack3': 1.042, 'p-special': 0.995 },
+    rel: { 'p-move': 1, 'p-idle': 1, 'p-run': 0.938, 'p-attack': 1.055, 'p-attack2': 1.012, 'p-attack3': 1.042, 'p-special': 0.995 },
     color: '#6ff0ea',
     rgb: '111,240,234',
     core: '255,255,255',
@@ -95,7 +97,9 @@ export default [
   {
     id: 'hanabi',
     key: 'hanabi/',
-    stills: ['result-over', 'cutin-defeat'],
+    // 色ちがい：衣装のえんじを紺に替えた 2P（髪・肌・緑・金は元のまま）。絵は tools/recolor-2p.py で元の絵から作る（形とコマの並びは同じ）
+    colors: [{ id: '2p', label: '2P', name: 'ネイビー', key: 'hanabi-2p/', need: 5 }],
+    stills: ['result-over', 'title-kv', 'cutin-defeat'],
     name: '夜桜はなび',
     blurb: 'ゲームとカードゲームが好きな17歳。カードと蹴りで戦う。',
     standH: 226,

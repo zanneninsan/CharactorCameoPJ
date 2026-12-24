@@ -89,10 +89,12 @@ export function createTitleScene(app) {
       // 操作の設定（キーの割り当て、マウス、タッチのボタン）は、行が多いので中で分ける
       { label: '操作の設定', sub: TOUCH_CAPABLE ? 'ボタン・キー' : 'キー・マウス', onPick: () => buildControls() },
       { label: '記録の引っこし', sub: '書き出す・読み込む', onPick: () => buildPort() },
+      // 更新履歴（src/historyscene.js。中身は src/version.js の HISTORY）
+      { label: '更新履歴', sub: `いまの版 ${VERSION}`, onPick: () => app.go('history') },
       { label: 'もどる', onPick: back },
     ];
     // 行が多いときは、下の操作の案内に重ならないよう、行を詰める
-    menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: items.length > 7 ? 38 : items.length > 6 ? 43 : 49, onCancel: back });
+    menu = createMenu(app, items, { x: 90, y: 318, w: 430, lineH: items.length > 8 ? 34 : items.length > 7 ? 38 : items.length > 6 ? 43 : 49, onCancel: back });
   }
   // 操作の設定。マウスは PC だけ、移動とボタンはタッチ端末だけに出す。
   function buildControls(at) {
@@ -173,13 +175,17 @@ export function createTitleScene(app) {
   }
   return {
     // p.open === 'controls'：キーの割り当ての画面から戻ったとき。操作の設定を開いた形で始める
-    enter(p) { live = true; t = 0; build(); if (p && p.open === 'controls') buildControls(p.at || 'キーの割り当て'); comp = completion(); goal = nextGoal(); app.audio.bgm('title'); },
+    // p.open === 'settings'：更新履歴の画面から戻ったとき。設定を開いて、p.at の行にカーソルを置く
+    enter(p) { live = true; t = 0; build(); if (p && p.open === 'controls') buildControls(p.at || 'キーの割り当て');
+      if (p && p.open === 'settings') { buildSettings(); menu.index = Math.max(0, menu.items.findIndex((i) => i.label === p.at)); } comp = completion(); goal = nextGoal(); app.audio.bgm('title'); },
     exit() { live = false; },
     update(dt) { t += dt; menu.update(app.input); },
     draw(g) {
       g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
-      const kv = assets.img('title-kv');
-      cover(g, kv, 1, Math.sin(t * 0.3) * 6);
+      // 後ろの絵は、いま選んでいるキャラのもの（assets/ui/<key>title-kv.jpg。characters.js の stills に 'title-kv' を書いたキャラだけ。無ければ残念院さんの絵）
+      // キャラ別の絵は、頭が切れないよう上端をそろえて置く
+      const own = assets.img(`${currentChar(assets).key}title-kv`);
+      cover(g, own || assets.img('title-kv'), 1, Math.sin(t * 0.3) * 6, !!own);
       const grad = g.createLinearGradient(0, 0, W * 0.7, 0);
       grad.addColorStop(0, 'rgba(21,18,23,0.92)'); grad.addColorStop(0.6, 'rgba(21,18,23,0.45)'); grad.addColorStop(1, 'rgba(21,18,23,0)');
       g.fillStyle = grad; g.fillRect(0, 0, W, H);
@@ -729,7 +735,7 @@ function dexFigure(g, e, cx, by, maxW, maxH, known) {
   g.drawImage(cv, cx - cv.width / 2, by - cv.height + 4);
 }
 // 文を、幅 maxW に収まるように折り返す（日本語なので1字ずつ見る。行の頭に句読点が来ないようにする）。
-function wrapText(g, text, maxW) {
+export function wrapText(g, text, maxW) {
   const lines = []; let cur = '';
   for (const ch of text) {
     if (cur && g.measureText(cur + ch).width > maxW && !'、。）'.includes(ch)) { lines.push(cur); cur = ch; } else cur += ch;
