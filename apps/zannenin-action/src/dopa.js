@@ -81,7 +81,7 @@ export function dopaRows(back) {
   ];
 }
 // メニューの置き方（幅が要るので、ふつうの設定より広い）。y は呼ぶ側で決める
-export const DOPA_MENU = { w: 640, lineH: 44, maxRows: 8 };
+export const DOPA_MENU = { w: 640, lineH: 44, maxRows: 8, nav: 'side' };
 
 // ---- 上限（重くしないため） ----
 const MAX = { world: 90, screen: 70, far: 64, nums: 14, pops: 3, souls: 8 };
