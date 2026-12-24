@@ -638,7 +638,7 @@ export function createResultScene(app) {
         const next = STAGES[i + 1];
         if (next && next.id === 's19') loadLastBoss();
         // 最後の話を終えたら、先頭に「エンディングへ」（第一章のエンディング。src/ending.js）
-        if (!next && i >= 0) items.push({ label: 'エンディングへ', onPick: () => app.go('ending', { back: 'select' }) });
+        if (!next && i >= 0) items.push({ label: 'エンディングへ', onPick: () => app.go('ending', { back: 'select', keep: !(p.rec && p.rec.debug) }) }); // デバッグの記録しない回なら、見た印を付けない
         if (next) items.push({ label: 'つぎの話へ', onPick: () => startStory(app, next.id, storyParams(app, next.id)) });
         items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: 'select' }) });
       }
