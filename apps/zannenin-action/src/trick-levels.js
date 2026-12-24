@@ -4,18 +4,21 @@
 //           node tools/headless-duel.mjs --run tools/stage-play.mjs --stage t1,t2,t3 --char zannenin,erise
 //           node tools/make-stage-guide.mjs（手引きの手本を作り直す）
 //
+// draw：塗る指示のままのデータ、level()：遊べる形。
 // 決めごと：どのキャラでも、二段跳びもダッシュも無しで行ける。1か所の跳ぶ幅は3マス、登りは2マスまで。
 
-// 方眼紙。x は左から、y は上から（どちらも 0 はじまり）。fill は両端をふくむ
+import { expandDraw } from './stage-draw.js';
+
+// 方眼紙。x は左から、y は上から（どちらも 0 はじまり）。fill は両端をふくむ。
+// できる物は、手引きに書いてある「塗る指示」（draw と repeat。src/stage-draw.js）の形。手引きの手本に、そのまま載る
 function sheet(name, theme, w, h) {
-  const g = Array.from({ length: h }, () => Array(w).fill('.')), ents = [];
+  const draw = [], ents = [];
   const s = {
-    fill(x0, y0, x1, y1, ch) { for (let y = Math.max(0, y0); y <= Math.min(h - 1, y1); y += 1) for (let x = Math.max(0, x0); x <= Math.min(w - 1, x1); x += 1) g[y][x] = ch; return s; },
-    row(x, y, str) { [...str].forEach((c, i) => { if (c !== ' ' && x + i < w) g[y][x + i] = c; }); return s; },
+    fill(x0, y0, x1, y1, ch) { draw.push(x0 === x1 && y0 === y1 ? [ch, x0, y0] : [ch, x0, y0, x1, y1]); return s; },
     ent(t, x, y, props = {}) { ents.push({ t, x, y, ...props }); return s; },
     sign(x, y, text) { return s.ent('sign', x, y, { text }); },
-    coins(x, y, n, dx = 1, dy = 0) { for (let i = 0; i < n; i += 1) s.ent('coin', x + i * dx, y + i * dy); return s; },
-    done: () => ({ version: 2, name, theme, w, h, tiles: g.map((r) => r.join('')), ents }),
+    coins(x, y, n, dx = 1, dy = 0) { return s.ent('coin', x, y, n > 1 ? { repeat: [n, dx, dy] } : {}); },
+    done: () => ({ version: 2, name, theme, w, h, draw, ents }),
   };
   return s;
 }
@@ -152,7 +155,7 @@ function orbLevel() {
 // id：記録（save.best）と称号の欄の名前。par：めやすの時間（秒）。theme：一覧の画面の後ろの絵
 export const TRICKS = [
   {
-    id: 't1', name: '止まると落ちる', par: 150, level: crumbleLevel, one: '床が、ほとんど全部 崩れる',
+    id: 't1', name: '止まると落ちる', par: 150, draw: crumbleLevel, level: () => expandDraw(crumbleLevel()), one: '床が、ほとんど全部 崩れる',
     note: '立っていられる床は、鐘の下だけ。止まらずに走りぬけよう。\n……と思ったら、止まらないと進めない所もある。',
     design: {
       主題: '崩れる床（C）だけ。「止まるな」を体で覚えさせたあと、一度だけ「止まれ」に裏返す',
@@ -161,7 +164,7 @@ export const TRICKS = [
     },
   },
   {
-    id: 't2', name: '上へ下への大さわぎ', par: 170, level: towerLevel, one: '高さ104マスの塔。下って、登る',
+    id: 't2', name: '上へ下への大さわぎ', par: 170, draw: towerLevel, level: () => expandDraw(towerLevel()), one: '高さ104マスの塔。下って、登る',
     note: '高さ104マスの塔。鍵はいちばん下、ゴールはいちばん上。\nすべる坂で下って、風と動く床で登る。',
     design: {
       主題: '上下の移動だけで1本。下りは「すべる坂」、登りは「風」と「動く床」。真ん中の広間を2回通る',
@@ -170,7 +173,7 @@ export const TRICKS = [
     },
   },
   {
-    id: 't3', name: '玉をあてるまで帰れません', par: 180, level: orbLevel, one: '玉と色で解く、七つの間',
+    id: 't3', name: '玉をあてるまで帰れません', par: 180, draw: orbLevel, level: () => expandDraw(orbLevel()), one: '玉と色で解く、七つの間',
     note: '色の玉を当てて、壁や橋を入れかえながら進む、七つの間。\nいそがなくていい。どこから、いつ うつかを考えよう。',
     design: {
       主題: '色玉ひとつの意味を、部屋ごとに1つずつ増やす。解き方は「どこに立って、いつ、うつか」だけ',

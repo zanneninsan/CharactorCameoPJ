@@ -11,6 +11,8 @@ import { normalizeLevel } from '../src/level.js';
 import { checkStage, lintRaw, lintLevel, MOVE, BODY } from '../src/stage-check.js';
 import { CHARACTERS } from '../src/characters.js';
 import { TRICKS } from '../src/trick-levels.js';
+import { expandDraw } from '../src/stage-draw.js';
+import { decodeShare } from '../src/userlevels.js';
 import { jumpStage, canJump } from './jump-table.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
@@ -79,4 +81,21 @@ test('からくりステージ3本：だめな所・気になる所が1つも無
   const out = await Promise.all(TRICKS.map((t) => node(['tools/stage-check.mjs', '--id', t.id])));
   out.forEach((r, i) => { assert.equal(r.code, 0, r.out); assert.match(r.out, /○ ゴールまで行ける（二段跳びなし/, TRICKS[i].name); assert.doesNotMatch(r.out, /^[✖△]/m, r.out); });
   assert.ok(BODY.h >= 168);
+});
+
+test('塗る指示（draw・slope・repeat）を、マスの文字へ直す', async () => {
+  const base = { version: 2, name: '塗る', theme: 'harbor', w: 24, h: 12 };
+  const lv = expandDraw({ ...base, draw: [['#', 0, 9, 23, 11], ['.', 5, 9, 6, 11], ['slope', 10, 8, 2, 'J', '#', 8], ['slope', 14, 8, 1, '12'], ['=', 20, 5]], ents: [{ t: 'coin', x: 3, y: 5, repeat: [3, 2, 1] }] });
+  assert.equal(lv.tiles.length, 12); assert.ok(lv.tiles.every((r) => r.length === 24)); assert.equal(lv.draw, undefined); assert.equal(lv.issues, undefined);
+  assert.equal(lv.tiles[9], '#####..#################'); assert.equal(lv.tiles[8], '..........J#..12........'); assert.equal(lv.tiles[7], '...........J............'); assert.equal(lv.tiles[5][20], '=');
+  assert.deepEqual(lv.ents, [[3, 5], [5, 6], [7, 7]].map(([x, y]) => ({ t: 'coin', x, y })));
+  const bad = lintRaw(expandDraw({ ...base, draw: [['#', 0, 9, 24, 11], ['slope', 1, 2, 1, 'Z'], ['##', 1, 1], 'x'], ents: [] }));
+  for (const re of [/draw の 1 番目.*外へ出ている/, /draw の 2 番目の坂/, /draw の 3 番目/, /draw の 4 番目/]) assert.ok(has(bad, 'error', re), String(re));
+  // 前後に説明の文が付いた JSON も、貼り付けて読める
+  const text = `できました。\n\`\`\`json\n${JSON.stringify({ ...base, draw: [['#', 0, 9, 23, 11]], ents: [{ t: 'start', x: 1, y: 8 }] })}\n\`\`\`\n遊んでみてください。`;
+  const read = await decodeShare(text); assert.equal((read.level || read).tiles[9], '#'.repeat(24));
+});
+
+test('AI向けの手引きの数字とカタログが、いまのコードと同じ', async () => {
+  const r = await node(['tools/make-stage-guide.mjs', '--check']); assert.equal(r.code, 0, r.out);
 });
