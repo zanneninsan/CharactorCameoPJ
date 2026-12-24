@@ -213,7 +213,7 @@ export function openDebug(host) {
       { label: '修行場', onPick: () => play({ level: trainingLevel(), from: 'training', onExit: home }) },
       { label: 'はじまりの話', sub: '画面', onPick: () => app.go('prologue', { onExit: home }) },
       { label: 'ザンネーン博士', sub: '画面', onPick: () => app.go('doctor', { keep: false, onExit: home }) },
-      { label: 'エンディング', sub: '画面', onPick: () => app.go('ending', { back: 'title' }) },
+      { label: 'エンディング', sub: '画面', onPick: () => app.go('ending', { back: 'title', keep: false }) },
       { label: 'ガチャの演出', sub: 'レア度を選ぶ', onPick: () => gacha() },
     ], up('行き先'), cur);
   }

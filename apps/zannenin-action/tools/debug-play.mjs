@@ -206,11 +206,17 @@ export default async function run(errors) {
     }
     assert.ok(until(() => { if (app.sceneName === 'play') skipTalk(w); if (app.sceneName === 'gacha') { tick(60); if (app.sceneName === 'gacha') window.tapk('Enter'); } return app.sceneName === 'result'; }, 3000), `${how}：結果まで進まない（${app.sceneName}）`);
     assert.ok(until(() => labels().includes('エンディングへ')), `${how}：「エンディングへ」が無い（${labels().join(' / ')}）`);
+    assert.ok(until(() => { tick(60); if (app.sceneName === 'result') pick('エンディングへ'); return app.sceneName === 'ending'; }, 60), `${how}：「エンディングへ」が押せない`); // 結果のメニューは、手が止まってから使える
+    save.store(); assert.ok(!disk().ending, `${how}：記録しない回のエンディングで、見た印が残った`);
     app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('始める所：ボスの手前'); pick('始める所：ゴールの手前');
     app.go('title', { open: 'settings', at: 'デバッグ' });
   }
   save.store(); assert.equal(localStorage.getItem('zanact.save.v1'), g19, '第十九話の回が記録に残った');
   pick('デバッグ'); pick('記録と解放'); pick('エンディング：見た'); assert.equal(disk().ending, true); pick('エンディング：まだ'); assert.equal(disk().ending, false);
+  // 行き先から見ても、印は付かない。いつもの見方なら付く
+  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('エンディング'); assert.equal(app.sceneName, 'ending');
+  tick(30); save.store(); assert.equal(disk().ending, false, '行き先からのエンディングで、見た印が残った');
+  app.go('ending', { back: 'select' }); assert.equal(disk().ending, true, 'ふつうに見たのに、印が付かない'); save.data.ending = false; save.store();
   app.go('title', { open: 'settings', at: 'デバッグ' });
   ok('第十八・十九話と、うーぱ戦');
   // 対バン・対戦の相手も、登場の前は（必殺技でも）傷が入らない。登場して構えたら、入る

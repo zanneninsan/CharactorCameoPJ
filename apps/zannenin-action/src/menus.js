@@ -276,6 +276,13 @@ export function createTitleScene(app) {
         g.font = `700 15px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(goal, x, cy, wGoal);
         g.restore();
       }
+      // 左下：権利の一言（キャラの定義の fanwork。ゲストの公式の決まりで、公開ページに明記が要る。消さない）。
+      // 題名の絵の人物から離して、メニューの下の空き（いちばん長い一覧でも 686 まで）に置く
+      const fan = CHARACTERS.filter((c) => c.fanwork).map((c) => c.fanwork).join('・');
+      if (fan) {
+        g.save(); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = `700 16px ${BODY}`;
+        outlined(g, `${fan}を含みます`, Math.max(94, Math.round(padEdge(app, 692, 712)) + 8), 709, 'rgba(255,243,196,0.95)', 4); g.restore();
+      }
       // 右上：バージョン番号（src/version.js）
       g.save();
       g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.font = `900 15px ${NUM}`; tracking(g, 1);
@@ -431,8 +438,8 @@ export function createCharsScene(app) {
   const picked = (c) => colorsOf(c).find((x) => x.id === pick[c.id]) || null;
   const COL = { x: 300, w: 336, h: 30 }; // 色の行（押すと、色を進める）。上端は、描くときに決まる
   let colY = -1;
-  // メニューと説明の札を、縦に並べる（札をメニューに重ねない）。キャラが増えたら行を詰め、それでも入らなければ行を送る
-  const MENU_Y = 150, PANEL_END = 662, GAP = 12;
+  // メニューと説明の札を、縦に並べる（札をメニューに重ねない）。キャラが増えたら行を詰め、それでも入らなければ行を送る（5体までは、送らずに全部の行が見える）
+  const MENU_Y = 140, PANEL_END = 662, GAP = 12;
   const panelH = (c) => { const n = (c.traits || []).length; return 106 + n * 28 + (n ? 10 : 0) + 34; };
   let panelTop = 380;
   // 横持ちのスマホで、説明の札が移動スティックに掛かるときに、札を右へ寄せる量（立ち姿に届かない所まで）
@@ -553,6 +560,9 @@ export function createCharsScene(app) {
             const next = cols[0];
             g.fillStyle = 'rgba(255,243,196,0.8)'; g.fillText(`${next.label}カラー：実績あと ${next.need - n} つで解放`, COL.x + 8, ry);
           }
+        } else if (c.notice) {
+          // ことわり書き（非公式のファンメイドであることなど。キャラの書き方の notice）。色ちがいの無いキャラだけ、同じ場所に出す
+          g.fillStyle = 'rgba(255,243,196,0.8)'; g.font = `700 15px ${BODY}`; g.fillText(c.notice, COL.x - 60, ry);
         }
         g.restore();
       }
@@ -637,7 +647,7 @@ export function createResultScene(app) {
         const next = STAGES[i + 1];
         if (next && next.id === 's19') loadLastBoss();
         // 最後の話を終えたら、先頭に「エンディングへ」（第一章のエンディング。src/ending.js）
-        if (!next && i >= 0) items.push({ label: 'エンディングへ', onPick: () => app.go('ending', { back: 'select' }) });
+        if (!next && i >= 0) items.push({ label: 'エンディングへ', onPick: () => app.go('ending', { back: 'select', keep: !(p.rec && p.rec.debug) }) }); // デバッグの記録しない回なら、見た印を付けない
         if (next) items.push({ label: 'つぎの話へ', onPick: () => startStory(app, next.id, storyParams(app, next.id)) });
         items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: 'select' }) });
       }
