@@ -91,6 +91,14 @@
     "--despill-all"
    ]
   },
+  "p-trans": {
+   "src": "imagegen/zan-p-trans-a/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ]
+  },
   "mahou/p-move": {
    "src": "imagegen/lash-mahou-p-move-d/image.png",
    "cols": 4,
@@ -193,6 +201,14 @@
     "--despill-all"
    ],
    "before": "imagegen/mahou-p-wand3-a/image.png"
+  },
+  "mahou/p-trans": {
+   "src": "imagegen/mahou-p-trans-a/image.png",
+   "cols": 4,
+   "rows": 2,
+   "flags": [
+    "--despill-all"
+   ]
   }
  }
 }

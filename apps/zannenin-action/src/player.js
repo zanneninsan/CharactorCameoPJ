@@ -43,6 +43,19 @@ export function idleFrame(c, t) {
   return animFrame(c, c.anim && c.anim.idle, t) || { sheet: 'p-move', frame: Math.floor(t * 1.6) % 2 };
 }
 
+// 動きのつなぎのコマ（キャラの anim.trans。2026-12-24 追加）。立ち・走り・跳び・しゃがみの絵の間に、1コマだけはさむ。
+// コマの並びは全キャラ共通（tools/build-prompts-trans.mjs）：走りだし・ブレーキ・立ち直り・振り向き（正面）・踏み切り・頂点・二段跳び・立ち上がり（中腰）。
+// 絵を持っていないキャラ・色ちがいでは null を返す（呼ぶ側が、今までどおりの絵で描く）。見た目だけで、動き・当たり・操作の受け付けは変えない。
+const TRANS = { start: 0, skid: 1, recover: 2, turn: 3, takeoff: 4, apex: 5, tuck: 6, rise: 7 };
+export function transFrame(c, name) {
+  const a = c.anim && c.anim.trans;
+  const sh = a && assets.sheet(c.skey + a.sheet);
+  const i = sh ? (a.frames || TRANS)[name] : null;
+  return i == null || i >= sh.n ? null : { sheet: a.sheet, frame: i };
+}
+// つなぎのコマを出す長さ（秒）。短い（2〜6コマぶん）。数字は仮
+const TR = { start: 0.09, turn: 0.1, skid: 0.07, recover: 0.15, takeoff: 0.05, apexV: 130, tuck: 0.12, land: 0.1, crouch: 0.06, runMin: 0.22 };
+
 // 演出の色（キャラごと）。金のキャラは絵のエフェクトをそのまま使う。
 const tint = (p, o = {}) => (p.char.color ? { ...o, color: p.char.color } : o);
 
@@ -170,6 +183,8 @@ export function createPlayer(world, x, y) {
     bufJump: 0, bufAtk: 0, coyote: 0, jumps: 0, airDashUsed: false, dashCd: 0, dashT: 0, shotCd: 0, airAtk: 0,
     spec: null, specT: 0, specTick: 0,
     sheet: 'p-move', frame: 0, squash: 1,
+    // つなぎのコマ用の時計（秒）。turnT は残り、ほかは起きてからの経過。flipInv：振り向きのコマは、向きと逆に反転して描く
+    turnT: 0, runT: 0, stopT: 9, landT: 9, jumpT: 9, djT: 9, crT: 9, flipInv: false,
     glowT: 0, glowMax: 0.5, // ゲージが1本たまった瞬間に、光っている残り秒
     hurtT: 0, // 傷を受けてからの秒数（頭の上の体力の棒を、しばらく出す）
     dead: false,
@@ -385,6 +400,9 @@ export function createPlayer(world, x, y) {
   p.update = (dt, input) => {
     const fx = world.fx, audio = world.app.audio;
     p.st += dt; p.animT += dt;
+    p.stopT += dt; p.landT += dt; p.jumpT += dt; p.djT += dt; p.crT += dt; if (p.turnT > 0) p.turnT -= dt;
+    p.flipInv = false;
+    const facing0 = p.facing;
     p.atkRects.length = 0;
     if (p.inv > 0) p.inv -= dt;
     if (p.dashCd > 0) p.dashCd -= dt;
@@ -518,11 +536,11 @@ export function createPlayer(world, x, y) {
     if (p.bufJump > 0 && canCancel && !(p.move && p.move.fixed)) {
       if (input.down('down') && p.onGround && world.onOneWay(p)) { p.dropT = 0.22; p.bufJump = 0; p.onGround = false; }
       else if (p.onGround || p.coyote > 0) {
-        p.vy = -JUMP_C; p.onGround = false; p.coyote = 0; p.bufJump = 0; p.squash = 1.18;
+        p.vy = -JUMP_C; p.onGround = false; p.coyote = 0; p.bufJump = 0; p.squash = 1.18; p.jumpT = 0;
         if (p.move) { p.move = null; p.moveId = ''; }
         setState('jump'); audio.sfx('jump');
       } else if (save.skill('doubleJump') && p.jumps < 1) {
-        p.jumps += 1; p.vy = -DJUMP_C; p.bufJump = 0; p.squash = 1.15;
+        p.jumps += 1; p.vy = -DJUMP_C; p.bufJump = 0; p.squash = 1.15; p.djT = 0;
         if (p.move) { p.move = null; p.moveId = ''; }
         setState('jump'); audio.sfx('doublejump'); fx.ring(p.x, p.y, tint(p, { r1: 70, life: 0.25, width: 6 }));
       }
@@ -557,7 +575,7 @@ export function createPlayer(world, x, y) {
     p.glideT = p.flying ? (wasFlying ? p.glideT + dt : 0) : p.glide ? (wasGlide ? p.glideT + dt : 0) : 0;
     world.moveBody(p, dt);
     if (!wasGround && p.onGround) {
-      p.squash = 0.84;
+      p.squash = 0.84; p.landT = 0;
       if (p.moveId === 'dive') {
         audio.sfx('hit_heavy'); fx.ring(p.x, p.y, tint(p, { r1: 190 * K, width: 14 })); fx.shake(10, 0.25); fx.debris(p.x, p.y, C.color || '#d4a72c', 8);
         world.hitEnemies({ x: p.x - 170, y: p.y - 90, w: 340, h: 110 }, { dmg: 14, kb: [240, -560], stun: 0.7, heavy: true, launcher: true, radial: p.x }, new Set());
@@ -614,10 +632,15 @@ export function createPlayer(world, x, y) {
     // ジャンプ・攻撃・ダッシュ・左右のどれかを入れると、そのまま立って動く。
     p.crouch = p.onGround && (p.move ? !!p.move.crouch : downOnly);
     if (p.crouch && !wasCrouch) p.squash = Math.min(p.squash, 0.93);
+    if (p.crouch !== wasCrouch) p.crT = 0;
+    // 地上で向きを変えた（技の最中は除く）：しばらく、振り向きのコマ
+    if (p.facing !== facing0 && p.onGround && !p.move) p.turnT = TR.turn;
 
     // --- 見た目のコマ ---
     const idleT = p.idleT;
     p.idleT = 0;
+    const wasRun = p.state === 'run' ? p.runT : 0;
+    let tf = null; // つなぎのコマ（選べたら、下で決めた絵をこれで上書きする）
     if (p.move) {
       let f = p.move.seq[0];
       for (const s of p.move.seq) if (p.moveT >= s[0]) f = s;
@@ -626,17 +649,28 @@ export function createPlayer(world, x, y) {
       p.state = p.vy < 0 ? 'jump' : 'fall';
       // ふわり降下の絵を持つキャラは、降下の間その絵を送る（コマ数は絵しだい）
       const ga = p.glide || p.flying ? animFrame(C, C.anim && C.anim.glide, p.glideT) : null;
-      if (ga) { p.sheet = ga.sheet; p.frame = ga.frame; } else { p.sheet = 'p-move'; p.frame = p.vy < 80 ? 2 : 3; }
+      if (ga) { p.sheet = ga.sheet; p.frame = ga.frame; } else {
+        p.sheet = 'p-move'; p.frame = p.vy < 80 ? 2 : 3;
+        // 二段跳びの直後は体をたたむ → 踏み切った直後は伸びる → 頂点の前後は、上昇と落下の間の姿
+        tf = p.djT < TR.tuck ? transFrame(C, 'tuck') : p.jumpT < TR.takeoff && p.vy < 0 ? transFrame(C, 'takeoff') : Math.abs(p.vy) < TR.apexV ? transFrame(C, 'apex') : null;
+      }
     } else if (p.crouch) {
       p.state = 'crouch'; p.sheet = 'p-move'; p.frame = 4; // 着地と同じ、深くしゃがんだコマ
+      if (p.crT < TR.crouch) tf = transFrame(C, 'rise'); // しゃがみはじめは、中腰から
     } else if (Math.abs(p.vx) > 40) {
       // 走りのコマは、時間でなく進んだ距離で送る（速さとコマ送りが合い、足がすべって見えない）。
       // 走り始めは蹴り出しのコマから入る。
       const rs = assets.sheet(`${C.skey}p-run`), rn = rs ? rs.n : 6;
-      if (p.state !== 'run') p.runD = RUN_CYCLE * (RUN_START / rn);
+      if (p.state !== 'run') { p.runD = RUN_CYCLE * (RUN_START / rn); p.runT = 0; }
       p.runD = (p.runD || 0) + Math.abs(p.vx) * dt;
+      p.runT += dt;
       p.state = 'run'; p.sheet = 'p-run'; p.frame = Math.floor(p.runD / RUN_CYCLE * rn) % rn;
+      // 振り向き → 手を離して止まりかけ（ブレーキ）→ 走りだしの一歩、の順に見る
+      tf = p.turnT > 0 ? transFrame(C, 'turn') : !ax && p.runT > TR.runMin ? transFrame(C, 'skid') : p.runT < TR.start ? transFrame(C, 'start') : null;
+      if (tf && p.turnT > 0) p.flipInv = true;
     } else {
+      // 走ってきて止まった：ブレーキ → 立ち直り、と1コマずつ見せてから、待機へ
+      if (wasRun > TR.runMin) p.stopT = 0;
       p.state = 'idle';
       if (p.st < 0.09 && p.squash < 0.95) { p.sheet = 'p-move'; p.frame = 4; } // 着地した直後の、しゃがんだコマ
       else {
@@ -644,8 +678,14 @@ export function createPlayer(world, x, y) {
         p.idleT = idleT + dt;
         const ia = animFrame(C, C.anim && C.anim.idle, idleT);
         if (ia) { p.sheet = ia.sheet; p.frame = ia.frame; } else { p.sheet = 'p-move'; p.frame = Math.floor(p.animT * 1.6) % 2; }
+        tf = p.turnT > 0 ? transFrame(C, 'turn')
+          : p.stopT < TR.skid ? transFrame(C, 'skid') : p.stopT < TR.recover ? transFrame(C, 'recover')
+            : p.landT < TR.land || p.crT < TR.crouch ? transFrame(C, 'rise') : null; // 着地した直後・しゃがみから立つ途中は、中腰
+        if (tf && p.turnT > 0) p.flipInv = true;
+        if (tf) p.idleT = 0; // 待機の動きは、つなぎが終わってから、はじめのコマで始める
       }
     }
+    if (tf) { p.sheet = tf.sheet; p.frame = tf.frame; }
   };
 
   p.draw = (g) => {
@@ -653,16 +693,18 @@ export function createPlayer(world, x, y) {
     const sc = playerScale(p.sheet, C);
     g.save();
     g.translate(p.x, p.y); g.scale(1 / p.squash, p.squash); g.translate(-p.x, -p.y);
-    const ok = drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, p.facing < 0);
+    // 振り向きのコマは「右向きから左向きへ回る途中」の絵なので、向いた先と逆に反転して描く
+    const flip = (p.facing < 0) !== !!p.flipInv;
+    const ok = drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, flip);
     // ゲージが1本たまった瞬間：絵を明るく重ねて、自機を光らせる
     if (ok && p.glowT > 0) {
       g.globalCompositeOperation = 'lighter';
-      drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, p.facing < 0, Math.min(0.85, (p.glowT / (p.glowMax || 0.5)) * 0.9));
+      drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, flip, Math.min(0.85, (p.glowT / (p.glowMax || 0.5)) * 0.9));
       g.globalCompositeOperation = 'source-over';
     } else if (ok && p.gauge >= GAUGE_MAX && !p.dead) {
       // ゲージ満タンの間：絵が、ゆっくり明滅する（奥義が出せる合図）
       g.globalCompositeOperation = 'lighter';
-      drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, p.facing < 0, 0.16 + 0.14 * Math.sin(world.time * 7));
+      drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, flip, 0.16 + 0.14 * Math.sin(world.time * 7));
       g.globalCompositeOperation = 'source-over';
     }
     g.restore();

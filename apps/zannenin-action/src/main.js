@@ -156,7 +156,7 @@ function stepIdle(dt) {
 save.load();
 app.update = initUpdate(app);
 // キャラごとの「持っていれば読む絵」を、絵の読み込みへ知らせる
-for (const c of CHARACTERS) { assets.charExtra[c.key] = c.stills || []; assets.charSheets[c.key] = c.sheets || []; }
+for (const c of CHARACTERS) { assets.charExtra[c.key] = c.stills || []; assets.charSheets[c.key] = c.sheets || []; assets.charOpt[c.key] = c.optSheets || []; }
 
 app.scenes.title = createTitleScene(app);
 app.scenes.select = createSelectScene(app);
