@@ -55,7 +55,7 @@ export function setupRival(e, world) {
 
   e.char = C; e.k = K; e.fk = K * S.reach; e.stats = S;
   e.fly = true;      // 重力は、このファイルで持つ（ダッシュや飛び蹴りの間は切るため）
-  e.inv = 0;         // よけ・演出の間の無敵（enemies.js の takeHit が見る）
+  e.inv = 0.1; e.invAll = true; // よけ・登場前・演出の間の無敵（enemies.js の takeHit が見る。invAll：必殺技でも抜けない）
   e.facing = -1;
   const R = e.rv = {
     act: 'wait', t: 0, o: {}, sheet: 'p-move', frame: 0, phase: 1, time: 0,
@@ -421,7 +421,9 @@ export function setupRival(e, world) {
     R.time += dt; R.t += dt; R.hitT += dt;
     R.rects.length = 0;
     if (e.inv > 0) e.inv -= dt;
-    e.invAll = R.act === 'intro' || R.act === 'awaken';
+    // 戦いが始まる前（まだ気づいていない間）に、遠くから削られないようにする
+    if (!e.awake) e.inv = Math.max(e.inv, 0.1);
+    e.invAll = !e.awake || R.act === 'intro' || R.act === 'awaken';
     for (const k of Object.keys(R.cd)) if (R.cd[k] > 0) R.cd[k] -= dt;
     if (R.burstCd > 0) R.burstCd -= dt;
     if (R.pressT > 0) { R.pressT -= dt; if (R.pressT <= 0) R.pressure = 0; }
