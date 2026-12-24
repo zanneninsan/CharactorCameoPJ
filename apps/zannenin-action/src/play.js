@@ -25,6 +25,7 @@ import { uiIdle } from './idle.js';
 import { K, pair, MOUSE_DEF, MK } from './ctltext.js';
 import { createTutorial } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
+import { createDopa, dopaOpt, dopaRows, DOPA_MENU } from './dopa.js'; // ドパモード（演出を大きく盛る設定）。w.dopa はノーマルでは null で、呼び出し口（w.dopa?.…）は何もしない
 import { turnLine } from './prologue-lines.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
@@ -187,7 +188,7 @@ export function createPlayScene(app) {
           if (Math.random() < 0.35) w.spawnItem('coin', cx, cy, (Math.random() - 0.5) * 200, -380);
         }
       }
-      if (n) { app.audio.sfx('break_block'); fx.shake(4, 0.12); }
+      if (n) { app.audio.sfx('break_block'); fx.shake(4, 0.12); w.dopa?.event('break'); }
       return n;
     };
 
@@ -204,8 +205,9 @@ export function createPlayScene(app) {
           n += 1;
           // noCombo：その場に残って当たり続ける技（舞台）は、連撃に数えない
           if (!spec.noCombo) { w.combo += 1; w.comboT = 2.4; w.maxCombo = Math.max(w.maxCombo, w.combo); }
-          if (!spec.noCombo) for (const [c, word] of w.player.char.fx.comboWords) if (w.combo === c) { fx.text(w.player.x, w.player.y - 230 * w.player.k, word + '！', { size: 40, color: '#ffd84a', life: 1.0 }); app.audio.sfx('levelup', { vol: 0.5 }); say(w.player.char, `combo${c}`); w.say(c >= 20 ? 'combobig' : 'combo', c >= 20 ? 7 : 4); break; }
+          if (!spec.noCombo) for (const [c, word] of w.player.char.fx.comboWords) if (w.combo === c) { if (!w.dopa?.comboWord(c, word)) fx.text(w.player.x, w.player.y - 230 * w.player.k, word + '！', { size: 40, color: '#ffd84a', life: 1.0 }); app.audio.sfx('levelup', { vol: 0.5 }); say(w.player.char, `combo${c}`); w.say(c >= 20 ? 'combobig' : 'combo', c >= 20 ? 7 : 4); break; }
           if (!spec.special) w.player.addGauge(5);
+          w.dopa?.hit(e, spec);
         }
       }
       for (const pr of w.props) {
@@ -219,19 +221,19 @@ export function createPlayScene(app) {
           fx.text(pr.x, pr.y - SWITCH_H - 30, w.gateWant ? '門が開いた' : '門が閉じた', { size: 20, color: w.gateWant ? '#bfe9ff' : '#ffb0b0', life: 1.0 });
         }
         if (pr.t === 'chest' && !pr.open && rect.x < pr.x + 30 && rect.x + rect.w > pr.x - 30 && rect.y < pr.y && rect.y + rect.h > pr.y - 56) {
-          pr.open = true; app.audio.sfx('break_block'); app.audio.sfx('coin'); fx.hit(pr.x, pr.y - 30, true); w.say('chest', 2);
+          pr.open = true; app.audio.sfx('break_block'); app.audio.sfx('coin'); fx.hit(pr.x, pr.y - 30, true); w.say('chest', 2); w.dopa?.event('chest');
           for (let i = 0; i < 8; i += 1) w.spawnItem('coin', pr.x, pr.y - 30, (Math.random() - 0.5) * 420, -350 - Math.random() * 300);
           w.spawnItem(['ramen', 'drink', 'tarako', 'kiku'][Math.floor(Math.random() * 4)], pr.x, pr.y - 40, 0, -520);
         }
       }
       // quiet：しばらく続く効果の当たり（おともの弾・降る結晶・舞台）は、画面を止めない・揺らさない
-      if (n > 0 && !spec.quiet) { w.hitstop = Math.max(w.hitstop, spec.ultimate ? 0.25 : spec.heavy ? 0.085 : 0.045); fx.shake(spec.heavy ? 7 : 3, 0.12); if (spec.heavy) fx.punch = Math.max(fx.punch, spec.ultimate ? 0.1 : 0.045); }
+      if (n > 0 && !spec.quiet) { w.hitstop = Math.max(w.hitstop, spec.ultimate ? 0.25 : spec.heavy ? 0.085 : 0.045); fx.shake(spec.heavy ? 7 : 3, 0.12); if (spec.heavy) fx.punch = Math.max(fx.punch, spec.ultimate ? 0.1 : 0.045); w.dopa?.impact(n, spec); }
       return n;
     };
     w.hitShots = (rect) => {
       for (const s of w.eshots) {
         if (s.dead || (s.kind !== 'ink' && s.kind !== 'needle' && s.kind !== 'bubble' && s.kind !== 'orb' && s.kind !== 'note' && s.kind !== 'card')) continue;
-        if (s.x > rect.x - s.r && s.x < rect.x + rect.w + s.r && s.y > rect.y - s.r && s.y < rect.y + rect.h + s.r) { s.dead = true; fx.spark(s.x, s.y, s.col || '#8fa8ff', 8); if (!s.col) fx.debris(s.x, s.y, '#1a1f4a', 5); w.player.addGauge(3); app.audio.sfx('hit1', { vol: 0.6 }); if (s.post) w.inkCleared(s.post); }
+        if (s.x > rect.x - s.r && s.x < rect.x + rect.w + s.r && s.y > rect.y - s.r && s.y < rect.y + rect.h + s.r) { s.dead = true; fx.spark(s.x, s.y, s.col || '#8fa8ff', 8); if (!s.col) fx.debris(s.x, s.y, '#1a1f4a', 5); w.player.addGauge(3); app.audio.sfx('hit1', { vol: 0.6 }); w.dopa?.event('parry'); if (s.post) w.inkCleared(s.post); }
       }
     };
     w.clearEnemyShots = (rect) => {
@@ -299,10 +301,12 @@ export function createPlayScene(app) {
       else app.audio.bgm(rival && app.audio.hasBgm('rival') ? 'rival' : 'boss');
       w.say(e && e.variant !== 'boss' ? e.variant : 'boss', 7);
       say(w.player.char, 'boss');
+      w.dopa?.bossIntro();
     };
     w.onEnemyKilled = (e) => {
       if (e.variant === 'boss5') w.live?.stop();
       w.kills += 1;
+      w.dopa?.kill(e);
       if (e.placed) w.foeKills += 1;
       // 図鑑：種類ごとの倒した数（修行場・自作ステージでも数える）
       if (!(ENT_DEFS[e.variant] && ENT_DEFS[e.variant].hidden)) save.data.dex[e.variant] = (save.data.dex[e.variant] || 0) + 1;
@@ -344,6 +348,7 @@ export function createPlayScene(app) {
         say(p.char, 'levelup');
         w.lvToast = 2.2; w.say('levelup', 2); // レベルの知らせは、画面中央の演出と重ならないよう HUD の所に出す
         fx.ring(p.x, p.y - 80, { r1: 220, life: 0.5, width: 14 });
+        w.dopa?.levelup();
       }
       if (x != null) fx.text(x, y, `+${n}exp`, { size: 16, color: '#9dffb0', life: 0.8 });
     }
@@ -434,6 +439,7 @@ export function createPlayScene(app) {
     w.lastSafe = { ...start };
     w.camX = Math.max(0, Math.min(level.w * T - VW, start.x - VW / 2));
     w.camY = Math.max(0, Math.min(level.h * T - VH, start.y - VH * 0.76));
+    if (dopaOpt.on) w.dopa = createDopa(w, app);
     w.say('start', 6);
     say(w.player.char, 'start');
     // チュートリアルの進行役。操作の形を切り替えたら、マウスの効き・カーソルもすぐ合わせる。
@@ -446,6 +452,7 @@ export function createPlayScene(app) {
     const w = world, p = w.player, fx = w.fx, level = w.level;
     // チュートリアルでは、ふだんのコメントは流さず、チュートリアルが自分の文言を流す（tutorial-lines.js の CHAT）
     w.danmaku.update(dt, w.tut ? null : (!p.dead && p.hp / p.maxHp < 0.3 ? 'low' : 'idle'));
+    w.dopa?.tick(dt);
     if (w.lvToast > 0) w.lvToast -= dt;
     if (w.cutin.active) { w.cutin.update(dt, input); fx.update(dt * 0.3); return; }
     if (w.hitstop > 0) {
@@ -640,7 +647,7 @@ export function createPlayScene(app) {
     // しくみ
     for (const pr of w.props) {
       if (pr.t === 'checkpoint' && !pr.on && Math.abs(p.x - pr.x) < 50 && Math.abs(p.y - pr.y) < 120) {
-        pr.on = true; w.checkpoint = { x: pr.x, y: pr.y }; app.audio.sfx('checkpoint'); fx.ring(pr.x, pr.y - 40, { r1: 160, life: 0.5 }); fx.text(pr.x, pr.y - 110, '中間地点', { color: '#ffd84a', size: 24, life: 1.2 });
+        pr.on = true; w.checkpoint = { x: pr.x, y: pr.y }; app.audio.sfx('checkpoint'); fx.ring(pr.x, pr.y - 40, { r1: 160, life: 0.5 }); fx.text(pr.x, pr.y - 110, '中間地点', { color: '#ffd84a', size: 24, life: 1.2 }); w.dopa?.event('checkpoint');
         p.heal(p.maxHp * 0.3);
       }
       // 墨の関所：自機が手前にいる間、胸の高さへ、ゆっくりした墨を撃つ（消されるまで何度でも）
@@ -791,7 +798,7 @@ export function createPlayScene(app) {
     save.data.seals[id] = (save.data.seals[id] || 0) | (1 << s.i);
     save.store();
     const n = w.seals.filter((x) => x.got).length;
-    app.audio.sfx('relic');
+    app.audio.sfx('relic'); w.dopa?.event('seal');
     w.fx.spark(s.x, s.y, '#ffd84a', 16, 460);
     w.fx.text(s.x, s.y - 40, `金の印 ${n}/${w.seals.length}`, { color: '#ffd84a' });
     w.gainExp(40, s.x, s.y - 74);
@@ -801,8 +808,9 @@ export function createPlayScene(app) {
   function pickup(it) {
     const w = world, p = w.player, fx = w.fx, a = app.audio;
     it.dead = true;
+    w.dopa?.pickup(it);
     switch (it.type) {
-      case 'coin': save.data.coins += 1; w.coinsGot += 1; a.sfx('coin', { vol: 0.6 }); fx.spark(it.x, it.y, '#ffd84a', 4, 200); break;
+      case 'coin': save.data.coins += 1; w.coinsGot += 1; if (!w.dopa?.coin(it)) a.sfx('coin', { vol: 0.6 }); fx.spark(it.x, it.y, '#ffd84a', 4, 200); break;
       case 'ramen': p.heal(p.maxHp * 0.35); a.sfx('heal'); say(p.char, 'ramen'); fx.text(it.x, it.y - 30, 'ラーメン！', { color: '#9dffb0' }); w.say('ramen', 2); break;
       case 'tea': p.heal(p.maxHp); a.sfx('heal'); say(p.char, 'icetea'); fx.text(it.x, it.y - 30, 'アイスティー！全回復', { color: '#9dffb0' }); break;
       case 'drink': p.addGauge(100); a.sfx('pickup'); fx.text(it.x, it.y - 30, 'ゲージ＋1', { color: '#6fb7ff' }); break;
@@ -820,7 +828,7 @@ export function createPlayScene(app) {
     say(w.player.char, 'clear');
     w.fx.flash('#fff3c4', 0.6, 0.5);
     if (w.player.char.fx.clear) w.fx.kanji(640, 280, w.player.char.fx.clear, { screen: true, size: 220, life: 2.2, grow: 0.15 });
-    w.say('clear', 12);
+    w.say('clear', 12); w.dopa?.clear();
     w.eshots.length = 0;
   }
 
@@ -944,6 +952,7 @@ export function createPlayScene(app) {
     // 空気の演出（雨・ほこりなど）は、舞台のもの。params.ambient があれば、そちら（'none'＝出さない。スペシャル「対戦！」は、花火の夜なので雨を止める）。
     w.live?.backdrop(g);
     drawAmbient(g, params.ambient || level.theme, w.time, w.camX * Z, w.camY, false);
+    w.dopa?.drawFar(g);
     g.save();
     applyCam();
     // タイル
@@ -996,9 +1005,11 @@ export function createPlayScene(app) {
     if (w.tutorial) w.tutorial.drawWorld(g);
     if (p.drawBack) p.drawBack(g);
     drawPlayerUnder(g, w);
+    w.dopa?.drawBack(g);
     for (const e of w.enemies) e.draw(g);
     p.draw(g);
     drawPlayerOver(g, w);
+    w.dopa?.drawMid(g);
     if (SHOW_BOXES || window.__boxes) drawBoxes(g, w);
     // 弾
     for (const s of w.shots) {
@@ -1139,13 +1150,14 @@ export function createPlayScene(app) {
       };
       chatOpt.dim = body(p) || body(w.boss) || bubbles.some((b) => over(b.bx, b.by, b.bw, b.bh));
     }
-    w.danmaku.draw(g, chatOpt);
+    if (!w.dopa?.flowDrawn) w.danmaku.draw(g, chatOpt); // ドパモードの弾幕は、舞台の奥に描いてある（dopa.js の drawBack）
     // 立て札の吹き出しは、弾幕コメントより手前に描く（説明がコメントで読めなくならないように）
     g.save(); applyCam();
     for (const b of bubbles) drawSignBubble(g, b);
     g.restore();
     drawPinchEdge(g, w);
     drawHud(g);
+    w.dopa?.drawHud(g);
     fx.drawScreen(g, W, H);
     if (w.tutorial && !w.paused) w.tutorial.drawScreen(g);
     w.cutin.draw(g);
@@ -1176,7 +1188,7 @@ export function createPlayScene(app) {
     const buy = () => {
       save.data.coins -= pay; save.learn(sk.id, 1); save.store();
       w.stallUI = null; syncMouse();
-      app.audio.sfx('levelup'); w.fx.flash('#fff3c4', 0.35, 0.4);
+      app.audio.sfx('levelup'); w.fx.flash('#fff3c4', 0.35, 0.4); w.dopa?.event('learn');
       w.fx.ring(p.x, p.y - 90, { r1: 240, life: 0.5, width: 14 });
       w.fx.text(p.x, p.y - 250 * p.k, '二段跳びを 授かった！', { size: 34, color: '#ffd84a', life: 1.6 });
       say(p.char, 'buy');
@@ -1524,7 +1536,7 @@ export function createPlayScene(app) {
       g.globalAlpha = 1;
     }
     // コンボ
-    if (w.combo >= 2) {
+    if (w.combo >= 2 && !w.dopa?.combo(g)) {
       const k = Math.min(1, w.comboT / 0.4);
       g.globalAlpha = k; g.textAlign = 'right';
       const pop = 1 + Math.max(0, w.comboT - 2.25) * 2.5;
@@ -1636,6 +1648,12 @@ export function createPlayScene(app) {
       { label: 'つづける', onPick: () => setPaused(false) },
       ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.next(); it.label = mouseLabel(); } }] : []),
       { label: danmakuOpt.label, onPick: (it) => { danmakuOpt.next(); it.label = danmakuOpt.label; } },
+      // 演出（ノーマル／ドパ）。遊びながら見比べられるように、ポーズからも切り替え・内わけの入り切りができる
+      { label: dopaOpt.label, onPick: () => { dopaOpt.on = !dopaOpt.on; syncDopa(); buildPause(dopaOpt.label); } },
+      ...(dopaOpt.on ? [{ label: 'ドパの内わけ', sub: dopaOpt.count, onPick: () => {
+        const back = () => buildPause('ドパの内わけ');
+        pauseMenu = createMenu(app, dopaRows(back), { x: W / 2 - DOPA_MENU.w / 2, y: 226, ...DOPA_MENU, maxRows: 7, onCancel: back });
+      } }] : []),
       { label: '音量', sub: volumeNote(app), onPick: () => {
         const back = () => buildPause('音量');
         const rows = [...volumeItems(app, () => say(currentChar(assets), 'select')), { label: 'もどる', onPick: back }];
@@ -1646,9 +1664,11 @@ export function createPlayScene(app) {
       tut ? { label: params.first ? 'スキップして はじめる' : 'やめる', onPick: () => leaveTutorial(params.first ? 'skip' : 'quit') }
         : { label: params.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => exitToCaller() },
     ];
-    pauseMenu = createMenu(app, items, { x: W / 2 - 200, y: items.length > 4 ? 214 : 240, w: 400, onCancel: () => setPaused(false) });
+    pauseMenu = createMenu(app, items, { x: W / 2 - 200, y: items.length > 4 ? 214 : 240, w: 400, ...(items.length > 6 ? { lineH: Math.floor(350 / items.length) } : {}), onCancel: () => setPaused(false) });
     if (at) pauseMenu.index = Math.max(0, items.findIndex((i) => i.label === at));
   }
+  // 演出の切り替えを、いま遊んでいる画面へ反映する
+  function syncDopa() { world.dopa?.destroy(); world.dopa = dopaOpt.on ? createDopa(world, app) : null; }
   function exitToCaller() {
     save.store();
     if (params.onExit) params.onExit(); else app.go('title');
