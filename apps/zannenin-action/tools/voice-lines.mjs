@@ -57,7 +57,7 @@ export const VOICE_LINES = [
   { id: 'm_combo20', line: 'きらきらですわ！', tts: '[excited] [happy] きらきらですわ！', lv: 4, when: '魔法少女：連撃 20' },
   // うーぱ（第一章のラスボス。2026-12-25 追加）。語尾は「うぱ」、クールでちょっぴり毒舌（ユーザー指定）。台詞と演出は仮。
   // 声は残念院さんとは別（README「うーぱの声」）。テンションは低めで、上げるのは大技・大波・連撃30だけ。b_ は、ボスとして出るときだけの台詞
-  { id: 'upa_atk1', line: 'それっ。', tts: ['[short sharp shout] それっ！', '[deadpan] それっ。'], lv: 2, when: 'うーぱ：打撃の掛け声' },
+  { id: 'upa_atk1', line: 'それっ。', tts: ['[short sharp shout] それっ！', '[deadpan] それっ。', '[flatly] それっ！', '[confident] それっ！'], lv: 2, when: 'うーぱ：打撃の掛け声' },
   { id: 'upa_atk2', line: 'えいっ。', tts: ['[deadpan] えいっ。', '[deadpan] えいっ。', '[short sharp shout] エイッ！', '[short sharp shout] えいっ！'], lv: 2, when: 'うーぱ：打撃の掛け声' },
   { id: 'upa_atk3', line: 'じゃまうぱ。', tts: '[flatly] じゃまうぱ。', lv: 2, when: 'うーぱ：打撃の掛け声' },
   { id: 'upa_heavy', line: 'どいてうぱ！', tts: '[annoyed] どいてうぱ！', lv: 3, when: 'うーぱ：連撃のしめ' },
@@ -73,7 +73,7 @@ export const VOICE_LINES = [
   { id: 'upa_hurt1', line: 'うぱっ！？', tts: ['[surprised] うぱっ！？', '[surprised] うぱっ！？', '[surprised] ウパッ！？', '[gasps] うぱっ！'], lv: 3, when: 'うーぱ：被弾（自機・ボス）' },
   { id: 'upa_hurt2', line: 'いたいうぱ。', tts: '[annoyed] いたいうぱ。', lv: 2, when: 'うーぱ：被弾（自機・ボス）' },
   { id: 'upa_hurt3', line: 'やめるうぱ。', tts: '[annoyed] やめるうぱ。', lv: 2, when: 'うーぱ：被弾（自機・ボス）' },
-  { id: 'upa_pinch', line: 'まだ、平気うぱ……', tts: '[tired] [softly] まだへいきうぱ……', lv: 1, when: 'うーぱ：体力が残り少なくなったとき' },
+  { id: 'upa_pinch', line: 'まだ、平気うぱ……', tts: ['[tired] [softly] まだへいきうぱ……', '[tired] [softly] まだへいきうぱ……', '[tired] まだ、へいき、ウパ……', '[tired] まだ平気ウパ……'], lv: 1, when: 'うーぱ：体力が残り少なくなったとき' },
   { id: 'upa_down', line: 'もう、むりうぱ……', tts: '[tired] [softly] もうむりうぱ……', lv: 1, when: 'うーぱ：やられたとき（残機が減る）' },
   { id: 'upa_over', line: 'もう1回うぱ。', tts: ['[tired] [flatly] もういっかいうぱ。', '[tired] [flatly] もういっかいうぱ。', '[flatly] もういっかいウパ。', '[flatly] もう一回うぱ。'], lv: 1, when: 'うーぱ：ゲームオーバーの見出し' },
   { id: 'upa_retry', line: 'やり直しうぱ。', tts: '[flatly] やり直しうぱ。', lv: 2, when: 'うーぱ：やられたあとの再開' },
@@ -84,7 +84,7 @@ export const VOICE_LINES = [
   { id: 'upa_clear', line: 'まあまあ、楽しかったうぱ。', tts: '[calm] [warmly] まあまあ楽しかったうぱ。', lv: 2, when: 'うーぱ：ゴールした瞬間' },
   { id: 'upa_result', line: 'おわりうぱ。', tts: '[calm] おわりうぱ。', lv: 2, when: 'うーぱ：結果画面の見出し' },
   { id: 'upa_ramen', line: 'ラーメンは、わたしのうぱ。', tts: '[happy] ラーメンはわたしのうぱ。', lv: 3, when: 'うーぱ：ラーメンを拾った' },
-  { id: 'upa_icetea', line: '冷えてるうぱ。', tts: '[calm] 冷えてるうぱ。', lv: 2, when: 'うーぱ：アイスティーを拾った' },
+  { id: 'upa_icetea', line: '冷えてるうぱ。', tts: ['[calm] 冷えてるうぱ。', '[calm] 冷えてるうぱ。', '[calm] ひえてるウパ。', '[flatly] 冷えてる、ウパ。'], lv: 2, when: 'うーぱ：アイスティーを拾った' },
   { id: 'upa_tarako', line: '粒が多いうぱ。', tts: '[deadpan] つぶが多いうぱ。', lv: 2, when: 'うーぱ：たらこを拾った' },
   { id: 'upa_levelup', line: 'また、強くなったうぱ。', tts: '[confident] また強くなったうぱ。', lv: 3, when: 'うーぱ：レベルが上がった' },
   { id: 'upa_select', line: 'しかたないうぱ。行ってやるうぱ。', tts: '[sighs] しかたないうぱ。行ってやるうぱ。', lv: 2, when: 'うーぱ：キャラを選ぶ画面で決めたとき' },
