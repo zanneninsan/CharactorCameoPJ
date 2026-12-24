@@ -99,6 +99,7 @@ export const MEDALS = [
   { id: 'boss2', name: 'ぬめぬめ鎮め', desc: '「大ぬめぬめ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss2')) },
   { id: 'boss3', name: 'はさみ鎮め', desc: '「大はさみ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss3')) },
   { id: 'boss4', name: '提灯鎮め', desc: '「大あんこう」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss4')) },
+  { id: 'boss7', name: '具にはしない', desc: '第十九話で「うーぱ」に勝つ', test: (d) => !!d.cleared.s19 },
   { id: 'special1', name: '対バン成立', desc: 'スペシャルステージで「エリセ・ヴーガ」に勝つ', test: (d) => !!d.best.special1 },
   { id: 'special2', name: '対あり', desc: 'スペシャルステージで「夜桜はなび」に勝つ', test: (d) => !!d.best.special2 },
   { id: 'rush', name: '連戦鎮め', desc: 'うでだめし「ボス連戦」を終える', test: (d) => !!d.best.rush },
@@ -201,11 +202,13 @@ export function recordClear(stageId, stats) {
   return out;
 }
 
+// keep=false：その場のランクだけ出して、記録に残さない（デバッグ）。
 // 生き残り戦の記録。ランクは、進んだ波の数で決める（S：20、A：12、B：6）。
-export function recordSurvival(stats) {
+export function recordSurvival(stats, keep = true) {
   const d = save.data, wv = stats.wave;
   const rank = wv >= 20 ? 'S' : (wv >= 12 ? 'A' : (wv >= 6 ? 'B' : 'C'));
   const out = { rank, score: wv, label: `第 ${wv} 波まで`, newBest: false, newRank: false, medals: [], feats: [], colors: [] };
+  if (!keep) return out;
   d.total.kills += stats.kills; d.total.coins += stats.coins;
   const b = d.best.survival;
   if (!b || wv > (b.wave || 0)) {

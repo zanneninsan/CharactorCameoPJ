@@ -1,5 +1,6 @@
 // プレイ画面。ステージの読み込み、当たり判定、アイテム、カメラ、HUD。
 import { createEriseLive } from './erise-live.js';
+import { createUpaTalk } from './upa-talk.js';
 import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawBackground } from './level.js';
 import { assets, drawFrame } from './assets.js';
 import { createFx, MINCHO, drawNote, drawGem, drawCard, drawWindow } from './fx.js';
@@ -28,6 +29,8 @@ import { createTutorial } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { createDopa, dopaOpt, dopaRows, DOPA_MENU } from './dopa.js'; // ドパモード（演出を大きく盛る設定）。w.dopa はノーマルでは null で、呼び出し口（w.dopa?.…）は何もしない
 import { turnLine } from './prologue-lines.js';
+import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
+import { openDebug, DEBUG_MENU } from './debug-menu.js';
 import { startStory } from './prologue.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
@@ -301,7 +304,7 @@ export function createPlayScene(app) {
     w.bossIntro = (e) => {
       // ライバル（ゲストとの対決）は、「警告」ではなく「登場」の帯と、対決の曲
       const rival = !!(e && e.def.rival);
-      w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; w.bossRival = rival;
+      w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; w.bossRival = rival; w.bossLast = !!(e && e.def.lastBoss);
       if (w.live && e && e.variant === 'boss5') w.live.begin(1);
       else app.audio.bgm(rival && app.audio.hasBgm('rival') ? 'rival' : 'boss');
       w.say(e && e.variant !== 'boss' ? e.variant : 'boss', 7);
@@ -449,12 +452,14 @@ export function createPlayScene(app) {
     say(w.player.char, 'start');
     // チュートリアルの進行役。操作の形を切り替えたら、マウスの効き・カーソルもすぐ合わせる。
     if (w.tut) w.tutorial = createTutorial(w, app, { first: !!p.first, onScheme: () => syncMouse(), onClear: () => tutorialFlag.mark('clear') });
+    debug.begin(w, p.debug);
     return w;
   }
 
   // ---- 1ステップの更新 ----
   function step(dt, input) {
     const w = world, p = w.player, fx = w.fx, level = w.level;
+    debug.step(w);
     // チュートリアルでは、ふだんのコメントは流さず、チュートリアルが自分の文言を流す（tutorial-lines.js の CHAT）
     w.danmaku.update(dt, w.tut ? null : (!p.dead && p.hp / p.maxHp < 0.3 ? 'low' : 'idle'));
     w.dopa?.tick(dt);
@@ -886,7 +891,8 @@ export function createPlayScene(app) {
       name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: 1, dmg: Math.round(w.dmgTaken),
       par: 0, bosses: [], diff: w.diff.id, wave: w.survival.wave, char: w.player.char.id,
     };
-    const rec = recordSurvival(stats);
+    const rec = recordSurvival(stats, !w.dbg); // w.dbg：デバッグの、記録しない回
+    if (w.dbg) rec.debug = true;
     app.go('result', { stats, rec, from: 'survival', onExit: params.onExit, retry: () => app.go('play', params) });
   }
 
@@ -924,13 +930,18 @@ export function createPlayScene(app) {
       seed: params.seed, char: w.player.char.id,
     };
     // ランク・最高記録・称号（ものがたりの話だけ記録に残す。自作ステージなどは、その場のランクだけ出す）
-    const rec = recordClear(params.stageId || null, stats);
+    const rec = recordClear((!w.dbg && params.stageId) || null, stats);
+    if (w.dbg) rec.debug = true; // デバッグの、記録しない回
     // ガチャも、ここで引いて記録まで済ませる（見せるのは、結果画面へ進むとき。src/gacha.js の goResult）
     // 対バン：記録を確定してから、結果画面の前に、勝ったあとの掛け合いをはさむ（update が、終わったら結果画面へ移す）
     const result = { stats, rec, gacha: gachaForClear(params), from: params.from, stageId: params.stageId, onExit: params.onExit, retry: again };
     if (w.live) {
       w.afterLiveResult = result;
       w.live.begin(4);
+    } else if (w.talk) {
+      // 第一章のラスボス：同じく、勝ったあとの掛け合いをはさむ（upa-talk.js）
+      w.afterLiveResult = result;
+      w.talk.begin('after');
     } else goResult(app, result);
   }
 
@@ -1019,7 +1030,7 @@ export function createPlayScene(app) {
     p.draw(g);
     drawPlayerOver(g, w);
     w.dopa?.drawMid(g);
-    if (SHOW_BOXES || window.__boxes) drawBoxes(g, w);
+    if (SHOW_BOXES || window.__boxes || debug.boxes) drawBoxes(g, w);
     // 弾
     for (const s of w.shots) {
       g.save(); g.translate(s.x, s.y);
@@ -1150,7 +1161,9 @@ export function createPlayScene(app) {
     // 自機・相手（ボス）・立て札の吹き出しがコメント欄に掛かる間は、コメント欄を薄くする（遊ぶのと、説明を読むじゃまをしない）
     const chatOpt = w.tut ? { top: 186, rows: 6 } : {};
     const bubbles = [];
-    for (const pr of w.props) if (pr.t === 'sign') { const b = signBubble(g, pr, w); if (b) bubbles.push(b); }
+    // ラスボスと戦っている間は、立て札を出さない（「再生している！」などの知らせと重なる。ほかのボスの場所の立て札は、戦いながら読む物なので出す）
+    const inFight = w.boss && w.boss.def.lastBoss && w.boss.awake && !w.boss.dead;
+    if (!inFight) for (const pr of w.props) if (pr.t === 'sign') { const b = signBubble(g, pr, w); if (b) bubbles.push(b); }
     const box = w.danmaku.chatBox(chatOpt);
     if (box) {
       // 世界の座標の四角（左・上・幅・高さ）が、画面の上でコメント欄に重なるか
@@ -1178,6 +1191,7 @@ export function createPlayScene(app) {
     if (w.tutorial && !w.paused) w.tutorial.drawScreen(g);
     w.cutin.draw(g);
     w.live?.draw(g);
+    w.talk?.draw(g);
     if (w.over) drawOver(g, w);
     if (w.player.dead && !w.cleared) {
       // 最後の一機はスローになるので、暗転と同じ時計を使う。
@@ -1570,11 +1584,14 @@ export function createPlayScene(app) {
       // ライバル：覚醒すると色が変わる。覚醒の境（半分）と、奥義の境（4分の1）に目印。
       const rv = w.boss.rv;
       const ratio = w.boss.hp / w.boss.maxHp;
-      g.fillStyle = rv && rv.phase === 2 ? '#ff9fd6' : (w.boss.def.color || '#7a3bd0'); g.fillRect(x, y, bw * (w.live ? w.live.ratio(ratio) : Math.max(0, ratio)), 18);
-      if (rv && !w.live) { g.fillStyle = 'rgba(21,18,23,0.8)'; g.fillRect(x + bw * 0.5 - 1.5, y - 2, 3, 22); g.fillRect(x + bw * 0.25 - 1.5, y - 2, 3, 22); }
+      // rv.bar・rv.tag・rv.marksAt：その相手だけの色・段階の字・目印（段階が3つある うーぱ。boss-upa.js）
+      g.fillStyle = (rv && rv.bar) || (rv && rv.phase === 2 ? '#ff9fd6' : (w.boss.def.color || '#7a3bd0')); g.fillRect(x, y, bw * (w.live ? w.live.ratio(ratio) : Math.max(0, ratio)), 18);
+      if (rv && !w.live) { g.fillStyle = 'rgba(21,18,23,0.8)'; for (const m of rv.marksAt || [0.5, 0.25]) g.fillRect(x + bw * m - 1.5, y - 2, 3, 22); }
       g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x - 4, y - 4, bw + 8, 26);
       g.font = `800 24px ${DISP}`; g.textAlign = 'left'; tracking(g, 4); outlined(g, w.boss.def.title || '大ぬるぬる', x, y - 12, '#fff3c4', 5); tracking(g, 0);
-      if (w.live || (rv && rv.phase === 2)) { g.textAlign = 'right'; outlined(g, w.live ? ['','01  FRAME011','02  薄明Refrain','03  ワガママナアンコール'][w.live.phase] : '覚醒', x + bw, y - 12, '#ff9fd6', 5); g.textAlign = 'left'; }
+      // 段階の字（rv.tag）は、名前のすぐ右に出す（棒の右端は、スマホ横持ちで「攻」のボタンに掛かる）
+      if (!w.live && rv && rv.tag) { tracking(g, 4); const nw = g.measureText(w.boss.def.title).width; tracking(g, 0); outlined(g, rv.tag, x + nw + 24, y - 12, '#ff9fd6', 5); }
+      else if (w.live || (rv && rv.phase >= 2)) { g.textAlign = 'right'; outlined(g, w.live ? ['','01  FRAME011','02  薄明Refrain','03  ワガママナアンコール'][w.live.phase] : '覚醒', x + bw, y - 12, '#ff9fd6', 5); g.textAlign = 'left'; }
       // ぬるぬるの膜を張っている間：体力の棒をうす緑で囲み、割り方を書く
       if (w.boss.veil > 0) {
         g.strokeStyle = `rgba(159,240,216,${0.7 + Math.sin(w.time * 8) * 0.3})`; g.lineWidth = 4; g.strokeRect(x - 8, y - 8, bw + 16, 34);
@@ -1585,12 +1602,13 @@ export function createPlayScene(app) {
       const k = Math.min(1, w.bossBanner / 0.3, (2.6 - w.bossBanner) / 0.3);
       g.globalAlpha = Math.max(0, k);
       if (w.bossRival) {
-        // ゲストとの対決：水色の帯に「登場」
-        g.fillStyle = 'rgba(14,74,96,0.82)'; g.fillRect(0, 250, W, 110);
+        // ゲストとの対決：水色の帯に「登場」。第一章のラスボスは、紫の帯
+        const edge = w.bossLast ? '#2a0f36' : '#0a2a36';
+        g.fillStyle = w.bossLast ? 'rgba(74,28,96,0.86)' : 'rgba(14,74,96,0.82)'; g.fillRect(0, 250, W, 110);
         g.fillStyle = 'rgba(255,159,214,0.9)'; g.fillRect(0, 250, W, 4); g.fillRect(0, 356, W, 4);
         g.textAlign = 'center';
-        g.font = `800 24px ${DISP}`; tracking(g, 10); outlined(g, 'スペシャルステージ', W / 2, 288, '#ffd6ee', 5, '#0a2a36'); tracking(g, 0);
-        g.font = `800 56px ${DISP}`; tracking(g, 4); outlined(g, `${w.bossName} 登場`, W / 2, 342, '#fff', 8, '#0a2a36'); tracking(g, 0);
+        g.font = `800 24px ${DISP}`; tracking(g, 10); outlined(g, w.bossLast ? '第一章　最後の相手' : 'スペシャルステージ', W / 2, 288, '#ffd6ee', 5, edge); tracking(g, 0);
+        g.font = `800 56px ${DISP}`; tracking(g, 4); outlined(g, `${w.bossName} 登場`, W / 2, 342, '#fff', 8, edge); tracking(g, 0);
       } else if (wordSize('警告', 100)) {
         g.fillStyle = 'rgba(122,20,30,0.75)'; g.fillRect(0, 250, W, 110);
         const sh = Math.sin(w.time * 40) * 3;
@@ -1675,6 +1693,7 @@ export function createPlayScene(app) {
         const rows = [...volumeItems(app, () => say(currentChar(assets), 'select')), { label: 'もどる', onPick: back }];
         pauseMenu = createMenu(app, rows, { x: W / 2 - 200, y: 214, w: 400, onCancel: back });
       } },
+      ...(debug.shown ? [{ label: 'デバッグ', sub: debug.on ? `${debug.marks().length}つ` : '', onPick: () => buildDebug() }] : []),
       { label: '最初からやり直す', onPick: again },
       // チュートリアル：はじめての回は「スキップ」（済みの目印を立てて先へ）、もう一度遊んでいる回は「やめる」
       tut ? { label: params.first ? 'スキップして はじめる' : 'やめる', onPick: () => leaveTutorial(params.first ? 'skip' : 'quit') }
@@ -1682,6 +1701,13 @@ export function createPlayScene(app) {
     ];
     pauseMenu = createMenu(app, items, { x: W / 2 - 200, y: items.length > 4 ? 214 : 240, w: 400, ...(items.length > 6 ? { lineH: Math.floor(350 / items.length) } : {}), onCancel: () => setPaused(false) });
     if (at) pauseMenu.index = Math.max(0, items.findIndex((i) => i.label === at));
+  }
+  function buildDebug() {
+    openDebug({
+      app, world, close: () => buildPause('デバッグ'), resume: () => setPaused(false), clear,
+      show: (rows, onCancel, at) => { pauseMenu = createMenu(app, rows, { x: W / 2 - DEBUG_MENU.w / 2, y: 226, ...DEBUG_MENU, maxRows: 7, onCancel }); pauseMenu.index = at; },
+      showing: (rows) => app.sceneName === 'play' && world.paused && !!pauseMenu && pauseMenu.items === rows,
+    });
   }
   // 演出の切り替えを、いま遊んでいる画面へ反映する
   function syncDopa() { world.dopa?.destroy(); world.dopa = dopaOpt.on ? createDopa(world, app) : null; }
@@ -1703,12 +1729,13 @@ export function createPlayScene(app) {
       params = p;
       world = build(p);
       if (p.stageId === 'special1') world.live = createEriseLive(app.audio, key => assets.img(key), world.player.char);
+      if (p.stageId === 's19') world.talk = createUpaTalk(app.audio, key => assets.img(key), world.player.char);
       pauseMenu = null;
       const th = THEMES[world.level.theme];
       app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
-    exit() { world?.live?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
+    exit() { debug.end(); world?.live?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
     update(dt) {
       const input = app.input;
       if (!world) return;
@@ -1729,10 +1756,14 @@ export function createPlayScene(app) {
         step(dt * 0.4, input);
         return;
       }
-      if (input.pressed('pause') && (world.live?.busy || (!world.cleared && !world.cutin.active))) { setPaused(true); return; }
+      if (input.pressed('pause') && (world.live?.busy || world.talk?.busy || (!world.cleared && !world.cutin.active))) { setPaused(true); return; }
       if (world.live) {
         const hold = world.live.update(dt, input.confirm || input.pressed('attack') || app.pointer.clicked);
         if (hold || world.live.busy) return; // busy：画面が隠れて掛け合いが止まっている間も、先へ進めない
+        if (world.afterLiveResult) { goResult(app, world.afterLiveResult); return; }
+      }
+      if (world.talk) {
+        if (world.talk.update(dt, input.confirm || input.pressed('attack') || app.pointer.clicked)) return;
         if (world.afterLiveResult) { goResult(app, world.afterLiveResult); return; }
       }
       step(dt, input);
@@ -1741,7 +1772,7 @@ export function createPlayScene(app) {
     touchHide() {
       const w = world;
       if (!w || w.paused || w.stallUI) return '';
-      if (w.live?.busy) return 'cine';          // 対バンの掛け合いとMV：字幕に重なる。飛ばすのは画面のタップ。ポーズは残す
+      if (w.live?.busy || w.talk?.busy) return 'cine'; // 対バン・ラスボスの掛け合いとMV：字幕に重なる。飛ばすのは画面のタップ。ポーズは残す
       if (w.over || w.cleared) return 'all';    // ゲームオーバーとクリアの演出：操作もポーズも受けない
       if (w.cutin.active && w.cutin.opt && w.cutin.opt.kind === 'full' && !w.cutin.video) return 'veil'; // 超必殺などの全画面の絵（動画は、飛ばすボタンを見せておく）
       if (w.player.dead) return 'veil';         // やられたときの絵

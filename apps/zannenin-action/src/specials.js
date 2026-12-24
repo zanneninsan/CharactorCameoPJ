@@ -13,6 +13,7 @@ import { drawCard, drawGem, drawNote, drawWindow } from './fx.js';
 import { assets, drawFrame } from './assets.js';
 import { TILE } from './level.js';
 import { DISP } from './fonts.js';
+import { debug } from './debug.js';
 
 export const BUFFS = {
   calm: { name: '満足の境地', color: '#ffd84a' },        // 受ける傷が半分、ひるまない、連撃が切れない
@@ -319,7 +320,7 @@ export function createSpecials(p, world, C, S, K) {
         world.clearEnemyShots(outer);
         world.breakTiles({ x: p.x - 420, y: cy - 90, w: 840, h: 170 });
         // 自分も巻きこまれる（体力1は残る）。敵から受けた傷ではないので、結果の「受けた傷」には数えない
-        const lose = Math.min(p.hp - 1, p.maxHp * (c.self || 0.08));
+        const lose = debug.invincible ? 0 : Math.min(p.hp - 1, debug.take(p.maxHp * (c.self || 0.08)));
         if (lose > 0) { p.hp -= lose; p.hurtT = 2.4; fx.text(p.x, p.y - 160 * K, `-${Math.max(1, Math.round(lose))}`, { size: 24, color: '#ff9c8a' }); }
         learn();
         sootT = 3.2;
