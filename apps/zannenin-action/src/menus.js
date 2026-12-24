@@ -178,8 +178,10 @@ export function createTitleScene(app) {
     update(dt) { t += dt; menu.update(app.input); },
     draw(g) {
       g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
-      const kv = assets.img('title-kv');
-      cover(g, kv, 1, Math.sin(t * 0.3) * 6);
+      // 後ろの絵は、いま選んでいるキャラのもの（assets/ui/<key>title-kv.jpg。characters.js の stills に 'title-kv' を書いたキャラだけ。無ければ残念院さんの絵）
+      // キャラ別の絵は、頭が切れないよう上端をそろえて置く
+      const own = assets.img(`${currentChar(assets).key}title-kv`);
+      cover(g, own || assets.img('title-kv'), 1, Math.sin(t * 0.3) * 6, !!own);
       const grad = g.createLinearGradient(0, 0, W * 0.7, 0);
       grad.addColorStop(0, 'rgba(21,18,23,0.92)'); grad.addColorStop(0.6, 'rgba(21,18,23,0.45)'); grad.addColorStop(1, 'rgba(21,18,23,0)');
       g.fillStyle = grad; g.fillRect(0, 0, W, H);
