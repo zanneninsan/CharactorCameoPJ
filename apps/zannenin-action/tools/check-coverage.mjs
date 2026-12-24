@@ -69,11 +69,14 @@ const groups = [], ready = new Set(), bad = [], asks = [], fine = [];
 let cur = null;
 const group = (title, cols) => { cur = { title, cols, rows: [] }; groups.push(cur); };
 // key：INTENDED・ASK を引く名前。lack：足りない物の説明（空なら、ある）
+// 許可（INTENDED・ASK）が効くのは、まるごと無いときだけ。持っているのに一部が欠けている（half）なら、許可があっても漏れにする
+const HALF = 'あるのに、欠けている。', half = (s) => (s ? HALF + s : '');
 function judge(key, label, who, lack) {
   const id = `${key}:${who}`, name = NAME[who] || who;
   if (!lack) { ready.add(id); return '○'; }
-  if (INTENDED[id]) { fine.push(`${name}　${label}：${INTENDED[id]}`); return '意図'; }
-  if (ASK[id]) { asks.push(`${name}　${label}：${ASK[id]}`); return '相談'; }
+  const whole = !lack.startsWith(HALF);
+  if (whole && INTENDED[id]) { fine.push(`${name}　${label}：${INTENDED[id]}`); return '意図'; }
+  if (whole && ASK[id]) { asks.push(`${name}　${label}：${ASK[id]}`); return '相談'; }
   bad.push(`${name}　${label}：${lack}`);
   return '漏れ';
 }
@@ -104,7 +107,7 @@ row('ending', 'ending', (c) => need([`assets/ui/${c.key}ending.jpg`]) || (!c.key
 row('color', '色ちがい', (c) => {
   const cols = colorsOf(c);
   // 色ちがいは、つなぎ（optSheets）が無くても動くが、欠けると動きが硬くなるので、全部あるかを見る
-  return cols.length ? need(cols.flatMap((k) => allSheets(c).flatMap((n) => sheet(k.key, n)))) : '色ちがいが無い';
+  return cols.length ? half(need(cols.flatMap((k) => allSheets(c).flatMap((n) => sheet(k.key, n))))) : '色ちがいが無い';
 });
 
 // ---- 2. ガチャ ----
@@ -135,7 +138,7 @@ group('台詞と文', CHARACTERS);
   row('voice', '声', (c) => {
     if (!c.voice) return '無い';
     const l = [...new Set(Object.values(c.voice).flat())].filter((n) => n).filter((n) => !MANIFEST.voice?.[n] || !here(MANIFEST.voice[n]));
-    return l.length ? `音声が無い：${l.join('、')}` : '';
+    return half(l.length ? `音声が無い：${l.join('、')}` : '');
   });
   row('words', '名前・特長4行・技の題・見出し', (c) => {
     const l = [!c.blurb && 'blurb', c.traits?.length !== 4 && 'traits（4行）', ...['beam', 'pillar', 'tea', 'ultimate'].map((k) => !c.cutin?.[k]?.title && `cutin.${k}.title`), ...['ultimateWord', 'shout', 'resultWord', 'comboWords'].map((k) => !c.fx?.[k] && `fx.${k}`)].filter(Boolean);
