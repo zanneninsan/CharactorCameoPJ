@@ -84,7 +84,7 @@ export function dopaRows(back) {
 export const DOPA_MENU = { w: 640, lineH: 44, maxRows: 8 };
 
 // ---- 上限（重くしないため） ----
-const MAX = { world: 150, screen: 110, far: 120, nums: 14, pops: 3, souls: 8 };
+const MAX = { world: 90, screen: 70, far: 64, nums: 14, pops: 3, souls: 8 };
 const FEVER_SEC = 10;
 const SND_CAP = 5, SND_RATE = 13; // 音の数：いっぺんに5つまで、1秒に13まで
 
@@ -146,15 +146,16 @@ function sprite(kind, col) {
 
 // ---- ふち取りの字の絵（同じ字は1回だけ描いて、使い回す） ----
 // ふち取りの字を毎コマ描き直すのが、演出の中でいちばん重い（README「ドパモード」の測った数字）。
-// (x, y) は字の下の線。align は 'center' か 'right'。fill に関数を渡すと、塗り（グラデーションなど）を作らせる（key で見分ける）
-const TEXTS = new Map(), TEXT_MAX = 140;
+// (x, y) は字の下の線。align は 'center'・'left'・'right'。fill に関数を渡すと、塗り（グラデーションなど）を作らせる（key で見分ける）
+const TEXTS = new Map(), TEXT_MAX = 180;
+let ruler = null; // 字の幅を測るだけの画面
 function textImage(font, str, fill, lw, res, track, key) {
   const id = `${font}|${str}|${key || fill}|${lw}|${res}|${track}`;
   let t = TEXTS.get(id);
   if (t) { TEXTS.delete(id); TEXTS.set(id, t); return t; }
   const px = parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)[1]), pad = lw + 4, up = Math.ceil(px * 1.05) + pad, down = Math.ceil(px * 0.35) + pad;
-  const m = canvasOf(1, 1).getContext('2d'); m.font = font; tracking(m, track);
-  const w = m.measureText(str).width;
+  ruler = ruler || canvasOf(1, 1).getContext('2d'); ruler.font = font; tracking(ruler, track);
+  const w = ruler.measureText(str).width;
   const c = canvasOf(Math.max(1, Math.ceil((w + pad * 2) * res)), Math.max(1, Math.ceil((up + down) * res))), g = c.getContext('2d');
   g.scale(res, res); g.translate(pad, up); g.font = font; tracking(g, track); g.textAlign = 'left'; g.textBaseline = 'alphabetic';
   outlined(g, str, 0, 0, typeof fill === 'function' ? fill(g) : fill, lw);
@@ -168,7 +169,7 @@ function textImage(font, str, fill, lw, res, track, key) {
 function drawText(g, font, str, x, y, fill, lw, { align = 'center', res = 1, track = 0, key = '' } = {}) {
   if (!str) return 0;
   const t = textImage(font, str, fill, lw, res, track, key);
-  g.drawImage(t.c, x - t.pad - (align === 'right' ? t.w : t.w / 2), y - t.up, t.c.width / res, t.c.height / res);
+  g.drawImage(t.c, x - t.pad - (align === 'right' ? t.w : align === 'left' ? 0 : t.w / 2), y - t.up, t.c.width / res, t.c.height / res);
   return t.w;
 }
 
@@ -352,6 +353,11 @@ export function createDopa(w, app) {
     const over = zones.some((z) => c.x < z.x1 && c.x + cw > z.x0 && c.y - h < z.y1 && c.y + h > z.y0);
     c.dp = (c.dp ?? 1) + clamp((over ? 0.14 : 1) - (c.dp ?? 1), -0.12, 0.06);
     return c.dp;
+  };
+  // 流れるコメント1つ（danmaku.js から呼ばれる）。数が多いので、作り置きの字の絵で描く
+  const flow = (g, c) => {
+    g.globalAlpha = 0.9 * fade(c);
+    drawText(g, `900 ${c.size}px ${BODY}`, c.text, c.x, c.y + c.size * 0.37, c.color, Math.max(4, c.size * 0.16), { align: 'left' });
   };
 
   const api = {
@@ -547,7 +553,7 @@ export function createDopa(w, app) {
       g.translate(w.camX, w.camY); g.scale(1 / Z, 1 / Z); // 画面の座標に戻す
       // 弾幕コメントも、ドパの間は ここ（敵・弾の うしろ）に描く。大きな字に重なる物は薄くする。配信風のコメント欄は、ふだんどおり手前
       api.flowDrawn = !w.danmaku.chatBox({});
-      if (api.flowDrawn) w.danmaku.draw(g, { fade });
+      if (api.flowDrawn) w.danmaku.draw(g, { flow });
       drawParts(g, papers, 1); // 降る紙ふぶき（弾と見まちがえないように、弾・敵より奥）
       if (banner && !banner.low && banner.kind !== 'boss') drawBanner(g, banner);
       if (cur && !w.player.dead) drawPraise(g);
@@ -740,9 +746,9 @@ export function createDopa(w, app) {
     for (const e of list) {
       const k = e.t / e.life;
       if (e.k === 'paper') {
-        const a = e.rot + e.spin * e.t, c = Math.cos(a), s = Math.sin(a), h = e.size * sc, v = h * 0.62 * (0.35 + 0.65 * Math.abs(Math.sin(a * 1.7)));
+        const a = e.rot + e.spin * e.t, h = e.size * sc, v = h * 0.62 * (0.35 + 0.65 * Math.abs(Math.sin(a * 1.7)));
         g.globalAlpha = Math.min(1, (1 - k) * 3); g.fillStyle = e.col;
-        g.beginPath(); g.moveTo(e.x - c * h - s * v, e.y - s * h + c * v); g.lineTo(e.x + c * h - s * v, e.y + s * h + c * v); g.lineTo(e.x + c * h + s * v, e.y + s * h - c * v); g.lineTo(e.x - c * h + s * v, e.y - s * h - c * v); g.fill();
+        g.save(); g.translate(e.x, e.y); g.rotate(a); g.fillRect(-h, -v, h * 2, v * 2); g.restore();
       } else if (e.k === 'coin') {
         g.globalAlpha = 1; g.fillStyle = '#7a5410'; g.beginPath(); g.arc(e.x, e.y, e.size, 0, Math.PI * 2); g.fill();
         g.fillStyle = '#ffd84a'; g.beginPath(); g.arc(e.x, e.y, e.size - 2.5, 0, Math.PI * 2); g.fill();

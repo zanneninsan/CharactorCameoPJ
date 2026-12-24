@@ -42,13 +42,14 @@ function setup(scene, on, only) {
     if (w.dopa && w.dopa.state.fever <= 0) w.dopa.boost({ heat: 100, joy: 1000 });
   };
 }
+// 絵ができるのを待つための、1画素のキャンバス。本物のキャンバスを直接読むと、ブラウザが遅い描き方に切り替えてしまい、数字がゆがむ
+const px = document.createElement('canvas'); px.width = 1; px.height = 1; const pg = px.getContext('2d', { willReadFrequently: true });
+const wait = () => { pg.drawImage(document.getElementById('game'), 0, 0, 1, 1); pg.getImageData(0, 0, 1, 1); };
 const stat = (a) => { const b = [...a].sort((x, y) => x - y), q = (k) => +b[Math.min(b.length - 1, Math.floor(b.length * k))].toFixed(2); return { mid: q(0.5), p95: q(0.95), max: q(1) }; };
 
 window.dopaBench = async (scene = 'crowd', frames = 240, rounds = 2) => {
-  const app = window.__app, out = {}, cv = document.getElementById('game');
-  // 絵ができるのを待つための、1画素のキャンバス。本物のキャンバスを直接読むと、ブラウザが遅い描き方に切り替えてしまい、数字がゆがむ
-  const px = document.createElement('canvas'); px.width = 1; px.height = 1; const pg = px.getContext('2d', { willReadFrequently: true });
-  const wait = () => { pg.drawImage(cv, 0, 0, 1, 1); pg.getImageData(0, 0, 1, 1); };
+  const app = window.__app, out = {};
+
   const R = { normal: { update: [], draw: [], flush: [] }, dopa: { update: [], draw: [], flush: [] } };
   const rnd0 = Math.random;
   try {
@@ -78,21 +79,21 @@ window.dopaBench = async (scene = 'crowd', frames = 240, rounds = 2) => {
   return out;
 };
 
-// どの演出が重いか：1つずつ入れたときの、描く時間（ミリ秒。[中央値, 95%, 最大]）。最後の parts は、全部入れたときの描く段ごとの平均
+// どの演出が重いか：1つずつ入れたときの、描き終わるまでの時間（ミリ秒。[中央値, 95%, 最大]）。最後の parts は、全部入れたときの描く段ごと（同じ形）
 window.dopaCost = async (scene = 'crowd', frames = 60, ids = ['(なし)', ...DOPA_ITEMS.map((x) => x.id)]) => {
   const app = window.__app, out = {}, rnd0 = Math.random;
   const run = async (only, hook) => {
     const next = setup(scene, true, only), d = window.W().dopa; if (hook) hook(d);
     const sc = app.scene, d0 = sc.draw, ts = [];
-    sc.draw = function (...a) { const t = performance.now(); d0.apply(this, a); ts.push(performance.now() - t); };
+    sc.draw = function (...a) { wait(); const t = performance.now(); d0.apply(this, a); wait(); ts.push(performance.now() - t); };
     try { for (let i = 0; i < frames; i += 1) { next(); window.__tick(1); if (i % 10 === 9) await new Promise((res) => setTimeout(res, 0)); } } finally { sc.draw = d0; }
     const v = stat(ts); return [v.mid, v.p95, v.max];
   };
   try {
     for (const id of ids) out[id] = await run(id === '(なし)' ? ['nothing'] : [id]);
     const parts = {};
-    out.all = await run(null, (d) => { for (const k of ['drawFar', 'drawBack', 'drawMid', 'drawHud']) { const f = d[k]; parts[k] = 0; d[k] = (...a) => { const t = performance.now(); const v = f.apply(d, a); parts[k] += performance.now() - t; return v; }; } });
-    for (const k of Object.keys(parts)) parts[k] = +(parts[k] / frames).toFixed(2);
+    out.all = await run(null, (d) => { for (const k of ['drawFar', 'drawBack', 'drawMid', 'drawHud', 'combo']) { const f = d[k]; parts[k] = []; d[k] = (...a) => { wait(); const t = performance.now(); const v = f.apply(d, a); wait(); parts[k].push(performance.now() - t); return v; }; } });
+    for (const k of Object.keys(parts)) { const v = stat(parts[k].length ? parts[k] : [0]); parts[k] = [v.mid, v.p95, v.max]; }
     out.parts = parts;
   } finally { Math.random = rnd0; dopaOpt.setAll(true); }
   window.dopaResult = { ...window.dopaResult, cost: out };

@@ -26,6 +26,7 @@ import { K, pair, MOUSE_DEF, MK } from './ctltext.js';
 import { createTutorial } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { createDopa, dopaOpt, dopaRows, DOPA_MENU } from './dopa.js'; // ドパモード（演出を大きく盛る設定）。w.dopa はノーマルでは null で、呼び出し口（w.dopa?.…）は何もしない
+import { turnLine } from './prologue-lines.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
 const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
@@ -45,6 +46,8 @@ const REVENGE_NEAR = 220;
 const OVER_DUR = 2.9;
 // スイッチの高さ（当たりの上端）。立ったまま撃った弾（足もとから124の高さ）が当たるよう、胸の高さまである。
 const SWITCH_H = 120;
+// 話の変わり目のひとこと（prologue-lines.js の turns）：話が始まってから出すまでの秒（題の帯が消えるころ）と、出しておく秒
+const TURN_AT = 2.2, TURN_LEN = 4.4;
 // 墨の関所（第一話）：墨の高さ（足もとから。立ち姿の弾と打撃が届く、胸の高さ）、撃ちはじめる距離、開いたときに出す金貨
 const INKPOST_H = 132;
 const INKPOST_RANGE = T * 11;
@@ -93,7 +96,7 @@ export function createPlayScene(app) {
       enemies: [], shots: [], eshots: [], items: [], props: [], seals: [],
       time: 0, hitstop: 0, camX: 0, camY: 0, combo: 0, comboT: 0, maxCombo: 0, kills: 0, coinsGot: 0, deaths: 0, dmgTaken: 0,
       foes: 0, foeKills: 0, // 置かれた敵の数と、そのうち倒した数（ランクの「戦い」に使う。あとから出る手下は数えない）
-      atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, clearCoins: 0, clearCoinsShown: false, introT: 2.4, deadT: 0, paused: false,
+      atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, clearCoins: 0, clearCoinsShown: false, introT: 2.4, turn: p.from === 'story' ? turnLine(currentChar(assets).id, p.stageId) : '', turnT: 0, deadT: 0, paused: false,
       checkpoint: null, lastSafe: null, safeT: 0, bossBanner: 0, msg: null, carry: {},
       viewW: VW, viewH: VH, lvToast: 0, danmaku: createDanmaku(W, currentChar(assets).danmaku),
       tough: stageTough(p.stageId), // 話ごとの強さの倍率（levels.js の STAGES）。敵の体力は enemies.js、受ける傷（敵・トゲ・穴）と稼ぎはこのファイルで掛ける
@@ -459,6 +462,7 @@ export function createPlayScene(app) {
     }
     w.time += dt;
     if (w.introT > 0) w.introT -= dt;
+    if (w.turn && w.turnT < TURN_AT + TURN_LEN) w.turnT += dt;
     if (w.bossBanner > 0) w.bossBanner -= dt;
     if (w.comboT > 0) { w.comboT -= dt; if (w.comboT <= 0) w.combo = 0; }
 
@@ -1602,6 +1606,17 @@ export function createPlayScene(app) {
       g.fillText(tn, W / 2 + 6, 374); tracking(g, 0);
       g.fillRect(W / 2 - tnw / 2 - 120, 366, 96, 2); g.fillRect(W / 2 + tnw / 2 + 24, 366, 96, 2);
       g.globalAlpha = 1;
+    }
+    // 話の変わり目のひとこと（題の帯が消えたあと、下のまん中に。スマホでは、スティックとボタンの間）
+    if (w.turn && w.turnT > TURN_AT && w.turnT < TURN_AT + TURN_LEN && w.bossBanner <= 0 && !w.paused && !w.over) {
+      const k = Math.max(0, Math.min(1, (w.turnT - TURN_AT) / 0.35, (TURN_AT + TURN_LEN - w.turnT) / 0.4));
+      g.save(); g.globalAlpha = k;
+      g.font = `700 23px ${BODY}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      const tw = g.measureText(w.turn).width + 56, ty = H - 40 + (1 - k) * 8;
+      g.fillStyle = 'rgba(21,18,23,0.82)'; g.fillRect(W / 2 - tw / 2, ty - 31, tw, 46);
+      g.fillStyle = '#d4a72c'; g.fillRect(W / 2 - tw / 2, ty - 31, tw, 2); g.fillRect(W / 2 - tw / 2, ty + 13, tw, 2);
+      g.fillStyle = '#fff3c4'; g.fillText(w.turn, W / 2, ty);
+      g.restore();
     }
     if (w.msg && w.msg.t > 0) {
       g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(W / 2 - 200, 130, 400, 44);
