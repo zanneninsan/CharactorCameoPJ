@@ -153,6 +153,12 @@ for (let n = 0; n < runs; n += 1) {
     tap();
     r = JSON.parse(window.duelBot(60 * maxSec, skill, 0));
   }
+  // 勝ったあと：クリアの演出（対バンは、そのあとの掛け合いも）を抜けて、結果画面まで進むか（止まれば scene が play のまま残り、下でエラーに数える）
+  if (r.cleared) {
+    for (let k = 0; k < 60 * 30 && window.__app.sceneName === 'play'; k += 1) window.__tick(1);
+    r.scene = window.__app.sceneName;
+    if (r.scene !== 'result') errors.push(`勝ったあと、結果画面へ進まない（${r.scene}）`);
+  }
   out.push(r);
   const best = save.data.best[which === 2 ? 'special2' : 'special1'];
   console.log(JSON.stringify({ run: n + 1, t: r.t, cleared: r.cleared, scene: r.scene, deaths: r.deaths, dmg: r.dmg, pmax: r.pmax, minHpPct: r.minHpPct, boss: r.boss, awakeAt: r.awakeAt, ultAt: r.ultAt, ultStopped: r.ultStopped, ultFired: r.ultFired, acts: r.acts, rows: r.rows, err: r.err, best: best ? 1 : 0 }));

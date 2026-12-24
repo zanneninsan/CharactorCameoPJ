@@ -14,35 +14,112 @@ const clamp = x => Math.max(0, Math.min(1, x));
 const gain = [2.8, 0.66, 1.1];
 // 経路へつなげなかったとき（音の用意ができていない・対応していないブラウザ）：要素の volume で鳴らす（1 が上限）
 const plain = [1, 0.7, 0.75];
-// 自機の側の台詞（開演・2曲目の前に2つ・アンコールの前）。キャラの口調が既定に合わないときは、ここへ足す。
-// 字幕の出る時刻は相手の台詞と共通なので、長さを大きく変えない。残念院さんの文は、ゲームの中だけの仮（2026-12-25）。
-const REPLY = {
-  default: ['十秒。……って言ったら、そこで終わっちゃう？', '……今の顔、初めて見た。', 'うん。そっちの歌も、聴かせてよ。', '……もう一回。'],
-  zannenin: ['十秒ですわ。……と申しましたら、そこで終わりますの？', '……今のお顔は、初めて見ましたわ。', 'ええ。そちらの歌も、聴かせてくださいな。', '……もう一回、ですわ。'],
+// 掛け合いの台詞。キャラの id ごとに4場面（開演・2曲目の前・アンコールの前・勝ったあと）で、エリセの返事も変わる。色ちがいも同じ。
+// 話す順と字幕の出る時刻は共通（下の dialogue）なので、長さを大きく変えない。無いキャラは common を使う。
+// どの台詞も、ゲームの中だけの仮（公式設定ではない）。
+const exchanges = {
+  common: [
+    ['ねえ、何秒あれば私のこと、好きになってくれる？',
+     '十秒。……って言ったら、そこで終わっちゃう？',
+     'ふふっ。じゃ、十一秒目も見てて。'],
+    ['……今の顔、初めて見た。',
+     '見えちゃった？　笑ってないときの私。',
+     'うん。そっちの歌も、聴かせてよ。'],
+    ['……ありがとうございました。',
+     '……もう一回。',
+     '……もう。みんな、ワガママなんだから。',
+     'でもね。いちばん歌いたいの、私だ。'],
+    ['……負けちゃった。最後の歌、届いた？',
+     'うん。ほら、まだみんな歌ってる。',
+     '……ほんとだ。私、もうマイク置いたのに。',
+     'ちょっとだけ、このまま聴いてよっか。'],
+  ],
+  zannenin: [
+    ['教祖さま。今日のライブ、何曲で満足してくれる？',
+     '一曲で十分ですわ。ラーメンだって一杯で。',
+     '言ったね？　替え玉、なしだよ？'],
+    ['あの……替え玉の件、ご相談が。',
+     'えっ、さっきの一曲で満足したんじゃ……。',
+     'ええ。満足したから、もう一曲。'],
+    ['……これで、ほんとにごちそうさま？',
+     '替え玉、お願いしますわ！',
+     'ふふっ。教祖さまったら、ワガママ！',
+     'じゃあ、最後の一曲。熱いうちに召し上がれ！'],
+    ['はぁ……負けたぁ。今度こそ、満足してくれた？',
+     'ええ、大満足ですわ！　……あら？',
+     '今の音、スピーカー？',
+     '……わたくしのお腹ですわ。ラーメン、行きません？'],
+  ],
+  mahou: [
+    ['ねえ、その杖ってペンライトにもなる？',
+     'もちろんですわ。せっかくですし、星も降らせましょうか？',
+     '待って待って！　主役、私だよね！？'],
+    ['あら……杖の光が消えてしまいましたわ。',
+     '……暗いと、客席の顔が見えなくて、ちょっと怖いな。',
+     'では、わたくしの声を目印に。ここですわ！'],
+    ['……真っ暗。ねえ、まだそこにいる？',
+     'ここですわ！　もう一曲！',
+     '……見える。こんなにたくさん、星が。',
+     '今度は私が、みんなを照らす番だね！'],
+    ['……負けちゃった。あれ、杖、まだ光らないの？',
+     'ええ。杖はしまって、両手を空けましたの。',
+     '……あっ。ずっと拍手してくれてたの、あなただ。',
+     'ふふっ。今夜いちばん効いた魔法でしょう？'],
+  ],
+  hanabi: [
+    ['はなびちゃん、その一枚だけ、なんで裏向きなの？',
+     '切り札だからね。使うタイミングは、もう決めてるよ。',
+     'じゃあ、出す前に決めちゃおっかな！'],
+    ['あっぶな！　今の、ちょっと出しかけた！',
+     'まだ温存するの？　次は本気でいくよ？',
+     'うん。これ、勝つためのカードじゃないから。'],
+    ['……結局、そのカード、見せてくれなかったね。',
+     'ここで使うよ。アンコール！',
+     'えっ、それ……手書き？　いつから持ってたの？',
+     '……もうっ。そんなの、何回だって効いちゃうよ！'],
+    ['負けたぁ……。ね、その切り札、私にくれない？',
+     'いいよ！　けど、裏もちゃんと見てね。',
+     '「次のライブも、最前列で」……もう予約してるの！？',
+     'うん。今度は両手でペンライト振りたいし！'],
+  ],
+  erise: [
+    ['……鏡？　でも、そっちも左手にマイク……。',
+     '私も左利きだもん。十秒の動画、覚えてる？',
+     'うん。私が笑って、そこで終わり。'],
+    ['あのあと私、ステップ間違えて転んだんだよ。',
+     '……知ってる。転んだまま、笑いが止まんなくて。',
+     'その顔、十秒じゃ入らなかったね。'],
+    ['……また、ここで切られちゃうのかな。',
+     '十一秒目、歌おうよ。',
+     '……そっか。あの続きを、私が選んでいいんだ。',
+     '今度は二人で！　……せーのっ！'],
+    ['……負けちゃった。ねえ、今の私、どんな顔してた？',
+     '見てなかった。私も一緒に歌ってたから。',
+     '……ふふっ。じゃあ、誰も撮ってないんだ。',
+     'うん。十一秒目からは、私たちだけの思い出。'],
+  ],
 };
-REPLY.mahou = REPLY.zannenin;
+
+function dialogue(player) {
+  const me = player.id === 'erise' ? 'エリセ（あなた）' : player.name;
+  const [open, awake, encore, after] = exchanges[player.id] ?? exchanges.common;
+  return [
+    [[0, 'エリセ', open[0]], [3.4, me, open[1]], [7, 'エリセ', open[2]]],
+    [[0, me, awake[0]], [3, 'エリセ', awake[1]], [6.4, me, awake[2]]],
+    [[0.7, 'エリセ', encore[0]], [4.2, me, encore[1]], [6.3, '客席', 'アンコール！　アンコール！'],
+     [9.1, 'エリセ', encore[2]], [12.4, 'エリセ', encore[3]]],
+    [[0, 'エリセ', after[0]], [3.5, me, after[1]], [6.8, 'エリセ', after[2]], [10.4, me, after[3]]],
+  ];
+}
+
 // 飛ばす操作を受けるまでに、何も押さずにいる秒数（連打の途中で体力の境を越えても、掛け合いが消えないように）
 const QUIET = 0.5;
 // ブラウザの外（tools/headless-duel.mjs）では、音と動画の代わりに、何もしない物を使う
 const dummy = () => ({ play: () => Promise.resolve(), pause() {}, load() {}, removeAttribute() {}, currentTime: 0, readyState: 0, paused: true, volume: 1 });
 
 export function createEriseLive(audio, img, player) {
-  const me = player.id === 'erise' ? 'エリセ（あなた）' : player.name;
-  const say = REPLY[player.id] || REPLY.default;
-  const lines = [
-    [[0, 'エリセ', 'ねえ、何秒あれば私のこと、好きになってくれる？'],
-     [3.4, me, say[0]],
-     [7, 'エリセ', 'ふふっ。じゃ、十一秒目も見てて。']],
-    [[0, me, say[1]],
-     [2.6, 'エリセ', '見えちゃった？　笑ってないときの私。'],
-     [5.6, me, say[2]]],
-    [[0.7, 'エリセ', '……ありがとうございました。'],
-     [4.2, me, say[3]],
-     [6.3, '客席', 'アンコール！　アンコール！'],
-     [9.1, 'エリセ', '……もう。みんな、ワガママなんだから。'],
-     [12.4, 'エリセ', 'でもね。いちばん歌いたいの、私だ。']]
-  ];
-  const duration = [10.5, 8.6, 15.7];
+  const lines = dialogue(player);
+  const duration = [10.5, 9.6, 15.7, 14.5];
   const real = typeof Audio === 'function' && typeof HTMLMediaElement === 'function';
   const video = real ? document.createElement('video') : dummy();
   video.muted = true; video.playsInline = true; video.loop = true;
@@ -51,7 +128,7 @@ export function createEriseLive(audio, img, player) {
   const track = real ? new Audio() : dummy();
   track.loop = true;
   let phase = 0, t = 0, mode = '', elapsed = 0, paused = false, ended = false;
-  let blocked = false, fallback = false, active = false, waiting = 0, quiet = 0;
+  let blocked = false, fallback = false, active = false, waiting = 0, quiet = 0, afterBgm = false;
   let line = null, lineTried = false; // 曲を、ゲームの音の経路へつないだ口（audio.media）。つなぐのは、はじめて鳴らすとき
   const stopped = () => paused || ended || document.hidden;
   // 曲を読めなかったとき：無音で戦わせず、いつもの対決の曲を流す
@@ -67,7 +144,7 @@ export function createEriseLive(audio, img, player) {
     if (phase === 3) video.play().catch(() => {});
   }
   function setVolume() {
-    if (!phase) return;
+    if (!phase || phase === 4) return; // 勝ったあと（4）は、ライブの曲を鳴らさない（gain・plain も3曲ぶんだけ）
     if (line) line.set(gain[phase-1]);
     else track.volume = clamp(audio.getVolume('master') * audio.getVolume('bgm') * plain[phase-1]);
   }
@@ -85,9 +162,11 @@ export function createEriseLive(audio, img, player) {
   }
   function begin(n) {
     if (ended || n <= phase) return;
-    stop(); audio.stopBgm(0.35);
+    stop();
+    if (n !== 4) audio.stopBgm(0.35);
     phase = n; t = elapsed = waiting = quiet = 0; mode = 'talk';
     fallback = blocked = false;
+    if (n === 4) return; // 勝ったあと：クリアの短い曲を鳴らし終えてから、結果画面の曲へつなぐ（update）
     track.src = 'assets/erise-live/' + files[n-1] + '.mp3';
     track.preload = 'auto';
     if (n === 3) { video.preload = 'auto'; video.load(); }
@@ -115,8 +194,13 @@ export function createEriseLive(audio, img, player) {
       if (phase === 3 && video.readyState >= 2 && !video.seeking && !fallback && !blocked &&
           Math.abs(video.currentTime - elapsed) > 0.22) video.currentTime = elapsed;
     }
+    // クリアの曲は3秒で終わるので、会話が無音にならないよう、結果画面の曲を先に流す（結果画面へ移っても、頭から鳴り直さない）
+    if (phase === 4 && !afterBgm && t > 0.8) { afterBgm = true; audio.bgm(audio.hasBgm('result') ? 'result' : 'title'); }
     if (mode === 'talk') {
-      if (skip || t >= duration[phase-1]) startSong();
+      if (skip || t >= duration[phase-1]) {
+        if (phase === 4) { mode = ''; return false; }
+        startSong();
+      }
       return true;
     }
     if (mode === 'movie') {
@@ -161,15 +245,21 @@ export function createEriseLive(audio, img, player) {
   }
   function draw(g) {
     if (ended || !phase) return;
-    const color = tint[phase-1];
+    const color = phase === 4 ? '#ffe3b6' : tint[phase-1];
     g.save(); g.textBaseline = 'alphabetic';
     if (mode === 'talk') {
       const last = phase === 3;
       const line = lines[phase-1].filter(a => t >= a[0]).at(-1);
       g.fillStyle = '#070815'; g.fillRect(0,0,1280,720);
-      const pic = last ? (t<9.1?'cutin-defeat':'cutin-ultimate') : phase===2?'cutin-special':'title-kv';
+      const pic = phase === 4 ? 'cutin-defeat' : last ? (t<9.1?'cutin-defeat':'cutin-ultimate') : phase===2?'cutin-special':'title-kv';
       g.globalAlpha = last && t>3 && t<9.1 ? Math.max(.09,1-(t-3)) : .92;
       cover(g,img('erise/'+pic),1+t*.004); g.globalAlpha = 1;
+      if (phase === 4) {
+        // 負けを認めたあとの笑顔へ。
+        g.globalAlpha = clamp((t-5.9)/.9);
+        cover(g,img('erise/title-kv'),1.04);
+        g.globalAlpha = 1;
+      }
       const grad = g.createLinearGradient(0,280,0,720);
       grad.addColorStop(0,'#08081a00'); grad.addColorStop(.69,'#08081aef'); grad.addColorStop(1,'#060814');
       g.fillStyle = grad; g.fillRect(0,0,1280,720);
@@ -182,14 +272,14 @@ export function createEriseLive(audio, img, player) {
         }
       }
       g.fillStyle = '#090b1be6'; g.fillRect(0,0,1280,64);
-      text(g,last && t<9.1?'LIVE   /   FINISH':'LIVE   /   0'+phase+'    '+songs[phase-1],50,43,24,color);
+      text(g,phase === 4 ? 'AFTER LIVE     /     終演後' : last && t<9.1?'LIVE   /   FINISH':'LIVE   /   0'+phase+'    '+songs[phase-1],50,43,24,color);
       if (line) {
         const [since,who,words] = line;
         const side = who === 'エリセ' ? 'erise/' : player.key;
         const face = who === '客席' || last && who === 'エリセ' ? null : img(side+'hud-face');
         const x = face ? 191 : 70;
         g.globalAlpha = clamp((t-since)*6);
-        if (face) { g.save(); g.beginPath(); g.arc(114,574,56,0,Math.PI*2); g.clip(); const frame = phase === 1 && who === 'エリセ' ? 1 : 0; g.drawImage(face,frame*face.width/2,0,face.width/2,face.height/2,58,518,112,112); g.restore(); }
+        if (face) { g.save(); g.beginPath(); g.arc(114,574,56,0,Math.PI*2); g.clip(); const cs = face.width/2, frame = phase === 4 && since === 0 ? 2 : phase === 1 && who === 'エリセ' ? 1 : 0; g.drawImage(face,(frame%2)*cs,Math.floor(frame/2)*cs,cs,cs,58,518,112,112); g.restore(); }
         text(g,who,x,549,26,color);
         text(g,words,x,613,37,'white','left',1200-x);
       }
