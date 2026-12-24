@@ -23,6 +23,8 @@ OUT = os.path.join('assets', 'gacha')
 LIGHT = np.array([220, 247, 255], np.float32)      # 開ききった光の色（BGR。gacha-scene.js の #fff7dc と同じ）
 # 段の色（BGR）。gacha-prizes.js の RARITY に合わせる（金は、黒い所で緑がかって見えないように、赤みを足した）。虹は None
 TINT = {'r1': (255, 235, 222), 'r2': (255, 190, 90), 'r3': (62, 172, 255), 'r4': None}
+# 寄りの場面の、カプセルのまわりの光の筋・火花の量。段が上がるほど増やす
+POWER = {'r1': 0.6, 'r2': 1.0, 'r3': 1.6}
 # 機械の絵の座標（1254×1254 の画素）
 KNOB = (625.0, 853.0, 73)                          # つまみの中心と、回す円の半径
 MOUTH = (520, 972, 738, 1122)                      # 取り出し口の内側（左・上・右・下）
@@ -160,8 +162,8 @@ class Sparks:
 
 
 # ---- カプセルが開く ----
-def open_capsule(img, sprites, tier, cx, cy, r, k, spin):
-    """継ぎ目から光って、上下に開く。k：0〜1"""
+def open_capsule(img, sprites, tier, cx, cy, r, k, spin, ray=(0.3, 1.5, 0.0, 16)):
+    """継ぎ目から光って、上下に開く。k：0〜1。ray：光の筋の、はじめの強さ・足す強さ・はじめの向き・本数"""
     im, a = sprites[108]
     im = recolor(im, tier, spin)
     xx = np.arange(540, dtype=np.float32)
@@ -170,7 +172,7 @@ def open_capsule(img, sprites, tier, cx, cy, r, k, spin):
     top = np.clip(edge - yy, 0, 1.5) / 1.5
     gap = out(k) * r * 1.35
     c = tint_of(tier, spin / 180)
-    img = rays(img, cx, cy + r * 0.2 * (1 - k), tier, 0.3 + 1.5 * k, k * 0.35)
+    img = rays(img, cx, cy + r * 0.2 * (1 - k), tier, ray[0] + ray[1] * k, ray[2] + k * 0.35, ray[3])
     img = glow(img, cx, cy, r * (0.75 + 1.7 * k), c * 0.5 + 128, 0.6 + 2.2 * k)
     img = paste(img, im, a * top, cx, cy - gap * 0.62, r * (1 + 0.25 * k), 7 * k)
     img = paste(img, im, a * (1 - top), cx, cy + gap * 0.62, r * (1 + 0.25 * k), -5 * k)
@@ -223,7 +225,8 @@ def close_up(last, pose, ref, sprites, tier):
         k = np.clip((t - T_KNOB) / 9, 0, 1)
         return 180 * (0.5 * ease(k / 0.42) + 0.5 * ease((k - 0.52) / 0.48))
 
-    c = tint_of(tier)
+    c, pw = tint_of(tier), POWER[tier]
+    nray = {'r1': 12, 'r2': 16}.get(tier, 22)
     for t in range(T_END):
         shake = 5 * np.exp(-max(0, t - T_KNOB - 8) / 2.0) if t >= T_KNOB + 8 else 0
         if t >= T_DROP + 4:
@@ -300,12 +303,16 @@ def close_up(last, pose, ref, sprites, tier):
                 e = np.exp(-(((XX - cx) / (r * 1.0)) ** 2 + ((YY - floor - 2 * z) / (r * 0.2)) ** 2) * 1.6)[..., None] * 0.75 * sh
                 img = img * (1 - e * (box[..., None] if clip is not None else 1))
             if t == T_DROP + 4:
-                spk.burst(20, cx, floor, 20, tuple(float(x) for x in c))
+                spk.burst(int(20 * pw), cx, floor, 20 * pw ** 0.5, tuple(float(x) for x in c))
             if t < T_OPEN:
                 if t >= T_ROLL:
                     k = (t - T_ROLL) / (T_OPEN - T_ROLL)
-                    img = rays(img, cx, cy, tier, 0.75 * ease(k), t * 0.03)
-                    img = glow(img, cx, cy, r * 1.25, c, 0.55 * k)
+                    img = rays(img, cx, cy, tier, 0.75 * pw * ease(k), t * 0.03, nray)
+                    img = glow(img, cx, cy, r * 1.25, c, 0.5 * pw ** 0.5 * k)
+                    if pw > 1:                  # 大満足：カプセルのふちから、火花が外へふき出しつづける
+                        for a in rng.uniform(0, 2 * np.pi, 8):
+                            v = rng.uniform(14, 40)
+                            spk.p.append([cx + np.cos(a) * r * 1.02, cy + np.sin(a) * r * 1.02, np.cos(a) * v, np.sin(a) * v, 0, rng.uniform(8, 16), tuple(float(x) for x in (c * 0.7 + 70)), rng.uniform(2, 4)])
                 img = paste(img, recolor(sprites[n][0], tier, t * 6), sprites[n][1], cx, cy, r, rot, clip, shade)
                 if t >= T_HOLD:                     # 継ぎ目から光がもれてくる
                     k = (t - T_HOLD + 1) / (T_OPEN - T_HOLD)
@@ -314,8 +321,8 @@ def close_up(last, pose, ref, sprites, tier):
             else:
                 k = (t - T_OPEN + 1) / (T_END - T_OPEN)
                 if t == T_OPEN:
-                    spk.burst(70, cx, cy, 60, tuple(float(x) for x in (c * 0.5 + 120)))
-                img = open_capsule(img, sprites, tier, cx, cy, r, k, t * 6)
+                    spk.burst(int(70 * pw), cx, cy, 60, tuple(float(x) for x in (c * 0.5 + 120)))
+                img = open_capsule(img, sprites, tier, cx, cy, r, k, t * 6, (0.75 * pw, 1.1, T_OPEN * 0.03, nray))
                 img = finish_light(spk.step(img), (k - 0.35) / 0.65)
                 frames.append(img)
                 continue
