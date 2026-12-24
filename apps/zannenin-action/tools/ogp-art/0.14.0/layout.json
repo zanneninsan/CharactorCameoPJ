@@ -1,0 +1,17 @@
+{
+  "kv": { "zoom": 0.84, "fx": 1, "fy": 0.12 },
+  "veil": [44, 8, 20],
+  "veilAlpha": 0.72,
+  "edge": 0.4,
+  "ink": [44, 6, 16],
+  "accent": [255, 205, 84],
+  "logoW": 300,
+  "newsW": 418,
+  "newsX": 16,
+  "newsY": 152,
+  "subW": 470,
+  "tagX": 326,
+  "tagY": 70,
+  "thumbs": [],
+  "who": "残念院さん"
+}
