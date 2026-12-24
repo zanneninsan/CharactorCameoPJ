@@ -9,7 +9,7 @@
 //   ランク …… ものがたりの全話・ボス連戦・きょうの日替わりの道で、連撃が0でも「傷なし・やられなし・めやすの時間内・置かれた敵をすべて倒す」なら S になるか
 //              （連撃だけで決めていたころ、敵の並びと育ち方によって S に届かない話があった。2026-12-21）
 // 「つながる」は src/seals.js の reachable（跳べる高さ・幅のめやす）での計算。実際に遊んでの確認の代わりにはならない。
-import { STAGES, stageLevel, randomLevel, dailyLevel, rushLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from '../src/levels.js';
+import { STAGES, stageLevel, randomLevel, dailyLevel, rushLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR, stagePar } from '../src/levels.js';
 import { reachable, sealSpots, SEALS_PER_STAGE } from '../src/seals.js';
 import { DEX, DEX_NOTE, dexStagesOf, rankOf, parTime, foeCount } from '../src/records.js';
 import { normalizeLevel, ENT_DEFS, tileAt } from '../src/level.js';
@@ -26,9 +26,12 @@ function goalOk(level) {
   return false;
 }
 
+// ゴールの無い話（第十九話。ボスを倒すと終わる）：ボスの足もとまで行けるか（下の「1対1」の点検で、くわしく見る）
 for (const s of STAGES) {
   const lv = stageLevel(s.id);
-  if (!goalOk(lv)) bad.push(`${s.id}: ゴールまでつながらない`);
+  const byBoss = !lv.ents.some((e) => e.t === 'goal') && lv.ents.some((e) => e.t.startsWith('boss'));
+  if (byBoss && s.id !== STAGES[STAGES.length - 1].id) bad.push(`${s.id}: ゴールが無い（ボスを倒して終わる話は、最後の話だけ）`);
+  if (!byBoss && !goalOk(lv)) bad.push(`${s.id}: ゴールまでつながらない`);
   const spots = sealSpots(lv), r = reachable(lv);
   if (spots.length !== SEALS_PER_STAGE) bad.push(`${s.id}: 金の印が ${spots.length} 個`);
   for (const p of spots) {
@@ -53,16 +56,16 @@ if (!goalOk(dailyLevel())) bad.push('きょうの日替わりの道: ゴール�
 // ランク：連撃に頼らなくても S に届くか（育ち方や敵の並びで、連撃が伸びない話があるため）。
 // 置かれた敵を4割倒した所で S に届くことも見る（速く抜ける遊び方でも、全滅までは求めない、というめやす）。
 const ENT_BOSS = (t) => t.startsWith('boss');
-function rankReach(id, lv) {
+function rankReach(id, lv, par = 0) {
   const foes = foeCount(lv), bosses = lv.ents.filter((e) => ENT_BOSS(e.t)).length;
-  const base = { dmg: 0, deaths: 0, maxCombo: 0, time: parTime(lv, bosses), par: parTime(lv, bosses), foes };
+  const base = { dmg: 0, deaths: 0, maxCombo: 0, time: par || parTime(lv, bosses), par: par || parTime(lv, bosses), foes };
   const all = rankOf({ ...base, foeKills: foes }, 100);
   if (all.rank !== 'S' || all.score !== 100) bad.push(`${id}: 敵をすべて倒しても満点にならない（${all.score} 点）`);
   const some = rankOf({ ...base, foeKills: Math.ceil(foes * 0.4) }, 100);
   if (some.rank !== 'S') bad.push(`${id}: 敵を4割倒しても S にならない（${some.score} 点）`);
   if (foes > 0 && rankOf({ ...base, foeKills: 0 }, 100).rank === 'S') bad.push(`${id}: 敵を1体も倒さず、連撃も無いのに S になる`);
 }
-for (const s of STAGES) rankReach(s.id, stageLevel(s.id));
+for (const s of STAGES) rankReach(s.id, stageLevel(s.id), stagePar(s.id));
 rankReach('rush', rushLevel());
 rankReach('daily', dailyLevel());
 
@@ -93,10 +96,11 @@ lunaCheck('daily', dailyLevel());
 // ---- スペシャルステージ（ライバルとの1対1）----
 // 相手が1人だけ置かれ、ゴールは無い（倒すと終わる）。中間の鐘があり、右端は壁で閉じている。ルナティックでも敵は増やさない。
 // 対バン（エリセ・ヴーガ）と、対戦（夜桜はなび）の2つ。
-for (const [name, make, par, foe] of [['スペシャル（対バン）', specialLevel, SPECIAL_PAR, 'boss5'], ['スペシャル（対戦）', special2Level, SPECIAL2_PAR, 'boss6']]) {
+// 第十九話（第一章のラスボス。うーぱ）も同じ作り。ただし、手前の道に小さい敵がいる（mob：その種類）。
+for (const [name, make, par, foe, mob = []] of [['スペシャル（対バン）', specialLevel, SPECIAL_PAR, 'boss5'], ['スペシャル（対戦）', special2Level, SPECIAL2_PAR, 'boss6'], ['第十九話（ラスボス）', () => stageLevel('s19'), stagePar('s19'), 'boss7', ['slime']]]) {
   const raw = make(), lv = normalizeLevel(raw);
   const of = (t) => lv.ents.filter((e) => e.t === t);
-  const foes = lv.ents.filter((e) => ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy');
+  const foes = lv.ents.filter((e) => ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy' && !mob.includes(e.t));
   if (foes.length !== 1 || foes[0].t !== foe) bad.push(`${name}: 敵の配置が、相手1人だけになっていない（${foes.map((e) => e.t).join(', ')}）`);
   if (of('goal').length) bad.push(`${name}: ゴールが置かれている（相手を倒すと終わる作り）`);
   if (of('start').length !== 1) bad.push(`${name}: スタートが1つではない`);
@@ -125,7 +129,10 @@ for (const [name, make, par, foe] of [['スペシャル（対バン）', special
   for (let y = boss ? boss.y - 7 : 0; boss && y <= boss.y; y += 1) if (tileAt(lv, lv.w - 1, y) === '.' || tileAt(lv, lv.w - 2, y) === '.') open = true;
   if (open) bad.push(`${name}: 右端が壁で閉じていない`);
   const lu = normalizeLevel(raw);
-  if (reinforce(lu) !== 0) bad.push(`${name}: ルナティックで敵が増える`);
+  const more = reinforce(lu);
+  if (more !== 0 && !mob.length) bad.push(`${name}: ルナティックで敵が増える`);
+  // 手前の道の敵は、相手の動ける範囲（置いた所から左へ20マス）には、はじめから居ないこと（増援も）
+  if (mob.length && boss && lu.ents.some((e) => mob.includes(e.t) && e.x > boss.x - 22)) bad.push(`${name}: 広間に、小さい敵が置かれている`);
   const top = rankOf({ dmg: 0, deaths: 0, maxCombo: 0, time: par, par, foes: 1, foeKills: 1 }, 100);
   if (top.rank !== 'S') bad.push(`${name}: 無傷・めやすの時間で勝っても S にならない（${top.score} 点）`);
 }

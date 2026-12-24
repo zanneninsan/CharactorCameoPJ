@@ -188,7 +188,14 @@ def face_front_x(f):
     return int(xs.max()) if len(xs) else f.shape[1] // 2
 
 
-def build_sheet(frames, cols, lifts=None, anchor_face=False):
+def feet_x(f):
+    """足もと（下から6%）の、左右の端のまん中。"""
+    h = f.shape[0]
+    xs = np.nonzero((f[int(h * 0.94):, :, 3] > 128).any(axis=0))[0]
+    return (int(xs.min()) + int(xs.max())) / 2 if len(xs) else f.shape[1] / 2
+
+
+def build_sheet(frames, cols, lifts=None, anchor_face=False, feet=None):
     """lifts: コマごとの、地面からの浮き(px)。anchor_face: 横の位置を重心でなく顔の前面でそろえる
     （走りのように脚や髪が大きく動く絵で、頭が左右にぶれないようにする）。"""
     lifts = lifts or [0] * len(frames)
@@ -201,6 +208,11 @@ def build_sheet(frames, cols, lifts=None, anchor_face=False):
         fxs = [face_front_x(f) for f in frames]
         off = float(np.mean([fx - cx for fx, cx in zip(fxs, cxs)]))
         cxs = [fx - off for fx in fxs]
+    if feet:
+        # 足もとでそろえるコマ（feet）と、重心のままのコマ。重心のコマは、足もとのコマでの「足もと−重心」の平均だけずらす（しっぽの重さのぶん）
+        fx = {i: feet_x(frames[i]) for i in feet if i < len(frames)}
+        off = float(np.mean([fx[i] - cxs[i] for i in fx])) if fx else 0.0
+        cxs = [fx[i] if i in fx else cx + off for i, cx in enumerate(cxs)]
     for f, cx, lift in zip(frames, cxs, lifts):
         info.append((int(round(cx)), f.shape[1], f.shape[0] + lift))
     ax = max(cx for cx, w, h in info) + PAD
@@ -278,6 +290,7 @@ def main():
     ap.add_argument('--preview-dir', default='imagegen/_preview')
     ap.add_argument('--keep-air', action='store_true', help='各段でいちばん低いコマを地面とみなし、ほかのコマは元画像での浮きを残す（走り・跳びの宙に浮くコマ用）')
     ap.add_argument('--anchor-face', action='store_true', help='横の位置を、重心でなく顔の前面でそろえる（右向きの走り用）')
+    ap.add_argument('--anchor-feet', default='', help='横の位置を、足もとのまん中でそろえるコマ（0始まり、コンマ区切り。all で全部）。片側に大きく張り出す物（太いしっぽなど）を持つキャラ用')
     ap.add_argument('--despill-all', action='store_true', help='絵の全体で、緑がかった色の緑みを抑える（緑を使わない絵に、緑かぶりが残ったとき用）')
     ap.add_argument('--keep-cyan', action='store_true', help='水色・青緑を使う絵用。縁の水色を青く削らずに残す（--despill-all とは一緒に使わない）')
     ap.add_argument('--keep-green', action='store_true', help='淡い緑・暗い緑（ミントグリーン、深緑）を使う絵用。縁の緑を、内側と同じ色みで残す（--despill-all とは一緒に使わない）')
@@ -308,7 +321,8 @@ def main():
         lifts = [ground[r] - y1 for r, y1 in bottoms]
         print(f'浮き(px, 縮小前)={lifts}')
 
-    sheet, cw, ch, ax, ay = build_sheet(frames, args.cols, lifts, args.anchor_face)
+    sheet, cw, ch, ax, ay = build_sheet(frames, args.cols, lifts, args.anchor_face,
+                                       range(len(frames)) if args.anchor_feet == 'all' else [int(v) for v in args.anchor_feet.split(',') if v])
     n = len(frames)
     sheet, cw, ch, ax, ay = scale_sheet(sheet, cw, ch, ax, ay, args.cols, n, args.scale)
 

@@ -13,7 +13,7 @@ import { createEndingScene } from './ending.js';
 import { createPrologueScene } from './prologue.js';
 import { createDoctorScene } from './dopa-doctor.js';
 import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene, createDexScene } from './menus.js';
-import { charById, CHARACTERS, colorOf } from './characters.js';
+import { charById, CHARACTERS, HIDDEN_CHARS, colorOf } from './characters.js';
 import { createEditorScene } from './editor.js';
 import { createGameOverScene } from './gameover.js';
 import { decodeShare } from './userlevels.js';
@@ -226,7 +226,7 @@ debug.fromUrl(location.search);
 debug.init(canvas, input);
 app.update = initUpdate(app);
 // キャラごとの「持っていれば読む絵」を、絵の読み込みへ知らせる
-for (const c of CHARACTERS) { assets.charExtra[c.key] = c.stills || []; assets.charSheets[c.key] = c.sheets || []; assets.charOpt[c.key] = c.optSheets || []; }
+for (const c of [...CHARACTERS, ...HIDDEN_CHARS]) { assets.charExtra[c.key] = c.stills || []; assets.charSheets[c.key] = c.sheets || []; assets.charOpt[c.key] = c.optSheets || []; assets.charLacks[c.key] = c.lacks || []; }
 
 app.scenes.title = createTitleScene(app);
 app.scenes.select = createSelectScene(app);
@@ -257,7 +257,10 @@ async function loadAudioFiles() {
     const r = await fetch('assets/audio/manifest.json', { cache: 'no-cache' });
     if (!r.ok) return;
     const m = await r.json();
-    for (const kind of ['sfx', 'bgm', 'voice']) for (const [name, url] of Object.entries(m[kind] || {})) audio.registerFile(kind, name, url);
+    for (const kind of ['sfx', 'bgm', 'voice']) for (const [name, url] of Object.entries(m[kind] || {})) {
+      // まだ選べないキャラ（うーぱ）の声は、出てくる話に入ってから読む（boss-upa.js の loadVoices）
+      audio.registerFile(kind, name, url, { lazy: kind === 'voice' && HIDDEN_CHARS.some((c) => name.startsWith(`${c.id}_`)) });
+    }
   } catch { /* 無ければ合成音だけで鳴らす */ }
 }
 

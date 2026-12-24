@@ -481,6 +481,25 @@ function stage18() {
   return b.done();
 }
 
+// ---- 第十九話：第一章のラスボス（2026-12-25 追加。名前・並び・立て札の文・役どころは仮） ----
+// 町のぬるぬるの元、地下の水路。短い道中のあと、広間で「うーぱ」と戦う。ゴールは置かない（倒して、掛け合いが済むと終わる）。
+// 相手の中身は src/boss-upa.js、動ける範囲は enemies.js の boss7 の arena（置いた所から左へ20マス、右へ5マス）。
+export const LAST_BOSS_PAR = 220; // めやすの時間（秒）。長くかかる相手なので、横幅からは決めない
+function stage19() {
+  const b = builder('第十九話　ぬるぬるの元', 'waterway');
+  b.ent('start', 2).ent('sign', 5, 0, { text: '町の ぬるぬるは、ここから あふれている。\n奥で、だれかが 待っている。' });
+  b.ground(10).coins(-3, 1, 3);
+  b.ground(8, '~').ent('slime', -4).plat(-6, 3, 3).coins(-6, 4, 3);
+  b.gap(3).plat(-3, 1, 3, '=');
+  b.up(1).ground(7).ent('slime', -4).ent('slime', -2).plat(-6, 3, 3).down(1);
+  b.ground(3).ent('sign', -2, 0, { text: '床の輪と 赤い帯は、技の合図。帯は 跳ぶ。\n輪は 外へ。泡と水は、たたき落とせる。' });
+  b.ground(8).ent('checkpoint', -6).ent('ramen', -4, 1).ent('drink', -3, 1);
+  b.ent('sign', -1, 0, { text: '体が光ったら「再生」。たたいて止めよう。\n大波は、跳びこすか、足場の上へ。' });
+  b.ground(28).ent('boss7', -7).plat(-25, 3, 4).plat(-10, 3, 4);
+  b.ground(2).box(-2, 1, 2, 11, '#');
+  return b.done();
+}
+
 // ---- うでだめし（2026-12-21 追加。名前・並びは仮） ----
 // ボス連戦：4体のボスと、順に戦う。あいだの通路に、回復と中間の鐘。
 export function rushLevel() {
@@ -657,6 +676,8 @@ export const STAGES = [
   { id: 's16', make: stage16, tough: 1.4 },
   { id: 's17', make: stage17, tough: 1.5 },
   { id: 's18', make: stage18, tough: 1.6 },
+  // par：めやすの時間（秒）を決め打ちする話（書かなければ、横幅とボスの数から決まる。records.js の parTime）
+  { id: 's19', make: stage19, tough: 1.6, par: LAST_BOSS_PAR },
 ];
 // その話の敵の強さの倍率。ものがたりの話でなければ 1。
 export function stageTough(id) {
@@ -667,6 +688,11 @@ export function stageTough(id) {
 export function stagePower(id) {
   const i = STAGES.findIndex((x) => x.id === id);
   return i >= 0 ? powerOfIndex(i) : (MODE_POWER[id] || 1);
+}
+// めやすの時間を決め打ちした話の秒数（無ければ undefined。play.js の params.par へ渡す）
+export function stagePar(id) {
+  const s = STAGES.find((x) => x.id === id);
+  return (s && s.par) || undefined;
 }
 export function stageLevel(id) {
   const s = STAGES.find((x) => x.id === id);

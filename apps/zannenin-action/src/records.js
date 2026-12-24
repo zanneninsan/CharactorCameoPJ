@@ -99,6 +99,7 @@ export const MEDALS = [
   { id: 'boss2', name: 'ぬめぬめ鎮め', desc: '「大ぬめぬめ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss2')) },
   { id: 'boss3', name: 'はさみ鎮め', desc: '「大はさみ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss3')) },
   { id: 'boss4', name: '提灯鎮め', desc: '「大あんこう」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss4')) },
+  { id: 'boss7', name: '具にはしない', desc: '第十九話で「うーぱ」に勝つ', test: (d) => !!d.cleared.s19 },
   { id: 'special1', name: '対バン成立', desc: 'スペシャルステージで「エリセ・ヴーガ」に勝つ', test: (d) => !!d.best.special1 },
   { id: 'special2', name: '対あり', desc: 'スペシャルステージで「夜桜はなび」に勝つ', test: (d) => !!d.best.special2 },
   { id: 'rush', name: '連戦鎮め', desc: 'うでだめし「ボス連戦」を終える', test: (d) => !!d.best.rush },
