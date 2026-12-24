@@ -155,7 +155,7 @@ export function createEnemy(world, type, x, y) {
     if (e.hpFloor && e.hp < e.hpFloor) e.hp = e.hpFloor;
     e.flash = 0.12; e.guard = false; e.guardFront = false; e.squash = 0.8;
     fx.hit(cx + (Math.random() - 0.5) * 20, cy + (Math.random() - 0.5) * 20, !!spec.heavy);
-    fx.text(cx + (Math.random() - 0.5) * 30, cy - 30, dmg, { color: spec.heavy ? '#ffd84a' : '#fff', size: spec.heavy ? 34 : 24 });
+    if (!world.dopa?.number(cx, cy, dmg, spec)) fx.text(cx + (Math.random() - 0.5) * 30, cy - 30, dmg, { color: spec.heavy ? '#ffd84a' : '#fff', size: spec.heavy ? 34 : 24 });
     audio.sfx(spec.heavy ? 'hit_heavy' : (Math.random() < 0.5 ? 'hit1' : 'hit2'));
     if (e.isBoss) {
       // ボスは吹き飛ばない。一定量たたくと目を回す。
