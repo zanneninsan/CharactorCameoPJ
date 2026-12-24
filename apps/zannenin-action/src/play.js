@@ -28,6 +28,7 @@ import { createTutorial } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { createDopa, dopaOpt, dopaRows, DOPA_MENU } from './dopa.js'; // ドパモード（演出を大きく盛る設定）。w.dopa はノーマルでは null で、呼び出し口（w.dopa?.…）は何もしない
 import { turnLine } from './prologue-lines.js';
+import { startStory } from './prologue.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
 const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
@@ -47,7 +48,7 @@ const REVENGE_NEAR = 220;
 const OVER_DUR = 2.9;
 // スイッチの高さ（当たりの上端）。立ったまま撃った弾（足もとから124の高さ）が当たるよう、胸の高さまである。
 const SWITCH_H = 120;
-// 話の変わり目のひとこと（prologue-lines.js の turns）：話が始まってから出すまでの秒（題の帯が消えるころ）と、出しておく秒
+// 話のはじめのひとこと（ボスが待つ話。prologue-lines.js の turns）：話が始まってから出すまでの秒（題の帯が消えるころ）と、出しておく秒
 const TURN_AT = 2.2, TURN_LEN = 4.4;
 // 墨の関所（第一話）：墨の高さ（足もとから。立ち姿の弾と打撃が届く、胸の高さ）、撃ちはじめる距離、開いたときに出す金貨
 const INKPOST_H = 132;
@@ -869,11 +870,14 @@ export function createPlayScene(app) {
     if (n > 1 && n % 4 === 0) w.spawnItem('drink', level.w * T / 2 + 60, w.camY - 20);
   }
 
+  // 同じ話を、はじめからもう一度（結果・ゲームオーバー・ポーズ）。ものがたりなら、小話から始まる（src/prologue.js）
+  const again = () => startStory(app, params.stageId, params);
+
   // 残機を使い切った：ゲームオーバーの画面へ。稼いだ経験値と金貨は、そのまま残る（その場で記録に入れてある）。
   function gameOver() {
     const w = world;
     const stats = { name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, diff: w.diff.id };
-    app.go('gameover', { stats, from: params.from, stageId: params.stageId, onExit: params.onExit, retry: () => app.go('play', params) });
+    app.go('gameover', { stats, from: params.from, stageId: params.stageId, onExit: params.onExit, retry: again });
   }
 
   function finishSurvival() {
@@ -923,7 +927,7 @@ export function createPlayScene(app) {
     const rec = recordClear(params.stageId || null, stats);
     // ガチャも、ここで引いて記録まで済ませる（見せるのは、結果画面へ進むとき。src/gacha.js の goResult）
     // 対バン：記録を確定してから、結果画面の前に、勝ったあとの掛け合いをはさむ（update が、終わったら結果画面へ移す）
-    const result = { stats, rec, gacha: gachaForClear(params), from: params.from, stageId: params.stageId, onExit: params.onExit, retry: () => app.go('play', params) };
+    const result = { stats, rec, gacha: gachaForClear(params), from: params.from, stageId: params.stageId, onExit: params.onExit, retry: again };
     if (w.live) {
       w.afterLiveResult = result;
       w.live.begin(4);
@@ -1619,7 +1623,7 @@ export function createPlayScene(app) {
       g.fillRect(W / 2 - tnw / 2 - 120, 366, 96, 2); g.fillRect(W / 2 + tnw / 2 + 24, 366, 96, 2);
       g.globalAlpha = 1;
     }
-    // 話の変わり目のひとこと（題の帯が消えたあと、下のまん中に。スマホでは、スティックとボタンの間）
+    // 話のはじめのひとこと（題の帯が消えたあと、下のまん中に。スマホでは、スティックとボタンの間）
     if (w.turn && w.turnT > TURN_AT && w.turnT < TURN_AT + TURN_LEN && w.bossBanner <= 0 && !w.paused && !w.over) {
       const k = Math.max(0, Math.min(1, (w.turnT - TURN_AT) / 0.35, (TURN_AT + TURN_LEN - w.turnT) / 0.4));
       g.save(); g.globalAlpha = k;
@@ -1671,7 +1675,7 @@ export function createPlayScene(app) {
         const rows = [...volumeItems(app, () => say(currentChar(assets), 'select')), { label: 'もどる', onPick: back }];
         pauseMenu = createMenu(app, rows, { x: W / 2 - 200, y: 214, w: 400, onCancel: back });
       } },
-      { label: '最初からやり直す', onPick: () => app.go('play', params) },
+      { label: '最初からやり直す', onPick: again },
       // チュートリアル：はじめての回は「スキップ」（済みの目印を立てて先へ）、もう一度遊んでいる回は「やめる」
       tut ? { label: params.first ? 'スキップして はじめる' : 'やめる', onPick: () => leaveTutorial(params.first ? 'skip' : 'quit') }
         : { label: params.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => exitToCaller() },
