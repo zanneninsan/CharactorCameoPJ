@@ -180,6 +180,7 @@ export function createEnemy(world, type, x, y) {
   function seesP(range, dy = 160) { const p = P(); return !p.dead && Math.abs(p.x - e.x) < range && Math.abs(p.y - e.y) < dy; }
   // 進行方向の足もとに床があるか
   function groundAhead() {
+    if (world.terrain) return world.terrain.ahead(e, e.facing);
     const tx = Math.floor((e.x + e.facing * (e.w / 2 + 6)) / TILE), ty = Math.floor((e.y + 4) / TILE);
     return world.solidOrPlat(tx, ty);
   }

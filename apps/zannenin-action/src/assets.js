@@ -11,6 +11,7 @@ const SHEETS = [
   'tiles-harbor', 'e-star', 'e-urchin', 'boss-crab',
   'tiles-aquarium', 'e-seahorse', 'e-clione', 'boss-angler',
   'tiles-livehouse',
+  'parts', // からくり（色玉・色ブロック・鍵など。parts-draw.js）
 ];
 const IMAGES = {
   'bg-shimokita': 'assets/bg/bg-shimokita.jpg',

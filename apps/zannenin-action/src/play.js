@@ -1,6 +1,9 @@
 // プレイ画面。ステージの読み込み、当たり判定、アイテム、カメラ、HUD。
 import { createEriseLive } from './erise-live.js';
-import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawBackground } from './level.js';
+import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawSlopeAt, drawBackground } from './level.js';
+import { UNSTEADY, SLOPES } from './stage-parts.js';
+import { hasSlopes, createTerrain } from './slopes.js';
+import { createGimmicks } from './gimmicks.js';
 import { assets, drawFrame } from './assets.js';
 import { createFx, MINCHO, drawNote, drawGem, drawCard } from './fx.js';
 import { drawDefeatCutin, RESPAWN_DELAY } from './defeat.js';
@@ -125,17 +128,29 @@ export function createPlayScene(app) {
       if (c === '#' || c === 'B' || c === '~') return true;
       if (c === 'C') { const st = w.crumble.get(ckey(tx, ty)); return !(st && st.gone); }
       if (c === 'G') return !w.gatesOpen;
-      return false;
+      return w.gim ? w.gim.solid(c, tx, ty) : false; // 色ブロック・時間の床・鍵の扉（gimmicks.js）
     };
+    // 坂（slopes.js）。1つも無いステージでは null で、下の moveBody が、いままでの計算のまま動く
+    w.terrain = hasSlopes(level) ? createTerrain({ T, tile: (tx, ty) => tileAt(level, tx, ty), solid: isSolidAt, oneway: (tx, ty) => tileAt(level, tx, ty) === '=' }) : null;
+    const isSlope = (tx, ty) => !!SLOPES[tileAt(level, tx, ty)];
     w.solid = isSolidAt;
     // 弾にとっての壁。門は格子なので、弾はすり抜ける（門の向こうのスイッチを撃てる）。
     w.shotSolid = (tx, ty) => tileAt(level, tx, ty) !== 'G' && isSolidAt(tx, ty);
-    w.solidOrPlat = (tx, ty) => isSolidAt(tx, ty) || tileAt(level, tx, ty) === '=';
-    // 足もとがぬるぬる床か（自機の加速が鈍る）
-    w.slipAt = (b) => tileAt(level, Math.floor(b.x / T), Math.floor((b.y + 2) / T)) === '~';
+    // 弾がその点で止まるか（坂は、面より下だけ）
+    w.shotBlocked = (x, y) => w.shotSolid(Math.floor(x / T), Math.floor(y / T)) || (!!w.terrain && w.terrain.inside(x, y));
+    w.solidOrPlat = (tx, ty) => isSolidAt(tx, ty) || tileAt(level, tx, ty) === '=' || (!!w.terrain && isSlope(tx, ty));
+    // 足もとがぬるぬる床か（自機の加速が鈍る）。坂は、真下のマスがぬるぬる床なら、坂もすべる
+    w.slipAt = (b) => {
+      const c = w.terrain && w.terrain.cellAt(b);
+      if (c) return tileAt(level, c.tx, c.ty + 1) === '~';
+      return tileAt(level, Math.floor(b.x / T), Math.floor((b.y + 2) / T)) === '~';
+    };
+    // すべる坂の傾き（右へ下がるほど＋。すべらない所は 0）
+    w.slideAt = (b) => (w.terrain && w.slipAt(b) ? w.terrain.gradeAt(b) : 0);
     // 動く床（上からだけ乗れる。乗れるのは自機だけ）
     w.lifts = [];
     w.onOneWay = (b) => {
+      if (w.terrain && w.terrain.cellAt(b)) return false;
       const ty = Math.floor((b.y + 2) / T);
       const tx0 = Math.floor((b.x - b.w / 2) / T), tx1 = Math.floor((b.x + b.w / 2 - 0.01) / T);
       let any = false;
@@ -143,6 +158,7 @@ export function createPlayScene(app) {
       return any || !!b.ride;
     };
     w.moveBody = (b, dt) => {
+      if (w.terrain) { w.terrain.move(b, dt, b === w.player ? w.lifts : null); return; }
       b.hitWall = 0;
       // 横
       b.x += b.vx * dt;
@@ -212,6 +228,7 @@ export function createPlayScene(app) {
           w.dopa?.hit(e, spec);
         }
       }
+      w.gim?.hit(rect, spec);
       for (const pr of w.props) {
         // スイッチは、ふつうの攻撃と弾でだけ動く（広い範囲に届く必殺技・奥義で、思わぬ門が動かないように）
         if (pr.t === 'switch' && !spec.special && pr.cd <= 0 && rect.x < pr.x + 26 && rect.x + rect.w > pr.x - 26 && rect.y < pr.y && rect.y + rect.h > pr.y - SWITCH_H) {
@@ -357,9 +374,11 @@ export function createPlayScene(app) {
     w.gainExp = gainExp;
 
     // 配置物の敵を出す（幅のある敵は、置いたマスの並びの中央に立たせる）
+    // 足もとの高さ。坂のマスに置いた物は、坂の面に立たせる
+    const footY = (e, x) => (w.terrain && isSlope(Math.floor(x / T), e.y) ? w.terrain.surf(Math.floor(x / T), e.y, x) : (e.y + 1) * T);
     function spawnFromEnt(e) {
-      const d = ENT_DEFS[e.t];
-      const en = w.spawnEnemy(e.t, (e.x + (d ? d.w : 1) / 2) * T, (e.y + 1) * T);
+      const d = ENT_DEFS[e.t], ex = (e.x + (d ? d.w : 1) / 2) * T;
+      const en = w.spawnEnemy(e.t, ex, footY(e, ex));
       if (en) en.placed = true;
       return en;
     }
@@ -368,7 +387,7 @@ export function createPlayScene(app) {
     // ---- 配置物 ----
     let start = null;
     for (const e of level.ents) {
-      const cx = (e.x + 0.5) * T, fy = (e.y + 1) * T;
+      const cx = (e.x + 0.5) * T, fy = footY(e, cx);
       switch (e.t) {
         case 'start': start = { x: cx, y: fy }; break;
         case 'goal': w.props.push({ t: 'goal', x: cx, y: fy }); break;
@@ -405,12 +424,12 @@ export function createPlayScene(app) {
       const tx0 = Math.max(0, Math.min(level.w - 1, Math.floor(x / T)));
       // 崩れる床は、戻る場所にしない（戻った足もとがまた崩れるため）
       const ty0 = Math.floor((y + 2) / T);
-      if (w.solidOrPlat(tx0, ty0) && tileAt(level, tx0, ty0) !== 'C') return { x, y };
+      if (w.solidOrPlat(tx0, ty0) && !UNSTEADY.includes(tileAt(level, tx0, ty0))) return { x, y };
       for (let d = 0; d < level.w; d += 1) {
         for (const tx of d === 0 ? [tx0] : [tx0 - d, tx0 + d]) {
           if (tx < 0 || tx >= level.w) continue;
           for (let ty = 1; ty < level.h; ty += 1) {
-            if (isSolidAt(tx, ty) && tileAt(level, tx, ty) !== 'C' && !isSolidAt(tx, ty - 1)) return { x: (tx + 0.5) * T, y: ty * T };
+            if (isSolidAt(tx, ty) && !UNSTEADY.includes(tileAt(level, tx, ty)) && !isSolidAt(tx, ty - 1)) return { x: (tx + 0.5) * T, y: isSlope(tx, ty - 1) ? w.terrain.surf(tx, ty - 1, (tx + 0.5) * T) : ty * T };
           }
         }
       }
@@ -436,6 +455,10 @@ export function createPlayScene(app) {
     // つぎにやられたら、そこで終わりか（やられたときの音を変える）
     w.lastLife = () => !!w.survival || w.lives <= 0;
     w.player = createPlayer(w, start.x, start.y);
+    // からくり（gimmicks.js）。使っていないステージでは null
+    w.gim = createGimmicks(w, { T, tile: (tx, ty) => tileAt(level, tx, ty), clear: (tx, ty) => setTile(level, tx, ty, '.'), sfx: (n, o) => app.audio.sfx(n, o), down: () => app.input.down('down') });
+    // 縦に長いステージ：下も見えるように、カメラの置き方を変える（updateCamera）
+    w.tall = level.h > 20;
     w.player.gauge = 100;
     w.checkpoint = { ...start };
     w.lastSafe = { ...start };
@@ -502,7 +525,7 @@ export function createPlayScene(app) {
       p.inv = 0; if (p.damage(fd, null)) w.dmgTaken += p.lastDmg;
       if (!p.dead) { const s = w.safeSpot(w.lastSafe.x, w.lastSafe.y); w.lastSafe = s; p.x = s.x; p.y = s.y; p.vx = 0; p.vy = 0; p.inv = 1.5; }
     }
-    if (p.onGround && !p.dead) { w.safeT -= dt; if (w.safeT <= 0 && !w.onOneWay(p) && tileAt(level, Math.floor(p.x / T), Math.floor((p.y + 2) / T)) !== 'C') { w.safeT = 0.4; w.lastSafe = { x: p.x, y: p.y }; } }
+    if (p.onGround && !p.dead) { w.safeT -= dt; if (w.safeT <= 0 && !w.onOneWay(p) && !UNSTEADY.includes(tileAt(level, Math.floor(p.x / T), Math.floor((p.y + 2) / T)))) { w.safeT = 0.4; w.lastSafe = { x: p.x, y: p.y }; } }
     // トゲ
     if (!p.dead && p.inv <= 0) {
       const tx = Math.floor(p.x / T), ty = Math.floor((p.y - 4) / T);
@@ -518,7 +541,7 @@ export function createPlayScene(app) {
       // 残機なし：演出（ゆっくりになり、自機へ向かって丸く暗くなる）のあと、ゲームオーバーの画面へ。進め方は update。
       // （クリアの演出に入ったあとは、ゲームオーバーにしない。勝ちのポーズ中は無敵だが、足場ごと穴へ落ちることはありうる）
       else if (w.lives <= 0 && !w.cleared) { if (!w.over) { w.over = { t: 0 }; w.live?.stop(); app.audio.stopBgm(1.4); fx.shake(10, 0.5); } }
-      else if (w.deadT > RESPAWN_DELAY) { w.deadT = 0; w.deaths += 1; w.lives = Math.max(0, w.lives - 1); w.lifeFlash = 1.6; w.checkpoint = w.safeSpot(w.checkpoint.x, w.checkpoint.y); w.lastSafe = { ...w.checkpoint }; p.respawn(w.checkpoint.x, w.checkpoint.y); w.eshots.length = 0; app.audio.sfx('heal'); fx.flash('#000', 0.9, 0.5); }
+      else if (w.deadT > RESPAWN_DELAY) { w.deadT = 0; w.deaths += 1; w.lives = Math.max(0, w.lives - 1); w.lifeFlash = 1.6; w.checkpoint = w.safeSpot(w.checkpoint.x, w.checkpoint.y); w.lastSafe = { ...w.checkpoint }; p.respawn(w.checkpoint.x, w.checkpoint.y); w.gim?.restore(); w.eshots.length = 0; app.audio.sfx('heal'); fx.flash('#000', 0.9, 0.5); }
     }
 
     // 敵と敵の弾は、難しさで速くなる（ルナティック）。時間の進みごと速めるので、動きも攻めの間隔も詰まる。
@@ -573,7 +596,7 @@ export function createPlayScene(app) {
     for (const s of w.shots) {
       s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.rot += dt * 10;
       if (s.life <= 0) s.dead = true;
-      if (w.shotSolid(Math.floor(s.x / T), Math.floor(s.y / T))) { s.dead = true; fx.spark(s.x, s.y, s.kind === 'tarako' ? w.player.char.fx.shot2Color : w.player.char.fx.shot1Color, 5); w.breakTiles({ x: s.x - 4, y: s.y - 4, w: 8, h: 8 }); }
+      if (w.shotBlocked(s.x, s.y)) { s.dead = true; fx.spark(s.x, s.y, s.kind === 'tarako' ? w.player.char.fx.shot2Color : w.player.char.fx.shot1Color, 5); w.breakTiles({ x: s.x - 4, y: s.y - 4, w: 8, h: 8 }); }
       if (!s.dead) {
         const spec = { dmg: s.dmg, kb: [130, -120], stun: 0.3, dir: s.dir, shot: true };
         const n = w.hitEnemies({ x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 }, spec, s.set);
@@ -594,19 +617,19 @@ export function createPlayScene(app) {
       if (s.life <= 0) s.dead = true;
       if (s.kind === 'wave') {
         const tx = Math.floor((s.x + Math.sign(s.vx) * 30) / T), ty = Math.floor((s.y - 10) / T);
-        if (w.solid(tx, ty) || !w.solidOrPlat(tx, ty + 1)) s.dead = true;
+        if (w.terrain) followGround(s); else if (w.solid(tx, ty) || !w.solidOrPlat(tx, ty + 1)) s.dead = true;
         w.hitPlayer({ x: s.x - 34, y: s.y - 64, w: 68, h: 64 }, s.dmg, s.x - s.vx);
         if (Math.random() < 0.4) fx.debris(s.x, s.y, '#6a4a9a', 1, 200);
       } else if (s.kind === 'sonic') {
         // 声の波（ライバル）：地面を走る、背の低い波。壁で消える。跳びこすか、ダッシュですり抜ける（しゃがんでも当たる）。
-        if (w.solid(Math.floor((s.x + Math.sign(s.vx) * 30) / T), Math.floor((s.y - 10) / T))) s.dead = true;
+        if (w.terrain) followGround(s, true); else if (w.solid(Math.floor((s.x + Math.sign(s.vx) * 30) / T), Math.floor((s.y - 10) / T))) s.dead = true;
         w.hitPlayer({ x: s.x - 34, y: s.y - SONIC_H, w: 68, h: SONIC_H }, s.dmg, s.x - s.vx);
       } else {
         // 飛ぶ弾（墨・トゲ・泡・音符）。壁か自機に当たると消える。泡は、ゆらゆら漂う。
         const col = s.col ? s.col : s.kind === 'needle' ? '#f4f0e0' : (s.kind === 'bubble' || s.kind === 'jet' ? '#bfe8ff' : (s.kind === 'orb' ? '#ffe9a0' : '#1a1f4a'));
         if (s.kind === 'bubble') s.y += Math.sin(s.t * 4 + (s.ph || 0)) * 46 * edt;
         // thru：壁で消えない。keep：自機に当たっても消えない（どちらも、戻ってくるカード）
-        if (!s.thru && w.shotSolid(Math.floor(s.x / T), Math.floor(s.y / T))) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
+        if (!s.thru && w.shotBlocked(s.x, s.y)) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
         if (!s.dead && w.hitPlayer({ x: s.x - s.r * 0.7, y: s.y - s.r * 0.7, w: s.r * 1.4, h: s.r * 1.4 }, s.dmg, s.x - s.vx)) { if (!s.keep) s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
       }
     }
@@ -649,7 +672,7 @@ export function createPlayScene(app) {
     // しくみ
     for (const pr of w.props) {
       if (pr.t === 'checkpoint' && !pr.on && Math.abs(p.x - pr.x) < 50 && Math.abs(p.y - pr.y) < 120) {
-        pr.on = true; w.checkpoint = { x: pr.x, y: pr.y }; app.audio.sfx('checkpoint'); fx.ring(pr.x, pr.y - 40, { r1: 160, life: 0.5 }); fx.text(pr.x, pr.y - 110, '中間地点', { color: '#ffd84a', size: 24, life: 1.2 }); w.dopa?.event('checkpoint');
+        pr.on = true; w.checkpoint = { x: pr.x, y: pr.y }; w.gim?.mark(); app.audio.sfx('checkpoint'); fx.ring(pr.x, pr.y - 40, { r1: 160, life: 0.5 }); fx.text(pr.x, pr.y - 110, '中間地点', { color: '#ffd84a', size: 24, life: 1.2 }); w.dopa?.event('checkpoint');
         p.heal(p.maxHp * 0.3);
       }
       // 墨の関所：自機が手前にいる間、胸の高さへ、ゆっくりした墨を撃つ（消されるまで何度でも）
@@ -707,13 +730,20 @@ export function createPlayScene(app) {
     updateCamera(dt);
   }
 
+  // 地面を走る敵の弾（波）を、坂に沿わせる。先が壁か崖なら消える（fly：崖でも消えない）
+  function followGround(s, fly = false) {
+    const tr = world.terrain, d = Math.sign(s.vx) * 30, y = tr.floorAt(s.x, s.y, 40, 40);
+    if (y != null) s.y = y; else if (!fly) s.dead = true;
+    if (world.solid(Math.floor((s.x + d) / T), Math.floor((s.y - 10) / T)) && tr.floorAt(s.x + d, s.y, 40, 40) == null) s.dead = true;
+  }
+
   // しかけ（自機が動く前）：動く床を進め、乗っている自機を運ぶ。門の開け閉め。
   function stepGimmicks(dt) {
     const w = world, p = w.player, level = w.level;
     for (const l of w.lifts) {
       l.t = (l.t || 0) + dt;
       const k = 0.5 - 0.5 * Math.cos((l.t / l.period) * Math.PI * 2);
-      const nx = l.x0 + l.mx * k, ny = l.y0 + l.my * k;
+      const [nx, ny] = l.part ? w.gim.moverPath(l, dt) : [l.x0 + l.mx * k, l.y0 + l.my * k];
       l.dx = nx - l.x; l.dy = ny - l.y; l.x = nx; l.y = ny;
       if (p.ride === l && !p.dead) {
         // 床といっしょに動く。横は、壁にめり込むなら運ばない。
@@ -726,6 +756,7 @@ export function createPlayScene(app) {
         if (head) { p.ride = null; p.dropT = Math.max(p.dropT || 0, 0.25); } else p.y = l.y;
       }
     }
+    w.gim?.before(dt);
     // 門：閉じるのは、自機と地上の敵が門のマスに重なっていない時まで待つ（はさまれないように）
     if (w.gateWant !== w.gatesOpen) {
       let blocked = false;
@@ -746,6 +777,7 @@ export function createPlayScene(app) {
   // しかけ（自機が動いた後）：ばね、崩れる床、墨の噴き出し口。
   function stepGimmicksAfter(dt) {
     const w = world, p = w.player, fx = w.fx, level = w.level;
+    w.gim?.after(dt);
     // 崩れる床：自機が乗ると少しゆれて消え、しばらくすると戻る
     if (p.onGround && !p.dead && !p.ride) {
       const ty = Math.floor((p.y + 2) / T);
@@ -935,12 +967,14 @@ export function createPlayScene(app) {
     const w = world, p = w.player, level = w.level;
     const lookX = p.facing * 90;
     let tx = p.x + lookX - VW / 2;
-    let ty = p.y - VH * 0.76;
+    // 縦に長いステージでは、足もとの下も多めに見せる。下へ落ちている間と、しゃがんでいる間は、もっと下を見せる
+    let ty = p.y - VH * (w.tall ? 0.64 - 0.16 * (w.lookDown = (w.lookDown || 0) + ((p.crouch || p.vy > 700 ? 1 : 0) - (w.lookDown || 0)) * Math.min(1, dt * 3)) : 0.76);
     if (w.boss && w.boss.awake && !w.boss.dead) tx = (p.x * 0.6 + w.boss.x * 0.4) - VW / 2;
     const maxX = Math.max(0, level.w * T - VW), maxY = level.h * T - VH;
     tx = Math.max(0, Math.min(maxX, tx)); ty = Math.max(Math.min(0, maxY), Math.min(maxY, ty));
+    if (w.camSnap) { w.camSnap = false; w.camX = tx; w.camY = ty; return; } // ワープの直後
     w.camX += (tx - w.camX) * Math.min(1, dt * 6);
-    w.camY += (ty - w.camY) * Math.min(1, dt * 5);
+    w.camY += (ty - w.camY) * Math.min(1, dt * (w.tall ? 5 + Math.max(0, p.vy - 700) * 0.01 : 5));
   }
 
   // ---- 描画 ----
@@ -974,6 +1008,7 @@ export function createPlayScene(app) {
         else drawTile(g, level, tx, ty, tx * T, ty * T);
         continue;
       }
+      if (w.gim && w.gim.drawTile(g, tch, tx, ty)) continue;
       if (tch === 'G' && w.gatesOpen) { g.globalAlpha = 0.2; drawTile(g, level, tx, ty, tx * T, ty * T); g.globalAlpha = 1; continue; }
       drawTile(g, level, tx, ty, tx * T, ty * T);
       // 壊せるブロックは、ときどき光って「たたける」と知らせる
@@ -982,8 +1017,12 @@ export function createPlayScene(app) {
         if (k > 0.6) { g.fillStyle = `rgba(255,243,196,${(k - 0.6) * 0.55})`; g.fillRect(tx * T + 3, ty * T + 3, T - 6, T - 6); }
       }
     }
+    // 坂（タイルの上に、面の帯を重ねる。1つ上の行から見る：帯が下へはみ出すため）
+    if (w.terrain) for (let ty = Math.max(0, ty0 - 1); ty <= ty1; ty += 1) for (let tx = tx0; tx <= tx1; tx += 1) drawSlopeAt(g, level, tx, ty, tx * T, ty * T);
     // しくみ
+    w.gim?.drawBack(g, { x: camX, y: camY, w: VW, h: VH });
     for (const l of w.lifts) {
+      if (l.part) { w.gim.drawMover(g, l); continue; }
       const gs = assets.sheet('gimmicks');
       if (gs && gs.bbox[2]) { const sc = (T * 3) / gs.bbox[2].w; drawFrame(g, 'gimmicks', 2, l.x, l.y + gs.bbox[2].h * sc, sc); }
       else { g.fillStyle = '#151217'; g.fillRect(l.x - l.w / 2, l.y, l.w, 22); g.fillStyle = '#d4a72c'; g.fillRect(l.x - l.w / 2, l.y, l.w, 5); }

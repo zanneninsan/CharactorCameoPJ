@@ -97,7 +97,7 @@ export function createSpecials(p, world, C, S, K) {
       }
       s.x += s.vx * dt; s.y += s.vy * dt;
       if (s.life <= 0) { s.dead = true; continue; }
-      if (world.shotSolid(Math.floor(s.x / TILE), Math.floor(s.y / TILE))) {
+      if (world.shotBlocked(s.x, s.y)) {
         world.breakTiles({ x: s.x - 6, y: s.y - 6, w: 12, h: 12 });
         // 戻ってくる弾は、行きに壁へ当たると、そこから戻る
         if (s.ret != null) { if (!s.back) { s.back = true; s.set = new Set(); s.vx *= -0.3; s.vy *= -0.3; fx.spark(s.x, s.y, s.color, 4); } }
@@ -253,7 +253,7 @@ export function createSpecials(p, world, C, S, K) {
         // 舞台の床：足もとから下へ探す（空中で出したら、下の床に置く。見つからなければ、足の高さ）
         let gy = p.y;
         const tx = Math.floor(p.x / TILE);
-        for (let i = 0; i < 9; i += 1) { const ty = Math.floor((p.y + 2) / TILE) + i; if (world.solidOrPlat(tx, ty)) { gy = ty * TILE; break; } }
+        for (let i = 0; i < 9; i += 1) { const ty = Math.floor((p.y + 2) / TILE) + i; if (world.solidOrPlat(tx, ty)) { gy = world.terrain?.slope(tx, ty) ? world.terrain.surf(tx, ty, p.x) : ty * TILE; break; } }
         const sec = c.sec || 9;
         stage = { x: p.x, y: gy, w: c.w || 300, t: sec, max: sec, tick: 0.3, age: 0 };
         buffs.stage = { t: sec, max: sec };
