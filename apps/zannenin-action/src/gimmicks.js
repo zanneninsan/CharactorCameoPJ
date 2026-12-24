@@ -3,7 +3,8 @@
 //   solid（地形の固さ）→ moverPath（動く床の位置）→ before（自機が動く前：風）→ after（動いた後：板・鍵・輪）→ hit（攻撃が当たった）→ drawBack・drawTile・drawMover・drawHud
 // 使っていないステージでは作らない（createGimmicks が null を返す）ので、いまのステージの動きは変わらない。
 import { PART_ENTS, PART_TILES, COLORS, COLOR_KEYS, isColorTile, BEAT, BEAT_WARN, moverAt, moverSec } from './stage-parts.js';
-import { drawOrb, drawPlate, drawKey, drawWarp, drawWind, drawMoverBody, drawMoverPath, drawPartTile } from './parts-draw.js';
+import { BODY } from './fonts.js';
+import { drawMark, drawOrb, drawPlate, drawKey, drawWarp, drawWind, drawMoverBody, drawMoverPath, drawPartTile } from './parts-draw.js';
 
 const TRICK = new Set(PART_TILES.filter((t) => t.group === 'trick').map((t) => t.ch));
 const ORB_R = 26;          // 色玉の当たりの半径
@@ -129,6 +130,23 @@ export function createGimmicks(w, env) {
   return {
     on, linked, tog, colors: usedColors, warps, orbs,
     get keys() { return nKeys; },
+    // 顔の下に、使っている色の入・切と、持っている鍵の数を縦に並べる
+    drawHud(g, outlined) {
+      let y = 138;
+      const row = (paint, label, color) => {
+        g.fillStyle = 'rgba(21,18,23,0.88)'; g.beginPath(); g.roundRect(20, y - 14, 76, 28, 8); g.fill();
+        paint(y);
+        g.textAlign = 'left'; g.font = `900 16px ${BODY}`; outlined(g, label, 56, y + 6, color, 3);
+        y += 33;
+      };
+      g.save();
+      for (const c of usedColors) {
+        const on1 = on(c);
+        row((yy) => { g.fillStyle = on1 ? COLORS[c].hex : 'rgba(255,255,255,0.12)'; g.strokeStyle = COLORS[c].hex; g.lineWidth = 2.5; g.beginPath(); g.arc(38, yy, 11, 0, Math.PI * 2); g.fill(); g.stroke(); drawMark(g, c, 38, yy, 6); }, on1 ? '入' : '切', on1 ? '#fff' : '#b9b2c4');
+      }
+      if (nKeys > 0) row((yy) => { g.save(); g.translate(38, yy); g.scale(0.5, 0.5); drawKey(g, 0, 0, 1); g.restore(); }, `×${nKeys}`, '#ffd84a');
+      g.restore();
+    },
     solid(ch, tx, ty) { return TRICK.has(ch) && present(ch) && !hold.has(ckey(tx, ty)); },
     moverPath,
     // 自機が動く前

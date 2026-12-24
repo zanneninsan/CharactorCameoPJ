@@ -1565,6 +1565,7 @@ export function createPlayScene(app) {
         if (n <= 0 && !lost) { g.font = `900 16px ${NUM}`; outlined(g, '×0', x0 + 44, y0 + 6, '#ff9c8a', 4); }
       }
     }
+    w.gim?.drawHud(g, outlined); // からくり：色の入・切と、持っている鍵（顔の下）
     // 右上：金貨、たらこ、時間
     // 数字は碑文の書体、品目は絵で示す
     const its = assets.sheet('items');

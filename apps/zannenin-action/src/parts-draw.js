@@ -194,14 +194,16 @@ export function drawMoverBody(g, x, y, wid, link, live = true) {
   return h;
 }
 // 動く床の通り道（点線と、両端の印）。o は moverAt に渡す形
-export function drawMoverPath(g, o, alpha = 0.5) {
+// bold：工房用。小さく映しても見えるように、暗いふちを付けて太く描く
+export function drawMoverPath(g, o, alpha = 0.5, bold = false) {
   const loop = String(o.mode).startsWith('circle');
   if (!o.dx && !o.dy) return;
   g.save(); g.globalAlpha = alpha; g.strokeStyle = o.link ? COLORS[o.link.toLowerCase()].light : '#ffe9a0'; g.lineWidth = 3; g.setLineDash([2, 13]); g.lineCap = 'round';
   g.beginPath();
   if (loop) for (let i = 0; i <= 48; i += 1) { const [x, y] = moverAt(o, i / 48); if (i) g.lineTo(x, y + 14); else g.moveTo(x, y + 14); } else { const [ax, ay] = moverAt(o, 0), [bx, by] = moverAt(o, 1); g.moveTo(ax, ay + 14); g.lineTo(bx, by + 14); }
+  if (bold) { const c = g.strokeStyle; g.setLineDash([]); g.strokeStyle = 'rgba(20,14,24,0.55)'; g.lineWidth = 12; g.stroke(); g.strokeStyle = c; g.lineWidth = 6; g.setLineDash([2, 16]); }
   g.stroke(); g.setLineDash([]);
-  if (!loop) for (const k of [0, 1]) { const [x, y] = moverAt(o, k); g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(x, y + 14, 6, 0, Math.PI * 2); g.fill(); }
+  if (!loop) for (const k of [0, 1]) { const [x, y] = moverAt(o, k); g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(x, y + 14, bold ? 11 : 6, 0, Math.PI * 2); g.fill(); }
   g.restore();
 }
 export function moverOf(e) { return { ...e, T, sec: moverSec(e), x0: (e.x + e.wid / 2) * T, y0: e.y * T }; }
