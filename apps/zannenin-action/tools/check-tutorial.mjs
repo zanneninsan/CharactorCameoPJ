@@ -102,7 +102,7 @@ ok('まだ：題名は通す', due('title', null) === false);
 ok('まだ：キーの割り当ては通す', due('keys', null) === false);
 ok('まだ：パッドの割り当ては通す', due('pad', null) === false);
 ok('まだ：更新履歴は通す', due('history', null) === false);
-for (const s of ['select', 'chars', 'shop', 'editor', 'records', 'survival', 'daily', 'play']) ok(`まだ：${s} は回す`, due(s, null) === true);
+for (const s of ['select', 'prologue', 'chars', 'shop', 'editor', 'records', 'survival', 'daily', 'play']) ok(`まだ：${s} は回す`, due(s, null) === true);
 ok('まだ：ステージ（共有されたステージなど）は回す', due('play', { from: 'shared' }) === true && due('play', { from: 'story', stageId: 's1' }) === true);
 ok('まだ：チュートリアルそのものは回さない', due('play', { from: 'tutorial' }) === false);
 flag.mark('skip');

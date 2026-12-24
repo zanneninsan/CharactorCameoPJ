@@ -22,6 +22,7 @@ import { say } from './voice.js';
 import { tutorialParams } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { askText } from './dialog.js';
+import { startStory } from './prologue.js';
 
 export const GAME_TITLE = '残念院さんアクション';
 
@@ -56,12 +57,14 @@ export function createTitleScene(app) {
   const rowH = (n) => Math.max(34, Math.min(54, Math.floor(376 / n)));
   const open = (items, onCancel, opt) => { menu = createMenu(app, items, { ...MENU, lineH: rowH(items.length), onCancel, ...opt }); };
   const at = (label) => { menu.index = Math.max(0, menu.items.findIndex((i) => i.label === label)); };
-  // おたのしみ（称号・図鑑・ステージ工房）。本筋でない遊びを、1つにまとめる（2026-12-25 ユーザー指定）。
+  // おたのしみ（称号・図鑑・はじまりの話・ステージ工房）。本筋でない遊びを、1つにまとめる（2026-12-25 ユーザー指定）。
   function buildExtras() {
     const back = () => { build(); at('おたのしみ'); };
     open([
       { label: '称号', sub: `${medalCount()} / ${MEDALS.length}`, onPick: () => app.go('medals') },
       { label: '図鑑', sub: `${dexCount()} / ${DEX.length}`, onPick: () => app.go('dex') },
+      // 物語の導入を、いま選んでいるキャラで見返す（src/prologue.js）
+      { label: 'はじまりの話', sub: currentChar(assets).name, onPick: () => app.go('prologue', { onExit: () => app.go('title', { open: 'extras', at: 'はじまりの話' }) }) },
       { label: 'ステージをつくる', sub: 'ステージ工房', onPick: () => app.go('editor') },
       { label: '自作ステージであそぶ', sub: 'ステージ工房', onPick: () => app.go('userlevels') },
       { label: 'もどる', onPick: back },
@@ -167,7 +170,7 @@ export function createTitleScene(app) {
       // 自機が2体以上いるときだけ出す
       ...(CHARACTERS.length > 1 ? [{ label: 'キャラクター', sub: charById(save.data.char).name, onPick: () => app.go('chars') }] : []),
       { label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop') },
-      { label: 'おたのしみ', sub: '称号・図鑑・ステージ工房', onPick: () => buildExtras() },
+      { label: 'おたのしみ', sub: '称号・図鑑・工房 ほか', onPick: () => buildExtras() },
       { label: '設定', sub: '音量・難しさ・操作 ほか', onPick: () => buildSettings() },
     ];
     open(items, undefined, { subSel: true });
@@ -264,7 +267,8 @@ export function createSelectScene(app) {
           label: lv.name,
           sub: save.data.cleared[s.id] ? `${b && b.luna ? '荒行　' : (b && b.hard ? '苦行　' : '')}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : `${THEMES[lv.theme].name}${s.tough > 1 ? '　敵が手ごわい' : ''}`,
           seals: sealsOf(s.id),
-          onPick: () => app.go('play', { level: stageLevel(s.id), from: 'story', stageId: s.id, onExit: () => app.go('select') }),
+          // 第一話は、そのキャラでまだ見ていなければ、先に物語の導入が出る（src/prologue.js）
+          onPick: () => startStory(app, s.id, { level: stageLevel(s.id), from: 'story', stageId: s.id, onExit: () => app.go('select') }),
         };
       });
       // 先頭に、操作のおけいこ（チュートリアル）。いつでも、もう一度遊べる。
