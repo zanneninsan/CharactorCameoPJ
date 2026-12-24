@@ -99,6 +99,23 @@ export function createFx() {
         this.add({ kind: 'card', x, y, vx: dir * Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.45 + Math.random() * 0.2, size: 30 + Math.random() * 14, color: i % 2 ? color2 : color, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 14 });
       }
     },
+    // お知らせの小窓を散らす（字の代わりの飾り）。dir は前の向き。
+    windows(x, y, n = 5, color = '#8f7fe0', dir = 1) {
+      for (let i = 0; i < n; i += 1) {
+        const a = -0.9 + (i / Math.max(1, n - 1)) * 1.8 + (Math.random() - 0.5) * 0.3;
+        const v = 240 + Math.random() * 260;
+        this.add({ kind: 'window', x, y, vx: dir * Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.45 + Math.random() * 0.25, size: 34 + Math.random() * 16, color, rot: (Math.random() - 0.5) * 0.7, spin: (Math.random() - 0.5) * 5, icon: i % 3 });
+      }
+    },
+    // 爆発のけむり。r は届く半径。
+    boom(x, y, r = 300) {
+      for (let i = 0; i < 14; i += 1) {
+        const a = i / 14 * Math.PI * 2 + Math.random() * 0.3, v = r * (1.1 + Math.random() * 0.7);
+        this.add({ kind: 'puff', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, life: 0.5 + Math.random() * 0.35, size: 46 + Math.random() * 44, rgb: ['255,180,94', '255,226,150', '110,98,130'][i % 3] });
+      }
+    },
+    // 頭から上がる、すすの煙
+    smoke(x, y) { this.add({ kind: 'puff', x, y, vx: (Math.random() - 0.5) * 30, vy: -70 - Math.random() * 40, life: 0.8, size: 13 + Math.random() * 9, rgb: '70,64,84' }); },
     // 打ち上げ花火が開く。r は開ききったときの半径、colors は火の色（外の輪・内の輪）。
     firework(x, y, opt = {}) {
       this.add({ kind: 'firework', x, y, r: opt.r || 300, life: opt.life || 1.1, colors: opt.colors || ['#ffb7d5', GOLD], n: opt.n || 22, seed: Math.random() * 6.28 });
@@ -234,6 +251,14 @@ export function createFx() {
           case 'note': drawNote(g, e.x, e.y, e.size * (1 + k * 0.25), e.color, e.variant, e.rot, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9); break;
           case 'gem': drawGem(g, e.x, e.y, e.size * (1 + k * 0.2), e.color, e.rot + (e.spin || 0) * e.t, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9); break;
           case 'card': drawCard(g, e.x, e.y, e.size * (1 + k * 0.2), e.color, e.rot + (e.spin || 0) * e.t, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9); break;
+          case 'window': drawWindow(g, e.x, e.y, e.size * (1 + k * 0.2), e.color, e.rot + (e.spin || 0) * e.t, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9, e.icon); break;
+          case 'puff': {
+            const r = e.size * (0.6 + k * 0.9), a = 0.75 * (1 - k);
+            const gr = g.createRadialGradient(e.x, e.y, 1, e.x, e.y, r);
+            gr.addColorStop(0, `rgba(${e.rgb},${a})`); gr.addColorStop(0.6, `rgba(${e.rgb},${a * 0.6})`); gr.addColorStop(1, `rgba(${e.rgb},0)`);
+            g.fillStyle = gr; g.beginPath(); g.arc(e.x, e.y, r, 0, Math.PI * 2); g.fill();
+            break;
+          }
           case 'firework': drawFirework(g, e, k); break;
           case 'ghost': {
             g.globalCompositeOperation = 'lighter';
@@ -407,6 +432,35 @@ export function drawCard(g, x, y, size, color, rot = 0, alpha = 1) {
   // 左上に白い照り
   g.globalAlpha *= 0.35; g.fillStyle = '#fff';
   g.beginPath(); g.moveTo(-w / 2, -h / 2 + r); g.lineTo(-w / 2 + r, -h / 2); g.lineTo(w * 0.2, -h / 2); g.lineTo(-w / 2, h * 0.1); g.closePath(); g.fill();
+  g.restore();
+}
+
+// お知らせの小窓（パソコンの画面に出る、あの板）。size は横幅。icon：0 びっくり、1 ばつ、2 砂時計の点々。字は使わない。
+export function drawWindow(g, x, y, size, color, rot = 0, alpha = 1, icon = 0) {
+  const w = size, h = size * 0.7, bar = h * 0.24;
+  g.save();
+  g.translate(x, y); g.rotate(rot); g.globalAlpha *= Math.max(0, Math.min(1, alpha));
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  g.lineWidth = Math.max(2.5, size * 0.09); g.strokeStyle = '#241a3a'; g.strokeRect(-w / 2, -h / 2, w, h);
+  g.shadowColor = color; g.shadowBlur = size * 0.3;
+  g.fillStyle = '#ffffff'; g.fillRect(-w / 2, -h / 2, w, h);
+  g.shadowBlur = 0;
+  g.fillStyle = color; g.fillRect(-w / 2, -h / 2, w, bar);
+  // 右上の閉じるボタン
+  g.fillStyle = '#ff7f9f'; g.fillRect(w / 2 - bar * 1.15, -h / 2 + bar * 0.15, bar * 0.95, bar * 0.7);
+  const cx = -w * 0.26, cy = bar * 0.35, r = h * 0.19;
+  if (icon === 1) {
+    g.fillStyle = '#f0526e'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.4, r * 0.34); g.beginPath(); g.moveTo(cx - r * 0.42, cy - r * 0.42); g.lineTo(cx + r * 0.42, cy + r * 0.42); g.moveTo(cx + r * 0.42, cy - r * 0.42); g.lineTo(cx - r * 0.42, cy + r * 0.42); g.stroke();
+  } else if (icon === 2) {
+    g.fillStyle = color; for (let i = 0; i < 3; i += 1) { g.beginPath(); g.arc(cx + (i - 1) * r * 0.85, cy, r * 0.28, 0, Math.PI * 2); g.fill(); }
+  } else {
+    g.fillStyle = '#ffc93c'; g.beginPath(); g.moveTo(cx, cy - r * 1.1); g.lineTo(cx + r * 1.15, cy + r * 0.9); g.lineTo(cx - r * 1.15, cy + r * 0.9); g.closePath(); g.fill();
+    g.fillStyle = '#241a3a'; g.fillRect(cx - r * 0.13, cy - r * 0.45, r * 0.26, r * 0.7); g.fillRect(cx - r * 0.13, cy + r * 0.45, r * 0.26, r * 0.24);
+  }
+  // 本文の線と、ボタン
+  g.fillStyle = '#b9b3cc'; g.fillRect(-w * 0.06, -h * 0.13, w * 0.46, h * 0.08); g.fillRect(-w * 0.06, h * 0.03, w * 0.32, h * 0.08);
+  g.fillStyle = color; g.fillRect(w * 0.12, h * 0.24, w * 0.28, h * 0.16);
   g.restore();
 }
 

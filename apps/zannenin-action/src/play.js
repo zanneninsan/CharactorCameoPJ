@@ -4,7 +4,7 @@ import { createEntry } from './entry.js'; // 登場のムービー（変身）�
 import { createUpaTalk } from './upa-talk.js';
 import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawBackground } from './level.js';
 import { assets, drawFrame } from './assets.js';
-import { createFx, MINCHO, drawNote, drawGem, drawCard } from './fx.js';
+import { createFx, MINCHO, drawNote, drawGem, drawCard, drawWindow } from './fx.js';
 import { drawDefeatCutin, RESPAWN_DELAY } from './defeat.js';
 import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
@@ -202,6 +202,9 @@ export function createPlayScene(app) {
     // 敵が攻撃を受ける範囲は、敵の側が決める（ふだんは体の箱。首を伸ばす敵・ふくらむ敵は別の箱）
     const overlap = (r, e) => { const b = e.box(); return r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y; };
     w.hitEnemies = (rect, spec, set) => {
+      // 自機の攻撃の倍率（傷を受けるほど強くなるキャラ。specials.js の atkMul）
+      const am = w.player && w.player.sp ? w.player.sp.atkMul() : 1;
+      if (am !== 1) spec = Object.assign(spec, { dmg: spec.dmg * am });
       let n = 0;
       for (const e of w.enemies) {
         if (e.dead || (set && set.has(e))) continue;
@@ -1068,6 +1071,13 @@ export function createPlayScene(app) {
         g.fillStyle = `${col}66`; g.beginPath(); g.moveTo(-6, -8); g.lineTo(-62, 0); g.lineTo(-6, 8); g.closePath(); g.fill();
         g.restore();
         drawCard(g, 0, 0, s.kind === 'tarako' ? 34 : 40, s.kind === 'tarako' ? '#fffaf0' : (p.char.fx.cardColor || col), s.rot * 1.7 * Math.sign(s.vx || 1));
+      } else if (skin === 'window') {
+        // お知らせの小窓の弾（AIニケちゃん）。少し揺れながら、ゆっくり飛ぶ。弾2は、ばつ印の窓。
+        const two = s.kind === 'tarako', col = two ? p.char.fx.shot2Color : p.char.fx.shot1Color;
+        g.save(); g.rotate(Math.atan2(s.vy, s.vx)); g.globalCompositeOperation = 'lighter';
+        g.fillStyle = `${col}55`; for (let i = 1; i < 4; i += 1) g.fillRect(-22 - i * 17, -11 + i * 2, 9, 22 - i * 4);
+        g.restore();
+        drawWindow(g, 0, 0, two ? 46 : 58, col, Math.sin(s.rot * 0.7) * 0.16, 1, two ? 1 : 0);
       } else if (s.kind === 'tarako') {
         g.rotate(Math.atan2(s.vy, s.vx));
         g.fillStyle = '#ff8fb0'; g.beginPath(); g.ellipse(0, 0, 20, 11, 0, 0, Math.PI * 2); g.fill();
@@ -1513,12 +1523,12 @@ export function createPlayScene(app) {
       const by = w.tut ? 134 : 118;
       bl.forEach((b, i) => {
         const bx = 116 + i * 172, bw = 164, k = Math.max(0, Math.min(1, b.t / b.max));
-        if (b.t < 3 && Math.floor(b.t * 6) % 2) g.globalAlpha = 0.55;
+        if (!b.count && b.t < 3 && Math.floor(b.t * 6) % 2) g.globalAlpha = 0.55;
         g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(bx, by, bw, 24);
         g.fillStyle = b.color; g.globalAlpha *= 0.42; g.fillRect(bx + 2, by + 2, (bw - 4) * k, 20); g.globalAlpha /= 0.42;
         g.strokeStyle = b.color; g.lineWidth = 1.5; g.strokeRect(bx, by, bw, 24);
         g.textAlign = 'left'; g.font = `800 13px ${BODY}`; outlined(g, b.name, bx + 7, by + 17, '#fff', 3);
-        g.textAlign = 'right'; g.font = `900 14px ${NUM}`; outlined(g, String(Math.ceil(b.t)), bx + bw - 6, by + 18, '#fff', 3);
+        g.textAlign = 'right'; g.font = `900 14px ${NUM}`; outlined(g, b.count || String(Math.ceil(b.t)), bx + bw - 6, by + 18, '#fff', 3);
         g.globalAlpha = 1;
       });
     }
