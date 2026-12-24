@@ -1,5 +1,5 @@
 // ガチャの画面。2026-12-25 追加（ユーザー指定）。見た目・秒数・文言は仮。
-//   gacha     …… 引いた物を見せる（演出あり：扉が開く「ご開帳」／演出なし：すぐに見せる）。クリアのあとと、チケットで引いたときの両方で使う
+//   gacha     …… 引いた物を見せる（演出あり：動画（gacha-video.js）か、動画が無ければ、扉が開く「ご開帳」／演出なし：すぐに見せる）。クリアのあとと、チケットで引いたときの両方で使う
 //   gachabox  …… おたのしみの「ガチャ」。チケットで引く。「出るもの」（確率）もここ
 //   gachalist …… おたのしみの「コレクション」。集めた景品の一覧
 //   drawGachaNote …… 結果の画面に出す、小さな札
@@ -12,6 +12,7 @@ import { createMenu, padEdge, padFit, btnTop, HEAD_DODGE } from './ui.js';
 import { backdrop, heading } from './menus.js';
 import { PRIZES, RARITY, prizeById } from './gacha-prizes.js';
 import { typeOf } from './gacha-types.js';
+import { loadGachaVideos, pickGachaVideo, createGachaVideo } from './gacha-video.js';
 import { useTickets, ownedCount, ownedPrizes, gachaMode } from './gacha.js';
 
 const TAU = Math.PI * 2;
@@ -66,14 +67,15 @@ function fitBox(prize, cx, cy, mw, mh) {
 // ---- 引いた物を見せる ----
 // 飛ばす操作：手を止めて QUIET 秒たってからの一押しだけを受ける（クリアの勢いの連打で、出た物を見ないまま結果まで飛ばない）。
 const QUIET = 0.35;
-const DOOR_T = [1.2, 1.7, 2.4, 3.2]; // 扉が開くまでの秒数（いちばん上のレア度で決まる）
+const DOOR_T = [0.9, 1.2, 1.6, 2.0]; // 扉が開くまでの秒数（いちばん上のレア度で決まる。動画が無いときの演出なので、短くする）
 const OPEN_T = 0.5;                  // 扉が開ききるまで
 const SHOW_MIN = 0.7;                // 出た物を、少なくとも見せる秒数
 const WAIT_MAX = 6;                  // 絵の読み込みを待つ上限
 const FLIP = 0.17;                   // まとめて引いたとき、札をめくる間隔
 
 export function createGachaScene(app) {
-  let p, list, top, phase, t, quiet, bgmOn, total, step, flips, clock, sparks;
+  let p, list, top, phase, t, quiet, bgmOn, total, step, flips, clock, sparks, vid = null;
+  loadGachaVideos();
   const multi = () => list.length > 1;
   const setPhase = (n) => { phase = n; t = 0; };
   const ready = () => list.every((x) => (multi() ? typeOf(x.prize).thumbReady(x.prize) : typeOf(x.prize).ready(x.prize)));
@@ -84,8 +86,10 @@ export function createGachaScene(app) {
     }
   }
   function show() {
+    const se = !vid || vid.ent.se;
+    if (vid) vid.end();
     setPhase('show'); flips = 0;
-    if (!multi()) { app.audio.sfx(top >= 2 ? 'gacha_big' : 'gacha_get'); burst([10, 24, 60, 110][top], W / 2, 320, [260, 380, 560, 700][top]); }
+    if (!multi()) { if (se) app.audio.sfx(top >= 2 ? 'gacha_big' : 'gacha_get'); burst([10, 24, 60, 110][top], W / 2, 320, [260, 380, 560, 700][top]); }
   }
   const showDone = () => (multi() ? flips >= list.length && t > SHOW_MIN : t > SHOW_MIN);
   return {
@@ -94,22 +98,33 @@ export function createGachaScene(app) {
       p = params; list = (p.results || []).map((r) => ({ ...r, prize: prizeById(r.id) })).filter((r) => r.prize);
       top = Math.max(0, ...list.map((r) => r.prize.r)); total = list.reduce((a, r) => a + r.coins, 0);
       quiet = 0; clock = 0; bgmOn = !p.clear; step = 0; flips = 0; sparks = [];
-      if (!p.fast) assets.loadLazy(...DOOR);
+      const ent = !p.fast && list.length ? pickGachaVideo(top, multi()) : null;
+      if (vid) vid.stop();
+      vid = ent ? createGachaVideo(app, ent) : null;
+      if (!p.fast && !vid) assets.loadLazy(...DOOR);
       for (const x of list) { const ty = typeOf(x.prize); ty.loadThumb(x.prize); if (!multi()) ty.load(x.prize); } // 小さい絵は、結果の画面の札でも使う
       setPhase('wait');
     },
-    exit() {},
+    exit() { if (vid) { vid.stop(); vid = null; } },
     update(dt) {
       if (!list.length) { p.next(); return; }
       clock += dt; t += dt;
       const input = app.input, press = input.pressed('ok') || input.pressed('attack') || input.pressed('cancel') || app.pointer.clicked;
       const go = press && quiet >= QUIET;
       if (press) { quiet = 0; app.pointer.clicked = false; } else quiet += dt;
-      if (!bgmOn && clock > 0.8) { bgmOn = true; app.audio.bgm(app.audio.hasBgm && app.audio.hasBgm('result') ? 'result' : 'title'); }
+      if (vid) vid.update(dt);
+      // 結果の画面の曲（動画の間は流さない）
+      if (!bgmOn && clock > 0.8 && (!vid || phase === 'show')) { bgmOn = true; app.audio.bgm(app.audio.hasBgm && app.audio.hasBgm('result') ? 'result' : 'title'); }
       for (const s of sparks) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 420 * dt; s.vx *= 0.985; }
       sparks = sparks.filter((s) => s.t < s.life);
       if (phase === 'wait') {
-        if (go || (ready() && (p.fast || assets.img(DOOR[0]))) || t > WAIT_MAX) { if (p.fast || go) show(); else { setPhase('door'); app.audio.duck(DOOR_T[top] + 0.6, 0.35); } }
+        // 動画が読めない・なかなか届かないときは、扉の演出にする
+        if (vid && !go && (vid.state === 'fail' || t > WAIT_MAX)) { vid.stop(); vid = null; assets.loadLazy(...DOOR); t = Math.min(t, WAIT_MAX - 1.5); }
+        if (go || (ready() && (vid ? vid.state === 'ready' : p.fast || assets.img(DOOR[0]))) || t > WAIT_MAX) {
+          if (p.fast || go) show(); else if (vid) { setPhase('video'); vid.start(); } else { setPhase('door'); app.audio.duck(DOOR_T[top] + 0.6, 0.35); }
+        }
+      } else if (phase === 'video') {
+        if (go || vid.state !== 'play') show(); // 景品を出す時刻・終わり・途中で読めなくなった、のどれでも、出た物へ進む
       } else if (phase === 'door') {
         // 合わせ目の光が、レア度の段まで1段ずつ上がる
         const due = Math.min(top, Math.floor(t / (DOOR_T[top] / (top + 1))));
@@ -131,9 +146,10 @@ export function createGachaScene(app) {
       }
     },
     touchHide: () => 'cine', // 演出：スティックもボタンも出さない。画面のどこを押しても進む
-    get phase() { return phase; }, get list() { return list; }, // 動作確認用
+    get phase() { return phase; }, get list() { return list; }, get vid() { return vid; }, // 動作確認用
     draw(g) {
       if (!list.length) { g.fillStyle = '#151217'; g.fillRect(0, 0, W, H); return; }
+      if (vid && phase !== 'show') { vid.draw(g); if (phase === 'wait' && t > 0.6) loading(g); hint(g); return; }
       const behind = phase === 'show' || phase === 'open';
       room(g, behind ? top : 0, clock, behind);
       if (phase !== 'show') drawDoor(g);
@@ -151,6 +167,7 @@ export function createGachaScene(app) {
     },
   };
 
+  const loading = (g) => { g.font = `700 18px ${BODY}`; g.textAlign = 'center'; outlined(g, 'よみこみ中', W / 2, 660, '#fff3c4', 4); };
   function room(g, r, tt, rays) {
     const bg = g.createRadialGradient(W / 2, 330, 40, W / 2, 330, 820);
     bg.addColorStop(0, ['#3a3350', '#1c4263', '#6b4a12', '#5a2a63'][r]); bg.addColorStop(0.55, '#26101c'); bg.addColorStop(1, '#0d070b');
@@ -198,7 +215,7 @@ export function createGachaScene(app) {
       g.globalAlpha = Math.min(1, 0.4 + near); g.fillStyle = '#fffdf0'; g.fillRect(W / 2 - 1.5 - gap, 0, 3 + gap * 2, H);
     }
     g.restore();
-    if (phase === 'wait' && t > 0.6) { g.font = `700 18px ${BODY}`; g.textAlign = 'center'; outlined(g, 'よみこみ中', W / 2, 660, '#fff3c4', 4); }
+    if (phase === 'wait' && t > 0.6) loading(g);
     // 段の印（星）。いまの段まで、合わせ目の上に灯る
     if (phase === 'door') { const s = 20, w = starsW(s, step); g.save(); stars(g, W / 2 - w / 2 + s, 84, s, step, clock); g.restore(); }
   }

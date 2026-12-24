@@ -106,6 +106,26 @@ RARITY.forEach((q, r) => {
   ok(ownedPrizes() === 0 && prizeById('someday-new') === null, '表に無い id を、持っている数に入れている');
 }
 
+// 演出の動画（assets/gacha/videos.json。無い鍵は扉の演出になる）
+{
+  const { pickGachaVideo } = await import('../src/gacha-video.js');
+  let m = null;
+  try { m = JSON.parse(fs.readFileSync(path.join(root, 'assets/gacha/videos.json'), 'utf8')); } catch { bad.push('assets/gacha/videos.json が無いか、読めない（動画が無いときは {} と書く）'); }
+  const KEYS = [...RARITY.map((q, r) => `r${r + 1}`), 'many', 'all'];
+  for (const [k, v] of Object.entries(m || {})) {
+    ok(KEYS.includes(k), `videos.json: 知らない鍵「${k}」（使えるのは ${KEYS.join('・')}）`);
+    const e = pickGachaVideo(0, false, { all: v });
+    if (!e) { bad.push(`videos.json の ${k}: ファイル名が無い`); continue; }
+    ok(here(`assets/gacha/${e.file}`), `videos.json の ${k}: 動画が無い: assets/gacha/${e.file}`);
+    ok(!e.file.startsWith('_'), `videos.json の ${k}: 「_」で始まるファイルは公開されない: ${e.file}`);
+    if (v && typeof v === 'object') for (const [q, type] of [['at', 'number'], ['volume', 'number'], ['se', 'boolean']]) ok(v[q] === undefined || typeof v[q] === type, `videos.json の ${k}: ${q} の値の形が違う`);
+  }
+  const t = { r4: { file: 'd.mp4', at: 2.5, volume: 3, se: false }, many: 'm.mp4', all: 'a.mp4' };
+  const d = pickGachaVideo(3, false, t);
+  ok(d.file === 'd.mp4' && d.at === 2.5 && d.volume === 1 && d.se === false, '動画の選び方が違う（レア度ごと）');
+  ok(pickGachaVideo(3, true, t).file === 'm.mp4' && pickGachaVideo(0, false, t).file === 'a.mp4' && pickGachaVideo(0, false, {}) === null && pickGachaVideo(0, false, { all: 5 }) === null, '動画の選び方が違う（まとめて・ほか・なし）');
+}
+
 console.log(`景品 ${PRIZES.length} 件を見た。`);
 RARITY.forEach((q, r) => { const l = PRIZES.filter((p) => p.r === r); console.log(`  ${'★'.repeat(r + 1)} ${q.name}：${l.length}件、${q.rate}%（1件あたり ${(q.rate / l.length).toFixed(2)}%）、かぶりは金貨 ${q.coins}`); });
 if (bad.length) { console.log(`だめな所 ${bad.length} 件:`); for (const b of bad) console.log(`  ${b}`); process.exit(1); }
