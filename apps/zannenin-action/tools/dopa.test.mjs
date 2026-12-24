@@ -112,16 +112,18 @@ const D = await import('../src/doctor-lines.js');
 const { save } = await import('../src/save.js');
 
 test('博士：出るのは、第三話の前か、第三話を終えた人のつぎの話の前。1度だけ', () => {
-  const gone = [], app = { go: (name) => gone.push(name) };
-  const at = (stage, data) => { save.reset(); Object.assign(save.data, { prologue: { zannenin: true }, ...data }); gone.length = 0; startStory(app, stage, {}); return gone.join(); };
-  assert.equal(at('s1', {}), 'play'); assert.equal(at('s2', { cleared: { s1: true } }), 'play');
-  assert.equal(at('s3', { cleared: { s1: true, s2: true } }), 'doctor');
-  for (const s of ['s1', 's2', 's3', 's4', 's18']) assert.equal(at(s, { cleared: { s3: true } }), 'doctor', s);
-  for (const s of ['s1', 's3', 's4']) assert.equal(at(s, { cleared: { s3: true }, doctor: true }), 'play', `見たあとの ${s}`);
-  // はじまりの話が出るときは、そちらが先。博士は、つぎの話へ回す（続けて出さない）
-  assert.equal(at('s1', { cleared: { s3: true }, prologue: {} }), 'prologue');
-  assert.equal(save.data.doctor, false);
+  // 場面は、出たらすぐ終わる（onExit を呼ぶ）ことにして、出た順を見る
+  const gone = [], app = { go: (name, p) => { gone.push(name); if (name !== 'play') p.onExit(); } };
+  const at = (stage, data, from = 'story') => { save.reset(); Object.assign(save.data, data); gone.length = 0; startStory(app, stage, { from }); return gone.join('>'); };
+  assert.equal(at('s1', {}), 'prologue>play'); assert.equal(at('s2', { cleared: { s1: true } }), 'play');
+  assert.equal(at('s3', { cleared: { s1: true, s2: true } }), 'doctor>play');
+  for (const s of ['s2', 's3', 's5', 's18']) assert.equal(at(s, { cleared: { s3: true } }), 'doctor>play', s);
+  for (const s of ['s2', 's3', 's5']) assert.equal(at(s, { cleared: { s3: true }, doctor: true }), 'play', `見たあとの ${s}`);
+  // 小話のある話では、小話が先。続けて博士
+  for (const s of ['s1', 's4']) assert.equal(at(s, { cleared: { s3: true } }), 'prologue>doctor>play', s);
   assert.equal(doctorDue(save.data, 's2'), true);
+  // ものがたりでない遊びでは出ない
+  assert.equal(at('s3', { cleared: { s3: true } }, 'editor'), 'play');
   save.reset();
 });
 

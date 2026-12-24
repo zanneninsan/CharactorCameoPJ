@@ -3,7 +3,7 @@
 //   次のステージ開始時に１度だけ進めてくる。その場でオフにしても、設定画面からドパが選べる旨伝える。」）。
 // 文は src/doctor-lines.js（すべてゲームの中だけの仮）。出る条件・印・消し方は README「ドパモード」の「ザンネーン博士」。
 // 決まり：
-//   - 呼び出し口は startStory（src/prologue.js）だけ。やり直し・腕試し・自作・チュートリアルでは出ない。
+//   - 呼び出し口は src/prologue.js の OPENERS の1行だけ（小話のある話では、小話のあと）。腕試し・自作・チュートリアルでは出ない。
 //   - 見た印（save.data.doctor）は、えらんだとき、または場面を出るときに付ける。付いたら、二度と出ない。
 //   - 飛ばしたときも、最後の1行（設定から選べる、と伝える）は出す。
 //   - 一押しを受けるのは、QUIET 秒なにも押していない所からだけ（はじまりの話と同じ約束）。
@@ -235,8 +235,8 @@ export function createDoctorScene(app) {
       app.audio.bgm('shop');
     },
     exit() { dropDopa(); w = null; menu = null; },
-    // えらぶ間だけ、スティックを出す（上下で えらべるように）。動作のボタンは使わない
-    touchHide: () => (mode === 'ask' ? '' : 'cine'),
+    // えらぶ間だけ、スティックを出す（上下で えらべるように）。「決定」「戻る」は、いつも残す（'cine' にすると消える）
+    touchHide: () => (mode === 'ask' ? '' : 'pad'),
     // 検査・確認用
     get state() { return { mode, i, t, quiet, dopa: dopa && dopa.state }; },
     update(dt) {
