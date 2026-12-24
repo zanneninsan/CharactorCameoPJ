@@ -108,6 +108,8 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
    hide-veil：見た目だけ消す（指は受けつづける。押しっぱなしのスティックを切らない） */
 #touch.hide-pad .pad, #touch.hide-cine .pad, #touch.hide-all .pad { display: none; }
 #touch.hide-cine .btns, #touch.hide-all .btns, #touch.hide-all .b-pause { display: none; }
+/* メニューの扱いの画面で、演出を見せている間（ガチャ。src/gacha-scene.js）は、「決定」「戻る」も消す（画面のどこを押しても進む） */
+#touch.hide-cine .mbtns { display: none; }
 #touch.hide-veil { opacity: 0; }
 #touch .b-ok { right: 0; bottom: 0; width: 100px; height: 100px; font-size: 24px; }
 #touch .b-cancel { right: 112px; bottom: 8px; width: 84px; height: 84px; font-size: 20px; }

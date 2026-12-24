@@ -177,7 +177,7 @@ window.runDemo = async (uploadUrl) => {
     await until(() => app.sceneName !== 'play', 60 * 55);
     perStep = null; releaseAll();
     mark(`end scene=${app.sceneName} sawBoss=${sawBoss}`);
-    await wait(app.sceneName === 'result' ? 420 : 60);
+    await wait(['result', 'gacha'].includes(app.sceneName) ? 420 : 60);
   } catch (e) { D.err = String((e && e.stack) || e); }
   perStep = null; releaseAll();
   D.sec = (stepCount - t0) / 60;
