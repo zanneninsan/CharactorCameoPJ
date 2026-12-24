@@ -69,6 +69,10 @@ export function skillIn(d, g, id) {
 }
 export function setGrowChars(ids) { GROW_IDS = [...ids]; settle(save.data); }
 
+// ガチャ（src/gacha.js）。tickets：チケットの枚数、got：景品のid → 出た回数、mode：クリアしたときの出し方、fast：チケットで引くとき演出を飛ばすか。
+const GACHA_MODES = ['show', 'stock', 'quick'];
+const gachaBlank = () => ({ tickets: 0, got: {}, mode: 'show', fast: false });
+
 function fresh() {
   // lv・exp・skills は、いま選んでいるキャラの成長を指す窓（頭の説明）。grow より先に置く（書き出すとき、窓を読んでから grow を書くため）。
   const d = {};
@@ -78,7 +82,7 @@ function fresh() {
     skills: { enumerable: true, get() { return growOf(d).skills; }, set(v) { growOf(d).skills = v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } },
   });
   VIEWS.add(d);
-  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, prologue: {}, doctor: false });
+  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, doctor: false });
 }
 
 // 読み込んだ記録を、1つずつ確かめて取り込む（欄が欠けている・型が違う記録でも起動できるように）。知らない欄は捨てる。
@@ -131,6 +135,12 @@ function clean(src) {
     // 選んでいる色ちがい（キャラのID → 色のID）。知らない色・まだ解放していない色は、characters.js が元の色として扱う。
     const cl = obj(src.colors);
     for (const k of Object.keys(cl).slice(0, 16)) if (typeof cl[k] === 'string' && cl[k]) d.colors[k.slice(0, 32)] = cl[k].slice(0, 16);
+    // ガチャ。欄の無い古い記録は、0枚・何も持っていない・その場で引く。知らない景品のidも残す（新しい版で足した景品を、失わせない）。
+    const ga = obj(src.gacha), gg = obj(ga.got);
+    d.gacha.tickets = Math.min(9999999, num(ga.tickets, 0, 0));
+    for (const k of Object.keys(gg).slice(0, 1024)) { const v = Math.min(9999999, num(gg[k], 0, 0)); if (v && k !== '__proto__') d.gacha.got[k.slice(0, 32)] = v; }
+    if (GACHA_MODES.includes(ga.mode)) d.gacha.mode = ga.mode;
+    d.gacha.fast = ga.fast === true;
     // 物語の導入を見たキャラ（キャラのID → true。src/prologue.js）。この欄の無い古い記録は「見ていない」
     const pr = obj(src.prologue);
     for (const k of Object.keys(pr).slice(0, 16)) if (pr[k] === true && k !== '__proto__') d.prologue[k.slice(0, 32)] = true;
@@ -195,8 +205,8 @@ export const save = {
       return true;
     } catch { return false; }
   },
-  // 記録を消す。使うキャラと難しさ（遊び方の設定）は残す。全キャラの成長も、キャラ別の実績も消える（色ちがいは元の色へ戻る）。
-  reset() { const ch = this.data.char, df = this.data.diff; this.data = fresh(); this.data.char = ch; this.data.diff = df; this.store(); },
+  // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）は残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
+  reset() { const { char, diff, gacha: { mode, fast } } = this.data; this.data = fresh(); Object.assign(this.data, { char, diff }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },
   diff() { return DIFFS.find((x) => x.id === this.data.diff) || DIFFS[1]; },
   // いま選んでいるキャラが覚えている技の数（全キャラ共通の技は、だれか1人が覚えていれば 1）。
   skill(id) { return skillIn(this.data, this.data, id); },

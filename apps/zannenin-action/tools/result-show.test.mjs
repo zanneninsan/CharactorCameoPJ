@@ -27,6 +27,15 @@ test('称号が無ければ箱の音は無い。実績だけ・色だけでも�
   assert.ok(Number.isFinite(resultPlan(5, rec({ feats: [{}] })).gains));
   assert.ok(Number.isFinite(resultPlan(5, rec({ colors: [{}] })).gains));
 });
+test('クリアのガチャの札は、いちばんあとに1つ鳴る。無ければ出ない', () => {
+  const p = resultPlan(6, rec({ medals: [{}] }), true), last = p.cues[p.cues.length - 1];
+  assert.ok(p.gacha > p.gains && p.gacha === p.done && last.at === p.gacha && p.done <= 2.9, String(p.done));
+  assert.deepEqual(names(last), ['gacha_flip']);
+  const q = resultPlan(5, rec(), true);
+  assert.ok(q.gacha > q.marks && q.gacha === q.done);
+  assert.equal(resultPlan(6, rec()).gacha, Infinity);
+  assert.equal(names(p.rush(0.2))[0], 'rank'); // 一度に出すときは、ランクの音が先
+});
 test('上のランクほど大きい。S と A は鈴が重なる。知らないランクでも落ちない', () => {
   const cue = (rank) => { const p = resultPlan(5, rec({ rank })); return p.cues.find((c) => c.at === p.rank); };
   const vol = ['S', 'A', 'B', 'C'].map((r) => cue(r).play[0][1].vol);
@@ -44,7 +53,7 @@ test('残りを一度に出すときは、いちばん大事な音を1回だけ'
 });
 test('鳴らす音が、合成の音か音声ファイルにある', () => {
   const files = JSON.parse(readFileSync(new URL('../assets/audio/manifest.json', import.meta.url), 'utf8')).sfx;
-  for (const rank of ['S', 'A', 'B', 'C']) for (const c of resultPlan(6, rec({ rank, newBest: true, medals: [{}] })).cues) {
+  for (const rank of ['S', 'A', 'B', 'C']) for (const c of resultPlan(6, rec({ rank, newBest: true, medals: [{}] }), true).cues) {
     for (const n of names(c)) assert.ok(files[n] || audio.sfxNames.includes(n), n);
   }
 });
