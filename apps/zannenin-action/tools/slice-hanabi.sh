@@ -15,3 +15,5 @@ s p-special-a p-special 4 2
 # 追加の動きの絵（待機 8コマ、カードを投げる 上段＝弾1・下段＝弾2）
 s p-idle-a p-idle 4 2 --anchor-face
 s p-card-a p-card 4 2
+# 動きのつなぎ（走りだし・ブレーキ・立ち直り・振り向き・踏み切り・頂点・二段跳び・立ち上がり）
+s p-trans-a p-trans 4 2
