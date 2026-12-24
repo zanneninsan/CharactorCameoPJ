@@ -6,6 +6,7 @@ import { foeHp } from './balance.js';
 import { debug } from './debug.js';
 import { setupRival } from './rival.js';
 import { setupHanabiRival } from './rival-hanabi.js';
+import { setupUpaBoss } from './boss-upa.js';
 
 const GRAV = 2400;
 
@@ -48,6 +49,8 @@ const DEFS = {
   boss5: { char: 'erise', sheet: 'erise/p-move', ref: 0, th: 240, w: 46, h: 168, hp: 4000, foeMin: 0.9, contact: 0, exp: 1200, coins: [70, 70], color: '#6ff0ea', boss: true, rival: true, title: 'エリセ・ヴーガ', dizzyAt: 0.2, arena: [16, 5] },
   // 2人目のライバル（夜桜はなび。2026-12-24 追加）。中身は rival-hanabi.js（rival に、動かし方の名前を書く）。間合いを取るので、広間が少し広い。
   boss6: { char: 'hanabi', sheet: 'hanabi/p-move', ref: 0, th: 226, w: 44, h: 158, hp: 3400, foeMin: 0.9, contact: 0, exp: 1200, coins: [70, 70], color: '#ffb7d5', boss: true, rival: 'hanabi', title: '夜桜はなび', dizzyAt: 0.2, arena: [18, 5] },
+  // 第一章のラスボス（うーぱ。2026-12-25 追加）。中身は boss-upa.js。名前・役・数字は仮。lastBoss：出てくるときの帯と、倒したときの字を、ライバルと分ける。
+  boss7: { char: 'upa', sheet: 'upa/p-move', ref: 0, th: 214, w: 44, h: 150, hp: 3500, foeMin: 0.9, contact: 0, exp: 1500, coins: [90, 90], color: '#ff9fc6', boss: true, rival: 'upa', lastBoss: true, title: 'うーぱ', dizzyAt: 0.2, arena: [20, 5] },
 };
 
 function scaleOf(def) {
@@ -149,6 +152,8 @@ export function createEnemy(world, type, x, y) {
     if (world.live && e.variant === 'boss5' && world.live.phase < 3) {
       e.hp = Math.max(e.hp, Math.floor(e.maxHp * (world.live.phase < 2 ? 0.5 : 0.25)));
     }
+    // うーぱは、段階の境・再生・大技を飛びこえない（下限は boss-upa.js が毎コマ決める）
+    if (e.hpFloor && e.hp < e.hpFloor) e.hp = e.hpFloor;
     e.flash = 0.12; e.guard = false; e.guardFront = false; e.squash = 0.8;
     fx.hit(cx + (Math.random() - 0.5) * 20, cy + (Math.random() - 0.5) * 20, !!spec.heavy);
     if (!world.dopa?.number(cx, cy, dmg, spec)) fx.text(cx + (Math.random() - 0.5) * 30, cy - 30, dmg, { color: spec.heavy ? '#ffd84a' : '#fff', size: spec.heavy ? 34 : 24 });
@@ -895,6 +900,7 @@ export function createEnemy(world, type, x, y) {
     boss5(dt) { e.ai(dt); },
     // ライバル（rival-hanabi.js）
     boss6(dt) { e.ai(dt); },
+    boss7(dt) { e.ai(dt); },
   };
 
   e.update = (dt) => {
@@ -1012,6 +1018,7 @@ export function createEnemy(world, type, x, y) {
     }
   };
   if (def.rival === 'hanabi') setupHanabiRival(e, world);
+  else if (def.rival === 'upa') setupUpaBoss(e, world);
   else if (def.rival) setupRival(e, world);
   return e;
 }

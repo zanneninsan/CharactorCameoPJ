@@ -42,6 +42,8 @@ export const THEMES = {
   aquarium: { name: '夜の水族館', bg: 'bg-aquarium', bgm: 'aquarium', sky: ['#050a1e', '#0a2a4a', '#0e4a6a'] },
   // 2026-12-22 追加（スペシャルステージの舞台。名前は仮）
   livehouse: { name: 'ライブハウス', bg: 'bg-livehouse', bgm: 'livehouse', sky: ['#3a1650', '#1a1040', '#0a0616'] },
+  // 2026-12-25 追加（第一章のラスボスの舞台。名前は仮。曲は、あるものを使う）
+  waterway: { name: 'ぬるぬるの地下水路', bg: 'bg-waterway', bgm: 'aquarium', sky: ['#120a24', '#2a1a4a', '#3c3a72'] },
 };
 
 // 配置物。x, y はタイル座標（左下のタイル）。w, h はタイル数（エディタでの大きさの目安）。
@@ -83,6 +85,8 @@ export const ENT_DEFS = {
   // スペシャルステージのライバル（ゲスト）。hidden：エディタの一覧と図鑑には出さない（絵を、その場面に入るときにだけ読み込むため）。
   boss5: { name: 'ゲスト：エリセ・ヴーガ', group: 'enemy', w: 1, h: 3, unique: true, hidden: true, color: '#6ff0ea', sheet: 'erise/p-move', frame: 0 },
   boss6: { name: 'ゲスト：夜桜はなび', group: 'enemy', w: 1, h: 3, unique: true, hidden: true, color: '#ffb7d5', sheet: 'hanabi/p-move', frame: 0 },
+  // 第一章のラスボス（第十九話）。hidden のわけは、ゲストと同じ
+  boss7: { name: 'うーぱ', group: 'enemy', w: 1, h: 3, unique: true, hidden: true, color: '#ff9fc6', sheet: 'upa/p-move', frame: 0 },
   // 第一話のおけいこ用のしかけ（hidden：エディタの一覧には出さない。play.js の「出張布教所」「墨の関所」）
   stall: { name: '出張布教所（二段跳びを授かる）', group: 'gimmick', w: 1, h: 2, hidden: true, color: '#d4a72c' },
   inkpost: { name: '墨の関所（墨を3つ消すと門が開く）', group: 'gimmick', w: 2, h: 1, hidden: true, color: '#b0486a', sheet: 'e-turret', frame: 2 },

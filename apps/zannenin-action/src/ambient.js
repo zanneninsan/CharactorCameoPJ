@@ -135,6 +135,13 @@ const DRAW = {
     if (!front) bubbles(g, t, cx, cy, { n: 26, col: '#bfeaff', par: 0.3, rise: 34, r0: 2, r1: 4.5, width: 1.3, alpha: 0.42 });
     else bubbles(g, t, cx, cy, { n: 6, col: '#d9f4ff', par: 0.95, rise: 62, r0: 7, r1: 6, width: 1.6, alpha: 0.2 });
   },
+  // ぬるぬるの地下水路：水から のぼる桃色の泡と、うっすら光る粒
+  waterway(g, t, cx, cy, front) {
+    if (!front) {
+      motes(g, t, cx, cy, { n: 16, col: '#ffc4e0', par: 0.3, rise: 10, drift: 8, size: 1.8, alpha: 0.6 });
+      bubbles(g, t, cx, cy, { n: 14, col: '#ffc9e2', par: 0.35, rise: 26, r0: 2, r1: 5, width: 1.3, alpha: 0.45 });
+    } else bubbles(g, t, cx, cy, { n: 5, col: '#e3d4ff', par: 0.95, rise: 48, r0: 6, r1: 7, width: 1.6, alpha: 0.2 });
+  },
 };
 
 // t：遊びの中の時刻（秒）。camX, camY：カメラの位置（画面の画素）。front：手前の層か。

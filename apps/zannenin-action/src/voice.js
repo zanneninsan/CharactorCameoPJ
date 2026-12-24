@@ -35,6 +35,15 @@ const KIND = {
   ramen: { pri: 2, gap: 3 }, icetea: { pri: 2, gap: 3 }, tarako: { pri: 2, gap: 3 },
   levelup: { pri: 3, delay: 0.25 },
   select: { pri: 3 }, buy: { pri: 3, gap: 1 },
+  // ボスとして出るキャラの声（2026-12-25 追加。boss-upa.js）。声は自機と合わせて1つずつ。
+  // foe_win は、自機が「やられたとき」の声を言わない、最後の1機でやられたときに鳴る（ほかでは、やられ声と再開の声で空きが無い）。
+  // 被弾と連撃は、何か鳴っていれば鳴らさない。技の合図になる声は、自機の打撃の掛け声だけを止める。段階・再生・大技・決着は、ほとんどの声に割りこむ。
+  foe_intro: { pri: 4, polite: true }, // 自機の「ボスが出たとき」の声が済んで、空いた所で言う（boss-upa.js が、言えるまで待つ）
+  foe_atk: { pri: 1, polite: true, gap: 6, vol: 0.85 }, foe_heavy: { pri: 2, polite: true, gap: 3 }, foe_hurt: { pri: 1, polite: true, gap: 7 },
+  foe_sweep: { pri: 2, gap: 4 }, foe_bubble: { pri: 2, gap: 6 }, foe_water: { pri: 2, gap: 6 },
+  foe_dive: { pri: 2, gap: 6 }, foe_kids: { pri: 2 }, foe_slick: { pri: 2 }, foe_tide: { pri: 3 },
+  foe_call: { pri: 4 }, foe_regen: { pri: 4 }, foe_shift2: { pri: 5 }, foe_shift3: { pri: 5 }, foe_ult: { pri: 5 },
+  foe_stop: { pri: 5 }, foe_dizzy: { pri: 3, polite: true }, foe_win: { pri: 5, delay: 0.7 }, foe_down: { pri: 5, delay: 0.2 },
 };
 const lastPick = new Map(); // 場面 -> 前に選んだ声（同じ声が続かないように）
 

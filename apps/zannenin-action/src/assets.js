@@ -11,6 +11,7 @@ const SHEETS = [
   'tiles-harbor', 'e-star', 'e-urchin', 'boss-crab',
   'tiles-aquarium', 'e-seahorse', 'e-clione', 'boss-angler',
   'tiles-livehouse',
+  'tiles-waterway',
   'parts', // からくり（色玉・色ブロック・鍵など。parts-draw.js）
 ];
 const IMAGES = {
@@ -20,6 +21,7 @@ const IMAGES = {
   'bg-harbor': 'assets/bg/bg-harbor.jpg',
   'bg-aquarium': 'assets/bg/bg-aquarium.jpg',
   'bg-livehouse': 'assets/bg/bg-livehouse.jpg',
+  'bg-waterway': 'assets/bg/bg-waterway.jpg',
   'cutin-special': 'assets/ui/cutin-special.jpg',
   'cutin-ultimate': 'assets/ui/cutin-ultimate.jpg',
   'cutin-pillar': 'assets/ui/cutin-pillar.jpg',
@@ -150,6 +152,8 @@ export const assets = {
   charSheets: {},
   // あれば使う動きの絵（characters.js の optSheets。「動きのつなぎ」の p-trans など）。読めなくても、そのキャラ・色ちがいは選べる（その絵を使う動きが、元の絵で出るだけ）
   charOpt: {},
+  // まだ無い一枚絵の名前（characters-hidden.js の lacks）。読みにいかない（無いファイルを読むと、コンソールにエラーが出るため）
+  charLacks: {},
   // opt.sheets：追加の動きの絵の名前（省くと、そのキャラのもの）。opt.spritesOnly：動きの絵だけ読む（色ちがい用）。
   loadChar(key, opt = {}) {
     if (!key) return Promise.resolve(true);
@@ -168,7 +172,7 @@ export const assets = {
         if (img) this.sheets[key + n] = { img, ...meta };
       })());
     }
-    for (const n of (opt.spritesOnly ? [] : [...CHAR_IMAGES, ...(this.charExtra[key] || [])])) {
+    for (const n of (opt.spritesOnly ? [] : [...CHAR_IMAGES, ...(this.charExtra[key] || [])].filter((x) => !(this.charLacks[key] || []).includes(x)))) {
       jobs.push((async () => {
         const img = await loadImage(`assets/ui/${key}${n}.jpg${v}`);
         if (img) this.images[key + n] = img;

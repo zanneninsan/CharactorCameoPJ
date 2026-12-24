@@ -22,6 +22,8 @@ for (const m of src.matchAll(/^\s+(\w+): \{[^\n]*?hp: \d+, contact: \d+, exp: (\
 let maxHit = 0;
 for (const m of src.matchAll(/hitPlayer\([^\n]*?\}, (\d+), /g)) maxHit = Math.max(maxHit, Number(m[1]));
 for (const m of src.matchAll(/dmg: (\d+)/g)) maxHit = Math.max(maxHit, Number(m[1]));
+// 第一章のラスボス（うーぱ）の傷は、boss-upa.js の表にある
+for (const m of fs.readFileSync(path.join(root, 'src/boss-upa.js'), 'utf8').match(/UPA_DMG = \{([^}]*)\}/)[1].matchAll(/: (\d+)/g)) maxHit = Math.max(maxHit, Number(m[1]));
 
 const hpAt = (lv, hpUp = 0) => 100 + (lv - 1) * 12 + hpUp * 20; // save.js の maxHp と同じ式
 const expNext = (lv) => 50 + lv * 40;

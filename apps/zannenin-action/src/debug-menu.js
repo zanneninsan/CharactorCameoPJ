@@ -10,7 +10,7 @@ import { debug, DEBUG_ITEMS, warpTo, bossSpot, goalSpot, spotBefore } from './de
 import { save, SKILLS, LV_MAX } from './save.js';
 import { assets } from './assets.js';
 import { TILE, normalizeLevel } from './level.js';
-import { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
+import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
 import { charById, colorOf } from './characters.js';
 import { MEDALS, DEX, dexCount, sealCount, SEAL_TOTAL, medalCount } from './records.js';
 import { FEATS, featCount } from './feats.js';
@@ -25,7 +25,9 @@ import { PRIZES, RARITY } from './gacha-prizes.js';
 export const DEBUG_MENU = { w: 640, lineH: 44, nav: 'side' };
 
 // ---- 行き先（tools/test-helper.js の startS・startSpecial も、これを使う） ----
-export const storyParams = (id, onExit) => ({ level: stageLevel(id), from: 'story', stageId: id, onExit });
+export const storyParams = (id, onExit) => ({ level: stageLevel(id), from: 'story', stageId: id, par: stagePar(id), onExit });
+// 話のボスの絵が、ほかの話と別に読む物なら、ここに書く（入る前に読んでおく。値：絵の接頭辞）
+const STORY_GUEST = { s19: 'upa/' };
 // スペシャルステージの相手の絵は、入る前に読んでおく（guest：絵の接頭辞）
 export const SPECIAL = {
   1: { name: '対バン！エリセ・ヴーガ', guest: 'erise/', params: (onExit) => ({ level: specialLevel(), from: 'challenge', stageId: 'special1', par: SPECIAL_PAR, onExit }) },
@@ -170,10 +172,12 @@ export function openDebug(host) {
     rows.push(
       { label: `操作のおけいこ：${tutorialFlag.done ? 'まだに戻す' : '済みにする'}`, sub: tutorialFlag.done ? 'いま 済み' : 'いま まだ', onPick: () => { if (tutorialFlag.done) tutorialFlag.clear(); else tutorialFlag.mark('skip'); records(n); } },
       { label: `ザンネーン博士：${save.data.doctor ? 'まだに戻す' : '会ったことにする'}`, sub: save.data.doctor ? 'いま 会った' : 'いま まだ', onPick: () => { const v = !save.data.doctor; write(() => { save.data.doctor = v; }, records, n + 1); } },
+      // 話えらびの「エンディング」の行は、この印か、最後の話のクリアで出る
+      { label: `エンディング：${save.data.ending ? 'まだに戻す' : '見たことにする'}`, sub: save.data.ending ? 'いま 見た' : 'いま まだ', onPick: () => { const v = !save.data.ending; write(() => { save.data.ending = v; }, records, n + 2); } },
     );
     // 更新のお知らせ：公開用に組んだ物でだけ動く。押すと、本当の版を確かめに行く（同じ版なら、お知らせは消える）
     const Z = typeof window !== 'undefined' ? window.__za : null;
-    if (!w && Z && Z.build) rows.push({ label: '更新のお知らせを 出してみる', sub: '題名の画面', onPick: () => { Z.latest = { build: '0000000', v: '9.9.9' }; app.update.sync(); records(n + 2); } });
+    if (!w && Z && Z.build) rows.push({ label: '更新のお知らせを 出してみる', sub: '題名の画面', onPick: () => { Z.latest = { build: '0000000', v: '9.9.9' }; app.update.sync(); records(n + 3); } });
     show(rows, up('記録と解放'), cur);
   }
 
@@ -185,18 +189,19 @@ export function openDebug(host) {
       if (from !== 'start') { const lv = normalizeLevel(level); startAt = (from === 'boss' && bossSpot(lv)) || (from === 'goal' && goalSpot(lv)) || null; }
       startStory(app, params.stageId, { ...params, debug: true, skipOpening: !opening, ...(startAt ? { startAt } : {}) });
     };
-    const special = (k) => () => {
-      const s = SPECIAL[k], start = () => play(s.params(home));
-      if (assets.charReady(s.guest)) { start(); return; }
-      loading('相手の絵を読み込んでいる…', assets.loadChar(s.guest), (ok) => { if (ok) start(); else { app.audio.sfx('ui_cancel'); goto(); } }, () => goto());
+    // 相手の絵を読んでから始める（guest：絵の接頭辞。無ければ、すぐ始める）
+    const meet = (guest, start) => {
+      if (!guest || assets.charReady(guest)) { start(); return; }
+      loading('相手の絵を読み込んでいる…', assets.loadChar(guest), (ok) => { if (ok) start(); else { app.audio.sfx('ui_cancel'); goto(); } }, () => goto());
     };
+    const special = (k) => () => meet(SPECIAL[k].guest, () => play(SPECIAL[k].params(home)));
     const d = new Date();
     show([
       back(root, '行き先'),
       { label: `難しさ：${save.diff().name}`, onPick: (r) => { debug.write(nextDiff, true); r.label = `難しさ：${save.diff().name}`; } },
       { label: `始める所：${FROM[from]}`, sub: '無い話は、はじめから', onPick: (r) => { const k = Object.keys(FROM); from = k[(k.indexOf(from) + 1) % k.length]; r.label = `始める所：${FROM[from]}`; } },
       { label: `話の前の小話・博士：${opening ? '流す' : '飛ばす'}`, onPick: (r) => { opening = !opening; r.label = `話の前の小話・博士：${opening ? '流す' : '飛ばす'}`; } },
-      ...STAGES.map((s) => { const lv = stageLevel(s.id); return { label: lv.name, sub: lv.ents.some((e) => e.t.startsWith('boss')) ? 'ボス' : '', onPick: () => play(storyParams(s.id, home), lv) }; }),
+      ...STAGES.map((s) => { const lv = stageLevel(s.id); return { label: lv.name, sub: lv.ents.some((e) => e.t.startsWith('boss')) ? 'ボス' : '', onPick: () => meet(STORY_GUEST[s.id], () => play(storyParams(s.id, home), lv)) }; }),
       { label: 'ボス連戦', onPick: () => play({ level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: home }) },
       { label: '生き残り戦', onPick: () => play({ level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: home }) },
       { label: '日替わりの道', onPick: () => play({ level: dailyLevel(d), from: 'challenge', stageId: 'daily', seed: dailySeed(d), onExit: home }) },
@@ -230,8 +235,8 @@ export function openDebug(host) {
     const jump = (s) => (s ? act(() => { warpTo(w, s.x, s.y + 1); w.lastSafe = { x: p.x, y: p.y }; }) : null);
     const boss = w.bosses.find((b) => !b.dead), cp = w.props.filter((q) => q.t === 'checkpoint' && q.x > p.x + TILE).sort((a, b) => a.x - b.x)[0];
     const live = !p.dead && !w.cleared && !w.over;
-    // 対バンは、曲の変わり目（体力の半分・4分の1）を飛びこえない
-    const low = (k) => act(() => { for (const b of w.bosses) if (!b.dead) b.hp = Math.min(b.hp, Math.max(1, Math.round(b.maxHp * (w.live && w.live.phase < 3 ? Math.max(k, w.live.phase < 2 ? 0.5 : 0.25) : k)))); });
+    // 対バンは曲の変わり目（体力の半分・4分の1）を、うーぱは段階の境・再生・大技（hpFloor）を飛びこえない
+    const low = (k) => act(() => { for (const b of w.bosses) if (!b.dead) b.hp = Math.min(b.hp, Math.max(1, b.hpFloor || 0, Math.round(b.maxHp * (w.live && w.live.phase < 3 ? Math.max(k, w.live.phase < 2 ? 0.5 : 0.25) : k)))); });
     const row = (label, onPick, sub) => ({ label, sub, disabled: !live || !onPick, onPick });
     const bossJump = boss && jump(spotBefore(w.level, { x: Math.floor(boss.x / TILE), y: Math.round(boss.y / TILE) - 1 }, 12, 3));
     show([

@@ -20,6 +20,7 @@
 import { save, setGrowChars } from './save.js';
 // 残念院さん以外の自機（src/characters-guest.js）。公開の了承が取れているキャラだけをリポジトリへ入れる。
 import GUESTS from './characters-guest.js';
+import HIDDEN from './characters-hidden.js';
 import { featCount } from './feats.js';
 
 // 基準の背丈（残念院さんの立ち姿の高さ）。技表の当たり判定・演出の位置は、この背丈で作ってある。
@@ -258,13 +259,17 @@ export const CHARACTERS = [
 
 // skey：動きの絵（スプライト）の接頭辞。ふつうは key と同じで、色ちがいのときだけ替わる。
 // 顔・カットイン・クリア絵（assets/ui/）は、色ちがいでも key（元のキャラ）のものを使う。
-for (const c of CHARACTERS) c.skey = c.key;
+for (const c of [...CHARACTERS, ...HIDDEN]) c.skey = c.key;
 
 // 成長（レベル・経験値・授かった技と強化）は、キャラごとに持つ。記録（save.js）へ、キャラの一覧を知らせる。
 // 色ちがいは元のキャラと同じ成長を使う（成長の入れ物の名前は、キャラのID）。
 setGrowChars(CHARACTERS.map((c) => c.id));
 
 export function charById(id) { return CHARACTERS.find((c) => c.id === id) || CHARACTERS[0]; }
+// かくしキャラ（characters-hidden.js）：ボスとして姿は出るが、まだ選べない。選ぶ画面・実績・成長・エンディングの出演には出ない。
+// 記録に名前が入っていても選ばれないように、charById では見つけない（ボスの組み立てだけが hiddenChar を使う）。
+export const HIDDEN_CHARS = HIDDEN;
+export function hiddenChar(id) { return HIDDEN_CHARS.find((c) => c.id === id) || CHARACTERS.find((c) => c.id === id); }
 
 // 色ちがい（2026-12-23 追加）。キャラの colors：[{ id, label（'2P' など）, name（色の名前）, key（絵の接頭辞）, need（解放に要る実績の数） }]。
 // 色のほかは、元のキャラとまったく同じ。選んでいる色は save.data.colors[キャラのID]。
