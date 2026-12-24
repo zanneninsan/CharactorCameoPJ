@@ -319,6 +319,7 @@ export function createMenu(app, items, opt = {}) {
       g.restore();
     },
   };
+  if (typeof window !== 'undefined') window.__menu = m; // 動作確認用：いちばん新しく作ったメニュー（tools/debug-play.mjs）
   return m;
 }
 

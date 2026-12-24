@@ -97,7 +97,7 @@ export const debug = {
     if (w.dbg.kill) {
       // ゲームオーバーにする：残機を0にして、よけられない一撃。技の最中で受けないコマは、次のコマでもう一度
       if (!p.dead) { if (!w.survival) w.lives = 0; p.inv = 0; forced = true; try { p.damage(p.maxHp * 99, null); } finally { forced = false; } }
-    } else if (val('lives') && Number.isFinite(w.lives)) w.lives = Math.max(w.lives, w.diff.lives);
+    } else if (val('lives') && Number.isFinite(w.lives) && w.lives < w.diff.lives) { w.lives = w.diff.lives; w.lifeFlash = 0; }
   },
   // この回を、記録しない回にする。ここまでの分（印・経験値・金貨）は残し、ここから先を残さない
   taint(w) {
@@ -171,11 +171,11 @@ export const debug = {
     const kept = w ? !w.dbg : !(last && (app.sceneName === 'result' || app.sceneName === 'gameover'));
     if (!on && kept) return;
     const parts = this.marks();
-    if (!kept) parts.push('この回は記録しない');
+    if (!kept) parts.push(w ? 'この回は記録しない' : 'この回は記録していない');
     if (w && val('perf')) parts.push(`動き${perf.step.toFixed(1)}ms 描画${perf.draw.toFixed(1)}ms 敵${w.enemies.length} 弾${w.shots.length + w.eshots.length} 粒${w.fx.list.length}`);
     g.save();
     // 左下のすみ。横持ちのスマホで移動スティックが重なるときは、下のまん中（スティックと右下のボタンの間）
-    const mid = !!app.padZone, max = mid ? 560 : 900, y = H - 13;
+    const mid = !!app.padZone, max = mid ? 560 : 900, y = H - (app.sceneName === 'result' ? 58 : 13); // 結果の画面は、下の端に内訳の帯がある
     g.textBaseline = 'middle'; g.textAlign = 'left';
     g.font = `900 13px ${BODY}`; const wd = g.measureText('DEBUG').width + 12;
     g.font = `700 13px ${BODY}`; const text = parts.join('　'), tw = Math.min(max, g.measureText(text).width);

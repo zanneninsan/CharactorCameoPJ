@@ -19,7 +19,7 @@ import { nextDiff } from './quickmenu.js';
 import { tutorialFlag } from './tutorial-flag.js';
 
 // メニューの置き方（幅が要るので、ふつうの設定より広い）。y と maxRows は呼ぶ側で決める
-export const DEBUG_MENU = { w: 640, lineH: 44 };
+export const DEBUG_MENU = { w: 640, lineH: 44, nav: 'side' };
 
 // ---- 行き先（tools/test-helper.js の startS・startSpecial も、これを使う） ----
 export const storyParams = (id, onExit) => ({ level: stageLevel(id), from: 'story', stageId: id, onExit });
@@ -74,12 +74,17 @@ export function openDebug(host) {
     host.refresh?.();
     page(cur);
   };
-  // はい／いいえ（「やめる」が先頭）
-  const ask = (text, yes, fn, page, cur) => show([
-    { label: text, disabled: true },
+  // はい／いいえ（「やめる」が先頭）。何が起きるかは、えらぶ行に書く
+  const ask = (yes, note, fn, page, cur) => show([
     { label: 'やめる', onPick: () => page(cur) },
-    { label: yes, onPick: fn },
-  ], () => page(cur), 1);
+    { label: yes, sub: note, onPick: fn },
+  ], () => page(cur), 0);
+  // 絵を読み終わるまで待つ。その間に離れていたら、何もしない。back：待たずに戻る先（無ければ、待つしかない）
+  const loading = (text, wait, fn, back) => {
+    const rows = [...(back ? [{ label: 'もどる', onPick: back }] : []), { label: text, disabled: true }];
+    host.show(rows, back, 0);
+    wait.then((ok) => { if (host.showing(rows)) fn(ok); }, () => { if (host.showing(rows)) fn(false); });
+  };
 
   const summary = (group) => DEBUG_ITEMS.filter((it) => it.group === group && debug.get(it.id) !== it.opts[0][0]).map((it) => it.mark(debug.get(it.id)).replace(/（.*）/, '')).join('・') || '切';
 
@@ -172,12 +177,10 @@ export function openDebug(host) {
       if (from !== 'start') { const lv = normalizeLevel(level); startAt = (from === 'boss' && bossSpot(lv)) || (from === 'goal' && goalSpot(lv)) || null; }
       app.go('play', { ...params, debug: true, ...(startAt ? { startAt } : {}) });
     };
-    const special = (k) => (r) => {
-      const s = SPECIAL[k];
-      if (assets.charReady(s.guest)) { play(s.params(home)); return; }
-      r.sub = '相手の絵を読み込んでいる…';
-      const name = app.sceneName, scene = app.scene;
-      assets.loadChar(s.guest).then((ok) => { if (app.sceneName === name && app.scene === scene) r.sub = ok ? '読めた。もう一度えらぶ' : '読み込めなかった'; });
+    const special = (k) => () => {
+      const s = SPECIAL[k], start = () => play(s.params(home));
+      if (assets.charReady(s.guest)) { start(); return; }
+      loading('相手の絵を読み込んでいる…', assets.loadChar(s.guest), (ok) => { if (ok) start(); else { app.audio.sfx('ui_cancel'); goto(); } }, () => goto());
     };
     const d = new Date();
     show([
@@ -230,16 +233,14 @@ export function openDebug(host) {
       host.refresh?.();
       const c = me(), col = colorOf(c);
       if (assets.charReady(c.key) && (!col || assets.charReady(col.key))) { root(); return; }
-      const rows = [{ label: 'キャラクターの絵を読み込んでいる…', disabled: true }];
-      host.show(rows, undefined, 0);
-      Promise.all([assets.loadChar(c.key), col ? assets.loadSkin(col.key, c.key) : true]).then(() => { if (host.showing(rows)) root(); });
+      loading('キャラクターの絵を読み込んでいる…', Promise.all([assets.loadChar(c.key), col ? assets.loadSkin(col.key, c.key) : true]), () => root());
     };
     show([
       back(root, '記録の控え'),
-      { label: 'デバッグ前へ戻す', sub: have ? `${stamp()} の記録へ` : '控えが無い', disabled: !have, onPick: () => ask(`${stamp()} の記録へ戻す（いまの記録は消える）`, '戻す', restore, backup, 1) },
+      { label: 'デバッグ前へ戻す', sub: have ? `${stamp()} の記録へ` : '控えが無い', disabled: !have, onPick: () => ask(`${stamp()} の記録へ戻す`, 'いまの記録は消える', restore, backup, 1) },
       { label: 'いまの記録を 控える', sub: have ? '控えを置きかえる' : '', onPick: () => {
         const go = () => { debug.saveBackup(); backup(2); };
-        if (have) ask('控えを、いまの記録に置きかえる', '置きかえる', go, backup, 2); else go();
+        if (have) ask('控えを いまの記録に置きかえる', '前の控えは消える', go, backup, 2); else go();
       } },
     ], up('記録の控え'), cur);
   }

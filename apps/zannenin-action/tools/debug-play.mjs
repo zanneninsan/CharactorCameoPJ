@@ -1,0 +1,156 @@
+// デバッグ（src/debug.js・src/debug-menu.js）の、本物のゲームを通した点検。画面は出さない。
+// tools/debug.test.mjs が呼ぶ。単独なら：node tools/headless-duel.mjs --run tools/debug-play.mjs
+import assert from 'node:assert/strict';
+
+export default async function run(errors) {
+  const { debug, DEBUG_ITEMS, bossSpot, goalSpot } = await import('/src/debug.js');
+  const { save, SKILLS, LV_MAX } = await import('/src/save.js');
+  const { STAGES, stageLevel } = await import('/src/levels.js');
+  const { normalizeLevel } = await import('/src/level.js');
+  const app = window.__app, W = window.W, tick = window.__tick;
+  const disk = () => JSON.parse(localStorage.getItem('zanact.save.v1'));
+  const ok = (name) => console.log(`ok ${name}`);
+  for (let i = 0; i < 400 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(app.heavyReady, '絵がそろわない');
+
+  // メニューの行を、頭の字で選ぶ（題名でもポーズでも、同じ道を通る）
+  const labels = () => window.__menu.items.map((r) => r.label);
+  const pick = (head) => {
+    const m = window.__menu, i = m.items.findIndex((r) => r.label.startsWith(head));
+    assert.ok(i >= 0, `行が無い：${head}（${labels().join(' / ')}）`);
+    assert.ok(!m.items[i].disabled, `選べない：${head}`);
+    m.index = i; window.tapk('Enter');
+  };
+  const pause = () => { window.tapk('Escape'); assert.ok(W().paused, 'ポーズに入れない'); };
+  const until = (fn, max = 1500) => { for (let i = 0; i < max && !fn(); i += 1) tick(1); return fn(); };
+
+  // 1. 出し方：ふだんは行が出ない。隠し操作（左左右右左右）で出る
+  app.go('title', { open: 'settings' });
+  assert.ok(!labels().includes('デバッグ'));
+  for (const k of ['Left', 'Right', 'Left', 'Left', 'Right', 'Right', 'Left', 'Right']) window.tapk(`Arrow${k}`);
+  assert.ok(labels().includes('デバッグ'), '隠し操作で出ない');
+  assert.equal(debug.on, false);
+  ok('隠し操作で「デバッグ」の行が出る');
+
+  // 2. レベルと技：メニューから変えると、記録に残る。はじめての書きかえで控えができる
+  save.data.lv = 7; save.data.exp = 30; save.data.coins = 55; save.store();
+  pick('デバッグ'); pick('レベルと技'); pick('レベルを 最大');
+  assert.equal(save.data.lv, LV_MAX); assert.equal(disk().lv, LV_MAX); assert.equal(save.data.exp, 0);
+  pick('レベル −1'); assert.equal(save.data.lv, LV_MAX - 1);
+  pick('レベルを 1 へ戻す'); assert.equal(disk().lv, 1);
+  pick('レベルを えらぶ'); pick('レベル 20'); assert.equal(disk().lv, 20);
+  pick('技と強化を ぜんぶ授ける'); assert.ok(SKILLS.every((s) => save.skill(s.id) === s.max));
+  save.data.grow.hanabi = { lv: 1, exp: 0, skills: { doubleJump: 1 } };
+  pick('技と強化を ぜんぶ外す'); assert.ok(SKILLS.every((s) => save.skill(s.id) === 0), '二段跳びが残っている');
+  pick('技と強化を 1つずつ'); pick('体力の上限'); pick('体力の上限'); assert.equal(disk().skills.hpUp, 2); pick('もどる');
+  pick('技と強化を ぜんぶ授ける');
+  assert.equal(debug.backup().data.lv, 7);
+  ok('レベル・技の書きかえと、控え');
+
+  // 3. 解放：そろえる → 消す
+  pick('もどる'); pick('記録と解放'); pick('金貨 ＋1000'); assert.equal(disk().coins, 1055);
+  for (const name of ['話のクリア', '金の印', '図鑑', '称号', 'このキャラの実績']) {
+    pick(name); assert.ok(labels().find((l) => l.startsWith(name)).endsWith('消す'), `${name} がそろわない`);
+    pick(name); assert.ok(labels().find((l) => l.startsWith(name)).endsWith('そろえる'), `${name} が消えない`);
+  }
+  pick('もどる'); pick('もどる');
+  ok('解放と取り消し');
+
+  // 4. 与えるダメージ 20倍で、ボスを倒して結果まで。記録は1字も変わらない
+  debug.set('hit', 20); debug.set('inv', true);
+  save.store();
+  const before = localStorage.getItem('zanact.save.v1');
+  window.startS('s3', 1);
+  assert.ok(W().dbg && save.hold);
+  const s = bossSpot(W().level); assert.ok(s);
+  window.warp(s.x, s.y + 1);
+  const boss = W().boss, hp0 = boss.hp, base = 10 * W().atk * 20;
+  boss.takeHit({ dmg: 10, kb: [0, 0], stun: 0.1 }, 1);
+  assert.ok(hp0 - boss.hp >= base * 0.89 && hp0 - boss.hp <= base * 1.11 + 1, `20倍の傷 ${hp0 - boss.hp}`);
+  assert.equal(W().player.damage(50, null), false, '無敵なのに受けた');
+  for (let i = 0; i < 600 && !boss.dead; i += 1) { boss.takeHit({ dmg: 60, kb: [0, 0], stun: 0.1 }, 1); tick(1); }
+  assert.ok(until(() => !W().boss), 'ボスが倒れない');
+  const g = goalSpot(W().level); window.warp(g.x, g.y + 1);
+  window.hold(['ArrowRight'], 60);
+  assert.ok(until(() => app.sceneName === 'result'), `結果まで進まない（${app.sceneName}）`);
+  assert.equal(localStorage.getItem('zanact.save.v1'), before, '保存した記録が変わった');
+  assert.equal(JSON.stringify(save.data), before, '記録が変わった'); assert.equal(save.hold, false);
+  until(() => labels().length > 2, 1200); assert.ok(!labels().includes('シェア'));
+  ok('20倍でボスを倒して結果まで。記録は変わらない・シェアは出ない');
+
+  // 5. 途中で切っても、その回は残らない。記録しない回の間でも、わざとの書きかえは記録へ届く
+  window.startS('s1', 5);
+  W().spawnItem('coin', W().player.x, W().player.y - 40); tick(40);
+  assert.equal(save.data.coins, 1056);
+  debug.allOff();
+  pause(); pick('デバッグ'); pick('レベルと技'); pick('レベル ＋1');
+  assert.equal(disk().lv, 21); assert.equal(disk().coins, 1055); assert.equal(W().player.maxHp, save.maxHp());
+  pick('もどる'); pick('いまの話'); pick('クリアにする');
+  assert.ok(until(() => app.sceneName === 'result'));
+  assert.equal(save.data.lv, 21); assert.equal(save.data.coins, 1055); assert.ok(!save.data.cleared.s1);
+  ok('途中で切っても残らない。わざとの書きかえは残る');
+
+  // 6. 効いていない回は、いつもどおり残る。途中から入れたら、そこまでの分は残る
+  window.startS('s1', 5); assert.ok(!W().dbg);
+  W().gainExp(10); const exp = save.data.exp;
+  debug.set('hit', 5); tick(1); assert.ok(W().dbg);
+  W().gainExp(10); assert.equal(save.data.exp, exp + 10); app.go('title');
+  assert.equal(save.data.exp, exp); assert.equal(disk().exp, exp);
+  debug.allOff();
+  window.startS('s1', 5); W().gainExp(10); app.go('title'); assert.equal(disk().exp, exp + 10);
+  ok('入れる前の分は残り、入れたあとは残らない');
+
+  // 7. ゲームオーバーにする（無敵・残機そのまま が入っていても）、残機、受けるダメージ、ゲージ
+  debug.set('inv', true); debug.set('lives', true);
+  window.startS('s2', 5); pause(); pick('デバッグ'); pick('いまの話'); pick('ゲームオーバーにする');
+  assert.ok(until(() => app.sceneName === 'gameover'), app.sceneName);
+  debug.allOff(); debug.set('lives', true);
+  window.startS('s2', 5);
+  const n0 = W().lives; W().player.inv = 0; W().player.damage(99999, null); assert.ok(W().player.dead);
+  assert.ok(until(() => !W().player.dead)); tick(1); assert.equal(W().lives, n0);
+  for (const [k, want] of [[1, 10], [2, 20], [0, 0]]) { debug.set('take', k); const p = W().player; p.inv = 0; p.hp = p.maxHp; p.state = 'idle'; assert.ok(p.damage(10, null)); assert.equal(p.maxHp - p.hp, want); }
+  debug.set('gauge', true); W().player.gauge = 0; tick(30); assert.equal(W().player.gauge, 300);
+  debug.allOff(); app.go('title');
+  ok('ゲームオーバー・残機・受けるダメージ・ゲージ');
+
+  // 8. 生き残り戦も残らない
+  debug.set('hit', 5);
+  const dir = await import('/src/levels.js');
+  app.go('play', { level: dir.survivalLevel(), from: 'survival', onExit: () => app.go('title') }); tick(5);
+  const raw = localStorage.getItem('zanact.save.v1');
+  pause(); pick('デバッグ'); pick('いまの話'); pick('ゲームオーバーにする');
+  assert.ok(until(() => app.sceneName === 'result'), app.sceneName);
+  assert.equal(localStorage.getItem('zanact.save.v1'), raw);
+  debug.allOff();
+  ok('生き残り戦も残らない');
+
+  // 9. 行き先：ぜんぶの話で、ボス・ゴールの手前に立てる所がある
+  for (const st of STAGES) {
+    const lv = normalizeLevel(stageLevel(st.id));
+    if (lv.ents.some((e) => e.t.startsWith('boss'))) assert.ok(bossSpot(lv), `${st.id} ボスの手前`);
+    if (lv.ents.some((e) => e.t === 'goal')) assert.ok(goalSpot(lv), `${st.id} ゴールの手前`);
+  }
+  app.go('title', { open: 'settings', at: 'デバッグ' });
+  pick('デバッグ'); pick('行き先'); pick('始める所'); pick(stageLevel('s3').name);
+  assert.equal(app.sceneName, 'play'); tick(5); assert.ok(W().dbg, '行き先からの回なのに、記録する');
+  assert.ok(Math.abs(W().boss.x - W().player.x) < 64 * 15, 'ボスの手前から始まらない');
+  app.go('title', { open: 'settings', at: 'デバッグ' });
+  ok('行き先');
+
+  // 10. 全部の項目を入れて、ぜんぶ切る
+  pick('デバッグ');
+  for (const [page, group] of [['強さ', 'power'], ['画面の確認', 'view']]) { pick(page); for (const it of DEBUG_ITEMS.filter((x) => x.group === group)) pick(it.name); pick('もどる'); }
+  assert.equal(debug.marks().length, DEBUG_ITEMS.length); assert.ok(debug.on);
+  tick(2);
+  pick('効いている項目'); assert.equal(debug.on, false);
+  ok('項目の入り切り');
+
+  // 11. デバッグ前へ戻す・行を隠す
+  pick('記録の控え'); pick('デバッグ前へ戻す'); pick(labels().find((l) => l.endsWith('の記録へ戻す')));
+  assert.equal(save.data.lv, 7); assert.equal(save.data.coins, 55); assert.equal(disk().exp, 30); assert.equal(debug.backup(), null);
+  pick('デバッグの行を隠す'); assert.equal(debug.shown, false); assert.equal(localStorage.getItem('zanact.debug'), null);
+  assert.ok(!labels().includes('デバッグ'));
+  ok('デバッグ前へ戻す・行を隠す');
+  assert.deepEqual(errors, []);
+  console.log('ぜんぶ ok');
+}

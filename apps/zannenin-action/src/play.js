@@ -882,7 +882,8 @@ export function createPlayScene(app) {
       name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: 1, dmg: Math.round(w.dmgTaken),
       par: 0, bosses: [], diff: w.diff.id, wave: w.survival.wave, char: w.player.char.id,
     };
-    const rec = recordSurvival(stats, !w.dbg);
+    const rec = recordSurvival(stats, !w.dbg); // w.dbg：デバッグの、記録しない回
+    if (w.dbg) rec.debug = true;
     app.go('result', { stats, rec, from: 'survival', onExit: params.onExit, retry: () => app.go('play', params) });
   }
 
@@ -921,6 +922,7 @@ export function createPlayScene(app) {
     };
     // ランク・最高記録・称号（ものがたりの話だけ記録に残す。自作ステージなどは、その場のランクだけ出す）
     const rec = recordClear((!w.dbg && params.stageId) || null, stats);
+    if (w.dbg) rec.debug = true; // デバッグの、記録しない回
     // 対バン：記録を確定してから、結果画面の前に、勝ったあとの掛け合いをはさむ（update が、終わったら結果画面へ移す）
     const result = { stats, rec, from: params.from, stageId: params.stageId, onExit: params.onExit, retry: () => app.go('play', params) };
     if (w.live) {
@@ -1676,6 +1678,7 @@ export function createPlayScene(app) {
     openDebug({
       app, world, close: () => buildPause('デバッグ'), resume: () => setPaused(false), clear,
       show: (rows, onCancel, at) => { pauseMenu = createMenu(app, rows, { x: W / 2 - DEBUG_MENU.w / 2, y: 226, ...DEBUG_MENU, maxRows: 7, onCancel }); pauseMenu.index = at; },
+      showing: (rows) => app.sceneName === 'play' && world.paused && !!pauseMenu && pauseMenu.items === rows,
     });
   }
   // 演出の切り替えを、いま遊んでいる画面へ反映する
