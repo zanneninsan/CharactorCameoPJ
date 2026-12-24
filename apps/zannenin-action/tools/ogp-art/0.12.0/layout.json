@@ -1,0 +1,46 @@
+{
+  "kv": {
+    "zoom": 0.8,
+    "fx": 1,
+    "fy": 0.22
+  },
+  "veil": [
+    30,
+    12,
+    54
+  ],
+  "veilAlpha": 0.8,
+  "edge": 0.36,
+  "ink": [
+    34,
+    10,
+    48
+  ],
+  "accent": [
+    255,
+    150,
+    200
+  ],
+  "logoW": 300,
+  "newsW": 440,
+  "newsX": 12,
+  "newsY": 160,
+  "subW": 440,
+  "tagX": 326,
+  "tagY": 70,
+  "thumbs": [
+    "assets/ui/hanabi/cutin-ultimate.jpg",
+    "assets/bg/bg-neosaitama.jpg"
+  ],
+  "thumbScale": 1.35,
+  "thumbFocus": [
+    [
+      0.5,
+      0.4
+    ],
+    [
+      0.5,
+      0.55
+    ]
+  ]
+}

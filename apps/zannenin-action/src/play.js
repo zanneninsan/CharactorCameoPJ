@@ -223,7 +223,7 @@ export function createPlayScene(app) {
     };
     w.hitShots = (rect) => {
       for (const s of w.eshots) {
-        if (s.dead || (s.kind !== 'ink' && s.kind !== 'needle' && s.kind !== 'bubble' && s.kind !== 'orb' && s.kind !== 'note')) continue;
+        if (s.dead || (s.kind !== 'ink' && s.kind !== 'needle' && s.kind !== 'bubble' && s.kind !== 'orb' && s.kind !== 'note' && s.kind !== 'card')) continue;
         if (s.x > rect.x - s.r && s.x < rect.x + rect.w + s.r && s.y > rect.y - s.r && s.y < rect.y + rect.h + s.r) { s.dead = true; fx.spark(s.x, s.y, s.col || '#8fa8ff', 8); if (!s.col) fx.debris(s.x, s.y, '#1a1f4a', 5); w.player.addGauge(3); app.audio.sfx('hit1', { vol: 0.6 }); if (s.post) w.inkCleared(s.post); }
       }
     };
@@ -569,6 +569,8 @@ export function createPlayScene(app) {
     // 敵の弾
     for (const s of w.eshots) {
       s.t += edt; s.life -= edt;
+      // step：弾ごとの動き（戻ってくるカードなど。rival-hanabi.js）
+      if (s.step) s.step(s, edt);
       s.vy += (s.g || 0) * edt; s.x += s.vx * edt; s.y += s.vy * edt;
       if (s.life <= 0) s.dead = true;
       if (s.kind === 'wave') {
@@ -584,8 +586,9 @@ export function createPlayScene(app) {
         // 飛ぶ弾（墨・トゲ・泡・音符）。壁か自機に当たると消える。泡は、ゆらゆら漂う。
         const col = s.col ? s.col : s.kind === 'needle' ? '#f4f0e0' : (s.kind === 'bubble' || s.kind === 'jet' ? '#bfe8ff' : (s.kind === 'orb' ? '#ffe9a0' : '#1a1f4a'));
         if (s.kind === 'bubble') s.y += Math.sin(s.t * 4 + (s.ph || 0)) * 46 * edt;
-        if (w.shotSolid(Math.floor(s.x / T), Math.floor(s.y / T))) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
-        if (!s.dead && w.hitPlayer({ x: s.x - s.r * 0.7, y: s.y - s.r * 0.7, w: s.r * 1.4, h: s.r * 1.4 }, s.dmg, s.x - s.vx)) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
+        // thru：壁で消えない。keep：自機に当たっても消えない（どちらも、戻ってくるカード）
+        if (!s.thru && w.shotSolid(Math.floor(s.x / T), Math.floor(s.y / T))) { s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
+        if (!s.dead && w.hitPlayer({ x: s.x - s.r * 0.7, y: s.y - s.r * 0.7, w: s.r * 1.4, h: s.r * 1.4 }, s.dmg, s.x - s.vx)) { if (!s.keep) s.dead = true; fx.debris(s.x, s.y, col, s.kind === 'needle' ? 3 : 6, 240); }
       }
     }
     w.eshots = w.eshots.filter((s) => !s.dead);
@@ -894,7 +897,8 @@ export function createPlayScene(app) {
       g.translate(-camX, -camY);
     };
     drawBackground(g, level.theme, w.camX * Z, w.camY, level.h * T - VH + H);
-    drawAmbient(g, level.theme, w.time, w.camX * Z, w.camY, false);
+    // 空気の演出（雨・ほこりなど）は、舞台のもの。params.ambient があれば、そちら（'none'＝出さない。スペシャル「対戦！」は、花火の夜なので雨を止める）。
+    drawAmbient(g, params.ambient || level.theme, w.time, w.camX * Z, w.camY, false);
     g.save();
     applyCam();
     // タイル
@@ -1003,6 +1007,8 @@ export function createPlayScene(app) {
       g.restore();
     }
     for (const s of w.eshots) {
+      // draw：弾ごとの描き方（カード・火の粉。rival-hanabi.js）
+      if (s.draw) { s.draw(g, s); continue; }
       if (s.kind === 'note') {
         // 音符の弾（ライバル）。自機の音符と同じ描き方に、赤い輪を足してある（同じキャラどうしでも、相手の弾と分かるように）。
         g.save(); g.translate(s.x, s.y);
@@ -1065,7 +1071,7 @@ export function createPlayScene(app) {
     if (p.drawFront) p.drawFront(g);
     fx.drawWorld(g);
     g.restore();
-    drawAmbient(g, level.theme, w.time, w.camX * Z, w.camY, true);
+    drawAmbient(g, params.ambient || level.theme, w.time, w.camX * Z, w.camY, true);
     drawDark(g, w);
 
     w.danmaku.draw(g);

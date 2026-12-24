@@ -9,7 +9,7 @@
 //   ランク …… ものがたりの全話・ボス連戦・きょうの日替わりの道で、連撃が0でも「傷なし・やられなし・めやすの時間内・置かれた敵をすべて倒す」なら S になるか
 //              （連撃だけで決めていたころ、敵の並びと育ち方によって S に届かない話があった。2026-12-21）
 // 「つながる」は src/seals.js の reachable（跳べる高さ・幅のめやす）での計算。実際に遊んでの確認の代わりにはならない。
-import { STAGES, stageLevel, randomLevel, dailyLevel, rushLevel, specialLevel, SPECIAL_PAR } from '../src/levels.js';
+import { STAGES, stageLevel, randomLevel, dailyLevel, rushLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from '../src/levels.js';
 import { reachable, sealSpots, SEALS_PER_STAGE } from '../src/seals.js';
 import { DEX, DEX_NOTE, dexStagesOf, rankOf, parTime, foeCount } from '../src/records.js';
 import { normalizeLevel, ENT_DEFS, tileAt } from '../src/level.js';
@@ -92,14 +92,15 @@ lunaCheck('daily', dailyLevel());
 
 // ---- スペシャルステージ（ライバルとの1対1）----
 // 相手が1人だけ置かれ、ゴールは無い（倒すと終わる）。中間の鐘があり、右端は壁で閉じている。ルナティックでも敵は増やさない。
-{
-  const raw = specialLevel(), lv = normalizeLevel(raw);
+// 対バン（エリセ・ヴーガ）と、対戦（夜桜はなび）の2つ。
+for (const [name, make, par, foe] of [['スペシャル（対バン）', specialLevel, SPECIAL_PAR, 'boss5'], ['スペシャル（対戦）', special2Level, SPECIAL2_PAR, 'boss6']]) {
+  const raw = make(), lv = normalizeLevel(raw);
   const of = (t) => lv.ents.filter((e) => e.t === t);
   const foes = lv.ents.filter((e) => ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy');
-  if (foes.length !== 1 || foes[0].t !== 'boss5') bad.push(`スペシャル: 敵の配置が、相手1人だけになっていない（${foes.map((e) => e.t).join(', ')}）`);
-  if (of('goal').length) bad.push('スペシャル: ゴールが置かれている（相手を倒すと終わる作り）');
-  if (of('start').length !== 1) bad.push('スペシャル: スタートが1つではない');
-  if (!of('checkpoint').length) bad.push('スペシャル: 中間の鐘が無い');
+  if (foes.length !== 1 || foes[0].t !== foe) bad.push(`${name}: 敵の配置が、相手1人だけになっていない（${foes.map((e) => e.t).join(', ')}）`);
+  if (of('goal').length) bad.push(`${name}: ゴールが置かれている（相手を倒すと終わる作り）`);
+  if (of('start').length !== 1) bad.push(`${name}: スタートが1つではない`);
+  if (!of('checkpoint').length) bad.push(`${name}: 中間の鐘が無い`);
   const boss = foes[0], start = of('start')[0];
   if (boss && start) {
     // 相手の足もとの床（左右3列まで）に、スタートから行ける所があること
@@ -107,16 +108,16 @@ lunaCheck('daily', dailyLevel());
     const r = reachable(lv);
     let ok = false;
     for (let dx = -3; dx <= 3; dx += 1) if (r.has((boss.y + 1) * lv.w + boss.x + dx)) ok = true;
-    if (!ok) bad.push('スペシャル: 相手の所まで歩いて行けない');
+    if (!ok) bad.push(`${name}: 相手の所まで歩いて行けない`);
   }
   // 右端：床から上へ8マスぶんは、壁でふさがっていること（跳んでも越えられない高さ）
   let open = false;
   for (let y = boss ? boss.y - 7 : 0; boss && y <= boss.y; y += 1) if (tileAt(lv, lv.w - 1, y) === '.' || tileAt(lv, lv.w - 2, y) === '.') open = true;
-  if (open) bad.push('スペシャル: 右端が壁で閉じていない');
+  if (open) bad.push(`${name}: 右端が壁で閉じていない`);
   const lu = normalizeLevel(raw);
-  if (reinforce(lu) !== 0) bad.push('スペシャル: ルナティックで敵が増える');
-  const top = rankOf({ dmg: 0, deaths: 0, maxCombo: 0, time: SPECIAL_PAR, par: SPECIAL_PAR, foes: 1, foeKills: 1 }, 100);
-  if (top.rank !== 'S') bad.push(`スペシャル: 無傷・めやすの時間で勝っても S にならない（${top.score} 点）`);
+  if (reinforce(lu) !== 0) bad.push(`${name}: ルナティックで敵が増える`);
+  const top = rankOf({ dmg: 0, deaths: 0, maxCombo: 0, time: par, par, foes: 1, foeKills: 1 }, 100);
+  if (top.rank !== 'S') bad.push(`${name}: 無傷・めやすの時間で勝っても S にならない（${top.score} 点）`);
 }
 
 const noNote = DEX.filter((e) => !DEX_NOTE[e.id]).map((e) => e.id);

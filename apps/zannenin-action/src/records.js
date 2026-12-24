@@ -100,6 +100,7 @@ export const MEDALS = [
   { id: 'boss3', name: 'はさみ鎮め', desc: '「大はさみ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss3')) },
   { id: 'boss4', name: '提灯鎮め', desc: '「大あんこう」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss4')) },
   { id: 'special1', name: '対バン成立', desc: 'スペシャルステージで「エリセ・ヴーガ」に勝つ', test: (d) => !!d.best.special1 },
+  { id: 'special2', name: '対あり', desc: 'スペシャルステージで「夜桜はなび」に勝つ', test: (d) => !!d.best.special2 },
   { id: 'rush', name: '連戦鎮め', desc: 'うでだめし「ボス連戦」を終える', test: (d) => !!d.best.rush },
   { id: 'daily', name: '日々の修行', desc: 'うでだめし「日替わりの道」を終える', test: (d) => !!d.best.daily },
   { id: 'wave10', name: '十波しのぎ', desc: '「生き残り戦」で第10波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 10) },

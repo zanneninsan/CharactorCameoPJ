@@ -95,7 +95,7 @@ export default [
   {
     id: 'hanabi',
     key: 'hanabi/',
-    stills: ['result-over'],
+    stills: ['result-over', 'cutin-defeat'],
     name: '夜桜はなび',
     blurb: 'ゲームとカードゲームが好きな17歳。カードと蹴りで戦う。',
     standH: 226,

@@ -4,6 +4,7 @@ import { drawFrame, assets } from './assets.js';
 import { TILE } from './level.js';
 import { foeHp } from './balance.js';
 import { setupRival } from './rival.js';
+import { setupHanabiRival } from './rival-hanabi.js';
 
 const GRAV = 2400;
 
@@ -44,6 +45,8 @@ const DEFS = {
   // foeMin：体力の下限（自機の攻撃力に対する割合。balance.js の foeHp）。どの難しさでも掛かる。
   // arena：動ける範囲（置いた所から左・右へのマス数）。体当たりの傷は無い。倒しても消えない（ひざをついて、立ち上がる）。
   boss5: { char: 'erise', sheet: 'erise/p-move', ref: 0, th: 240, w: 46, h: 168, hp: 4000, foeMin: 0.9, contact: 0, exp: 1200, coins: [70, 70], color: '#6ff0ea', boss: true, rival: true, title: 'エリセ・ヴーガ', dizzyAt: 0.2, arena: [16, 5] },
+  // 2人目のライバル（夜桜はなび。2026-12-24 追加）。中身は rival-hanabi.js（rival に、動かし方の名前を書く）。間合いを取るので、広間が少し広い。
+  boss6: { char: 'hanabi', sheet: 'hanabi/p-move', ref: 0, th: 226, w: 44, h: 158, hp: 3400, foeMin: 0.9, contact: 0, exp: 1200, coins: [70, 70], color: '#ffb7d5', boss: true, rival: 'hanabi', title: '夜桜はなび', dizzyAt: 0.2, arena: [18, 5] },
 };
 
 function scaleOf(def) {
@@ -138,7 +141,8 @@ export function createEnemy(world, type, x, y) {
       // 打撃：傷は通る。膜が減る。
       if (!spec.chip) { e.veil -= spec.heavy ? 2 : 1; e.veilFlash = 0.2; if (e.veil <= 0) dropVeil(true); }
     }
-    const dmg = Math.max(1, Math.round(spec.dmg * world.atk * (0.9 + Math.random() * 0.2)));
+    // dmgMul：受ける傷の倍率（ライバルの「まもりの札」。ふだんは無い）
+    const dmg = Math.max(1, Math.round(spec.dmg * world.atk * (e.dmgMul || 1) * (0.9 + Math.random() * 0.2)));
     e.hp -= dmg; e.flash = 0.12; e.guard = false; e.guardFront = false; e.squash = 0.8;
     fx.hit(cx + (Math.random() - 0.5) * 20, cy + (Math.random() - 0.5) * 20, !!spec.heavy);
     fx.text(cx + (Math.random() - 0.5) * 30, cy - 30, dmg, { color: spec.heavy ? '#ffd84a' : '#fff', size: spec.heavy ? 34 : 24 });
@@ -882,6 +886,8 @@ export function createEnemy(world, type, x, y) {
     },
     // ライバル（rival.js）
     boss5(dt) { e.ai(dt); },
+    // ライバル（rival-hanabi.js）
+    boss6(dt) { e.ai(dt); },
   };
 
   e.update = (dt) => {
@@ -998,7 +1004,8 @@ export function createEnemy(world, type, x, y) {
       g.fillStyle = '#ff5a5a'; g.fillRect(x, y, bw * Math.max(0, e.hp / e.maxHp), 5);
     }
   };
-  if (def.rival) setupRival(e, world);
+  if (def.rival === 'hanabi') setupHanabiRival(e, world);
+  else if (def.rival) setupRival(e, world);
   return e;
 }
 

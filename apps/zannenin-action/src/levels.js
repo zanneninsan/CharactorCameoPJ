@@ -510,6 +510,22 @@ export function specialLevel() {
   b.ground(2).box(-2, 1, 2, 11, '#');
   return b.done();
 }
+// 2つ目のスペシャルステージ（2026-12-24 追加。名前・並び・立て札の文は仮）：ゲストの夜桜はなびと、1対1で戦う。
+// 作りは「対バン！」と同じ（短い通路 → 広間。ゴールは無い）。舞台は、夜空の見える屋上（ネオサイタマの夜）。
+// 相手の中身は src/rival-hanabi.js、動ける範囲は enemies.js の boss6 の arena（置いた所から左へ18マス、右へ5マス）。
+export const SPECIAL2_PAR = 200; // めやすの時間（秒）
+export function special2Level() {
+  const b = builder('スペシャルステージ　対戦！', 'neosaitama');
+  // 立て札は3枚、どれも2行（3行を超えると、吹き出しが左上の体力の表示に重なる）。となりの立て札とは5マス以上あける（吹き出しが同時に出ないように）。
+  b.ent('start', 2).ent('sign', 4, 0, { text: 'カードは、たたき落とせる。\n高い札は しゃがむ。低い札は 跳ぶ。' });
+  b.ground(9).coins(-3, 1, 3);
+  b.ent('sign', 0, 0, { text: '赤い点線は、戻ってくる扇のカードの合図。\nダッシュ（Shift）で すり抜けよう。' });
+  b.ground(8).ent('checkpoint', -6).ent('ramen', -4, 1).ent('drink', -3, 1);
+  b.ent('sign', -1, 0, { text: '地面の輪は、花火の合図。輪の外へ。\n大技をためはじめたら、たたいて止めよう。' });
+  b.ground(26).ent('boss6', -7).plat(-24, 3, 4).plat(-9, 3, 4);
+  b.ground(2).box(-2, 1, 2, 11, '#');
+  return b.done();
+}
 // 生き残り戦：ゴールの無い広場。敵は play.js が波ごとに出す。
 export function survivalLevel() {
   const b = builder('生き残り戦', 'harbor');
