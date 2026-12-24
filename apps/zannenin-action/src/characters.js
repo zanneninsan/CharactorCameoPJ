@@ -250,6 +250,8 @@ export const CHARACTERS = [
       kill: ['ないす', 'ぬるっ', 'たおした', 'きらっ', 'ばいばい', '成仏'],
     },
     stills: ['result-over', 'title-kv'],
+    // あとから読む絵（最初の読み込みに入れない。使う場面が assets.loadLazy で読む）。ending＝エンディングの一枚絵（assets/ui/<ID>/ending.jpg）
+    lateStills: ['ending'],
   },
   ...GUESTS,
 ];

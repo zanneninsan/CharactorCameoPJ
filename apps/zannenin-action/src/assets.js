@@ -160,6 +160,19 @@ export const assets = {
   loadSkin(key, base) { return this.loadChar(key, { sheets: this.charSheets[base] || [], optSheets: this.charOpt[base] || [], spritesOnly: true }); },
   // 動きの絵が全部そろっているときだけ、そのキャラを使える
   charReady(key) { return !key || !!(this.charState[key] && this.charState[key].done); },
+  // あとから読む絵（その場面に入るときに読む。最初の読み込みを重くしない）。例：エンディングの一枚絵。
+  // 読めたら images[name] に入る（読めなければ入らない。呼ぶ側が、代わりの絵で出す）。読めなかったときは、次に呼ばれたらもう一度試す。
+  lazy: {},
+  loadLazy(name, url) {
+    if (this.images[name]) return Promise.resolve(true);
+    if (!this.lazy[name]) {
+      this.lazy[name] = loadImage(`${url}?v=${ASSET_VER}`).then((img) => {
+        if (img) this.images[name] = img; else delete this.lazy[name];
+        return !!img;
+      });
+    }
+    return this.lazy[name];
+  },
   img(name) { return this.images[name] || null; },
   data(name) { return this.datas[name] || null; },
   sheet(name) { return this.sheets[name] || null; },

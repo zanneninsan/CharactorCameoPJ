@@ -1,0 +1,51 @@
+{
+  "kv": {
+    "zoom": 0.82,
+    "fx": 1,
+    "fy": 0.1
+  },
+  "veil": [
+    44,
+    16,
+    52
+  ],
+  "veilAlpha": 0.78,
+  "edge": 0.36,
+  "ink": [
+    40,
+    14,
+    46
+  ],
+  "accent": [
+    255,
+    170,
+    90
+  ],
+  "logoW": 300,
+  "newsW": 470,
+  "newsX": 8,
+  "newsY": 170,
+  "subW": 460,
+  "tagX": 326,
+  "tagY": 70,
+  "thumbs": [
+    "assets/bg/bg-harbor.jpg",
+    "assets/bg/bg-aquarium.jpg",
+    "assets/bg/bg-cathedral.jpg"
+  ],
+  "thumbScale": 1.15,
+  "thumbFocus": [
+    [
+      0.5,
+      0.55
+    ],
+    [
+      0.5,
+      0.55
+    ],
+    [
+      0.5,
+      0.5
+    ]
+  ]
+}

@@ -259,6 +259,8 @@ export function createSelectScene(app) {
       });
       // 先頭に、操作のおけいこ（チュートリアル）。いつでも、もう一度遊べる。
       items.unshift({ label: '操作のおけいこ', sub: tutorialFlag.how === 'clear' ? '修了　※ こちらが本編、という声もあります' : 'チュートリアル　世界一 ていねいに、操作を1つずつ', onPick: () => app.go('play', tutorialParams(app, { onExit: () => app.go('select') })) });
+      // 最後の話を終えた人には、エンディングをもう一度見る行（第一章のエンディング。2026-12-24）
+      if (save.data.cleared[STAGES[STAGES.length - 1].id]) items.push({ label: 'エンディング', sub: '第一章のしめくくりを、もう一度', onPick: () => app.go('ending', { back: 'select' }) });
       items.push({ label: '修行場', sub: '技を好きなだけ試す', onPick: () => app.go('play', { level: trainingLevel(), from: 'training', onExit: () => app.go('select') }) });
       items.push({ label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop', { back: 'select' }) });
       items.push({ label: 'もどる', onPick: () => app.go('title') });
@@ -548,6 +550,8 @@ export function createResultScene(app) {
       if (p.from === 'story') {
         const i = STAGES.findIndex((s) => s.id === p.stageId);
         const next = STAGES[i + 1];
+        // 最後の話を終えたら、先頭に「エンディングへ」（第一章のエンディング。src/ending.js）
+        if (!next && i >= 0) items.push({ label: 'エンディングへ', onPick: () => app.go('ending', { back: 'select' }) });
         if (next) items.push({ label: 'つぎの話へ', onPick: () => app.go('play', { level: stageLevel(next.id), from: 'story', stageId: next.id, onExit: () => app.go('select') }) });
         items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: 'select' }) });
       }

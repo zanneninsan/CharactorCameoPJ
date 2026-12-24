@@ -52,6 +52,7 @@
   "boss": "assets/audio/bgm-norm/boss.mp3",
   "cathedral": "assets/audio/bgm-norm/cathedral.mp3",
   "editor": "assets/audio/bgm-norm/editor.mp3",
+  "ending": "assets/audio/bgm-norm/ending.mp3",
   "gameover": "assets/audio/bgm-norm/gameover.mp3",
   "harbor": "assets/audio/bgm-norm/harbor.mp3",
   "livehouse": "assets/audio/bgm-norm/livehouse.mp3",
