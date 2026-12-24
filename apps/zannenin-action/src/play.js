@@ -1578,8 +1578,8 @@ export function createPlayScene(app) {
   function setPaused(v) {
     world.paused = v;
     world.live?.pause(v);
-    // 掛け合いの間は隠してあるタッチのボタンを、ポーズのメニューの間だけ戻す
-    if (world.live?.busy) app.input.setTouchVisible(v);
+    // 掛け合いの間は隠してあるスティックとボタンを、ポーズのメニューの間だけ戻す
+    if (world.live?.busy) app.input.setTouchCine(!v);
     syncMouse();
     // チュートリアル：ポーズの間は、手引きの札を隠す。開いて閉じたら、「ひとやすみ」の段が済む。
     const tut = world.tutorial;
@@ -1623,7 +1623,7 @@ export function createPlayScene(app) {
       app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
-    exit() { world?.live?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
+    exit() { world?.live?.destroy(); app.input.setTouchCine(false); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
     update(dt) {
       const input = app.input;
       if (!world) return;
@@ -1647,8 +1647,8 @@ export function createPlayScene(app) {
       if (input.pressed('pause') && !world.cleared && (!world.cutin.active || world.live?.busy)) { setPaused(true); return; }
       if (world.live) {
         const hold = world.live.update(dt, input.confirm || input.pressed('attack') || app.pointer.clicked);
-        // 掛け合いとMVの間は、字幕に重なるタッチのボタンを隠す（飛ばすのは画面のタップ）
-        if (world.liveBusy !== world.live.busy) { world.liveBusy = world.live.busy; input.setTouchVisible(!world.liveBusy); }
+        // 掛け合いとMVの間は、字幕に重なるスティックと動作のボタンを隠す（飛ばすのは画面のタップ。ポーズのボタンは残す）
+        if (world.liveBusy !== world.live.busy) { world.liveBusy = world.live.busy; input.setTouchCine(world.liveBusy); }
         if (hold) return;
       }
       step(dt, input);

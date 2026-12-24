@@ -194,8 +194,9 @@ export function createEriseLive(audio, img, player) {
     }
     if (mode) {
       // 飛ばせるようになるまで（押す手を止めてから QUIET 秒）は、薄く出す
-      g.globalAlpha=quiet >= QUIET ? .9 : .35; g.fillStyle='#080816cf'; g.fillRect(1018,14,239,39);
-      text(g,'攻撃・タップでスキップ',1137,41,20,'white','center');
+      // 置き場所は右下（右上は、スマホのポーズと全画面のボタンが重なる）
+      g.globalAlpha=quiet >= QUIET ? .9 : .35; g.fillStyle='#080816cf'; g.fillRect(1018,664,239,39);
+      text(g,'攻撃・タップでスキップ',1137,691,20,'white','center');
     }
     g.restore();
   }

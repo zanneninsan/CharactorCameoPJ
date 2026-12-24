@@ -103,6 +103,8 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
 #touch .mbtns { display: none; position: absolute; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(var(--tb) + var(--tbx, 0px) + env(safe-area-inset-bottom, 0px)); width: 220px; height: 220px; transform: scale(var(--ts)); transform-origin: right bottom; }
 #touch.menu .mbtns { display: block; }
 #touch.menu .btns, #touch.menu .b-pause { display: none; }
+/* 演出の間（#touch.cine。対バンの掛け合い・MV）：字幕に重なるスティックと動作のボタンを隠す。ポーズと全画面は残す */
+#touch.cine .pad, #touch.cine .btns { display: none; }
 #touch .b-ok { right: 0; bottom: 0; width: 100px; height: 100px; font-size: 24px; }
 #touch .b-cancel { right: 112px; bottom: 8px; width: 84px; height: 84px; font-size: 20px; }
 /* ボタンを減らした配置（#touch.few）：弾・超のボタンは出さない（攻・技の長押しで出す）。
