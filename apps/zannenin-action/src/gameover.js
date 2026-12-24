@@ -4,7 +4,7 @@
 import { W, H } from './level.js';
 import { assets, drawFrame } from './assets.js';
 import { save, DIFFS } from './save.js';
-import { createMenu } from './ui.js';
+import { createMenu, padEdge } from './ui.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
 import { currentChar } from './characters.js';
 import { say } from './voice.js';
@@ -117,14 +117,16 @@ export function createGameOverScene(app) {
           g.font = `900 25px ${NUM}`; g.fillStyle = '#fff'; g.textAlign = 'right'; g.fillText(String(r[1]), 470, y + 1);
         });
         g.textAlign = 'left'; g.font = `700 15px ${BODY}`; g.fillStyle = 'rgba(223,230,245,0.78)';
-        g.fillText('経験値と金貨は、そのまま持ち帰れる。', 96, 382);
+        // 横持ちのスマホで、移動スティックに掛かる文は、その分だけ右から書く（下の手引きも）
+        g.fillText('経験値と金貨は、そのまま持ち帰れる。', Math.max(96, Math.round(padEdge(app, 366, 388))), 382);
         g.restore();
       }
       if (t > 1.4) {
         menu.draw(g);
         g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = `700 16px ${BODY}`;
-        g.fillStyle = '#8fa0c0'; g.fillText('手引き', 92, 668);
-        g.fillStyle = '#dfe6f5'; g.fillText(hint, 150, 668);
+        const hx = Math.max(92, Math.round(padEdge(app, 652, 674)));
+        g.fillStyle = '#8fa0c0'; g.fillText('手引き', hx, 668);
+        g.fillStyle = '#dfe6f5'; g.fillText(hint, hx + 58, 668);
       }
     },
   };

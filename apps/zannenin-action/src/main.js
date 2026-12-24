@@ -1,7 +1,7 @@
 // 起動、画面の切り替え、メインループ。
 import { W, H } from './level.js';
 import { assets } from './assets.js';
-import { input } from './input.js';
+import { input, touchOpt } from './input.js';
 import { audio } from './audio.js';
 import { save } from './save.js';
 import { loadCutinVideos } from './cutin.js';
@@ -30,7 +30,31 @@ const g = canvas.getContext('2d');
 // ここに無い画面は、絵がそろうまで待ちの画面（scenes.wait）をはさむ。絵を使わない画面を足したら、ここへ足してよい。
 const LIGHT = new Set(['title', 'keys', 'pad', 'history']);
 
+// 横持ちのタッチ端末では、移動スティックがゲーム画面の左下に重なる。その範囲を、ゲーム画面の座標の円で測る。
+// r：見えている部分の半径。PAD_VIS は、スティックの箱（200×200）の中で見えている半径（css/game.css の .stick・.dp・.arms と合わせる）。
+// hit：指を受ける円の半径（箱いっぱいの円）。見えている輪より広いので、押せる物（メニューの行など）は、こちらをよける。
+const PAD_VIS = { stick: 75, dpad: 78, combo: 100 };
+function measurePad(el) {
+  const pad = el.querySelector('.pad');
+  const r = pad && pad.getBoundingClientRect(), c = canvas.getBoundingClientRect();
+  if (!r || !r.width || !c.width) return null;
+  const k = c.width / W, hit = r.width / 2 / k;
+  return { x: (r.left + r.width / 2 - c.left) / k, y: (r.top + r.height / 2 - c.top) / k, r: (hit * (PAD_VIS[touchOpt.move] || 75)) / 100, hit };
+}
+
 const app = {
+  // padZone：移動スティックがゲーム画面に重なっている範囲 { x, y, r, hit }。重ねていないとき（PC・縦持ち・スティックを隠した画面）は null。
+  // メニューは、これをよけて並ぶ（src/ui.js の padEdge と createMenu）。
+  // 測り直すのは、置き場所が変わったときと、0.5秒ごと（左右逆の横向きに持ち替えると、画面の大きさは同じまま、切り欠きの余白だけが入れ替わる）。
+  _padKey: '', _padZone: null, _padAt: 0,
+  get padZone() {
+    const el = document.getElementById('touch');
+    const key = !el || el.hidden || el.classList.contains('portrait') ? ''
+      : `${window.innerWidth}x${window.innerHeight}:${canvas.style.width}:${stage.style.left}:${stage.style.top}:${touchOpt.move}:${el.style.getPropertyValue('--ts')}:${el.style.getPropertyValue('--tb')}`;
+    const now = performance.now();
+    if (key !== this._padKey || (key && now - this._padAt > 500)) { this._padKey = key; this._padAt = now; this._padZone = key ? measurePad(el) : null; }
+    return this._padZone;
+  },
   // heavyReady：題名より先の画面に要る絵（残りの読み込みと、前に選んだキャラ・色ちがいの絵）がそろったか
   heavyReady: false,
   canvas, ui, input, audio, renderScale: 1,

@@ -2,7 +2,7 @@
 // 実績の中身と数え方は src/feats.js、色ちがいの決まりは src/characters.js（colors）。
 import { assets, drawFrame } from './assets.js';
 import { DISP, BODY, tracking } from './fonts.js';
-import { createMenu } from './ui.js';
+import { createMenu, padFit } from './ui.js';
 import { backdrop, heading } from './menus.js';
 import { STAGES } from './levels.js';
 import { playerScale, idleFrame } from './player.js';
@@ -17,6 +17,7 @@ export function createFeatsScene(app) {
   const tabRect = (i) => ({ x: TAB.x + i * (TAB.w + TAB.gap), y: TAB.y, w: TAB.w, h: TAB.h });
   const inside = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
   const back = () => app.go('chars', { char: CHARACTERS[idx].id });
+  const FIT_TOP = 100, FIT_LEFT = 60; // 縮めるときに止める高さ（見出しの下）と、中身の左端
   // 見ているキャラの絵（色ちがいも）を読む。読めるまでは、立ち姿を出さないだけ
   function load() {
     const c = CHARACTERS[idx];
@@ -43,14 +44,18 @@ export function createFeatsScene(app) {
       const input = app.input, p = app.pointer;
       if (input.pressed('left')) go(idx - 1);
       else if (input.pressed('right')) go(idx + 1);
-      if (p.clicked) for (let i = 0; i < N; i += 1) if (inside(p, tabRect(i))) { p.clicked = false; go(i); break; }
-      menu.update(input);
+      // 横持ちのスマホでは、見出しより下を少し縮めて、左下の移動スティックをよける（src/ui.js の padFit）。指の位置も、その配置で当てる
+      padFit(app, FIT_TOP, FIT_LEFT).point(() => {
+        if (p.clicked) for (let i = 0; i < N; i += 1) if (inside(p, tabRect(i))) { p.clicked = false; go(i); break; }
+        menu.update(input);
+      });
     },
     draw(g) {
       const c = CHARACTERS[idx], list = featsOf(c.id), n = featCount(c.id), f = featData(c.id);
       backdrop(g);
       heading(g, '実績', `${c.name}　${n} / ${FEATS.length}`);
       g.textBaseline = 'alphabetic';
+      g.save(); padFit(app, FIT_TOP, FIT_LEFT).apply(g);
       // キャラの見出し
       CHARACTERS.forEach((x, i) => {
         const q = tabRect(i), sel = i === idx;
@@ -106,6 +111,7 @@ export function createFeatsScene(app) {
       g.font = `700 15px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.7)'; g.textAlign = 'left';
       g.fillText('実績は、キャラごとに数える。数えるのは、ステージを終えたとき（自作ステージは数えない）。', 64, 700, 860);
       menu.draw(g);
+      g.restore();
     },
   };
 }
