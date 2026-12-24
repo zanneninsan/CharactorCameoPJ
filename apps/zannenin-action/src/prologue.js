@@ -49,13 +49,14 @@ const OPENERS = [
   { due: (stageId) => doctorDue(save.data, stageId), warm: warmDoctor, scene: 'doctor', params: () => ({}) }, // ドパモードをすすめる博士（1度だけ）
 ];
 // ものがたりの話を始める。話えらび・「つぎの話へ」・「もう一度」・やり直し、どこから始めるときも、ここを通す。
-// ものがたりでない遊び（stageId が無い）は、そのまま始まる。
+// ものがたりでない遊び（stageId が無い）は、そのまま始まる。params.skipOpening：頭の物をぜんぶ飛ばす（デバッグの行き先。やり直しでも飛ばす）
+// 場面へ渡す keep：見た印を記録に付けるか（デバッグの行き先からは付けない）
 export function startStory(app, stageId, params) {
-  const queue = params.from === 'story' ? OPENERS.filter((o) => o.due(stageId)) : [];
+  const queue = params.from === 'story' && !params.skipOpening ? OPENERS.filter((o) => o.due(stageId)) : [];
   for (const o of queue) if (o.warm) o.warm();
   const next = () => {
     const o = queue.shift();
-    if (o) app.go(o.scene, { ...o.params(stageId), onExit: next }); else app.go('play', params);
+    if (o) app.go(o.scene, { ...o.params(stageId), keep: !params.debug, onExit: next }); else app.go('play', params);
   };
   next();
 }

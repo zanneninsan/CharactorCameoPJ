@@ -46,13 +46,13 @@ const inside = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= 
 const skipBox = (app) => ({ ...SKIP, x: Math.min(W - 24, Math.round(btnEdge(app, SKIP.y, SKIP.y + SKIP.h))) - SKIP.w });
 
 export function createDoctorScene(app) {
-  let onExit = null, done = false;
+  let onExit = null, done = false, keep = true; // keep：見た印を付けるか（デバッグの行き先からは付けない）
   let mode = 'talk', seq = [], i = 0;      // talk（すすめる）→ demo（見本）→ ask（えらぶ）→ end（ひとこと）
   let t = 0, all = 0, quiet = 0, shift = 0, docA = 0, docAt = 0, img = 'a', wait = 0;
   let menu = null, w = null, dopa = null;
 
   const cur = () => (mode === 'ask' ? ASK : mode === 'demo' ? null : seq[i]);
-  const mark = () => { if (save.data.doctor !== true) { save.data.doctor = true; save.store(); } };
+  const mark = () => { if (keep && save.data.doctor !== true) { save.data.doctor = true; save.store(); } };
   const dropDopa = () => { if (dopa) dopa.destroy(); dopa = null; };
   const open = () => {
     const p = cur(), pic = p.img || 'a';
@@ -221,6 +221,7 @@ export function createDoctorScene(app) {
     enter(p = {}) {
       warmDoctor();
       onExit = p.onExit || (() => app.go('title'));
+      keep = p.keep !== false;
       done = false; all = 0; quiet = 0; shift = CENTER; docA = 0; docAt = 0; img = 'a'; menu = null; dopa = null;
       wait = assets.img(ART.a[0]) ? 0 : WAIT_SEC;
       // 見本のための、小さな舞台。player は褒められる人（遊んでいる人）の代わりで、絵は出さない。コメントは、弾幕のときだけ流す（配信風の欄は、札やメニューと重なるので出さない）
