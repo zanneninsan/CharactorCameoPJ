@@ -1149,6 +1149,13 @@ export const audio = {
     for (const [name, e] of st.files.voice) if (e.lazy && name.startsWith(prefix)) { e.lazy = false; if (st.ctx) loadFile(e); }
   },
 
+  // 名前を選んで読みはじめる／手放す（小話の声。長い声が何本もあるので、その話の分だけを持つ。prologue.js・play.js）
+  warmVoices(names) { for (const n of names) { const e = st.files.voice.get(n); if (e && st.ctx) loadFile(e); } },
+  dropVoices(names) { for (const n of names) { const e = st.files.voice.get(n); if (e) { e.buffer = null; e.loading = null; } } },
+  voiceReady(name) { const e = st.files.voice.get(name); return !!(e && e.buffer); },
+  // 鳴っている声の、残りの秒（鳴り終わっていれば、そのあとの秒をマイナスで返す）
+  voiceLeft() { return st.ctx ? st.voiceGate.until - st.ctx.currentTime : -Infinity; },
+
   // 声（キャラのボイス）。登録されたファイルだけが鳴る（合成の代わりは無い）。同時に鳴るのは1つ。
   // opts: { vol, pri, polite, gap, group, delay }（重なりの決まりは voiceGate）。鳴らした（鳴らす予約をした）ら true。
   voice(name, opts) {

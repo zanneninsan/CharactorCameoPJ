@@ -205,6 +205,20 @@ export const assets = {
     }
     return this.lazy[name];
   },
+  // 動きの絵を1枚だけ、あとから読む（キャラの一式は要らないとき。例：小話の、うーぱの影）
+  loadSheet(name) {
+    if (this.sheets[name]) return Promise.resolve(true);
+    const id = `sheet:${name}`, v = `?v=${ASSET_VER}`;
+    if (!this.lazy[id]) {
+      this.lazy[id] = (async () => {
+        const meta = await loadJson(`assets/sprites/${name}.json${v}`), img = meta && await loadImage(`assets/sprites/${name}.png${v}`);
+        if (!img) { delete this.lazy[id]; return false; }
+        if (!this.sheets[name]) this.sheets[name] = { img, ...meta };
+        return true;
+      })();
+    }
+    return this.lazy[id];
+  },
   img(name) { return this.images[name] || null; },
   data(name) { return this.datas[name] || null; },
   sheet(name) { return this.sheets[name] || null; },
