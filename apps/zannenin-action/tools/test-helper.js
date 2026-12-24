@@ -11,7 +11,7 @@ window.W = () => window.__app.scene.world;
 const { storyParams, SPECIAL, learnAll } = await import('/src/debug-menu.js');
 const { warpTo } = await import('/src/debug.js');
 window.startS = (id, skip = 150) => {
-  window.__app.go('play', storyParams(id, () => window.__app.go('select')));
+  window.__app.go('play', { ...storyParams(id, () => window.__app.go('select')), skipEntry: true }); // 変身のムービーは出さない
   window.__tick(skip);
 };
 const snaps = [];
@@ -112,11 +112,11 @@ window.startSpecial = async (near = true, skip = 30, which = 1) => {
   const A = await import('/src/assets.js');
   if (which === 3) {
     await A.assets.loadChar('upa/');
-    window.__app.go('play', storyParams('s19', () => window.__app.go('select')));
+    window.__app.go('play', { ...storyParams('s19', () => window.__app.go('select')), skipEntry: true });
   } else {
     const sp = SPECIAL[which === 2 ? 2 : 1];
     await A.assets.loadChar(sp.guest);
-    window.__app.go('play', sp.params(() => window.__app.go('challenge')));
+    window.__app.go('play', { ...sp.params(() => window.__app.go('challenge')), skipEntry: true });
   }
   window.__tick(skip);
   // 第十九話は、道中に穴がある。先に中間の鐘を鳴らしておく（やられたとき、道中からでなく、鐘から戻るように）
