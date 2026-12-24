@@ -905,7 +905,11 @@ export function createPlayScene(app) {
     };
     // ランク・最高記録・称号（ものがたりの話だけ記録に残す。自作ステージなどは、その場のランクだけ出す）
     const rec = recordClear(params.stageId || null, stats);
-    app.go('result', { stats, rec, from: params.from, stageId: params.stageId, onExit: params.onExit, retry: () => app.go('play', params) });
+    const result = { stats, rec, from: params.from, stageId: params.stageId, onExit: params.onExit, retry: () => app.go('play', params) };
+    if (w.live) {
+      w.afterLiveResult = result;
+      w.live.begin(4);
+    } else app.go('result', result);
   }
 
   function updateCamera(dt) {
@@ -1653,6 +1657,7 @@ export function createPlayScene(app) {
       if (world.live) {
         const hold = world.live.update(dt, input.confirm || input.pressed('attack') || app.pointer.clicked);
         if (hold) return;
+        if (world.afterLiveResult) { app.go('result', world.afterLiveResult); return; }
       }
       step(dt, input);
     },
