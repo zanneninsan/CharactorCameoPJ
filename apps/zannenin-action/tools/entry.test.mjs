@@ -32,6 +32,11 @@ test('ムービーを持たないキャラでは、何も出ない', () => {
   for (const c of CHARACTERS.filter((x) => !x.entry)) { assert.equal(pickEntry(c, story('s1'), false), ''); assert.equal(hasPickEntry(c, 'だれか'), false); }
   assert.ok(!charById('zannenin').entry);
 });
+test('片方の版だけを持つキャラでは、無い版の所は出さない', () => {
+  const c = { id: 'x', entry: { long: 'x.mp4', stage: 's1' } }, d = { id: 'y', entry: { short: 'y.mp4', stage: 's1' } };
+  assert.equal(pickEntry(c, story('s1'), true), 'long'); assert.equal(pickEntry(c, story('s1', { entryShown: true }), true), '');
+  assert.equal(pickEntry(d, story('s1'), false), ''); assert.equal(pickEntry(d, story('s2'), false), '');
+});
 test('ファイルがあり、大きさの目安に収まり、頭から流せる形（faststart）', () => {
   for (const c of CHARACTERS.filter((x) => x.entry)) {
     assert.ok(STAGES.some((s) => s.id === c.entry.stage));

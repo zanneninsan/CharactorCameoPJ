@@ -51,14 +51,14 @@ export const STORY = {
       s16: '帰るころには、のれんが出ていますように。',
     },
   },
-  // 変身する前（はじめの4コマ）は、いつもの残念院さんの絵で出す
+  // 導入は、ぜんぶ変身する前の、いつもの残念院さんの絵で出す。変身するのは、このあとステージの頭で流れるムービー（src/entry.js）
   mahou: {
     panels: [
       { view: 'street', as: 'zannenin', text: ['ひと仕事おえたら、ラーメン。', 'そう決めておりますの。'] },
       { view: 'paper', as: 'zannenin', text: ['……ぬるぬる、ですって。', 'よりによって、このお店で。'] },
       { view: 'still', as: 'zannenin', img: 'cutin-defeat', text: ['片づけて、具にしてしまえば済むこと。', 'けれど、さわるのだけは、ごめんですわ。'] },
       { view: 'still', as: 'zannenin', img: 'cutin-special', side: true, text: ['……さわらずに済めば、よいのですね。', '離れた所から、こう、えいっと。'] },
-      { view: 'still', img: 'cutin-ultimate', flash: true, text: ['変身ですわ。この杖でしたら、離れたまま。', '指一本ふれずに、片づきますの。'] },
+      { view: 'still', as: 'zannenin', img: 'cutin-ultimate', text: ['変身いたしますわ。杖でしたら、離れたまま。', '指一本ふれずに、片づきますの。'] },
     ],
     turns: {
       s4: 'まだお休みですのね。杖を、もうひと振り。',

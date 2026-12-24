@@ -36,8 +36,8 @@ export const entrySeen = (id) => save.data.entry[id] === true;
 export function pickEntry(c, p, seen) {
   const e = c && c.entry;
   if (!e || p.skipEntry || !['story', 'challenge', 'survival'].includes(p.from)) return '';
-  if (p.from === 'story' && p.stageId === e.stage) return p.entryShown ? 'short' : 'long';
-  return seen ? '' : 'long';
+  const kind = p.from === 'story' && p.stageId === e.stage ? (p.entryShown ? 'short' : 'long') : seen ? '' : 'long';
+  return e[kind] ? kind : ''; // 片方だけ持っているキャラでは、無い版の所は出さない
 }
 
 // ---- 動画1本 ----
