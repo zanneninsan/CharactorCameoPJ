@@ -73,6 +73,9 @@ test('記録しない回：保存を止め、終わると元へ戻す。わざ�
   debug.end(); assert.equal(save.data.coins, 10); assert.equal(save.data.lv, 31); assert.equal(save.hold, false);
   assert.equal(debug.backup().data.lv, 3);
   assert.equal(debug.restore(), true); assert.equal(save.data.lv, 3); assert.equal(disk().lv, 3); assert.equal(debug.backup(), null);
+  // 古い版で控えた記録（いまある欄が無い）でも、欄を埋めて戻す
+  localStorage.setItem('zanact.debug.backup', JSON.stringify({ at: 1, data: { lv: 4, coins: 9 } }));
+  assert.equal(debug.restore(), true); assert.equal(save.data.lv, 4); assert.equal(save.data.gacha.tickets, 0); assert.deepEqual(save.data.dex, {});
 });
 
 test('本物のゲームを通す（メニュー・20倍でボス・結果・ゲームオーバー・行き先・控えから戻す）', () => {

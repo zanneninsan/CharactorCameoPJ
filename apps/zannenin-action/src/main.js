@@ -23,6 +23,7 @@ import { tutorialDue } from './tutorial-flag.js';
 import { tutorialParams } from './tutorial.js';
 import { createQuickMenu } from './quickmenu.js';
 import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
+import { createGachaScene, createGachaBoxScene, createGachaListScene } from './gacha-scene.js';
 
 const canvas = document.getElementById('game');
 const ui = document.getElementById('ui');
@@ -239,6 +240,9 @@ app.scenes.result = createResultScene(app);
 app.scenes.medals = createMedalsScene(app);
 app.scenes.challenge = createChallengeScene(app);
 app.scenes.dex = createDexScene(app);
+app.scenes.gacha = createGachaScene(app);
+app.scenes.gachabox = createGachaBoxScene(app);
+app.scenes.gachalist = createGachaListScene(app);
 app.scenes.play = createPlayScene(app);
 app.scenes.gameover = createGameOverScene(app);
 app.scenes.editor = createEditorScene(app);

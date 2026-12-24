@@ -17,6 +17,8 @@ import { FEATS, featCount } from './feats.js';
 import { GAUGE_MAX } from './player.js';
 import { nextDiff } from './quickmenu.js';
 import { tutorialFlag } from './tutorial-flag.js';
+import { ownedPrizes, rollPrize, ownedCount } from './gacha.js';
+import { PRIZES, RARITY } from './gacha-prizes.js';
 
 // メニューの置き方（幅が要るので、ふつうの設定より広い）。y と maxRows は呼ぶ側で決める
 export const DEBUG_MENU = { w: 640, lineH: 44, nav: 'side' };
@@ -56,6 +58,8 @@ const SETS = [
   { name: 'このキャラの実績（色ちがい）', have: () => featCount(me().id), all: () => FEATS.length,
     fill: () => { save.data.feats[me().id] = { st: each(STAGES, true), kills: 300, combo: 30, boss: 1, s: true, nd: true, hard: true, sp: true }; },
     drop: () => { delete save.data.feats[me().id]; delete save.data.colors[me().id]; } },
+  { name: 'ガチャのコレクション', have: () => ownedPrizes(), all: () => PRIZES.length,
+    fill: () => { for (const p of PRIZES) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; } },
 ];
 const me = () => charById(save.data.char);
 
@@ -153,6 +157,8 @@ export function openDebug(host) {
       { label: '金貨 ＋100', sub: `いま ${save.data.coins}`, onPick: () => write(coin(100), records, 1) },
       { label: '金貨 ＋1000', sub: `いま ${save.data.coins}`, onPick: () => write(coin(1000), records, 2) },
       { label: '金貨を 0 に', sub: `いま ${save.data.coins}`, onPick: () => write(coin(null), records, 3) },
+      { label: 'ガチャチケ ＋10', sub: `いま ${save.data.gacha.tickets}枚`, onPick: () => write(() => { save.data.gacha.tickets += 10; }, records, 4) },
+      { label: 'ガチャチケを 0 に', sub: `いま ${save.data.gacha.tickets}枚`, onPick: () => write(() => { save.data.gacha.tickets = 0; }, records, 5) },
     ];
     for (const s of SETS) {
       const n = rows.length, have = s.have(), all = s.all();
@@ -196,7 +202,22 @@ export function openDebug(host) {
       { label: '修行場', onPick: () => play({ level: trainingLevel(), from: 'training', onExit: home }) },
       { label: 'はじまりの話', sub: '画面', onPick: () => app.go('prologue', { onExit: home }) },
       { label: 'エンディング', sub: '画面', onPick: () => app.go('ending', { back: 'title' }) },
+      { label: 'ガチャの演出', sub: 'レア度を選ぶ', onPick: () => gacha() },
     ], up('行き先'), cur);
+  }
+
+  // ガチャの演出だけを見る。チケットは減らず、出た物も記録しない（99：行き先の、いちばん下の行へ戻る）
+  function gacha() {
+    const see = (list) => () => {
+      const results = list.map((p) => ({ id: p.id, isNew: !ownedCount(p.id), dup: ownedCount(p.id) > 0, coins: ownedCount(p.id) ? RARITY[p.r].coins : 0 }));
+      app.go('gacha', { results, next: () => app.go('title', { open: 'settings', at: 'デバッグ' }) });
+    };
+    show([
+      back(goto, 99),
+      ...RARITY.map((q, r) => ({ q, list: PRIZES.filter((p) => p.r === r) })).filter((x) => x.list.length)
+        .map((x) => ({ label: `1回：${x.q.name}`, sub: '記録しない', onPick: () => see([rollPrize(x.list)])() })),
+      { label: '10回まとめて', sub: '記録しない', onPick: () => see(Array.from({ length: 10 }, () => rollPrize()))() },
+    ], () => goto(99));
   }
 
   // いまの話（ポーズから）。どれも、押した回は記録しない

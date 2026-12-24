@@ -55,7 +55,8 @@ const val = (id) => { load(); return on && id in conf.v ? conf.v[id] : BY.get(id
 
 // ---- 記録しない回 ----
 let run = null;   // { snap: 控え（JSON） }。記録しない回の間だけ
-let last = false; // 直前の回が、記録しない回だったか（結果・ゲームオーバーの画面の札に使う）
+let last = false; // 直前の回が、記録しない回だったか（その回の ガチャ・結果・ゲームオーバーの画面の札に使う）
+const AFTER = ['gacha', 'result', 'gameover'];
 
 // ---- 重さ ----
 const perf = { t: 0, step: 0, draw: 0, n: 0 };
@@ -168,7 +169,8 @@ export const debug = {
   draw(g, app) {
     if (!load().shown) return;
     const w = app.sceneName === 'play' && app.scene ? app.scene.world : null;
-    const kept = w ? !w.dbg : !(last && (app.sceneName === 'result' || app.sceneName === 'gameover'));
+    if (!w && !AFTER.includes(app.sceneName)) last = false;
+    const kept = w ? !w.dbg : !last;
     if (!on && kept) return;
     const parts = this.marks();
     if (!kept) parts.push(w ? 'この回は記録しない' : 'この回は記録していない');

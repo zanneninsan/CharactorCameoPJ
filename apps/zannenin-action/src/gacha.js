@@ -1,0 +1,85 @@
+// ガチャの中身（引く・もらう・記録する）。2026-12-25 追加（ユーザー指定）。数字と名前はすべて仮。
+// 決まり：
+//   - 話（ものがたり）と、うでだめしの「クリアのある」ステージを1つ終えると、1回。くり返しクリアでも1回。
+//     自作ステージ・共有されたステージ・エディタの試し遊び・修行場・おけいこ・生き残り戦（クリアが無い）は、引けない。
+//   - 出し方（save.data.gacha.mode）：show＝その場で引く（演出あり）、stock＝チケットを貯める、quick＝演出無しでその場で引く。
+//   - 引いた結果は、演出を見せる前に決めて、記録まで済ませる（演出の途中で閉じても、失わない・二重にもらえない）。
+//   - 持っている景品がもう一度出たら、金貨に替わる（RARITY の coins）。くり返しもらう種類（受け持ちの repeat）は、毎回もらえる。
+// 演出と画面は src/gacha-scene.js、種類ごとの受け持ちは src/gacha-types.js、景品の表は src/gacha-prizes.js。
+import { save } from './save.js';
+import { PRIZES, RARITY, prizeById } from './gacha-prizes.js';
+import { typeOf } from './gacha-types.js';
+import { warmGachaVideo } from './gacha-video.js';
+
+// 出し方の名前（ユーザー指定の言い方）
+export const MODES = [
+  { id: 'show', name: 'ガチャをその場で引く' },
+  { id: 'stock', name: 'ガチャチケを貯める' },
+  { id: 'quick', name: '演出無しでその場で引く' },
+];
+export const gachaMode = () => MODES.find((m) => m.id === save.data.gacha.mode) || MODES[0];
+export function nextGachaMode() {
+  save.data.gacha.mode = MODES[(MODES.indexOf(gachaMode()) + 1) % MODES.length].id;
+  save.store();
+  return gachaMode();
+}
+
+// 乱数。確認のとき、結果を固定できるように差し替えられる（setGachaRng(() => 0.5)。引数なしで元へ戻す）。
+let rng = Math.random;
+export function setGachaRng(fn) { rng = fn || Math.random; }
+const rand = () => Math.max(0, Math.min(0.999999999, Number(rng()) || 0));
+
+// 重みつきで1つ選ぶ
+function pick(list, weight) {
+  let x = rand() * list.reduce((a, v) => a + weight(v), 0);
+  for (const v of list) { x -= weight(v); if (x < 0) return v; }
+  return list[list.length - 1];
+}
+// 景品を1つ選ぶ：先にレア度、つぎに、その中から。景品の無いレア度は飛ばす。
+export function rollPrize(prizes = PRIZES) {
+  const tiers = RARITY.map((q, r) => ({ rate: q.rate, list: prizes.filter((p) => p.r === r) })).filter((x) => x.list.length);
+  return pick(pick(tiers, (x) => x.rate).list, (p) => p.w ?? 1);
+}
+
+export const ownedCount = (id) => save.data.gacha.got[id] || 0;
+export const ownedPrizes = (list = PRIZES) => list.filter((p) => ownedCount(p.id) > 0).length;
+
+// 1回ぶんを引いて、記録の中身へ入れる（保存は呼ぶ側）。返すのは、演出と結果の画面へ渡す物。
+function drawOne() {
+  const prize = rollPrize(), g = save.data.gacha, type = typeOf(prize);
+  const isNew = !ownedCount(prize.id), dup = !isNew && !type.repeat;
+  const coins = dup ? RARITY[prize.r].coins : 0;
+  g.got[prize.id] = Math.min(9999999, ownedCount(prize.id) + 1);
+  if (dup) save.data.coins += coins;
+  else if (type.grant) type.grant(prize, save);
+  return { id: prize.id, isNew, dup, coins };
+}
+
+// クリアのごほうび。引けないステージなら null。params は play.js が受け取ったもの。
+const CLEAR_FROM = new Set(['story', 'challenge']);
+export function gachaForClear(params) {
+  if (!CLEAR_FROM.has(params.from)) return null;
+  const mode = gachaMode().id;
+  const out = { mode };
+  if (mode === 'stock') { save.data.gacha.tickets += 1; out.tickets = save.data.gacha.tickets; } else out.results = [drawOne()];
+  if (mode === 'show') warmGachaVideo(prizeById(out.results[0].id).r);
+  save.store();
+  return out;
+}
+// 結果の画面へ進む（ガチャを引いたときは、演出か、引いた物を見せる画面を先にはさむ）。
+export function goResult(app, result) {
+  const next = () => app.go('result', result), ga = result.gacha;
+  if (ga && ga.results) app.go('gacha', { results: ga.results, fast: ga.mode === 'quick', next, clear: true });
+  else next();
+}
+
+// チケットで n 回引く。足りなければ、何もせず null。
+export function useTickets(n) {
+  const g = save.data.gacha;
+  if (!(n > 0) || g.tickets < n) return null;
+  g.tickets -= n;
+  const results = Array.from({ length: n }, drawOne);
+  save.store();
+  return results;
+}
+export { prizeById };

@@ -6,6 +6,7 @@ export default async function run(errors) {
   const { debug, DEBUG_ITEMS, bossSpot, goalSpot } = await import('/src/debug.js');
   const { save, SKILLS, LV_MAX } = await import('/src/save.js');
   const { STAGES, stageLevel } = await import('/src/levels.js');
+  const { RARITY } = await import('/src/gacha-prizes.js');
   const { normalizeLevel } = await import('/src/level.js');
   const app = window.__app, W = window.W, tick = window.__tick;
   const disk = () => JSON.parse(localStorage.getItem('zanact.save.v1'));
@@ -23,6 +24,8 @@ export default async function run(errors) {
   };
   const pause = () => { window.tapk('Escape'); assert.ok(W().paused, 'ポーズに入れない'); };
   const until = (fn, max = 1500) => { for (let i = 0; i < max && !fn(); i += 1) tick(1); return fn(); };
+  // クリアから結果まで。間のガチャは、押して送る（手を止めてから押さないと送れないので、間をあける）
+  const toResult = () => until(() => { if (app.sceneName === 'gacha') { tick(60); if (app.sceneName === 'gacha') window.tapk('Enter'); } return app.sceneName === 'result'; });
 
   // 1. 出し方：ふだんは行が出ない。隠し操作（左左右右左右）で出る
   app.go('title', { open: 'settings' });
@@ -49,10 +52,11 @@ export default async function run(errors) {
 
   // 3. 解放：そろえる → 消す
   pick('もどる'); pick('記録と解放'); pick('金貨 ＋1000'); assert.equal(disk().coins, 1055);
-  for (const name of ['話のクリア', '金の印', '図鑑', '称号', 'このキャラの実績']) {
+  for (const name of ['話のクリア', '金の印', '図鑑', '称号', 'このキャラの実績', 'ガチャのコレクション']) {
     pick(name); assert.ok(labels().find((l) => l.startsWith(name)).endsWith('消す'), `${name} がそろわない`);
     pick(name); assert.ok(labels().find((l) => l.startsWith(name)).endsWith('そろえる'), `${name} が消えない`);
   }
+  pick('ガチャチケ ＋10'); pick('ガチャチケ ＋10'); assert.equal(disk().gacha.tickets, 20); pick('ガチャチケを 0'); assert.equal(disk().gacha.tickets, 0);
   pick('もどる'); pick('もどる');
   ok('解放と取り消し');
 
@@ -72,7 +76,8 @@ export default async function run(errors) {
   assert.ok(until(() => !W().boss), 'ボスが倒れない');
   const g = goalSpot(W().level); window.warp(g.x, g.y + 1);
   window.hold(['ArrowRight'], 60);
-  assert.ok(until(() => app.sceneName === 'result'), `結果まで進まない（${app.sceneName}）`);
+  assert.ok(until(() => app.sceneName === 'gacha'), `ガチャが出ない（${app.sceneName}）`);
+  assert.ok(toResult(), `結果まで進まない（${app.sceneName}）`);
   assert.equal(localStorage.getItem('zanact.save.v1'), before, '保存した記録が変わった');
   assert.equal(JSON.stringify(save.data), before, '記録が変わった'); assert.equal(save.hold, false);
   until(() => labels().length > 2, 1200); assert.ok(!labels().includes('シェア'));
@@ -86,7 +91,8 @@ export default async function run(errors) {
   pause(); pick('デバッグ'); pick('レベルと技'); pick('レベル ＋1');
   assert.equal(disk().lv, 21); assert.equal(disk().coins, 1055); assert.equal(W().player.maxHp, save.maxHp());
   pick('もどる'); pick('いまの話'); pick('クリアにする');
-  assert.ok(until(() => app.sceneName === 'result'));
+  assert.ok(toResult());
+  assert.deepEqual(save.data.gacha.got, {}, 'ガチャの景品が残った');
   assert.equal(save.data.lv, 21); assert.equal(save.data.coins, 1055); assert.ok(!save.data.cleared.s1);
   ok('途中で切っても残らない。わざとの書きかえは残る');
 
@@ -135,6 +141,14 @@ export default async function run(errors) {
   assert.equal(app.sceneName, 'play'); tick(5); assert.ok(W().dbg, '行き先からの回なのに、記録する');
   assert.ok(Math.abs(W().boss.x - W().player.x) < 64 * 15, 'ボスの手前から始まらない');
   app.go('title', { open: 'settings', at: 'デバッグ' });
+  // ガチャの演出：レア度を選べて、チケットも出た物も記録に触らない
+  const g0 = localStorage.getItem('zanact.save.v1');
+  for (const row of [...RARITY.map((q) => `1回：${q.name}`), '10回']) {
+    pick('デバッグ'); pick('行き先'); pick('ガチャの演出'); pick(row);
+    assert.equal(app.sceneName, 'gacha');
+    assert.ok(until(() => { if (app.sceneName === 'gacha') { tick(60); if (app.sceneName === 'gacha') window.tapk('Enter'); } return app.sceneName === 'title'; }), `ガチャから戻らない：${row}`);
+  }
+  save.store(); assert.equal(localStorage.getItem('zanact.save.v1'), g0);
   ok('行き先');
 
   // 10. 全部の項目を入れて、ぜんぶ切る

@@ -158,6 +158,13 @@ for (let n = 0; n < runs; n += 1) {
   // 勝ったあと：クリアの演出（対バンは、そのあとの掛け合いも）を抜けて、結果画面まで進むか（止まれば scene が play のまま残り、下でエラーに数える）
   if (r.cleared) {
     for (let k = 0; k < 60 * 30 && window.__app.sceneName === 'play'; k += 1) window.__tick(1);
+    // ガチャ（引いた物を見せる画面。src/gacha-scene.js）：連打では抜けず、手を止めてからの一押しで進むこと
+    if (window.__app.sceneName === 'gacha') {
+      for (let k = 0; k < 60 && window.__app.sceneName === 'gacha'; k += 1) window.tapk('Enter', 4);
+      r.gacha = window.__app.sceneName === 'gacha';
+      if (!r.gacha) errors.push('ガチャの画面が、連打だけで終わってしまう');
+      for (let k = 0; k < 20 && window.__app.sceneName === 'gacha'; k += 1) { window.__tick(60); window.tapk('Enter'); }
+    } else errors.push(`勝ったあと、ガチャの画面が出ない（${window.__app.sceneName}）`);
     r.scene = window.__app.sceneName;
     if (r.scene !== 'result') errors.push(`勝ったあと、結果画面へ進まない（${r.scene}）`);
   }
