@@ -31,6 +31,9 @@ const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
 const T = TILE;
 // 世界は ZOOM 倍に拡大して映す。一度に見える範囲（世界の座標）は VW × VH。
 const Z = ZOOM, VW = W / Z, VH = H / Z;
+// クリアのごほうびで金貨を吸い寄せる範囲と速さ（数字は仮）。margin：画面の外へ、画面の幅・高さの何割まで拾うか。
+// wait：クリアしてから飛びはじめるまでの秒。v0・acc：飛ぶ速さ（世界の画素／秒）と、その増え方。画面の端からでも1秒ほどで届く。
+const CLEAR_SUCK = { margin: 0.25, wait: 0.3, v0: 520, acc: 2600 };
 const ITEM_FRAME = { ramen: 0, drink: 1, tea: 2, tarako: 3, coin: 4, kiku: 5 };
 // 墨の噴き出し口が噴く高さ（口の上から）
 const GEYSER_H = T * 3;
@@ -88,7 +91,7 @@ export function createPlayScene(app) {
       enemies: [], shots: [], eshots: [], items: [], props: [], seals: [],
       time: 0, hitstop: 0, camX: 0, camY: 0, combo: 0, comboT: 0, maxCombo: 0, kills: 0, coinsGot: 0, deaths: 0, dmgTaken: 0,
       foes: 0, foeKills: 0, // 置かれた敵の数と、そのうち倒した数（ランクの「戦い」に使う。あとから出る手下は数えない）
-      atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, introT: 2.4, deadT: 0, paused: false,
+      atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, clearCoins: 0, clearCoinsShown: false, introT: 2.4, deadT: 0, paused: false,
       checkpoint: null, lastSafe: null, safeT: 0, bossBanner: 0, msg: null, carry: {},
       viewW: VW, viewH: VH, lvToast: 0, danmaku: createDanmaku(W, currentChar(assets).danmaku),
       tough: stageTough(p.stageId), // 話ごとの強さの倍率（levels.js の STAGES）。敵の体力は enemies.js、受ける傷（敵・トゲ・穴）と稼ぎはこのファイルで掛ける
@@ -596,6 +599,16 @@ export function createPlayScene(app) {
     // アイテム
     for (const it of w.items) {
       it.t += dt; it.age += dt;
+      if (it.suck != null) {
+        // クリアのごほうび：吸い寄せ中の金貨。壁をすり抜けて、だんだん速く自機へ飛ぶ（suck が負の間は、出番を待つ）
+        it.suck += dt;
+        if (it.suck > 0) {
+          const dx = p.x - it.x, dy = (p.y - 70) - it.y, d = Math.hypot(dx, dy) || 1;
+          const step = (CLEAR_SUCK.v0 + CLEAR_SUCK.acc * it.suck) * dt;
+          if (d <= step + 34) { pickup(it); w.clearCoins += 1; } else { it.x += (dx / d) * step; it.y += (dy / d) * step; }
+        }
+        continue;
+      }
       if (!it.placed) {
         const dx = p.x - it.x, dy = (p.y - 70) - it.y, d = Math.hypot(dx, dy);
         if (it.type === 'coin' && it.age > 0.35 && d < 190 && !p.dead) { it.vx = (dx / d) * 720; it.vy = (dy / d) * 720; it.x += it.vx * dt; it.y += it.vy * dt; }
@@ -648,7 +661,26 @@ export function createPlayScene(app) {
     if (w.cleared) {
       w.clearT += dt;
       if (Math.random() < 0.5) fx.mote(p.x + (Math.random() - 0.5) * 300, p.y - Math.random() * 260);
-      if (w.clearT > 2.6 && !w.done) { w.done = true; finish(); return; }
+      // クリアのごほうび（2026-12-24 ユーザー指定）：画面に見えている金貨と、少し見切れた所の金貨を、結果の画面へ行く前に吸い寄せて数える。
+      // 毎コマ見るので、クリアのあとに出た金貨（倒したボスが落とした分など）も拾う。近い金貨から順に飛ぶ。
+      const mx = VW * CLEAR_SUCK.margin, my = VH * CLEAR_SUCK.margin;
+      let flying = 0;
+      for (const it of w.items) {
+        if (it.type !== 'coin' || it.dead) continue;
+        if (it.suck != null) { flying += 1; continue; }
+        if (it.x < w.camX - mx || it.x > w.camX + VW + mx || it.y < w.camY - my || it.y > w.camY + VH + my) continue;
+        it.suck = -(CLEAR_SUCK.wait + Math.min(0.45, Math.hypot(p.x - it.x, p.y - 70 - it.y) / 2600));
+        flying += 1;
+      }
+      if (!flying && w.clearCoins > 0 && !w.clearCoinsShown) {
+        w.clearCoinsShown = true;
+        fx.text(p.x, p.y - p.h - 46, `金貨 ＋${w.clearCoins}`, { size: 30, color: '#ffd84a', life: 1.4, vy: -24 });
+      }
+      if (w.clearT > 2.6 && !w.done) {
+        // 飛んでいる途中の金貨が残っていたら、ここで数える（取りこぼさない）
+        for (const it of w.items) if (it.suck != null && !it.dead) { pickup(it); w.clearCoins += 1; }
+        w.done = true; finish(); return;
+      }
     }
 
     // チュートリアル：段取りを進める（的やしかけの判定は、このコマの動きが済んでから）
