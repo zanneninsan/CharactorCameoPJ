@@ -7,9 +7,11 @@ window.kd = kd; window.ku = ku;
 window.hold = (keys, n) => { keys.forEach(kd); window.__tick(n); keys.forEach(ku); window.__tick(1); };
 window.tapk = (k, after = 1) => { kd(k); window.__tick(2); ku(k); window.__tick(after); };
 window.W = () => window.__app.scene.world;
-const levels = await import('/src/levels.js');
+// 行き先・技・運び方は、ゲームの中のデバッグ（src/debug.js・src/debug-menu.js）と同じ中身を呼ぶ
+const { storyParams, SPECIAL, learnAll } = await import('/src/debug-menu.js');
+const { warpTo } = await import('/src/debug.js');
 window.startS = (id, skip = 150) => {
-  window.__app.go('play', { level: levels.stageLevel(id), from: 'story', stageId: id, onExit: () => window.__app.go('select') });
+  window.__app.go('play', storyParams(id, () => window.__app.go('select')));
   window.__tick(skip);
 };
 const snaps = [];
@@ -32,7 +34,7 @@ window.showSnaps = (cols = 2) => {
   return snaps.length;
 };
 // 自機を指定の位置へ動かす（タイル座標）
-window.warp = (tx, ty) => { const w = window.W(); w.player.x = tx * 64 + 32; w.player.y = ty * 64; w.player.vx = 0; w.player.vy = 0; w.camX = Math.max(0, w.player.x - 640); window.__tick(20); };
+window.warp = (tx, ty) => { warpTo(window.W(), tx, ty); window.__tick(20); };
 
 // 自動で遊ぶ簡単なボット。steps ステップ進め、snapEvery ごとに画面を記録する。
 window.bot = (steps, snapEvery = 600) => {
@@ -75,7 +77,7 @@ window.snapP = (label = '', cw = 520, ch = 390) => {
   g.fillStyle = '#000'; g.fillRect(0, 0, 220, 20); g.fillStyle = '#0f0'; g.font = '14px sans-serif'; g.fillText(label, 4, 15);
   window.__pushSnap(c);
 };
-window.allSkills = async () => { const m = await import('/src/save.js'); for (const s of m.SKILLS) m.save.data.skills[s.id] = s.max; };
+window.allSkills = async () => learnAll();
 
 // 生き残り戦用のボット：いちばん近い敵へ寄って戦う。波が変わるたびに記録を残す。
 window.sbot = (steps) => {
@@ -108,10 +110,14 @@ window.sbot = (steps) => {
 // 相手の絵を読んでから入る。near：true なら、広間の手前まで自機を運ぶ。which：1＝対バン（エリセ・ヴーガ）、2＝対戦（夜桜はなび）、3＝第一章のラスボス（うーぱ。第十九話）。
 window.startSpecial = async (near = true, skip = 30, which = 1) => {
   const A = await import('/src/assets.js');
-  await A.assets.loadChar(which === 3 ? 'upa/' : (which === 2 ? 'hanabi/' : 'erise/'));
-  if (which === 3) window.__app.go('play', { level: levels.stageLevel('s19'), from: 'story', stageId: 's19', par: levels.stagePar('s19'), onExit: () => window.__app.go('select') });
-  else if (which === 2) window.__app.go('play', { level: levels.special2Level(), from: 'challenge', stageId: 'special2', par: levels.SPECIAL2_PAR, ambient: 'none', onExit: () => window.__app.go('challenge') });
-  else window.__app.go('play', { level: levels.specialLevel(), from: 'challenge', stageId: 'special1', par: levels.SPECIAL_PAR, onExit: () => window.__app.go('challenge') });
+  if (which === 3) {
+    await A.assets.loadChar('upa/');
+    window.__app.go('play', storyParams('s19', () => window.__app.go('select')));
+  } else {
+    const sp = SPECIAL[which === 2 ? 2 : 1];
+    await A.assets.loadChar(sp.guest);
+    window.__app.go('play', sp.params(() => window.__app.go('challenge')));
+  }
   window.__tick(skip);
   // 第十九話は、道中に穴がある。先に中間の鐘を鳴らしておく（やられたとき、道中からでなく、鐘から戻るように）
   if (near && which === 3) { window.warp(33, 12); window.__tick(5); }

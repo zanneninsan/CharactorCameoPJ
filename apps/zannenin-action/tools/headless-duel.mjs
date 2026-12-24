@@ -119,6 +119,8 @@ for (let i = 0; i < 400 && !window.__app.scene; i += 1) await new Promise((r) =>
 if (!window.__app.scene) { origErr('題名の画面まで進めませんでした', errors.slice(0, 5)); process.exit(1); }
 (await import('/src/tutorial-flag.js')).tutorialFlag.mark('skip');
 await import('/tools/test-helper.js');
+// --run <ファイル>：ここまでの用意（画面なしで動くゲーム）だけを使って、別の点検を走らせる（例：tools/debug-play.mjs）
+if (typeof args.run === 'string') { await (await import(pathToFileURL(path.resolve(args.run)).href)).default(errors); process.exit(process.exitCode || 0); }
 const { save, SKILLS } = await import('/src/save.js');
 const A = await import('/src/assets.js');
 const C = await import('/src/characters.js');

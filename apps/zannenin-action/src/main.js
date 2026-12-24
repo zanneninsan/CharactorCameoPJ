@@ -11,6 +11,7 @@ import { createFeatsScene } from './featscene.js';
 import { createHistoryScene } from './historyscene.js';
 import { createEndingScene } from './ending.js';
 import { createPrologueScene } from './prologue.js';
+import { createDoctorScene } from './dopa-doctor.js';
 import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene, createDexScene } from './menus.js';
 import { charById, CHARACTERS, HIDDEN_CHARS, colorOf } from './characters.js';
 import { createEditorScene } from './editor.js';
@@ -22,6 +23,7 @@ import { uiIdle } from './idle.js';
 import { tutorialDue } from './tutorial-flag.js';
 import { tutorialParams } from './tutorial.js';
 import { createQuickMenu } from './quickmenu.js';
+import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
 import { createGachaScene, createGachaBoxScene, createGachaListScene } from './gacha-scene.js';
 
 const canvas = document.getElementById('game');
@@ -220,6 +222,8 @@ function stepIdle(dt) {
   }
 }
 save.load();
+debug.fromUrl(location.search);
+debug.init(canvas, input);
 app.update = initUpdate(app);
 // キャラごとの「持っていれば読む絵」を、絵の読み込みへ知らせる
 for (const c of [...CHARACTERS, ...HIDDEN_CHARS]) { assets.charExtra[c.key] = c.stills || []; assets.charSheets[c.key] = c.sheets || []; assets.charOpt[c.key] = c.optSheets || []; assets.charLacks[c.key] = c.lacks || []; }
@@ -231,6 +235,7 @@ app.scenes.feats = createFeatsScene(app);
 app.scenes.history = createHistoryScene(app);
 app.scenes.ending = createEndingScene(app);
 app.scenes.prologue = createPrologueScene(app);
+app.scenes.doctor = createDoctorScene(app);
 app.scenes.shop = createShopScene(app);
 app.scenes.userlevels = createUserLevelsScene(app);
 app.scenes.result = createResultScene(app);
@@ -292,8 +297,9 @@ function frame(now) {
   last = now;
   if (!app.scene) { drawLoading(); return; }
   if (window.__freeze) return; // 動作確認用：__tick だけで進める
-  acc += dt;
+  acc += debug.time(dt, playing(), STEP);
   let n = 0;
+  debug.tic();
   while (acc >= STEP && n < 4) {
     input.setContext(playing() ? 'play' : 'menu'); input.setTouchHide(touchHide());
     input.step();
@@ -303,10 +309,11 @@ function frame(now) {
     acc -= STEP; n += 1;
   }
   if (acc > STEP * 4) acc = 0;
+  debug.toc('step', n);
   g.setTransform(app.renderScale, 0, 0, app.renderScale, 0, 0);
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  try { app.scene.draw(g); quick.draw(g); } catch (e) { console.error(e); }
+  try { app.scene.draw(g); quick.draw(g); debug.toc('draw'); debug.draw(g, app); } catch (e) { console.error(e); }
 }
 
 // 動作確認用：タブが裏にあって描画が止まっているときでも、指定ステップ数だけ進めて描く
@@ -314,7 +321,7 @@ window.__tick = (n = 1) => {
   for (let i = 0; i < n; i += 1) { input.setContext(playing() ? 'play' : 'menu'); input.setTouchHide(touchHide()); input.step(); stepIdle(STEP); if (!quick.update()) app.scene.update(STEP); app.pointer.clicked = false; app.pointer.moved = false; }
   g.setTransform(app.renderScale, 0, 0, app.renderScale, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  app.scene.draw(g); quick.draw(g);
+  app.scene.draw(g); quick.draw(g); debug.draw(g, app);
 };
 
 // 前に選んだ色ちがいの絵（解放済みの色を選んでいるときだけ。読めなければ、元の色で始まる）

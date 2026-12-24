@@ -51,7 +51,7 @@ export function setupUpaBoss(e, world) {
   const PINK = '#ffb3d1', AQUA = '#9fd8ff', NURU = '#b98cf0';
 
   e.char = C; e.k = K; e.fk = K * S.reach; e.stats = S;
-  e.fly = true; e.inv = 0; e.dmgMul = 1; e.facing = -1;
+  e.fly = true; e.inv = 0.1; e.invAll = true; e.dmgMul = 1; e.facing = -1;
   e.hpFloor = 0;
   const R = e.rv = {
     act: 'wait', t: 0, o: {}, sheet: 'p-move', frame: 0, phase: 1, phases: 3, marksAt: UPA_PHASES, time: 0,
@@ -358,7 +358,9 @@ export function setupUpaBoss(e, world) {
     R.time += dt; R.t += dt; R.hitT += dt;
     R.rects.length = 0;
     if (e.inv > 0) e.inv -= dt;
-    e.invAll = R.act === 'meet' || R.act === 'intro' || R.act === 'shift';
+    // 戦いが始まる前（気づく前・掛け合い）に、遠くから削られないようにする
+    if (!e.awake) e.inv = Math.max(e.inv, 0.1);
+    e.invAll = !e.awake || R.act === 'intro' || R.act === 'shift';
     for (const k of Object.keys(R.cd)) if (R.cd[k] > 0) R.cd[k] -= dt;
     if (R.comboT > 0) { R.comboT -= dt; if (R.comboT <= 0) R.comboN = 0; }
     if (e.hitstunAcc > 0 && e.state !== 'dizzy' && R.hitT > 0.8) e.hitstunAcc = Math.max(0, e.hitstunAcc - e.maxHp * 0.04 * dt);

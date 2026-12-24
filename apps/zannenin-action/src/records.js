@@ -202,11 +202,13 @@ export function recordClear(stageId, stats) {
   return out;
 }
 
+// keep=false：その場のランクだけ出して、記録に残さない（デバッグ）。
 // 生き残り戦の記録。ランクは、進んだ波の数で決める（S：20、A：12、B：6）。
-export function recordSurvival(stats) {
+export function recordSurvival(stats, keep = true) {
   const d = save.data, wv = stats.wave;
   const rank = wv >= 20 ? 'S' : (wv >= 12 ? 'A' : (wv >= 6 ? 'B' : 'C'));
   const out = { rank, score: wv, label: `第 ${wv} 波まで`, newBest: false, newRank: false, medals: [], feats: [], colors: [] };
+  if (!keep) return out;
   d.total.kills += stats.kills; d.total.coins += stats.coins;
   const b = d.best.survival;
   if (!b || wv > (b.wave || 0)) {
