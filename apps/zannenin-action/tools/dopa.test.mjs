@@ -103,3 +103,79 @@ test('文：空が無い、同じ文が2つ無い、使わない言葉が無い'
     for (const [big, sub] of list) { assert.ok([...big].length <= 8, big); assert.ok([...sub].length <= 30, sub); }
   }
 });
+
+// ---- ザンネーン博士（src/dopa-doctor.js・src/doctor-lines.js） ----
+globalThis.Image = globalThis.Image || class {}; // 絵は読まない（読み終わらないだけ）
+const { createDoctorScene, doctorDue } = await import('../src/dopa-doctor.js');
+const { startStory } = await import('../src/prologue.js');
+const D = await import('../src/doctor-lines.js');
+const { save } = await import('../src/save.js');
+
+test('博士：出るのは、第三話の前か、第三話を終えた人のつぎの話の前。1度だけ', () => {
+  const gone = [], app = { go: (name) => gone.push(name) };
+  const at = (stage, data) => { save.reset(); Object.assign(save.data, { prologue: { zannenin: true }, ...data }); gone.length = 0; startStory(app, stage, {}); return gone.join(); };
+  assert.equal(at('s1', {}), 'play'); assert.equal(at('s2', { cleared: { s1: true } }), 'play');
+  assert.equal(at('s3', { cleared: { s1: true, s2: true } }), 'doctor');
+  for (const s of ['s1', 's2', 's3', 's4', 's18']) assert.equal(at(s, { cleared: { s3: true } }), 'doctor', s);
+  for (const s of ['s1', 's3', 's4']) assert.equal(at(s, { cleared: { s3: true }, doctor: true }), 'play', `見たあとの ${s}`);
+  // はじまりの話が出るときは、そちらが先。博士は、つぎの話へ回す（続けて出さない）
+  assert.equal(at('s1', { cleared: { s3: true }, prologue: {} }), 'prologue');
+  assert.equal(save.data.doctor, false);
+  assert.equal(doctorDue(save.data, 's2'), true);
+  save.reset();
+});
+
+// 場面を、画面なしで進める。press：いま押すキー（1コマだけ）
+function visit(dopaOn, off = []) {
+  save.reset(); dopaOpt.setAll(true); for (const id of off) dopaOpt.set(id, false); dopaOpt.on = dopaOn;
+  let now = '', left = 0;
+  const app = { audio: { sfx() {}, voice() {}, bgm() {} }, input: { pressed: (k) => k === now, down: (k) => k === now }, pointer: { x: 0, y: 0, down: false, clicked: false }, go() {} };
+  const sc = createDoctorScene(app);
+  sc.enter({ onExit: () => { left += 1; } });
+  const step = (n, key = '') => { for (let f = 0; f < n; f += 1) { now = f === 0 ? key : ''; sc.update(1 / 60); } };
+  step(60 * 3 + 2); assert.ok(sc.state.t < 0.1); // 絵が届かなくても、3秒待ったら字だけで始まる
+  return { sc, step, get left() { return left; }, until: (m) => { for (let f = 0; f < 60 * 90 && sc.state.mode !== m && !left; f += 1) step(1); assert.equal(sc.state.mode, m); } };
+}
+
+test('博士：放っておくと えらぶ所まで進み、そこで待つ。見本では褒めと式が出る', () => {
+  const v = visit(false);
+  v.until('demo'); let praised = false, banner = false;
+  for (let f = 0; f < 300; f += 1) { v.step(1); praised ||= !!v.sc.state.dopa.cur; banner ||= v.sc.state.dopa.banner?.kind === 'ceremony'; }
+  assert.ok(praised && banner);
+  v.until('ask'); v.step(60 * 60);
+  assert.equal(v.sc.state.mode, 'ask'); assert.equal(save.data.doctor, false); assert.equal(v.left, 0);
+  v.sc.exit();
+});
+
+test('博士：入れる・やめる・飛ばす・もう入っている。どれも印が付き、行き先は1度だけ呼ぶ', () => {
+  // 入れる（内わけを ぜんぶ切ってあったら、はじめの状態へ戻す）
+  let v = visit(false, DOPA_ITEMS.map((i) => i.id));
+  v.until('ask'); v.step(40); v.step(1, 'ok');
+  assert.equal(dopaOpt.on, true); assert.ok(dopaOpt.has('praise')); assert.equal(save.data.doctor, true);
+  v.step(60 * 60); assert.equal(v.left, 1); v.sc.exit();
+  // やめる：「戻る」は、まず「やめておく」へ移るだけ。もう1度で決まる
+  v = visit(false); v.until('ask'); v.step(40); v.step(5, 'cancel');
+  assert.equal(v.sc.state.mode, 'ask'); v.step(1, 'cancel');
+  assert.equal(v.sc.state.mode, 'end'); assert.equal(dopaOpt.on, false); assert.equal(save.data.doctor, true);
+  v.step(60 * 60); assert.equal(v.left, 1); v.sc.exit();
+  // 飛ばす：すぐの一押しは受けない。受けたら、最後の1行を出してから出る
+  v = visit(false); v.step(10, 'cancel'); assert.equal(v.sc.state.mode, 'talk');
+  v.step(40); v.step(2, 'cancel'); assert.equal(v.sc.state.mode, 'end'); assert.equal(v.left, 0);
+  v.step(40); v.step(1, 'cancel'); assert.equal(v.left, 1); assert.equal(save.data.doctor, true); assert.equal(dopaOpt.on, false); v.sc.exit();
+  // もうドパの人：すすめない
+  v = visit(true); assert.equal(v.sc.state.mode, 'end'); v.step(60 * 60); assert.equal(v.left, 1); assert.equal(dopaOpt.on, true); v.sc.exit();
+  dopaOpt.on = false; save.reset();
+});
+
+test('博士の文：長さ・行き先の案内・言わない事', () => {
+  const all = [...D.TALK, D.ASK, ...Object.values(D.ENDS).flat()];
+  for (const p of all) {
+    assert.ok(p.text.length >= 1 && p.text.length <= 2);
+    for (const s of p.text) assert.ok([...s].length <= 22, `長い：${s}`);
+    assert.ok(p.note.startsWith('※ ') && [...p.note].length <= 34, `長い：${p.note}`);
+    assert.ok(Array.isArray(p.say) && p.say.length > 0);
+  }
+  for (const [k, seq] of Object.entries(D.ENDS)) { const s = seq.at(-1).text.join(''); assert.ok(s.includes('「設定」') && s.includes('「演出」'), k); }
+  const words = JSON.stringify(D);
+  for (const ng of ['わたくし', 'ですわ', '信者', '残念院', '教団', '変装']) assert.ok(!words.includes(ng), ng);
+});

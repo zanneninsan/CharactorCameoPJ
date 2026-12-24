@@ -15,6 +15,7 @@ import { save } from './save.js';
 import { charById, currentChar } from './characters.js';
 import { playerScale, idleFrame, runFrame } from './player.js';
 import { panelsOf, panelTime, NOTICE, SHOP } from './prologue-lines.js';
+import { doctorDue, warmDoctor } from './dopa-doctor.js';
 
 const QUIET = 0.5;
 const COARSE = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
@@ -39,11 +40,14 @@ const FROM = 60, TO = 500, WALK = 2.1;           // 歩いてくる所（画面�
 
 // そのキャラで、もう見たか
 export const prologueSeen = (id) => save.data.prologue[id] === true;
-// ものがたりの話を始める。第一話で、いまのキャラの導入をまだ見ていなければ、先に導入を出す。
+// ものがたりの話を始める（話えらび・結果の「つぎの話へ」）。第一話で、いまのキャラの導入をまだ見ていなければ、先に導入を出す。
+// ザンネーン博士（src/dopa-doctor.js）の出番なら、先に博士。導入と博士は、続けて出さない（博士は、つぎの話へ回す）。
 export function startStory(app, stageId, params) {
   const go = () => app.go('play', params);
-  if (stageId !== 's1' || prologueSeen(currentChar(assets).id)) go();
-  else app.go('prologue', { onExit: go });
+  if (!save.data.doctor) warmDoctor();
+  if (stageId === 's1' && !prologueSeen(currentChar(assets).id)) app.go('prologue', { onExit: go });
+  else if (doctorDue(save.data, stageId)) app.go('doctor', { onExit: go });
+  else go();
 }
 
 // 張り紙。(0, 0) が紙のまん中、大きさは 380×400

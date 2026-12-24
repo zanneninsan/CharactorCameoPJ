@@ -608,7 +608,7 @@ export function createResultScene(app) {
         const next = STAGES[i + 1];
         // 最後の話を終えたら、先頭に「エンディングへ」（第一章のエンディング。src/ending.js）
         if (!next && i >= 0) items.push({ label: 'エンディングへ', onPick: () => app.go('ending', { back: 'select' }) });
-        if (next) items.push({ label: 'つぎの話へ', onPick: () => app.go('play', { level: stageLevel(next.id), from: 'story', stageId: next.id, onExit: () => app.go('select') }) });
+        if (next) items.push({ label: 'つぎの話へ', onPick: () => startStory(app, next.id, { level: stageLevel(next.id), from: 'story', stageId: next.id, onExit: () => app.go('select') }) });
         items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: 'select' }) });
       }
       items.push({ label: 'もう一度', onPick: () => p.retry() });
