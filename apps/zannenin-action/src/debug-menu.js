@@ -14,6 +14,7 @@ import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, 
 import { charById, colorOf } from './characters.js';
 import { MEDALS, DEX, dexCount, sealCount, SEAL_TOTAL, medalCount } from './records.js';
 import { FEATS, featCount } from './feats.js';
+import { RIVALS, metCount, rivalStage, setRivals } from './dex-rivals.js';
 import { GAUGE_MAX } from './player.js';
 import { nextDiff } from './quickmenu.js';
 import { tutorialFlag } from './tutorial-flag.js';
@@ -49,6 +50,7 @@ function setLevel(n) {
   d.lv = Math.max(1, Math.min(LV_MAX, Math.round(n)));
   d.exp = keepExp ? Math.min(d.exp, save.expNext() - 1) : 0;
 }
+const rivalLow = () => Math.min(...RIVALS.map((r) => rivalStage(r.id, save.data)));
 const each = (list, v) => Object.fromEntries(list.map((x) => [x.id, v]));
 // 「そろえる／消す」を行き来する物。have・all：いまの数と全部の数
 const SETS = [
@@ -56,7 +58,7 @@ const SETS = [
     fill: () => { Object.assign(save.data.cleared, each(STAGES, true)); },
     drop: () => { for (const s of STAGES) { delete save.data.cleared[s.id]; delete save.data.best[s.id]; } } },
   { name: '金の印', have: () => sealCount(), all: () => SEAL_TOTAL, fill: () => { Object.assign(save.data.seals, each(STAGES, 7)); }, drop: () => { save.data.seals = {}; } },
-  { name: '図鑑', have: () => dexCount(), all: () => DEX.length, fill: () => { for (const e of DEX) save.data.dex[e.id] = save.data.dex[e.id] || 1; }, drop: () => { save.data.dex = {}; } },
+  { name: '図鑑', have: () => dexCount(), all: () => DEX.length, fill: () => { for (const e of DEX) save.data.dex[e.id] = save.data.dex[e.id] || 1; }, drop: () => { for (const e of DEX) delete save.data.dex[e.id]; } },
   { name: '称号', have: () => medalCount(), all: () => MEDALS.length, fill: () => { Object.assign(save.data.medals, each(MEDALS, true)); }, drop: () => { save.data.medals = {}; } },
   { name: 'このキャラの実績（色ちがい）', have: () => featCount(me().id), all: () => FEATS.length,
     fill: () => { save.data.feats[me().id] = { st: each(STAGES, true), kills: 300, combo: 30, boss: 1, s: true, nd: true, hard: true, sp: true }; },
@@ -174,10 +176,12 @@ export function openDebug(host) {
       { label: `ザンネーン博士：${save.data.doctor ? 'まだに戻す' : '会ったことにする'}`, sub: save.data.doctor ? 'いま 会った' : 'いま まだ', onPick: () => { const v = !save.data.doctor; write(() => { save.data.doctor = v; }, records, n + 1); } },
       // 話えらびの「エンディング」の行は、この印か、最後の話のクリアで出る
       { label: `エンディング：${save.data.ending ? 'まだに戻す' : '見たことにする'}`, sub: save.data.ending ? 'いま 見た' : 'いま まだ', onPick: () => { const v = !save.data.ending; write(() => { save.data.ending = v; }, records, n + 2); } },
+      // 図鑑の相手役：まだ → 会った → 勝った → まだ（いちばん進んでいない1人に合わせて、全員をそろえて進める）
+      { label: `図鑑の相手役：${['会ったことにする', '勝ったことにする', 'まだに戻す'][rivalLow()]}`, sub: `会った ${metCount(save.data)} / ${RIVALS.length}`, onPick: () => { const v = (rivalLow() + 1) % 3; write(() => setRivals(v, save.data), records, n + 3); } },
     );
     // 更新のお知らせ：公開用に組んだ物でだけ動く。押すと、本当の版を確かめに行く（同じ版なら、お知らせは消える）
     const Z = typeof window !== 'undefined' ? window.__za : null;
-    if (!w && Z && Z.build) rows.push({ label: '更新のお知らせを 出してみる', sub: '題名の画面', onPick: () => { Z.latest = { build: '0000000', v: '9.9.9' }; app.update.sync(); records(n + 3); } });
+    if (!w && Z && Z.build) rows.push({ label: '更新のお知らせを 出してみる', sub: '題名の画面', onPick: () => { Z.latest = { build: '0000000', v: '9.9.9' }; app.update.sync(); records(n + 4); } });
     show(rows, up('記録と解放'), cur);
   }
 

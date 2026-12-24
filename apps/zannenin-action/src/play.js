@@ -29,6 +29,7 @@ import { createTutorial } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { createDopa, dopaOpt, dopaRows, DOPA_MENU } from './dopa.js'; // ドパモード（演出を大きく盛る設定）。w.dopa はノーマルでは null で、呼び出し口（w.dopa?.…）は何もしない
 import { turnLine } from './prologue-lines.js';
+import { isRival, meetRival } from './dex-rivals.js';
 import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
 import { openDebug, DEBUG_MENU } from './debug-menu.js';
 import { startStory } from './prologue.js';
@@ -304,6 +305,8 @@ export function createPlayScene(app) {
       w.bossBanner = 2.6; w.bossName = (e && e.def.title) || '大ぬるぬる'; w.bossRival = rival; w.bossLast = !!(e && e.def.lastBoss);
       if (w.live && e && e.variant === 'boss5') w.live.begin(1);
       else app.audio.bgm(rival && app.audio.hasBgm('rival') ? 'rival' : 'boss');
+      // 図鑑の相手役：戦いが始まったら「会った」。負けても・途中でやめても残るよう、その場で書く
+      if (e && meetRival(e.variant, save.data)) save.store();
       w.say(e && e.variant !== 'boss' ? e.variant : 'boss', 7);
       say(w.player.char, 'boss');
       w.dopa?.bossIntro();
@@ -313,8 +316,8 @@ export function createPlayScene(app) {
       w.kills += 1;
       w.dopa?.kill(e);
       if (e.placed) w.foeKills += 1;
-      // 図鑑：種類ごとの倒した数（修行場・自作ステージでも数える）
-      if (!(ENT_DEFS[e.variant] && ENT_DEFS[e.variant].hidden)) save.data.dex[e.variant] = (save.data.dex[e.variant] || 0) + 1;
+      // 図鑑：種類ごとの倒した数（修行場・自作ステージでも数える）。相手役（src/dex-rivals.js）は、勝った数
+      if (isRival(e.variant) || !(ENT_DEFS[e.variant] && ENT_DEFS[e.variant].hidden)) save.data.dex[e.variant] = (save.data.dex[e.variant] || 0) + 1;
       const rival = !!e.def.rival; // ゲストとの対決：爆発も「滅」も出さない（勝負がついただけ）
       if (e.isBoss) { w.bossKilled.push(e.variant); if (w.bosses.some((b) => b !== e && !b.dead)) w.bgmBack = 3.2; }
       if (e.isBoss) { w.say(e.variant === 'boss' ? 'bosskill' : `bosskill${e.variant.slice(4)}`, 10); if (!rival && w.player.char.fx.bossKill) { w.shout(w.player.char.fx.bossKill, '#ffd84a'); say(w.player.char, 'bossKill'); } } else if (Math.random() < 0.3) w.say('kill', 1);

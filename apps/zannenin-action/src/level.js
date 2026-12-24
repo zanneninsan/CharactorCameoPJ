@@ -74,7 +74,7 @@ export const ENT_DEFS = {
   boss2: { name: 'ボス：大ぬめぬめ', group: 'enemy', w: 4, h: 4, unique: true, color: '#2c3f9a', sheet: 'boss-squid', frame: 0 },
   boss3: { name: 'ボス：大はさみ', group: 'enemy', w: 5, h: 3, unique: true, color: '#b02a2a', sheet: 'boss-crab', frame: 0 },
   boss4: { name: 'ボス：大あんこう', group: 'enemy', w: 5, h: 4, unique: true, color: '#3a2f6a', sheet: 'boss-angler', frame: 0 },
-  // スペシャルステージのライバル（ゲスト）。hidden：エディタの一覧と図鑑には出さない（絵を、その場面に入るときにだけ読み込むため）。
+  // スペシャルステージのライバル（ゲスト）。hidden：エディタの一覧と、図鑑の海のいきものには出さない（絵を、その場面に入るときにだけ読み込むため）。図鑑では「相手役」の段に載る（src/dex-rivals.js）。
   boss5: { name: 'ゲスト：エリセ・ヴーガ', group: 'enemy', w: 1, h: 3, unique: true, hidden: true, color: '#6ff0ea', sheet: 'erise/p-move', frame: 0 },
   boss6: { name: 'ゲスト：夜桜はなび', group: 'enemy', w: 1, h: 3, unique: true, hidden: true, color: '#ffb7d5', sheet: 'hanabi/p-move', frame: 0 },
   // 第一章のラスボス（第十九話）。hidden のわけは、ゲストと同じ
