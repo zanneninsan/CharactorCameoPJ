@@ -4,7 +4,7 @@
 // 送り方：上下で送る、左右でページ送り、マウスのホイール、指やマウスでなぞる、右の ▲▼。
 import { H } from './level.js';
 import { DISP, BODY, NUM, tracking } from './fonts.js';
-import { createMenu, padFit } from './ui.js';
+import { createMenu, padFit, HEAD_DODGE } from './ui.js';
 import { backdrop, heading, wrapText } from './menus.js';
 import { VERSION, VERSION_DATE, HISTORY } from './version.js';
 
@@ -59,7 +59,7 @@ export function createHistoryScene(app) {
   return {
     enter() {
       layout = null; scroll = 0; target = 0; drag = null;
-      menu = createMenu(app, [{ label: 'もどる', onPick: back }], { x: SIDE.x, y: 636, w: SIDE.w, lineH: 52, onCancel: back });
+      menu = createMenu(app, [{ label: 'もどる', onPick: back }], { x: SIDE.x, y: 636, w: SIDE.w, lineH: 52, onCancel: back, fit, dodge: HEAD_DODGE });
       app.canvas.addEventListener('wheel', onWheel, { passive: false });
       app.canvas.addEventListener('pointerdown', onDown);
       window.addEventListener('pointermove', onMove);
