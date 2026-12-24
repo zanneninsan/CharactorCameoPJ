@@ -1,5 +1,6 @@
 // プレイ画面。ステージの読み込み、当たり判定、アイテム、カメラ、HUD。
 import { createEriseLive } from './erise-live.js';
+import { createEntry } from './entry.js'; // 登場のムービー（変身）。持たないキャラでは null で、呼び出し口（w.entry?.…）は何もしない
 import { createUpaTalk } from './upa-talk.js';
 import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawBackground } from './level.js';
 import { assets, drawFrame } from './assets.js';
@@ -445,8 +446,8 @@ export function createPlayScene(app) {
     w.camX = Math.max(0, Math.min(level.w * T - VW, start.x - VW / 2));
     w.camY = Math.max(0, Math.min(level.h * T - VH, start.y - VH * 0.76));
     if (dopaOpt.on) w.dopa = createDopa(w, app);
-    w.say('start', 6);
-    say(w.player.char, 'start');
+    w.entry = createEntry(app, w, p);
+    if (!w.entry) { w.say('start', 6); say(w.player.char, 'start'); } // 変身するときは、変身のあとに言う
     // チュートリアルの進行役。操作の形を切り替えたら、マウスの効き・カーソルもすぐ合わせる。
     if (w.tut) w.tutorial = createTutorial(w, app, { first: !!p.first, onScheme: () => syncMouse(), onClear: () => tutorialFlag.mark('clear') });
     debug.begin(w, p.debug);
@@ -1029,7 +1030,7 @@ export function createPlayScene(app) {
     drawPlayerUnder(g, w);
     w.dopa?.drawBack(g);
     for (const e of w.enemies) e.draw(g);
-    p.draw(g);
+    if (!w.entry?.drawPlayer(g)) p.draw(g);
     drawPlayerOver(g, w);
     w.dopa?.drawMid(g);
     if (SHOW_BOXES || window.__boxes || debug.boxes) drawBoxes(g, w);
@@ -1186,6 +1187,7 @@ export function createPlayScene(app) {
     if (w.tutorial && !w.paused) w.tutorial.drawScreen(g);
     w.cutin.draw(g);
     w.live?.draw(g);
+    w.entry?.draw(g);
     w.talk?.draw(g);
     if (w.over) drawOver(g, w);
     if (w.player.dead && !w.cleared) {
@@ -1458,8 +1460,9 @@ export function createPlayScene(app) {
     const w = world, p = w.player;
     g.save();
     // 顔
-    const faces = assets.img(`${p.char.key}hud-face`);
-    const face = faces ? null : assets.img(`${p.char.key}cutin-special`);
+    const look = w.entry?.look || p.char; // 変身の前は、通常の姿の顔
+    const faces = assets.img(`${look.key}hud-face`);
+    const face = faces ? null : assets.img(`${look.key}cutin-special`);
     g.fillStyle = '#151217'; g.beginPath(); g.arc(62, 62, 46, 0, Math.PI * 2); g.fill();
     if (faces) {
       // 顔アイコン（4つの表情：ふだん／攻めている／痛い／あぶない）
@@ -1663,6 +1666,7 @@ export function createPlayScene(app) {
   function setPaused(v) {
     world.paused = v;
     world.live?.pause(v);
+    world.entry?.pause(v);
     syncMouse();
     // チュートリアル：ポーズの間は、手引きの札を隠す。開いて閉じたら、「ひとやすみ」の段が済む。
     const tut = world.tutorial;
@@ -1731,7 +1735,7 @@ export function createPlayScene(app) {
       app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
-    exit() { debug.end(); world?.live?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
+    exit() { debug.end(); world?.live?.destroy(); world?.entry?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
     update(dt) {
       const input = app.input;
       if (!world) return;
@@ -1753,6 +1757,7 @@ export function createPlayScene(app) {
         return;
       }
       if (input.pressed('pause') && (world.live?.busy || world.talk?.busy || (!world.cleared && !world.cutin.active))) { setPaused(true); return; }
+      if (world.entry?.update(dt)) return; // 変身が終わるまで、時間も敵も進めない
       if (world.live) {
         const hold = world.live.update(dt, input.confirm || input.pressed('attack') || app.pointer.clicked);
         if (hold || world.live.busy) return; // busy：画面が隠れて掛け合いが止まっている間も、先へ進めない
@@ -1768,6 +1773,7 @@ export function createPlayScene(app) {
     touchHide() {
       const w = world;
       if (!w || w.paused || w.stallUI) return '';
+      if (w.entry?.busy) return 'cine';         // 登場のムービー（変身）
       if (w.live?.busy || w.talk?.busy) return 'cine'; // 対バン・ラスボスの掛け合いとMV：字幕に重なる。飛ばすのは画面のタップ。ポーズは残す
       if (w.over || w.cleared) return 'all';    // ゲームオーバーとクリアの演出：操作もポーズも受けない
       if (w.cutin.active && w.cutin.opt && w.cutin.opt.kind === 'full' && !w.cutin.video) return 'veil'; // 超必殺などの全画面の絵（動画は、飛ばすボタンを見せておく）
