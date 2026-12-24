@@ -43,7 +43,7 @@ const KIND = {
   foe_sweep: { pri: 2, gap: 4 }, foe_bubble: { pri: 2, gap: 6 }, foe_water: { pri: 2, gap: 6 },
   foe_dive: { pri: 2, gap: 6 }, foe_kids: { pri: 2 }, foe_slick: { pri: 2 }, foe_tide: { pri: 3 },
   foe_call: { pri: 4 }, foe_regen: { pri: 4 }, foe_shift2: { pri: 5 }, foe_shift3: { pri: 5 }, foe_ult: { pri: 5 },
-  foe_stop: { pri: 5 }, foe_dizzy: { pri: 3, polite: true }, foe_win: { pri: 3, polite: true, delay: 0.7 }, foe_down: { pri: 5, delay: 0.2 },
+  foe_stop: { pri: 5 }, foe_dizzy: { pri: 3, polite: true }, foe_win: { pri: 5, delay: 0.7 }, foe_down: { pri: 5, delay: 0.2 },
 };
 const lastPick = new Map(); // 場面 -> 前に選んだ声（同じ声が続かないように）
 

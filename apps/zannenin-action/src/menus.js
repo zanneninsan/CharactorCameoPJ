@@ -23,6 +23,9 @@ import { tutorialParams } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { dopaOpt, dopaRows, DOPA_MENU } from './dopa.js';
 import { askText } from './dialog.js';
+import { gachaMode, nextGachaMode, ownedPrizes } from './gacha.js';
+import { PRIZES } from './gacha-prizes.js';
+import { drawGachaNote, GACHA_NAME } from './gacha-scene.js';
 import { startStory } from './prologue.js';
 import { resultPlan, QUIET as RESULT_QUIET } from './result-show.js';
 import { createShare } from './share.js';
@@ -66,6 +69,8 @@ export function createTitleScene(app) {
     open([
       { label: '称号', sub: `${medalCount()} / ${MEDALS.length}`, onPick: () => app.go('medals') },
       { label: '図鑑', sub: `${dexCount()} / ${DEX.length}`, onPick: () => app.go('dex') },
+      { label: GACHA_NAME, sub: `チケット ${save.data.gacha.tickets}枚`, onPick: () => app.go('gachabox') },
+      { label: 'コレクション', sub: `${ownedPrizes()} / ${PRIZES.length}`, onPick: () => app.go('gachalist') },
       // 物語の導入を、いま選んでいるキャラで見返す（src/prologue.js）
       { label: 'はじまりの話', sub: currentChar(assets).name, onPick: () => app.go('prologue', { onExit: () => app.go('title', { open: 'extras', at: 'はじまりの話' }) }) },
       { label: 'ステージをつくる', sub: 'ステージ工房', onPick: () => app.go('editor') },
@@ -81,6 +86,8 @@ export function createTitleScene(app) {
       { label: '音量', sub: volumeNote(app), onPick: () => buildVolume() },
       // 難しさ：敵から受ける傷・敵の体力・残機が変わる。ルナティックは、敵の増援と撃ち返しも付く（save.js の DIFFS）
       { label: diffLabel(), sub: DIFF_NOTE[save.diff().id], onPick: (it) => { nextDiff(); it.label = diffLabel(); it.sub = DIFF_NOTE[save.diff().id]; } },
+      // クリアしたときのガチャの出し方：その場で引く／チケットを貯める／演出無しで引く（src/gacha.js）
+      { label: gachaMode().name, sub: 'クリア時のガチャ', onPick: (it) => { it.label = nextGachaMode().name; } },
       // 見ている人のコメント：弾幕（流れる）／配信風（コメント欄）／なし（src/danmaku.js）
       { label: danmakuOpt.label, onPick: (it) => { danmakuOpt.next(); it.label = danmakuOpt.label; } },
       // 舞台ごとの飾り（ほこり・雨・かもめ・泡）。遊びには関わらない
@@ -181,7 +188,7 @@ export function createTitleScene(app) {
       // 自機が2体以上いるときだけ出す
       ...(CHARACTERS.length > 1 ? [{ label: 'キャラクター', sub: charById(save.data.char).name, onPick: () => app.go('chars') }] : []),
       { label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop') },
-      { label: 'おたのしみ', sub: '称号・図鑑・工房 ほか', onPick: () => buildExtras() },
+      { label: 'おたのしみ', sub: '称号・図鑑・ガチャ ほか', onPick: () => buildExtras() },
       { label: '設定', sub: '音量・難しさ・操作 ほか', onPick: () => buildSettings() },
     ];
     open(items, undefined, { subSel: true });
@@ -608,7 +615,7 @@ export function createResultScene(app) {
   return {
     enter(params) {
       p = params; t = 0; bgmOn = false;
-      plan = resultPlan(resultRows(p.stats).length, p.rec); cue = 0; quiet = 0; ready = false;
+      plan = resultPlan(resultRows(p.stats).length, p.rec, !!p.gacha); cue = 0; quiet = 0; ready = false;
       say(currentChar(assets), 'result'); // 声：見出しの言葉
       const items = [];
       if (p.from === 'story') {
@@ -722,6 +729,7 @@ export function createResultScene(app) {
         if (gains.length > n) { g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(`ほか ${gains.length - n} 件`, x0 + 46, y0 + 60 + n * 34); }
         g.restore();
       }
+      drawGachaNote(g, p.gacha, t - plan.gacha); // クリアのガチャで出た物（貯める設定なら、チケットの枚数）
       if (t >= plan.done) menu.draw(g); // メニューは、出そろってから
       share.draw(g);
     },
