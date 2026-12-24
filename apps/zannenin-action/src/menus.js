@@ -75,7 +75,8 @@ export function createTitleScene(app) {
       { label: '音量', sub: volumeNote(app), onPick: () => buildVolume() },
       // 難しさ：敵から受ける傷・敵の体力・残機が変わる。ルナティックは、敵の増援と撃ち返しも付く（save.js の DIFFS）
       { label: diffLabel(), sub: DIFF_NOTE[save.diff().id], onPick: (it) => { nextDiff(); it.label = diffLabel(); it.sub = DIFF_NOTE[save.diff().id]; } },
-      { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
+      // 見ている人のコメント：弾幕（流れる）／配信風（コメント欄）／なし（src/danmaku.js）
+      { label: danmakuOpt.label, onPick: (it) => { danmakuOpt.next(); it.label = danmakuOpt.label; } },
       // 舞台ごとの飾り（ほこり・雨・かもめ・泡）。遊びには関わらない
       { label: `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { ambientOpt.on = !ambientOpt.on; it.label = `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`; } },
       // 操作の設定（キーの割り当て、マウス、タッチのボタン）は、行が多いので中で分ける

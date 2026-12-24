@@ -1115,10 +1115,30 @@ export function createPlayScene(app) {
     drawAmbient(g, params.ambient || level.theme, w.time, w.camX * Z, w.camY, true);
     drawDark(g, w);
 
-    w.danmaku.draw(g);
+    // 配信風のコメント欄：チュートリアルは、左上に札（ほめられた回数・奥義の知らせ）が出るので、下げて1行減らす
+    // 自機・相手（ボス）・立て札の吹き出しがコメント欄に掛かる間は、コメント欄を薄くする（遊ぶのと、説明を読むじゃまをしない）
+    const chatOpt = w.tut ? { top: 186, rows: 6 } : {};
+    const bubbles = [];
+    for (const pr of w.props) if (pr.t === 'sign') { const b = signBubble(g, pr, w); if (b) bubbles.push(b); }
+    const box = w.danmaku.chatBox(chatOpt);
+    if (box) {
+      // 世界の座標の四角（左・上・幅・高さ）が、画面の上でコメント欄に重なるか
+      const over = (x, y, bw, bh) => {
+        const sx = (x - w.camX) * Z, sy = (y - w.camY) * Z;
+        return sx < box.x + box.w && sx + bw * Z > box.x && sy < box.y + box.h && sy + bh * Z > box.y;
+      };
+      const body = (e) => {
+        if (!e || e.dead) return false;
+        // 体の箱（e.h）は絵より低い。頭がコメント欄に隠れないように、絵の背丈（自機は char.standH、相手は def.th）で見る
+        const bw = Math.max(80, e.w || 0), bh = Math.max(e.h || 150, (e.char && e.char.standH) || (e.def && e.def.th) || 0);
+        return over(e.x - bw / 2, e.y - bh, bw, bh);
+      };
+      chatOpt.dim = body(p) || body(w.boss) || bubbles.some((b) => over(b.bx, b.by, b.bw, b.bh));
+    }
+    w.danmaku.draw(g, chatOpt);
     // 立て札の吹き出しは、弾幕コメントより手前に描く（説明がコメントで読めなくならないように）
     g.save(); applyCam();
-    for (const pr of w.props) if (pr.t === 'sign') drawSignBubble(g, pr, w);
+    for (const b of bubbles) drawSignBubble(g, b);
     g.restore();
     drawPinchEdge(g, w);
     drawHud(g);
@@ -1136,7 +1156,8 @@ export function createPlayScene(app) {
       g.fillStyle = 'rgba(8,6,12,0.72)'; g.fillRect(0, 0, W, H);
       g.font = `800 60px ${DISP}`; g.textAlign = 'center'; tracking(g, 14); outlined(g, 'ひとやすみ', W / 2 + 7, 190, '#ffd84a', 8); tracking(g, 0);
       pauseMenu.draw(g);
-      drawControls(g, 170, 580);
+      // タッチ操作では出さない（移動スティックと「決定」「戻る」のボタンの下に重なる）。操作は、「操作のおけいこ」（設定 → 操作の設定）で見られる
+      if (!TOUCH_UI) drawControls(g, 170, 580);
     }
   }
 
@@ -1360,21 +1381,24 @@ export function createPlayScene(app) {
   }
 
   // 立て札の吹き出し（近づくと出る）。弾幕コメントの後に描くので、drawProp とは別にしてある。
-  function drawSignBubble(g, pr, w) {
-    {
-      const p = w.player;
-      if (Math.abs(p.x - pr.x) < 130 && Math.abs(p.y - pr.y) < 160 && pr.text) {
-        g.font = `700 20px ${BODY}`;
-        const lines = wrap(g, (mouseOpt.on && pr.textMouse) || pr.text, 420);
-        const bw = Math.min(500, Math.max(...lines.map((l) => g.measureText(l).width)) + 36), bh = lines.length * 28 + 24;
-        const bx = Math.max(w.camX + 10, Math.min(w.camX + VW - bw - 10, pr.x - bw / 2)), by = pr.y - 262 - bh;
-        g.fillStyle = 'rgba(21,18,23,0.92)'; g.beginPath(); g.roundRect(bx, by, bw, bh, 8); g.fill();
-        g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
-        g.fillStyle = '#fff3c4'; g.textAlign = 'left'; g.textBaseline = 'top';
-        lines.forEach((l, i) => g.fillText(l, bx + 18, by + 12 + i * 28));
-        g.textBaseline = 'alphabetic';
-      }
-    }
+  // 立て札の吹き出しの置き場所（世界の座標）。自機が近くにいないとき・文のない札は null
+  function signBubble(g, pr, w) {
+    const p = w.player;
+    if (!(Math.abs(p.x - pr.x) < 130 && Math.abs(p.y - pr.y) < 160 && pr.text)) return null;
+    g.font = `700 20px ${BODY}`;
+    const lines = wrap(g, (mouseOpt.on && pr.textMouse) || pr.text, 420);
+    const bw = Math.min(500, Math.max(...lines.map((l) => g.measureText(l).width)) + 36), bh = lines.length * 28 + 24;
+    const bx = Math.max(w.camX + 10, Math.min(w.camX + VW - bw - 10, pr.x - bw / 2)), by = pr.y - 262 - bh;
+    return { lines, bx, by, bw, bh };
+  }
+
+  function drawSignBubble(g, b) {
+    g.font = `700 20px ${BODY}`;
+    g.fillStyle = 'rgba(21,18,23,0.92)'; g.beginPath(); g.roundRect(b.bx, b.by, b.bw, b.bh, 8); g.fill();
+    g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = '#fff3c4'; g.textAlign = 'left'; g.textBaseline = 'top';
+    b.lines.forEach((l, i) => g.fillText(l, b.bx + 18, b.by + 12 + i * 28));
+    g.textBaseline = 'alphabetic';
   }
 
   const NO_LINE_HEAD = '。、．，）」』！？…';
@@ -1596,7 +1620,7 @@ export function createPlayScene(app) {
     const items = [
       { label: 'つづける', onPick: () => setPaused(false) },
       ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.next(); it.label = mouseLabel(); } }] : []),
-      { label: `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { danmakuOpt.on = !danmakuOpt.on; it.label = `弾幕コメント：${danmakuOpt.on ? 'あり' : 'なし'}`; } },
+      { label: danmakuOpt.label, onPick: (it) => { danmakuOpt.next(); it.label = danmakuOpt.label; } },
       { label: '音量', sub: volumeNote(app), onPick: () => {
         const back = () => buildPause('音量');
         const rows = [...volumeItems(app, () => say(currentChar(assets), 'select')), { label: 'もどる', onPick: back }];
@@ -1677,7 +1701,7 @@ export function createPlayScene(app) {
   };
 }
 
-// 操作説明（ポーズ画面とタイトルで使う）。キーは「キーの形」で見せる。(x, y) は1行目の左端・行の中央。
+// 操作説明（PC のポーズ画面で使う。タッチ操作では呼ばない）。キーは「キーの形」で見せる。(x, y) は1行目の左端・行の中央。
 // タッチ端末では、キーの代わりに画面のボタンの字（丸い形）で見せる。
 const TOUCH_UI = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 // 案内に出すキーの名前（K・pair・MOUSE_DEF・MK）は、src/ctltext.js（チュートリアルの手引きと共通）。

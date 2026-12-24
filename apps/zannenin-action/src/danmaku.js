@@ -1,11 +1,20 @@
-// 弾幕コメント。見ている人たちの声が、画面を右から左へ流れる（動画サイト風）。
-// 遊びの出来事（連撃、必殺技、被弾、ボス、クリアなど）に合わせて流す。文言はすべて仮。
+// 弾幕コメント。見ている人たちの声が、画面に出る。出し方は2つ（設定とポーズの「コメント」で選ぶ）：
+//   弾幕   …… 画面を右から左へ流れる（動画サイト風）
+//   配信風 …… 画面の左に、コメント欄が出る（生配信のチャット風。新しいコメントが下に足され、古いものは上へ送られる。
+//              2026-12-25 ユーザー指定：「弾幕コメントのバリエーションに、配信風を加えて。画面の一部にコメント欄があるスタイル」）
+// 遊びの出来事（連撃、必殺技、被弾、ボス、クリアなど）に合わせて出す。文言・名前はすべて仮。
 import { BODY } from './fonts.js';
 
 const KEY = 'zanact.danmaku';
+// 記録：'0'＝なし、'2'＝配信風、ほか（'1'・未設定）＝弾幕。前の版の あり／なし は、そのまま 弾幕／なし になる。
+const MODES = [{ id: 'flow', name: '弾幕', v: '1' }, { id: 'chat', name: '配信風', v: '2' }, { id: 'off', name: 'なし', v: '0' }];
 export const danmakuOpt = {
-  get on() { try { return localStorage.getItem(KEY) !== '0'; } catch { return true; } },
-  set on(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch { /* 保存できなくても動かす */ } },
+  get mode() { try { const v = localStorage.getItem(KEY); return v === '0' ? 'off' : v === '2' ? 'chat' : 'flow'; } catch { return 'flow'; } },
+  set mode(id) { const m = MODES.find((x) => x.id === id) || MODES[0]; try { localStorage.setItem(KEY, m.v); } catch { /* 保存できなくても動かす */ } },
+  get on() { return this.mode !== 'off'; },
+  // 設定の行に出す字（「コメント：弾幕」）と、押したときの切り替え（弾幕 → 配信風 → なし → 弾幕）
+  get label() { return `コメント：${MODES.find((x) => x.id === this.mode).name}`; },
+  next() { const i = MODES.findIndex((x) => x.id === this.mode); this.mode = MODES[(i + 1) % MODES.length].id; return this.mode; },
 };
 
 const LINES = {
@@ -46,6 +55,13 @@ const LINES = {
 const COLORS = ['#ffe14a', '#ff8fc8', '#8fe8ff', '#9dffb0', '#ffb070'];
 // 流す段は画面の上のほうだけ（体力表示の下〜自機の頭の上あたり）。自機や敵の上は横切らせない。
 const LANE_TOP = 122, LANE_H = 38, LANES = 5, FLOW_SEC = 5.2;
+// 配信風のコメント欄。置き場所は画面の左、体力の表示の下（右下はタッチのボタン、まん中の下はボスの体力、右上は連撃の数が使う）。
+// 上の端と行の数は、遊びの画面が draw に渡せる（チュートリアルは、左上に札が出るので、下げて1行減らす）。
+// 既定の 124〜372 は、上が体力の表示、下が自機の頭とタッチの移動スティック（410 から）に掛からない範囲。
+const CHAT = { x: 16, y: 124, w: 318, head: 30, row: 30, rows: 7, keep: 24 };
+// コメントを書いた人の名前（仮。色は名前ごとに決まる）
+const NAMES = ['満足民', 'たらこ班', '銀髪推し', 'おでこ派', '初見さん', 'ラーメン部', 'ぬるぬる係', '通りすがり', '夜ふかし勢', 'お茶くみ', 'ツインテ委員', '下北の民'];
+const NAME_COLORS = ['#ffe14a', '#ff8fc8', '#8fe8ff', '#9dffb0', '#ffb070', '#c9b4ff'];
 const PENDING_MAX = 14; // 段が空くのを待つコメントの上限（あふれた分は流さない）
 
 // own: キャラごとの差し替え（種類 → 文言の並び）。書いてある種類だけ、上の表の代わりに使う。
@@ -55,7 +71,8 @@ export function createDanmaku(W, own = null) {
   const pending = [];  // これから出すコメント
   const recent = [];
   const laneFree = new Array(LANES).fill(0); // その段の末尾が空く時刻
-  let time = 0, idleT = 2.5;
+  const chat = [];     // 配信風：コメント欄の行（古い順）{ name, color, text, hi, born }
+  let time = 0, idleT = 2.5, chatSlide = 0, chatAlpha = 1; // chatSlide：新しい行が入った直後の、下からせり上がる量（0〜1）
 
   function pick(type) {
     const list = (own && own[type]) || LINES[type] || LINES.idle;
@@ -80,6 +97,14 @@ export function createDanmaku(W, own = null) {
     return true;
   }
 
+  // 配信風：コメント欄へ1行足す。hi（色）を渡すと、目立つ行になる（弾幕の、上に固定で出る大きなコメントに当たる）
+  function post(text, hi = null) {
+    const i = Math.floor(Math.random() * NAMES.length);
+    chat.push({ name: NAMES[i], color: NAME_COLORS[i % NAME_COLORS.length], text, hi, born: time });
+    if (chat.length > CHAT.keep) chat.splice(0, chat.length - CHAT.keep);
+    chatSlide = 1;
+  }
+
   return {
     // 出来事に合わせてコメントを流す。n は人数ぶん（少しずつ遅れて出る）
     emit(type, n = 3, spread = 1.4) {
@@ -98,20 +123,32 @@ export function createDanmaku(W, own = null) {
     },
     // 画面の上に固定で出す大きなコメント
     shout(text, color = '#ff5a5a') {
-      if (!danmakuOpt.on) return;
-      fixed.push({ text, t: 0, life: 2.6, color, row: fixed.length % 2 });
+      const mode = danmakuOpt.mode;
+      if (mode === 'off') return;
+      if (mode === 'chat') post(text, color); else fixed.push({ text, t: 0, life: 2.6, color, row: fixed.length % 2 });
     },
     // mood：何も起きていない間に流すコメントの種類。null なら、何も起きていない間は流さない（呼び出し側が say で流す）
     update(dt, mood = 'idle') {
       time += dt;
-      if (!danmakuOpt.on) { flows.length = 0; fixed.length = 0; pending.length = 0; return; }
+      const mode = danmakuOpt.mode;
+      if (mode === 'off') { flows.length = 0; fixed.length = 0; pending.length = 0; chat.length = 0; return; }
+      // 出し方を途中で替えたとき（ポーズのメニュー）：前の出し方の物は消す
+      if (mode === 'chat') { flows.length = 0; fixed.length = 0; } else chat.length = 0;
+      chatSlide = Math.max(0, chatSlide - dt / 0.16);
       idleT -= dt;
       if (idleT <= 0) { idleT = 2.2 + Math.random() * 3.2; if (mood) pending.push({ at: time, type: mood }); }
-      for (let i = pending.length - 1; i >= 0; i -= 1) {
-        if (pending[i].at > time) continue;
-        if (!pending[i].text) pending[i].text = pick(pending[i].type);
-        if (spawn(pending[i].text)) pending.splice(i, 1);
-        else pending[i].at = time + 0.2 + Math.random() * 0.3; // 段が空くまで待つ
+      if (mode === 'chat') {
+        // 配信風：時刻が来た順に、1行ずつ足す（まとめて来ても、前の行がせり上がり終わってから次を出す）
+        let due = -1;
+        for (let i = 0; i < pending.length; i += 1) if (pending[i].at <= time && (due < 0 || pending[i].at < pending[due].at)) due = i;
+        if (due >= 0 && chatSlide <= 0) { const c = pending.splice(due, 1)[0]; post(c.text || pick(c.type)); }
+      } else {
+        for (let i = pending.length - 1; i >= 0; i -= 1) {
+          if (pending[i].at > time) continue;
+          if (!pending[i].text) pending[i].text = pick(pending[i].type);
+          if (spawn(pending[i].text)) pending.splice(i, 1);
+          else pending[i].at = time + 0.2 + Math.random() * 0.3; // 段が空くまで待つ
+        }
       }
       if (pending.length > PENDING_MAX) pending.splice(0, pending.length - PENDING_MAX);
       for (const c of flows) c.x -= c.speed * dt;
@@ -120,8 +157,23 @@ export function createDanmaku(W, own = null) {
       for (let i = fixed.length - 1; i >= 0; i -= 1) if (fixed[i].t > fixed[i].life) fixed.splice(i, 1);
       if (flows.length > 60) flows.splice(0, flows.length - 60);
     },
-    draw(g) {
-      if (!danmakuOpt.on || (!flows.length && !fixed.length)) return;
+    // 配信風のコメント欄が画面のどこにあるか（画面の座標）。配信風でなければ null。重なる物があるかを、呼ぶ側が見るのに使う
+    chatBox(opt = null) {
+      if (danmakuOpt.mode !== 'chat') return null;
+      const rows = (opt && opt.rows) || CHAT.rows;
+      return { x: CHAT.x, y: (opt && opt.top) || CHAT.y, w: CHAT.w, h: CHAT.head + rows * CHAT.row + 8 };
+    },
+    // opt：配信風のコメント欄の置き方 { top, rows, dim }（書かなければ CHAT の値。dim＝薄くする：手前に読ませたい物が重なる間）
+    draw(g, opt = null) {
+      const mode = danmakuOpt.mode;
+      if (mode === 'chat') {
+        // 薄くする・戻すは、ぱっと切り替えず、0.15 秒ほどでなじませる
+        const to = opt && opt.dim ? 0.22 : 1;
+        chatAlpha += Math.max(-0.11, Math.min(0.11, to - chatAlpha));
+        drawChat(g, (opt && opt.top) || CHAT.y, (opt && opt.rows) || CHAT.rows);
+        return;
+      }
+      if (mode === 'off' || (!flows.length && !fixed.length)) return;
       g.save();
       g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
       g.globalAlpha = 0.9;
@@ -140,4 +192,46 @@ export function createDanmaku(W, own = null) {
       g.restore();
     },
   };
+
+  // 配信風のコメント欄：うすい板の上に、見出し（LIVE の印と「コメント」）と、下が新しい順に並ぶ行。
+  function drawChat(g, top, rows) {
+    const c = CHAT, h = c.head + rows * c.row + 8;
+    g.save();
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.lineJoin = 'round';
+    g.globalAlpha = chatAlpha;
+    g.fillStyle = 'rgba(12,10,14,0.42)'; g.beginPath(); g.roundRect(c.x, top, c.w, h, 8); g.fill();
+    g.strokeStyle = 'rgba(212,167,44,0.55)'; g.lineWidth = 1.5; g.stroke();
+    // 見出し
+    const hy = top + c.head / 2 + 2;
+    g.fillStyle = `rgba(255,90,90,${(0.7 + 0.3 * Math.sin(time * 4)).toFixed(2)})`; g.beginPath(); g.arc(c.x + 18, hy, 5, 0, Math.PI * 2); g.fill();
+    g.font = `900 15px ${BODY}`; g.fillStyle = '#ff8a8a'; g.fillText('LIVE', c.x + 30, hy);
+    g.font = `700 15px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.85)'; g.fillText('コメント', c.x + 76, hy);
+    g.fillStyle = 'rgba(212,167,44,0.4)'; g.fillRect(c.x + 10, top + c.head, c.w - 20, 1);
+    // 行（下が新しい）。板の外へ出る分は切る
+    g.beginPath(); g.rect(c.x, top + c.head + 2, c.w, rows * c.row + 4); g.clip();
+    const bottom = top + c.head + 4 + rows * c.row;
+    const shown = chat.slice(-(rows + 1));
+    for (let i = 0; i < shown.length; i += 1) {
+      const e = shown[shown.length - 1 - i];
+      const y = bottom - (i + 0.5) * c.row + chatSlide * c.row;
+      const a = Math.min(1, (time - e.born) / 0.12 + 0.2) * (i >= rows - 1 ? 0.55 : 1);
+      let x = c.x + 12;
+      if (e.hi) {
+        g.fillStyle = e.hi;
+        g.globalAlpha = a * 0.28 * chatAlpha; g.fillRect(c.x + 4, y - c.row / 2 + 2, c.w - 8, c.row - 4);
+        g.globalAlpha = a * chatAlpha; g.fillRect(c.x + 4, y - c.row / 2 + 2, 4, c.row - 4);
+        x += 4;
+      }
+      g.globalAlpha = a * chatAlpha;
+      g.font = `700 14px ${BODY}`;
+      const nw = Math.min(96, g.measureText(e.name).width);
+      g.fillStyle = e.color; g.fillText(e.name, x, y + 1, 96);
+      x += nw + 10;
+      g.font = `${e.hi ? 900 : 700} 20px ${BODY}`;
+      const room = c.x + c.w - 10 - x;
+      g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.7)'; g.strokeText(e.text, x, y, room);
+      g.fillStyle = e.hi ? '#ffffff' : '#fff8e6'; g.fillText(e.text, x, y, room);
+    }
+    g.restore();
+  }
 }
