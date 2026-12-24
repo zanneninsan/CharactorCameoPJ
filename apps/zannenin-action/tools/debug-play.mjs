@@ -141,14 +141,29 @@ export default async function run(errors) {
   assert.equal(app.sceneName, 'play'); tick(5); assert.ok(W().dbg, '行き先からの回なのに、記録する');
   assert.ok(Math.abs(W().boss.x - W().player.x) < 64 * 15, 'ボスの手前から始まらない');
   app.go('title', { open: 'settings', at: 'デバッグ' });
-  // 話の前の小話：はじめは飛ばす。「流す」にすると、小話のある話の前に出て、終わると記録しない回で始まる。やり直しも同じ
+  // 話の前の小話・博士：はじめは飛ばす。「流す」にすると、小話のある話の前に出て、終わると記録しない回で始まる。やり直しも同じ
   pick('デバッグ'); pick('行き先'); pick('始める所'); pick('始める所'); pick(stageLevel('s4').name); assert.equal(app.sceneName, 'play');
   tick(5); pause(); pick('最初からやり直す'); assert.equal(app.sceneName, 'play', 'やり直しで小話が流れた');
-  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話：飛ばす'); pick(stageLevel('s4').name);
+  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士：飛ばす'); pick(stageLevel('s4').name);
   assert.equal(app.sceneName, 'prologue');
   assert.ok(until(() => { if (app.sceneName === 'prologue') { tick(40); window.tapk('Escape'); } return app.sceneName === 'play'; }, 60), app.sceneName);
   tick(5); assert.ok(W().dbg);
-  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話：流す'); app.go('title', { open: 'settings', at: 'デバッグ' });
+  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士：流す'); app.go('title', { open: 'settings', at: 'デバッグ' });
+  // 博士：第三話を「流す」で始めると出る。行き先からは、会った印を残さない。印は「記録と解放」で行き来できる
+  const skip = (name, to) => until(() => { if (app.sceneName === name) { tick(40); window.tapk('Escape'); } return app.sceneName === to; }, 60);
+  pick('デバッグ'); pick('行き先'); pick(stageLevel('s3').name); assert.equal(app.sceneName, 'play', '飛ばすのに博士が出た');
+  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士：飛ばす');
+  for (let i = 0; i < 2; i += 1) {
+    pick(stageLevel('s3').name); assert.equal(app.sceneName, 'doctor'); assert.ok(skip('doctor', 'play'), app.sceneName);
+    app.go('title', { open: 'settings', at: 'デバッグ' }); assert.ok(!disk().doctor, '博士に会った印が残った'); pick('デバッグ'); pick('行き先');
+  }
+  pick('話の前の小話・博士：流す'); pick('ザンネーン博士'); assert.equal(app.sceneName, 'doctor'); assert.ok(skip('doctor', 'title')); assert.ok(!disk().doctor);
+  pick('デバッグ'); pick('記録と解放'); pick('ザンネーン博士：会った'); assert.equal(disk().doctor, true); pick('ザンネーン博士：まだ'); assert.equal(disk().doctor, false);
+  // 行き先でない始め方なら、いつもどおり印が付く
+  const { startStory } = await import('/src/prologue.js');
+  startStory(app, 's3', { level: stageLevel('s3'), from: 'story', stageId: 's3', onExit: () => app.go('title') });
+  assert.equal(app.sceneName, 'doctor'); assert.ok(skip('doctor', 'play')); assert.equal(disk().doctor, true);
+  app.go('title', { open: 'settings', at: 'デバッグ' });
   // ガチャの演出：レア度を選べて、チケットも出た物も記録に触らない
   const g0 = localStorage.getItem('zanact.save.v1');
   for (const row of [...RARITY.map((q) => `1回：${q.name}`), '10回']) {

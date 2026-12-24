@@ -227,6 +227,17 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   ok('記録を消すと、導入も見ていない扱いに戻る', Object.keys(save.data.prologue).length === 0);
 }
 
+// ── ザンネーン博士を見たか（src/dopa-doctor.js） ──
+{
+  save.reset();
+  ok('博士の欄の無い古い記録は、見ていない扱い', save.importText(HEAD + b64(JSON.stringify({ lv: 1, cleared: { s3: true } }))) === true && save.data.doctor === false && save.data.cleared.s3 === true);
+  save.data.doctor = true;
+  const t3 = save.exportText(); save.reset();
+  ok('記録を消すと、博士も見ていない扱いに戻る', save.data.doctor === false);
+  ok('博士を見た印は、書き出して読み直しても残る', save.importText(t3) === true && save.data.doctor === true);
+  for (const v of ['true', 1, null, {}, [true]]) ok(`博士の欄が ${JSON.stringify(v)} なら、見ていない扱い`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, doctor: v }))) === true && save.data.doctor === false);
+}
+
 // 起動のとき：保存の中身が壊れていても、はじめの記録で始まる
 store.set(KEY, '{こわれた');
 save.load();
