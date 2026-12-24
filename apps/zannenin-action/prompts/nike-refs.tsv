@@ -17,3 +17,12 @@ nike-ending	SETTEI assets/ui/hanabi/title-kv.jpg imagegen/bg-shimokita-a/image.p
 nike-p-idle	MIRROR OWN:p-move
 nike-p-throw	MIRROR OWN:p-special
 nike-p-trans	MIRROR OWN:p-move OWN:p-run
+nike-p-idle-pin	imagegen/nike-p-idle-b/image.png MIRROR
+nike-p-attack2-pin	imagegen/nike-p-attack2-b/image.png MIRROR
+nike-p-move-pin	imagegen/nike-p-move-d/image.png MIRROR
+nike-p-run-pin	imagegen/nike-p-run-b/image.png MIRROR
+nike-p-attack-pin	imagegen/nike-p-attack-b/image.png MIRROR
+nike-p-attack3-pin	imagegen/nike-p-attack3-b/image.png MIRROR
+nike-p-special-pin	imagegen/nike-p-special-b/image.png MIRROR
+nike-p-throw-pin	imagegen/nike-p-throw-a/image.png MIRROR
+nike-p-trans-pin	imagegen/nike-p-trans-a/image.png MIRROR

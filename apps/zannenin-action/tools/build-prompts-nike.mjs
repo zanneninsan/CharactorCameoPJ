@@ -532,6 +532,38 @@ ${ARMS}手に物は持たない。表情は8コマとも、口を閉じた小さ
 - 手の指は5本。指の本数と形を崩さない。
 ` };
 
+// ヘアピンの字の描き直し（2026-12-25）。字の並び（A が左、I が右）は正しいが、線が欠けて「AI」と読みにくい絵があった（特に待機と攻撃の構え）。
+// 直したシートと直していないシートで、字の大きさが変わるとちらつくので、動きの絵9枚をそろえて直した。
+// 採用済みの絵を1枚目に渡し、ほかは変えずに、ヘアピンだけをはっきり描かせる。
+const pinFix = (src, what, more = '', grid = '横4列×縦2段、合計8コマ') => ({ refs: [src, 'MIRROR'], body: `添付1枚目のスプライトシート（${what}）を、もう一度、同じ絵のまま清書する。変えるのは、前髪のヘアピンだけ。
+
+# 変える所：ヘアピン
+- どのコマも、前髪の手前側（目の上）の金色のヘアピンを、はっきり「AI」と読める形に描き直す。左が大文字の「A」、右が大文字の「I」。左から右へ「AI」。
+- 「A」：とがった頂点、左右2本のななめの足、まん中の横棒。足の間は下が開いている。
+- 「I」：まっすぐな縦の棒1本と、上と下に、左右へ同じ長さで出た短い横棒。「Z」「1」「7」「J」のような、ななめ・片側だけの形にしない。
+- 「A」と「I」の間に、髪の色のすき間を1本あける。2文字の高さはそろえる。形は、添付2枚目の左上の顔の拡大にあるヘアピンと同じ。
+- 大きさは、いまのヘアピンの1.3倍ほど（目の幅と同じくらい）。明るい金色のべた塗りだけにし、細かい影・光・黒いふちを入れない。
+- いまヘアピンが見えないコマ（腕や髪で隠れている・後ろ向き）には、描き足さない。
+- ヘアピンのまわりの髪に、白い点や字の切れはしを残さない。
+
+# 変えない所（添付1枚目と同じにする）
+- 横長の画像1枚。${grid}。コマの並び、各コマの位置と大きさ、背景の単色の緑（#00FF00）。
+- 全コマのポーズ、手足の位置、体の向き、顔、表情、髪の流れ、服、靴、色、線の太さ、塗り方。Tシャツの「AITuber」。
+- コマの枠線、番号、影、エフェクトは描かない。絵どうしの間に緑のすき間をあける。服・髪・肌・ソックスに、緑の照り返しを入れない。
+${more}
+
+添付2枚目は、キャラクターの設定画（左右を反転してある）。ヘアピンの形と位置、顔と衣装の見た目の確認にだけ使う。` });
+P['nike-p-idle-pin'] = pinFix('imagegen/nike-p-idle-b/image.png', '待機の8コマ', '- 5コマ目だけ、まばたき（両目を閉じる）。両足の位置と形は、8コマとも同じ。');
+P['nike-p-attack2-pin'] = pinFix('imagegen/nike-p-attack2-b/image.png', '攻撃の構えと、振り抜いた後の8コマ', '- 6コマ目は、両手で濃い灰紫の板を頭の上に持つ。ほかのコマは、手に物を持たない。');
+
+P['nike-p-move-pin'] = pinFix('imagegen/nike-p-move-d/image.png', '基本動作の8コマ');
+P['nike-p-run-pin'] = pinFix('imagegen/nike-p-run-b/image.png', '走りの6コマ', '', '横3列×縦2段、合計6コマ');
+P['nike-p-attack-pin'] = pinFix('imagegen/nike-p-attack-b/image.png', '攻撃の8コマ');
+P['nike-p-attack3-pin'] = pinFix('imagegen/nike-p-attack3-b/image.png', '攻撃の8コマ');
+P['nike-p-special-pin'] = pinFix('imagegen/nike-p-special-b/image.png', '技と表情の8コマ');
+P['nike-p-throw-pin'] = pinFix('imagegen/nike-p-throw-a/image.png', '弾を投げる8コマ');
+P['nike-p-trans-pin'] = pinFix('imagegen/nike-p-trans-a/image.png', '動きのつなぎの8コマ', '- 4コマ目だけ、体と顔が正面を向く。ヘアピンは、いまと同じ、画面の左側の目の上。');
+
 const outDir = path.join(root, 'prompts');
 for (const [name, p] of Object.entries(P)) fs.writeFileSync(path.join(outDir, `${name}.md`), p.body.trim() + '\n');
 fs.writeFileSync(path.join(outDir, 'nike-refs.tsv'), Object.entries(P).map(([n, p]) => `${n}\t${p.refs.join(' ')}`).join('\n') + '\n');
