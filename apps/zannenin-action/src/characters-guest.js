@@ -203,6 +203,7 @@ export default [
     lateStills: ['ending'],
     name: 'AIニケちゃん',
     blurb: '調べて、ためして、よく爆発するAIアシスタント。',
+    notice: '非公式ファンメイド（原作・公式とは関係ありません）', // 公式のガイドラインが求める明記。消さない
     standH: 220,
     body: { w: 43, h: 152 },
     // 性能（BASE_STATS への上書き）。はじめは弱く、失敗するほど強くなる型。
@@ -219,7 +220,7 @@ export default [
     //   焼き芋バックアップ：少し回復して、sec 秒のあいだ、体力が尽きても1回だけ、revive の割合で復元する。
     special: {
       learn: { max: 5, step: 0.05 },
-      beam: { type: 'blast', r: 370, dmg: [130, 80], self: 0.08 },
+      beam: { type: 'blast', r: 370, dmg: [130, 80], self: 0.06 },
       pillar: { type: 'rain', n: 9, per: 2, dmg: 13, reach: 460 },
       tea: { heal: 0.2, buff: 'backup', sec: 20, revive: 0.3 },
     },
@@ -238,8 +239,8 @@ export default [
     },
     traits: ['傷を受けるほど、学習して強くなる', '窓の弾は遅いが、長く残って、貫く', '必殺技の爆発は最大級（自分も痛い）', '焼き芋のあとは、やられても1回復元'],
     // シートごとの倍率。頭のてっぺんからあごまでの長さと、立ち姿の高さを p-move と比べて決めた
-    rel: { 'p-move': 1, 'p-run': 0.86, 'p-attack': 1, 'p-attack2': 1, 'p-attack3': 1, 'p-special': 0.9, 'p-idle': 1, 'p-throw': 0.9, 'p-trans': 1 },
-    shotH: { nen: 146, tarako: 122 },
+    rel: { 'p-move': 1, 'p-run': 0.81, 'p-attack': 0.94, 'p-attack2': 0.93, 'p-attack3': 0.94, 'p-special': 0.9, 'p-idle': 1, 'p-throw': 0.85, 'p-trans': 0.98 },
+    shotH: { nen: 156, tarako: 110 }, // 投げる手の高さ（p-throw の3コマ目・7コマ目。足もとから、1倍のときのピクセル）
     color: '#b9a6ff',
     rgb: '185,166,255',
     core: '250,246,255',
