@@ -1,6 +1,7 @@
 // 自作ステージの保存（localStorage）と共有（共有コード・URL・ファイル）。
 // localStorage が使えない環境（プライベートモード、容量切れなど）でも落ちないよう、
 // 読み書きの失敗はメモリ上の控えで受け止める（その場合、ページを閉じると消える）。
+import { expandDraw } from './stage-draw.js';
 
 const KEY_LEVELS = 'zanact.userLevels';
 const KEY_DRAFT = 'zanact.editorDraft';
@@ -170,11 +171,11 @@ export async function encodeShare(level) {
 // 貼り付けた文字が、ステージの JSON そのものか（AIエージェントが書き出した形。前後の説明や ``` は、取りのぞく）
 function parseJsonText(s) {
   const a = s.indexOf('{'), b = s.lastIndexOf('}');
-  if (a < 0 || b < a || !/"tiles"/.test(s)) return null;
+  if (a < 0 || b < a || !/"(tiles|draw)"/.test(s)) return null;
   let o;
   try { o = JSON.parse(s.slice(a, b + 1)); } catch (e) { throw new Error(`JSONとして読めません（${String(e.message).slice(0, 80)}）`); }
-  if (!o || typeof o !== 'object' || !Array.isArray(o.tiles)) throw new Error('ステージのデータではありません（tiles がありません）');
-  return o;
+  if (!o || typeof o !== 'object' || !(Array.isArray(o.tiles) || Array.isArray(o.draw))) throw new Error('ステージのデータではありません（tiles も draw もありません）');
+  return expandDraw(o);
 }
 
 // 共有コード（または共有URLそのもの、またはステージの JSON）→ normalizeLevel 前の level。壊れたコードは例外。
@@ -237,5 +238,5 @@ export async function readLevelFile(file) {
   let obj;
   try { obj = JSON.parse(text); } catch { throw new Error('ステージのファイルとして読めません'); }
   if (!obj || typeof obj !== 'object') throw new Error('ステージのファイルとして読めません');
-  return obj;
+  return expandDraw(obj);
 }

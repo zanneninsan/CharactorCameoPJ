@@ -31,6 +31,7 @@ const INTENDED = {
   'debug-save:total': '称号の元の数。称号そのものを「記録と解放」で付け外しできる',
   'debug-save:prologue': 'いまは使っていない欄（古い記録を読むためだけに残してある）',
   'ending-theme:waterway': '道に並べる敵は、はじめて出る話の舞台に立つ。水路が初登場の敵はいない（出てきたら、この行を消す）',
+  'part-reach:geyser': '傷を受けるだけで、通れる道は変わらない。検査は、敵と傷を見ない（stage-check.js の REACH_NOTES.unseen）',
 };
 // ---- 決まっていない物。'項目:だれ' → 何を決めるか ----
 const ASK = {
@@ -44,6 +45,7 @@ const { CHARACTERS, HIDDEN_CHARS = [], colorsOf } = await load('src/characters.j
 const { STAGES, stageLevel } = await load('src/levels.js');
 const { THEMES, ENT_DEFS, TILE_DEFS } = await load('src/level.js');
 const { PART_TILES = [], PART_ENTS = {} } = await load('src/stage-parts.js');
+const { TRICKS = [] } = await load('src/trick-levels.js');
 const { ENEMY_DEFS } = await load('src/enemies.js');
 const { TALES, TURNS, STORY, panelsOf, turnVoice } = await load('src/prologue-lines.js');
 const { PRIZES } = await load('src/gacha-prizes.js');
@@ -250,6 +252,22 @@ if (PART_TILES.length) {
   row('part-readme', 'README の説明', (p) => (p.ch || p.part ? (words.has(p.ch || p.id) ? '' : '「坂とからくり」の節に無い') : rd.includes(ENT_DEFS[p.id].name.split('（')[0]) ? '' : '名前が出てこない'));
   row('part-demo', '見本のステージ（parts-demo.js）', (p) => (p.ch ? (rows0.includes(p.ch) ? '' : '置いていない') : p.part ? (demo.ents.some((e) => e.t === p.id) ? '' : '置いていない') : null));
   row('part-play', '本物のゲームでの点検（parts-play.mjs）', (p) => (p.part ? (play.includes(`t: '${p.id}'`) ? '' : 'parts-play.mjs に出てこない') : null));
+  const guide = text('docs/stage-authoring-for-agents.md'), reach = text('src/stage-check.js');
+  if (guide) row('part-guide', 'AI向けの手引き', (p) => (guide.includes(`| \`${p.ch || p.id}\` |`) ? '' : '表に無い（make-stage-guide.mjs を回す）'));
+  if (reach) row('part-reach', '到達の検査（stage-check.js）が知っている', (p) => (p.ch ? null : new RegExp(`['"]${p.id}['"]`).test(reach) ? '' : 'stage-check.js に出てこない'));
+}
+
+// ---- からくりステージ（うでだめし）。ゴールまで行けるかは、tools/stage-check.mjs と tools/stage-play.mjs が見る ----
+if (TRICKS.length) {
+  const guide = text('docs/stage-authoring-for-agents.md'), rd = text('README.md'), of = (c) => TRICKS.find((t) => t.id === c.id);
+  group('からくりステージ', TRICKS.map((t) => ({ id: t.id, name: `${t.id}　${t.name}` })));
+  row('tk-menu', 'うでだめしの入口と一覧', () => (/go\('tricks'\)/.test(text('src/menus.js')) && /scenes\.tricks\b/.test(text('src/main.js')) && /\bTRICKS\b/.test(text('src/trick-scene.js')) ? '' : '一覧の画面へ行けない'));
+  row('tk-debug', 'デバッグの行き先と、記録の付け外し', () => ((text('src/debug-menu.js').match(/\bTRICKS\.(map|filter)/g) || []).length >= 2 ? '' : 'debug-menu.js に無い'));
+  row('tk-power', '敵の強さ（balance.js）', (c) => (MODE_POWER[c.id] ? '' : 'MODE_POWER に無い'));
+  row('tk-medal', '称号（文に、ステージの名前がある）', (c) => { const m = MEDALS.find((x) => x.id === c.id); return !m ? 'MEDALS に無い' : m.desc.includes(of(c).name) ? '' : '称号の文の名前が、ステージの名前とちがう'; });
+  row('tk-words', 'めやすの時間・一言・説明・区間の表', (c) => { const t = of(c), l = [!(t.par > 0) && 'par', !t.one && 'one', !t.note && 'note', !t.design?.区間?.length && 'design.区間'].filter(Boolean); return l.length ? `無い：${l.join('、')}` : ''; });
+  row('tk-guide', '手引きの手本', (c) => (guide.includes(`「${of(c).name}」（`) ? '' : '手引きに無い（make-stage-guide.mjs を回す）'));
+  row('tk-readme', 'README の説明', (c) => (rd.includes(of(c).name) ? '' : '名前が出てこない'));
 }
 
 // ---- 6. ほかの道具・公開・書類 ----

@@ -19,6 +19,7 @@ import { GAUGE_MAX } from './player.js';
 import { nextDiff } from './quickmenu.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { startStory } from './prologue.js';
+import { TRICKS, trickParams } from './trick-levels.js';
 import { hasTale } from './prologue-lines.js';
 import { openPrizes, ownedPrizes, rollPrize, ownedCount } from './gacha.js';
 import { RARITY } from './gacha-prizes.js';
@@ -58,6 +59,8 @@ const SETS = [
   { name: '話のクリア', have: () => STAGES.filter((s) => save.data.cleared[s.id]).length, all: () => STAGES.length,
     fill: () => { Object.assign(save.data.cleared, each(STAGES, true)); },
     drop: () => { for (const s of STAGES) { delete save.data.cleared[s.id]; delete save.data.best[s.id]; } } },
+  { name: 'からくりステージの記録', have: () => TRICKS.filter((t) => save.data.best[t.id]).length, all: () => TRICKS.length,
+    fill: () => { for (const t of TRICKS) save.data.best[t.id] ??= { time: t.par, maxCombo: 0, rank: 'B' }; }, drop: () => { for (const t of TRICKS) { delete save.data.best[t.id]; delete save.data.cleared[t.id]; } } },
   { name: '金の印', have: () => sealCount(), all: () => SEAL_TOTAL, fill: () => { Object.assign(save.data.seals, each(STAGES, 7)); }, drop: () => { save.data.seals = {}; } },
   { name: '図鑑', have: () => dexCount(), all: () => DEX.length, fill: () => { for (const e of DEX) save.data.dex[e.id] = save.data.dex[e.id] || 1; }, drop: () => { for (const e of DEX) delete save.data.dex[e.id]; } },
   { name: '称号', have: () => medalCount(), all: () => MEDALS.length, fill: () => { Object.assign(save.data.medals, each(MEDALS, true)); }, drop: () => { save.data.medals = {}; } },
@@ -222,6 +225,7 @@ export function openDebug(host) {
       { label: '日替わりの道', onPick: () => play({ level: dailyLevel(d), from: 'challenge', stageId: 'daily', seed: dailySeed(d), onExit: home }) },
       { label: `スペシャル　${SPECIAL[1].name}`, onPick: special(1) },
       { label: `スペシャル　${SPECIAL[2].name}`, onPick: special(2) },
+      ...TRICKS.map((t) => ({ label: `からくり　${t.name}`, onPick: () => { const p = trickParams(t, home); play(p, p.level); } })),
       { label: '修行場', onPick: () => play({ level: trainingLevel(), from: 'training', onExit: home }) },
       { label: '小話だけ見る', sub: '画面', onPick: () => tales() },
       { label: 'ザンネーン博士', sub: '画面', onPick: () => app.go('doctor', { keep: false, onExit: home }) },

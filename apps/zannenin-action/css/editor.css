@@ -33,6 +33,7 @@
   cursor: pointer;
   touch-action: manipulation;
 }
+a.ze-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .ze-btn:hover { background: #2f2733; border-color: #d4a72c; }
 .ze-btn:active { background: #3a2f12; }
 .ze-btn:disabled { opacity: 0.35; cursor: default; background: #221c25; border-color: #6b5418; }
@@ -186,7 +187,7 @@
   font-size: 17px;
   color: #d4a72c;
 }
-.ze-modal-body { padding: 12px 16px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.ze-modal-body { padding: 12px 16px 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #6b5418 #151217; display: flex; flex-direction: column; gap: 8px; }
 .ze-modal-body .ze-sec { margin-top: 4px; }
 .ze-list { display: flex; flex-direction: column; gap: 6px; }
 .ze-list-row {
@@ -200,6 +201,11 @@
 .ze-list-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ze-list-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ze-list-main span { font-size: 12px; color: #c9b98a; }
+.ze-check-mark { width: 20px; text-align: center; }
+.ze-check-text { flex: 1; min-width: 0; font-size: 13px; line-height: 1.5; }
+.ze-check-error { border-color: #a8404a; } .ze-check-error .ze-check-mark { color: #ff7a7a; }
+.ze-check-warn .ze-check-mark { color: #ffd84a; }
+.ze-check-ok .ze-check-mark { color: #7fe37f; }
 .ze-empty { color: #c9b98a; text-align: center; padding: 24px 0; }
 .ze-note { font-size: 12px; color: #c9b98a; }
 .ze-code { width: 100%; padding: 6px 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; resize: none; word-break: break-all; }

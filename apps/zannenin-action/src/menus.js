@@ -1,5 +1,6 @@
 // タイトル、ステージ選択、布教所（強化）、自作ステージ一覧、結果の各画面。文言はすべて仮。
-import { W, H, THEMES } from './level.js';
+import { W, H, THEMES, normalizeLevel } from './level.js';
+import { lintRaw, lintLevel } from './stage-check.js';
 import { assets, drawFrame } from './assets.js';
 import { MINCHO } from './fx.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
@@ -28,6 +29,7 @@ import { openDebug, DEBUG_MENU } from './debug-menu.js';
 import { gachaMode, nextGachaMode, openPrizes, ownedPrizes } from './gacha.js';
 import { drawGachaNote, GACHA_NAME } from './gacha-scene.js';
 import { startStory } from './prologue.js';
+import { TRICKS } from './trick-levels.js';
 import { hasPickEntry, warmEntry } from './entry.js';
 import { resultPlan, QUIET as RESULT_QUIET } from './result-show.js';
 import { createShare, openPage } from './share.js';
@@ -597,7 +599,13 @@ export function createUserLevelsScene(app) {
       if (!code || !here()) return;
       try {
         const level = await decodeShare(code); // 共有コード・共有URL・ステージのJSON のどれでもよい
-        if (here()) app.go('play', { level, from: 'share', onExit: () => app.go('userlevels') });
+        if (!here()) return;
+        // 形や置き方に だめな所があれば、始める前に知らせる（直すのは、ステージ工房の「共有」と「検査」で）
+        const start = () => app.go('play', { level, from: 'share', onExit: () => app.go('userlevels') });
+        const errs = [...lintRaw(level), ...lintLevel(normalizeLevel(level))].filter((x) => x.lv === 'error');
+        if (!errs.length) { start(); return; }
+        note = `だめな所が ${errs.length}つ（${errs[0].text.slice(0, 22)}）。ステージ工房で読み込むと、くわしく見られる。`; app.audio.sfx('ui_cancel');
+        menu.items = [{ label: 'このまま あそぶ', sub: `だめな所 ${errs.length}つ`, onPick: start }, ...menu.items.filter((x) => x.label !== 'このまま あそぶ')]; menu.index = 0; menu.scroll = 0;
       } catch (e) { note = `読めませんでした：${String(e?.message || '形がちがいます').slice(0, 60)}`; app.audio.sfx('ui_cancel'); }
     } });
     items.push({ label: 'ステージをつくる', onPick: () => app.go('editor') });
@@ -620,7 +628,7 @@ export function createUserLevelsScene(app) {
   };
 }
 
-function fmtTime(sec) { const s = Math.floor(sec); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+export function fmtTime(sec) { const s = Math.floor(sec); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 
 // 成績の行（見出しと値）
 function resultRows(s) {
@@ -1070,6 +1078,7 @@ export function createChallengeScene(app) {
     '入るたびに形が変わるステージ。記録は残らない。\n「もう一度」なら、同じ形でやり直せる。',
     'ゲストのエリセ・ヴーガと、ライブハウスで1対1。相手は、こちらと同じ技を使う。\n体力が減ると覚醒して、動きが変わる。ランクと最速が残る。',
     'ゲストの夜桜はなびと、夜の屋上で1対1。間合いを取って、カードと花火で攻めてくる。\n扇のカードは戻ってくる。花火のあとは、火の粉が残る。ランクと最速が残る。',
+    '長めの、変わった作りのステージ。崩れる床だらけ、上下に長い塔、\n玉をうって解く部屋。1本ごとに、ランクと最速が残る。',
     '',
   ];
   // スペシャルステージ：相手（ゲスト）と、メニューの何行めか。相手の絵は、この画面に入ったときに読みはじめる
@@ -1108,14 +1117,15 @@ export function createChallengeScene(app) {
             app.go('play', { level: sp.level(), from: 'challenge', stageId: sp.id, par: sp.par, ambient: sp.ambient, onExit: back });
           } };
         }),
+        { label: 'からくりステージ', sub: `${TRICKS.filter((t) => save.data.best[t.id]).length} / ${TRICKS.length}`, onPick: () => app.go('tricks') },
         { label: 'もどる', onPick: () => app.go('title') },
       ];
-      // 7行になったので、行を上へ寄せて、高さも少し詰める（下の説明の文と、スマホの十字キーに重ならないように）
-      menu = createMenu(app, items, { x: 90, y: 124, w: 720, lineH: 53, onCancel: () => app.go('title') });
+      // 行が多いので、行を上へ寄せて、高さも行の数に合わせて詰める（下の説明の文と、スマホの十字キーに重ならないように）
+      menu = createMenu(app, items, { x: 90, y: 124, w: 720, lineH: Math.min(53, Math.floor(378 / items.length)), onCancel: () => app.go('title') });
   }
   return {
     quick: true,
-    enter() { build(); app.audio.bgm('title'); loadNote = ''; for (const sp of SPECIALS) assets.loadChar(sp.guest.key); },
+    enter(p) { build(); if (p && p.at) menu.index = Math.max(0, menu.items.findIndex((i) => i.label === p.at)); app.audio.bgm('title'); loadNote = ''; for (const sp of SPECIALS) assets.loadChar(sp.guest.key); },
     exit() {},
     update() {
       // 画面を開いたまま日付が変わったら、日替わりの表示を作り直す（選んでいる行はそのまま）
