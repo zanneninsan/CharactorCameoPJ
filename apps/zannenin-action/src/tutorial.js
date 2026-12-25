@@ -579,6 +579,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
 
   function start(i) {
     cleanup();
+    st.praise = ''; sp.cut(); // 前の課の声を、持ち越さない（はじめの声など、ほかの声は切らない）
     st.i = i; st.L = LESSONS[i]; st.count = 0; st.need = st.L.need || 0; st.t = 0;
     st.phase = st.L.pick ? 'pick' : (st.L.free ? 'free' : 'run');
     st.waitT = 0; st.waitI = 0; st.missT = 0;
@@ -1042,8 +1043,10 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
 
   function update(dt, input) {
     st.t += dt;
+    // ほめ言葉を言っている間は、大きな字を残して、次の課へ進むのを待つ
+    const praising = st.phase === 'done' && (!!st.praise || sp.busy);
     if (st.toast > 0) {
-      st.toast -= dt;
+      st.toast = praising ? Math.max(st.toast - dt, Math.min(st.toast, 0.3)) : st.toast - dt;
       if (!st.sealHit && st.toastSeal && TOAST - st.toast >= SEAL_AT) { st.sealHit = true; audio.sfx('over_stamp', { vol: 0.7 }); fx.shake(4, 0.14); }
     }
     // ほめ言葉の声：技の名前などを言っている途中なら、言い終わるのを少し待つ
@@ -1082,7 +1085,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     if (st.phase === 'done') {
       st.doneT -= dt;
       firework(dt);
-      if (st.doneT <= 0) start(Math.min(LESSONS.length - 1, st.i + 1));
+      if (st.doneT <= 0 && !praising) start(Math.min(LESSONS.length - 1, st.i + 1));
       return;
     }
     if (st.L && st.L.update) st.L.update.call(st.L, dt, input);

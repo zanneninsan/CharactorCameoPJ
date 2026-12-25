@@ -84,7 +84,7 @@ window.tutRun = (stopAt = 'free') => {
       const done = id === 'pick' ? st().L.id !== 'pick' : st().phase === 'done' || st().L.id !== id;
       log.push(id === 'pick' ? `pick→${st().L.id}` : (st().L.id !== id ? `${id}:done` : label()) + (done ? '' : ' ✗'));
       if (!done) break;
-      until(() => st().L.id !== id, 300);
+      until(() => st().L.id !== id, 480); // ほめ言葉を言い終わるまで待つ
     }
   } catch (e) { log.push(`ERR ${e && e.stack ? e.stack : e}`); }
   window.__freeze = was;

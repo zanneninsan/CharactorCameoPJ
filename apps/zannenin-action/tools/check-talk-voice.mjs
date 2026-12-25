@@ -100,6 +100,8 @@ function rig() {
   sp.pause(false); run(0.1); ok('途中のひとことも、戻ると言い直す', a.log.join() === 'ひとこと,止,ひとこと');
   run(LEN + 1); a.log.length = 0; a.voice('掛け声'); sp.pause(true); sp.pause(false); run(0.1);
   ok('言い終えたあとの、ほかの声（技の掛け声など）は、ポーズで言い直しに変わらない', a.log.join() === '掛け声');
+  ok('言い終えたら、ほかの声が鳴っていても、次へ進むのを待たせない', !sp.busy);
+  sp.cut(); ok('この台詞だけを止める操作は、ほかの声を切らない', a.log.join() === '掛け声');
   a.stopVoice(); a.log.length = 0; sp.say('ほめ言葉'); run(0.1); const v = a.voice; a.voice = () => false; sp.aside('ひとこと', { polite: true }); a.voice = v; sp.pause(true); sp.pause(false); run(0.1);
   ok('ひとことが断られたら、鳴っている台詞のほうを覚えている', a.log.join() === 'ほめ言葉,止,ほめ言葉');
 }
