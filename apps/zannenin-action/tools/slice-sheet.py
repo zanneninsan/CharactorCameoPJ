@@ -292,6 +292,7 @@ def main():
     ap.add_argument('--anchor-face', action='store_true', help='横の位置を、重心でなく顔の前面でそろえる（右向きの走り用）')
     ap.add_argument('--anchor-feet', default='', help='横の位置を、足もとのまん中でそろえるコマ（0始まり、コンマ区切り。all で全部）。片側に大きく張り出す物（太いしっぽなど）を持つキャラ用')
     ap.add_argument('--despill-all', action='store_true', help='絵の全体で、緑がかった色の緑みを抑える（緑を使わない絵に、緑かぶりが残ったとき用）')
+    ap.add_argument('--max-green', type=int, help='緑が赤・青より強い分の上限（0〜255）。緑を使わない絵の、細いすき間に残った緑を消す。値は、設定画でいちばん緑の強い色に合わせる')
     ap.add_argument('--keep-cyan', action='store_true', help='水色・青緑を使う絵用。縁の水色を青く削らずに残す（--despill-all とは一緒に使わない）')
     ap.add_argument('--keep-green', action='store_true', help='淡い緑・暗い緑（ミントグリーン、深緑）を使う絵用。縁の緑を、内側と同じ色みで残す（--despill-all とは一緒に使わない）')
     args = ap.parse_args()
@@ -304,6 +305,10 @@ def main():
     rgba = key_green(rgb, keep_cyan=args.keep_cyan, keep_green=args.keep_green)
     if args.despill_all:
         rgba = despill_all(rgba)
+    if args.max_green is not None:
+        # 細いすき間（足の間など）に残った背景の緑を、絵の中の色の範囲まで下げる
+        top = np.maximum(rgba[..., 0], rgba[..., 2]).astype(np.int16) + args.max_green
+        rgba[..., 1] = np.minimum(rgba[..., 1].astype(np.int16), top).astype(rgba.dtype)
     frames, dropped, bottoms = group_frames(rgba, args.cols, args.rows)
     empty = [i for i, f in enumerate(frames) if f is None]
     if empty:

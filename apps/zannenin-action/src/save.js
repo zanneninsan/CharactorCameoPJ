@@ -84,7 +84,7 @@ function fresh() {
     skills: { enumerable: true, get() { return growOf(d).skills; }, set(v) { growOf(d).skills = v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } },
   });
   VIEWS.add(d);
-  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, ending: false, doctor: false, met: {} });
+  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, ending: false, doctor: false, entry: {}, met: {} });
 }
 
 // 読み込んだ記録を、1つずつ確かめて取り込む（欄が欠けている・型が違う記録でも起動できるように）。知らない欄は捨てる。
@@ -158,6 +158,9 @@ function clean(src) {
     for (const k of Object.keys(pr).slice(0, 16)) if (pr[k] === true && k !== '__proto__') d.prologue[k.slice(0, 32)] = true;
     // ザンネーン博士（ドパモードのおすすめ。src/dopa-doctor.js）を見たか。この欄の無い古い記録は「見ていない」
     d.doctor = src.doctor === true;
+    // 登場のムービーを見たキャラ（キャラのID → true。src/entry.js）。この欄の無い古い記録は「見ていない」
+    const en = obj(src.entry);
+    for (const k of Object.keys(en).slice(0, 16)) if (en[k] === true && k !== '__proto__') d.entry[k.slice(0, 32)] = true;
   }
   return d;
 }

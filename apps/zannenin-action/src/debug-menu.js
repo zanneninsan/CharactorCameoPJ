@@ -19,8 +19,8 @@ import { GAUGE_MAX } from './player.js';
 import { nextDiff } from './quickmenu.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { startStory } from './prologue.js';
-import { ownedPrizes, rollPrize, ownedCount } from './gacha.js';
-import { PRIZES, RARITY } from './gacha-prizes.js';
+import { openPrizes, ownedPrizes, rollPrize, ownedCount } from './gacha.js';
+import { RARITY } from './gacha-prizes.js';
 
 // メニューの置き方（幅が要るので、ふつうの設定より広い）。y と maxRows は呼ぶ側で決める
 export const DEBUG_MENU = { w: 640, lineH: 44, nav: 'side' };
@@ -63,13 +63,13 @@ const SETS = [
   { name: 'このキャラの実績（色ちがい）', have: () => featCount(me().id), all: () => FEATS.length,
     fill: () => { save.data.feats[me().id] = { st: each(STAGES, true), kills: 300, combo: 30, boss: 1, s: true, nd: true, hard: true, sp: true }; },
     drop: () => { delete save.data.feats[me().id]; delete save.data.colors[me().id]; } },
-  { name: 'ガチャのコレクション', have: () => ownedPrizes(), all: () => PRIZES.length,
-    fill: () => { for (const p of PRIZES) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; } },
+  { name: 'ガチャのコレクション', have: () => ownedPrizes(), all: () => openPrizes().length,
+    fill: () => { for (const p of openPrizes()) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; } },
 ];
 const me = () => charById(save.data.char);
 
 let from = 'start'; // 行き先で、どこから始めるか
-let opening = false; // 行き先から話を始めるとき、話の頭に出る物（小話・博士など。prologue.js の OPENERS）を流すか
+let opening = false; // 行き先から話を始めるとき、話の頭に出る物（小話・博士など。prologue.js の OPENERS と、変身のムービー）を流すか
 const FROM = { start: 'はじめから', boss: 'ボスの手前', goal: 'ゴールの手前' };
 
 export function openDebug(host) {
@@ -179,9 +179,12 @@ export function openDebug(host) {
       // 図鑑の相手役：まだ → 会った → 勝った → まだ（いちばん進んでいない1人に合わせて、全員をそろえて進める）
       { label: `図鑑の相手役：${['会ったことにする', '勝ったことにする', 'まだに戻す'][rivalLow()]}`, sub: `会った ${metCount(save.data)} / ${RIVALS.length}`, onPick: () => { const v = (rivalLow() + 1) % 3; write(() => setRivals(v, save.data), records, n + 3); } },
     );
+    // 登場のムービー（変身）を見た印。持っているキャラを選んでいるときだけ（第一話は、印によらず毎回流れる）
+    const c = me(), seen = save.data.entry[c.id] === true, k = rows.length;
+    if (c.entry) rows.push({ label: `変身のムービー：${seen ? 'まだに戻す' : '見たことにする'}`, sub: seen ? 'いま 見た' : 'いま まだ', onPick: () => write(() => { if (seen) delete save.data.entry[c.id]; else save.data.entry[c.id] = true; }, records, k) });
     // 更新のお知らせ：公開用に組んだ物でだけ動く。押すと、本当の版を確かめに行く（同じ版なら、お知らせは消える）
     const Z = typeof window !== 'undefined' ? window.__za : null;
-    if (!w && Z && Z.build) rows.push({ label: '更新のお知らせを 出してみる', sub: '題名の画面', onPick: () => { Z.latest = { build: '0000000', v: '9.9.9' }; app.update.sync(); records(n + 4); } });
+    if (!w && Z && Z.build) rows.push({ label: '更新のお知らせを 出してみる', sub: '題名の画面', onPick: () => { Z.latest = { build: '0000000', v: '9.9.9' }; app.update.sync(); records(rows.length - 1); } });
     show(rows, up('記録と解放'), cur);
   }
 
@@ -204,7 +207,7 @@ export function openDebug(host) {
       back(root, '行き先'),
       { label: `難しさ：${save.diff().name}`, onPick: (r) => { debug.write(nextDiff, true); r.label = `難しさ：${save.diff().name}`; } },
       { label: `始める所：${FROM[from]}`, sub: '無い話は、はじめから', onPick: (r) => { const k = Object.keys(FROM); from = k[(k.indexOf(from) + 1) % k.length]; r.label = `始める所：${FROM[from]}`; } },
-      { label: `話の前の小話・博士：${opening ? '流す' : '飛ばす'}`, onPick: (r) => { opening = !opening; r.label = `話の前の小話・博士：${opening ? '流す' : '飛ばす'}`; } },
+      { label: `話の前の小話・博士・変身：${opening ? '流す' : '飛ばす'}`, onPick: (r) => { opening = !opening; r.label = `話の前の小話・博士・変身：${opening ? '流す' : '飛ばす'}`; } },
       ...STAGES.map((s) => { const lv = stageLevel(s.id); return { label: lv.name, sub: lv.ents.some((e) => e.t.startsWith('boss')) ? 'ボス' : '', onPick: () => meet(STORY_GUEST[s.id], () => play(storyParams(s.id, home), lv)) }; }),
       { label: 'ボス連戦', onPick: () => play({ level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: home }) },
       { label: '生き残り戦', onPick: () => play({ level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: home }) },
@@ -214,7 +217,7 @@ export function openDebug(host) {
       { label: '修行場', onPick: () => play({ level: trainingLevel(), from: 'training', onExit: home }) },
       { label: 'はじまりの話', sub: '画面', onPick: () => app.go('prologue', { onExit: home }) },
       { label: 'ザンネーン博士', sub: '画面', onPick: () => app.go('doctor', { keep: false, onExit: home }) },
-      { label: 'エンディング', sub: '画面', onPick: () => app.go('ending', { back: 'title' }) },
+      { label: 'エンディング', sub: '画面', onPick: () => app.go('ending', { back: 'title', keep: false }) },
       { label: 'ガチャの演出', sub: 'レア度を選ぶ', onPick: () => gacha() },
     ], up('行き先'), cur);
   }
@@ -227,7 +230,7 @@ export function openDebug(host) {
     };
     show([
       back(goto, 99),
-      ...RARITY.map((q, r) => ({ q, list: PRIZES.filter((p) => p.r === r) })).filter((x) => x.list.length)
+      ...RARITY.map((q, r) => ({ q, list: openPrizes().filter((p) => p.r === r) })).filter((x) => x.list.length)
         .map((x) => ({ label: `1回：${x.q.name}`, sub: '記録しない', onPick: () => see([rollPrize(x.list)])() })),
       { label: '10回まとめて', sub: '記録しない', onPick: () => see(Array.from({ length: 10 }, () => rollPrize()))() },
     ], () => goto(99));
@@ -235,7 +238,7 @@ export function openDebug(host) {
 
   // いまの話（ポーズから）。どれも、押した回は記録しない
   function now() {
-    const p = w.player, act = (fn) => () => { debug.taint(w); host.resume(); fn(); };
+    const p = w.player, act = (fn) => () => { debug.taint(w); host.resume(); w.entry?.skip(); fn(); };
     const jump = (s) => (s ? act(() => { warpTo(w, s.x, s.y + 1); w.lastSafe = { x: p.x, y: p.y }; }) : null);
     const boss = w.bosses.find((b) => !b.dead), cp = w.props.filter((q) => q.t === 'checkpoint' && q.x > p.x + TILE).sort((a, b) => a.x - b.x)[0];
     const live = !p.dead && !w.cleared && !w.over;

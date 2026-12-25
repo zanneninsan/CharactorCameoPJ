@@ -233,7 +233,8 @@ export function createEndingScene(app) {
 
   return {
     enter(params = {}) {
-      if (!save.data.ending) { save.data.ending = true; save.store(); } // 見た記録（話えらびの「エンディング」の行が、このあとも残る）
+      // 見た記録（話えらびの「エンディング」の行が、このあとも残る）。keep: false なら付けない（デバッグの行き先・記録しない回のあと）
+      if (params.keep !== false && !save.data.ending) { save.data.ending = true; save.store(); }
       C = currentChar(assets);
       back = params.back || 'select';
       par = buildParade(); roll = buildRoll(C);

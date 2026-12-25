@@ -1,0 +1,346 @@
+// 対応漏れの点検。キャラ・話・スペシャルの一覧を読み、「1つ足したら、ほかの所にも足す物」がそろっているかを表で出す。
+// 使い方：node tools/check-coverage.mjs [--root <zannenin-action のフォルダ>] [--md]
+//   --root … ほかの枝の写しなど、別のフォルダを調べる（既定は、この道具の1つ上）
+//   --md   … 表を Markdown で出す
+// 印：○ ある／漏れ ＝ 足し忘れ（終了コード 1）／意図 ＝ 無くてよいと決まっている（下の INTENDED に理由）
+//     相談 ＝ 要るかどうかが決まっていない（下の ASK に理由。終了コードには入れない）
+// キャラの名前は、この道具に書かない（CHARACTERS から読む）。書くのは、INTENDED・ASK の理由と、教祖の2人だけ。
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const arg = process.argv.slice(2), md = arg.includes('--md'), at = arg.indexOf('--root');
+const root = at >= 0 ? path.resolve(arg[at + 1] || '.') : fileURLToPath(new URL('..', import.meta.url));
+const file = (f) => path.join(root, f), here = (f) => fs.existsSync(file(f));
+const text = (f) => (here(f) ? fs.readFileSync(file(f), 'utf8') : '');
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+const load = async (f) => (here(f) ? import(pathToFileURL(file(f)).href) : {});
+
+// ---- 無くてよい物。'項目:だれ' → 理由（根拠の場所）。もう要らなくなった行は、最後に知らせる ----
+const VOICE = 'ゲストの声は、作者の了承が要るので持たない（ガイド11章）';
+const INTENDED = {
+  'color:zannenin': '色ちがいは任意（ガイドの早見表）',
+  'color:mahou': '色ちがいは任意（ガイドの早見表）',
+  'color:nike': '公式の色を変えることになるので、作らない（docs/guests/nikechan.md）',
+  'voice:erise': VOICE,
+  'voice:hanabi': VOICE,
+  'voice:nike': '公式の決まりで、声を使わない（docs/guests/nikechan.md）',
+  'danmaku:zannenin': '共通の文が、残念院さんのための文',
+  'debug-save:diff': '「行き先」の「難しさ」で替える',
+  'debug-save:total': '称号の元の数。称号そのものを「記録と解放」で付け外しできる',
+  'debug-save:prologue': 'いまは使っていない欄（古い記録を読むためだけに残してある）',
+  'ending-theme:waterway': '道に並べる敵は、はじめて出る話の舞台に立つ。水路が初登場の敵はいない（出てきたら、この行を消す）',
+};
+// ---- 決まっていない物。'項目:だれ' → 何を決めるか ----
+const ASK = {
+};
+// 教祖ご本人（共通の弾幕の「教祖さま」「満足」などが、そのまま合うキャラ）
+const GURU = ['zannenin', 'mahou'];
+const GURU_WORDS = /教祖|入信|満足|昇天|十字|滅|銀髪|ツインテ|おでこ|ティータイム|お茶|浄化|成仏/;
+
+// ---- 読む ----
+const { CHARACTERS, HIDDEN_CHARS = [], colorsOf } = await load('src/characters.js');
+const { STAGES, stageLevel } = await load('src/levels.js');
+const { THEMES, ENT_DEFS } = await load('src/level.js');
+const { ENEMY_DEFS } = await load('src/enemies.js');
+const { TALES, TURNS, STORY } = await load('src/prologue-lines.js');
+const { PRIZES } = await load('src/gacha-prizes.js');
+const { MEDALS } = await load('src/records.js');
+const { MODE_POWER } = await load('src/balance.js');
+const { HISTORY } = await load('src/version.js');
+const { SPECIAL } = await load('src/debug-menu.js');
+const { save } = await load('src/save.js');
+const { EXCHANGES } = await load('src/upa-talk.js');
+const { shareData, drawCard } = await load('src/share.js');
+const { RIVALS, rivalArt } = await load('src/dex-rivals.js');
+// export されていない表は、書いてある所を切り出して読む。形が変わって読めなければ、黙って飛ばさずに止める
+const literal = (f, name) => {
+  const src = text(f), i = src.search(new RegExp(`^(export )?const ${name} = \\{`, 'm')), j = src.indexOf('\n};', i);
+  if (i < 0 || j < 0) throw new Error(`${f} の ${name} を読めない（書き方が変わった？ この道具も直す）`);
+  return Function(`return (${src.slice(src.indexOf('{', i), j + 2)});`)(); // 自分のリポジトリの、文字だけの表
+};
+const LINES = literal('src/danmaku.js', 'LINES'), LIVE_TALK = literal('src/erise-live.js', 'exchanges');
+const MANIFEST = JSON.parse(text('assets/audio/manifest.json') || '{}');
+
+// ---- 結果をためる ----
+const NAME = Object.fromEntries([...CHARACTERS, ...HIDDEN_CHARS].map((c) => [c.id, c.name]));
+const groups = [], ready = new Set(), bad = [], asks = [], fine = [];
+let cur = null;
+const group = (title, cols) => { cur = { title, cols, rows: [] }; groups.push(cur); };
+// key：INTENDED・ASK を引く名前。lack：足りない物の説明（空なら、ある）
+// 許可（INTENDED・ASK）が効くのは、まるごと無いときだけ。持っているのに一部が欠けている（half）なら、許可があっても漏れにする
+const HALF = 'あるのに、欠けている。', half = (s) => (s ? HALF + s : '');
+function judge(key, label, who, lack) {
+  const id = `${key}:${who}`, name = NAME[who] || who;
+  if (!lack) { ready.add(id); return '○'; }
+  const whole = !lack.startsWith(HALF);
+  if (whole && INTENDED[id]) { fine.push(`${name}　${label}：${INTENDED[id]}`); return '意図'; }
+  if (whole && ASK[id]) { asks.push(`${name}　${label}：${ASK[id]}`); return '相談'; }
+  bad.push(`${name}　${label}：${lack}`);
+  return '漏れ';
+}
+// 表の1行。test(だれ) は、足りない物の説明を返す（ある：''、関係ない：null）
+const row = (key, label, test) => cur.rows.push([label, ...cur.cols.map((c) => { const v = test(c); return v === null ? '―' : judge(key, label, c.id, v); })]);
+const lost = (list) => list.filter((f) => !here(f));
+const need = (list) => { const l = lost(list); return l.length ? `無い：${l.join('、')}` : ''; };
+const sheet = (key, n) => [`assets/sprites/${key}${n}.png`, `assets/sprites/${key}${n}.json`];
+
+const SIX = ['p-move', 'p-run', 'p-attack', 'p-attack2', 'p-attack3', 'p-special'];
+const CUTS = ['cutin-special', 'cutin-pillar', 'cutin-tea', 'cutin-ultimate'];
+const SOLO = ['result-clear', 'result-over', 'cutin-defeat', 'title-kv'];
+const allSheets = (c) => [...SIX, ...(c.sheets || []), ...(c.optSheets || [])];
+
+// 選べるキャラと、相手役だけのキャラ（かくしキャラ）の両方で見る物
+const noRel = (c) => { const l = allSheets(c).filter((n) => !(c.rel?.[n] > 0)); return l.length ? `rel に無い：${l.join('、')}` : ''; };
+const noVoice = (c) => { const l = [...new Set(Object.values(c.voice).flat())].filter((n) => n && (!MANIFEST.voice?.[n] || !here(MANIFEST.voice[n]))); return half(l.length ? `音声が無い：${l.join('、')}` : ''); };
+
+// ---- 1. キャラごとの絵 ----
+group('絵', CHARACTERS);
+row('six', '動きの絵 6枚', (c) => need(SIX.flatMap((n) => sheet(c.key, n))));
+row('idle', '待機 p-idle', (c) => need(sheet(c.key, 'p-idle')) || (c.sheets?.includes('p-idle') && c.anim?.idle ? '' : '絵はあるが、sheets・anim.idle に書いていない'));
+row('trans', '動きのつなぎ p-trans', (c) => need(sheet(c.key, 'p-trans')) || (c.optSheets?.includes('p-trans') && c.anim?.trans ? '' : '絵はあるが、optSheets・anim.trans に書いていない'));
+row('extra', '追加の動きの絵', (c) => (c.sheets?.length ? need(c.sheets.flatMap((n) => sheet(c.key, n))) : null));
+row('rel', '絵ごとの倍率 rel', noRel);
+row('face', '顔 hud-face', (c) => need([`assets/ui/${c.key}hud-face.jpg`]));
+row('cutin', 'カットイン 4枚', (c) => need(CUTS.map((n) => `assets/ui/${c.key}${n}.jpg`)));
+// 残念院さんの一枚絵は assets.js の IMAGES に、ほかのキャラは stills に書く（result-clear は全員が持つ決まりなので、書かない）
+const IMAGES = literal('src/assets.js', 'IMAGES');
+for (const n of SOLO) row(n, n, (c) => need([`assets/ui/${c.key}${n}.jpg`]) || (n === 'result-clear' || (c.key ? c.stills?.includes(n) : IMAGES[n]) ? '' : '絵はあるが、stills に書いていない（読まれない）'));
+row('ending', 'ending', (c) => need([`assets/ui/${c.key}ending.jpg`]) || (!c.key || c.lateStills?.includes('ending') ? '' : '絵はあるが、lateStills に書いていない（読まれない）'));
+row('color', '色ちがい', (c) => {
+  const cols = colorsOf(c);
+  // 色ちがいは、つなぎ（optSheets）が無くても動くが、欠けると動きが硬くなるので、全部あるかを見る
+  return cols.length ? half(need(cols.flatMap((k) => allSheets(c).flatMap((n) => sheet(k.key, n))))) : '色ちがいが無い';
+});
+
+// ---- 2. ガチャ ----
+group('ガチャ', CHARACTERS);
+{
+  // 景品にする絵：エンディング（先に見せない）のほかの、横長の一枚絵ぜんぶ
+  const arts = [...CUTS, ...SOLO], ids = new Set(PRIZES.map((p) => p.id));
+  row('gacha', '景品 8点（表・絵・小さい絵）', (c) => {
+    const l = arts.filter((n) => !ids.has(`${c.id}-${n}`));
+    return l.length ? `景品の表に無い：${l.join('、')}` : need(PRIZES.filter((p) => p.id.startsWith(`${c.id}-`)).flatMap((p) => [p.data.url, `assets/gacha/th/${p.id}.jpg`]));
+  });
+}
+
+// ---- 3. 台詞 ----
+group('台詞と文', CHARACTERS);
+{
+  const own = (kind, all) => (c) => { const l = all.filter((s) => !STORY[c.id]?.[kind]?.[s]?.length); return l.length ? `無い（共通の文になる）：${l.join('、')}` : ''; };
+  row('tales', `小話 ${Object.keys(TALES).length}本`, own('tales', Object.keys(TALES)));
+  row('turns', `話のはじめのひとこと ${TURNS.length}本`, own('turns', TURNS));
+  row('live', '対バンの掛け合い（erise-live.js）', (c) => (LIVE_TALK[c.id] ? '' : '無い（共通の文になる）'));
+  if (EXCHANGES) row('upa-talk', 'うーぱとの掛け合い（upa-talk.js）', (c) => (EXCHANGES[c.id] ? '' : '無い（共通の文になる）'));
+  row('danmaku', '弾幕コメントの差し替え', (c) => (c.danmaku ? '' : '無い'));
+  row('danmaku-guru', '弾幕に、教祖あての文が混ざらない', (c) => {
+    if (GURU.includes(c.id)) return null;
+    const l = Object.keys(LINES).filter((k) => !c.danmaku?.[k] && LINES[k].some((s) => GURU_WORDS.test(s)));
+    return l.length ? l.map((k) => `${k}「${LINES[k].filter((s) => GURU_WORDS.test(s)).join('」「')}」`).join('、') : '';
+  });
+  row('voice', '声', (c) => (c.voice ? noVoice(c) : '無い'));
+  row('words', '名前・特長4行・技の題・見出し', (c) => {
+    const l = [!c.blurb && 'blurb', c.traits?.length !== 4 && 'traits（4行）', ...['beam', 'pillar', 'tea', 'ultimate'].map((k) => !c.cutin?.[k]?.title && `cutin.${k}.title`), ...['ultimateWord', 'shout', 'resultWord', 'comboWords'].map((k) => !c.fx?.[k] && `fx.${k}`)].filter(Boolean);
+    return l.length ? `無い：${l.join('、')}` : '';
+  });
+  // 結果の画面の見出しは、すぐ右にガチャの札が出る（gacha-scene.js の drawGachaNote）。8字目から、札の下に入る
+  row('result-word', '結果の見出しが、ガチャの札に隠れない（7字まで）', (c) => { const w = c.fx?.resultWord || ''; return [...w].length > 7 ? `「${w}」が ${[...w].length}字` : ''; });
+  row('entry', '登場のムービー（持つキャラだけ）', (c) => { const l = c.entry ? [c.entry.long, c.entry.short].filter((f) => f && !here(f) && !here(`assets/entry/${f}`)) : []; return c.entry ? (l.length ? `動画が無い：${l.join('、')}` : '') : null; });
+  // 公式の決まりで「非公式ファンメイド」などの明記が要るキャラ：キャラ選びの札（notice）、シェアのカードと投稿の文・題名の画面・公開ページ（fanwork）
+  const marked = (f) => (c) => (c.notice || c.fanwork ? half(f(c)) : null);
+  if (CHARACTERS.some((c) => c.notice || c.fanwork)) {
+    row('notice-select', 'ことわり書き：キャラ選びの札（notice）', marked((c) => (!c.notice ? 'notice が無い' : /fillText\(c\.notice/.test(text('src/menus.js')) ? '' : 'menus.js が、描いていない')));
+    row('notice-share', 'ことわり書き：シェアのカードと投稿の文（fanwork）', marked((c) => {
+      if (!c.fanwork) return 'fanwork が無い';
+      if (!shareData) return 'share.js が、まだ無い';
+      const d = shareData({ from: 'story', stageId: 's1', stats: { name: '点検', time: 1, kills: 1, maxCombo: 1, diff: 'normal' }, rec: { rank: 'S', score: 1 } }, c.name, undefined, c.fanwork);
+      const drawn = []; // カードを描かせて、出た字を集める（measureText・グラデーションのほかは、何もしない）
+      drawCard(new Proxy({}, { get: (_, k) => (k === 'fillText' ? (t) => drawn.push(String(t)) : k === 'measureText' ? () => ({ width: 1 }) : () => ({ addColorStop() {} })), set: () => true }), d, null, null);
+      return [!drawn.includes(c.fanwork) && 'カードに出ない', !d.text.includes(c.fanwork) && '投稿の文に入らない', !/shareData\([^\n]*\.fanwork\)/.test(text('src/share.js')) && '結果の画面が、渡していない'].filter(Boolean).join('、');
+    }));
+    row('notice-page', 'ことわり書き：題名の画面と公開ページ（fanwork）', marked((c) => (!c.fanwork ? 'fanwork が無い'
+      : [!/\.filter\(\(c\) => c\.fanwork\)/.test(text('src/menus.js')) && '題名の画面（menus.js）に出ない', !text('index.html').includes(c.fanwork) && 'index.html に無い'].filter(Boolean).join('、'))));
+  }
+}
+
+// ---- 4. 相手役（ボスとして出るキャラ） ----
+{
+  const foes = Object.entries(ENEMY_DEFS).filter(([, d]) => d.char).map(([v, d]) => ({ v, c: [...CHARACTERS, ...HIDDEN_CHARS].find((x) => x.id === d.char), id: d.char }));
+  group('相手役', foes.map((f) => ({ ...f.c, id: f.id, v: f.v, hid: HIDDEN_CHARS.some((h) => h.id === f.id) })));
+  row('foe-def', 'キャラの設定がある', (f) => (f.name ? '' : 'CHARACTERS にも、かくしキャラにも無い'));
+  row('foe-art', '動きの絵・顔・カットイン', (f) => (f.name ? need([...allSheets(f).flatMap((n) => sheet(f.key, n)), ...['hud-face', ...CUTS, ...(f.stills || [])].map((n) => `assets/ui/${f.key}${n}.jpg`)]) : null));
+  row('foe-rel', '絵ごとの倍率 rel', (f) => (f.name ? noRel(f) : null));
+  row('foe-voice', '声（持つキャラだけ）', (f) => (f.voice ? noVoice(f) : null));
+  row('foe-ent', '置き物の表（level.js の ENT_DEFS）', (f) => (ENT_DEFS[f.v] ? '' : '無い'));
+  row('foe-danmaku', '弾幕：登場・本気・勝ったとき', (f) => { const n = f.v.slice(4), l = [`boss${n}`, `awake${n}`, `bosskill${n}`].filter((k) => !LINES[k]); return l.length ? `無い：${l.join('、')}` : ''; });
+  row('foe-medal', '勝つともらえる称号', (f) => (MEDALS.some((m) => m.desc.includes(f.name)) ? '' : '無い'));
+  row('foe-debug', 'デバッグの行き先（入る前に絵を読む）', (f) => (!SPECIAL ? null : new RegExp(`['"]${f.key}['"]`).test(text('src/debug-menu.js')) ? '' : 'debug-menu.js に、絵の接頭辞が無い'));
+  // 図鑑の「相手役」の段（文の長さ・段階・記録は check-dex.mjs が見る）
+  if (RIVALS) row('foe-dex', '図鑑の相手役（表・絵）', (f) => { const r = RIVALS.find((x) => x.id === f.v); return r ? need([rivalArt(r).url]) : 'dex-rivals.js の RIVALS に無い'; });
+  row('gacha-hidden', 'カットインが景品にある', (f) => (PRIZES.some((p) => p.data?.url?.startsWith(`assets/ui/${f.key}cutin`)) ? '' : '無い'));
+}
+
+// ---- 5. 話・舞台・スペシャル ----
+{
+  const themes = Object.keys(THEMES).map((id) => ({ id }));
+  const inStory = new Set(STAGES.map((s) => stageLevel(s.id).theme));
+  group('舞台', themes);
+  row('theme-art', '背景・床の絵', (t) => need([`assets/bg/${THEMES[t.id].bg}.jpg`, ...sheet('', `tiles-${t.id}`)]));
+  row('theme-bgm', '曲', (t) => { const f = MANIFEST.bgm?.[THEMES[t.id].bgm]; return f ? need([f]) : `manifest に無い：${THEMES[t.id].bgm}`; });
+  row('theme-gacha', '背景が、景品にある', (t) => (PRIZES.some((p) => p.id === `bg-${t.id}`) ? need([`assets/gacha/th/bg-${t.id}.jpg`]) : 'gacha-prizes.js の places に無い'));
+  row('ending-theme', 'エンディングの帰り道（ものがたりの舞台だけ）', (t) => {
+    const src = (text('src/ending.js').match(/^const ORDER = \[(.*?)\]/m) || [])[1] || '';
+    return inStory.has(t.id) ? (src.includes(`'${t.id}'`) ? '' : 'ending.js の ORDER に無い') : null;
+  });
+
+  const menus = [...text('src/menus.js').matchAll(/id: '(special\d+)'/g)].map((m) => m[1]);
+  const special = [...new Set([...menus, ...Object.keys(SPECIAL || {}).map((k) => `special${k}`)])];
+  if (SPECIAL) {
+    group('スペシャル', special.map((id) => ({ id })));
+    row('sp-menu', 'うでだめしの行', (s) => (menus.includes(s.id) ? '' : 'menus.js の SPECIALS に無い'));
+    row('sp-debug', 'デバッグの行き先', (s) => { const p = SPECIAL[s.id.slice(7)]; return p && p.params(() => {}).stageId === s.id ? '' : 'debug-menu.js の SPECIAL に無い'; });
+    row('sp-power', '敵の強さ（balance.js）', (s) => (MODE_POWER[s.id] ? '' : 'MODE_POWER に無い'));
+    row('sp-medal', '称号', (s) => (MEDALS.some((m) => m.id === s.id) ? '' : 'MEDALS に無い'));
+    row('sp-feat', 'キャラ別の実績（対バン勝ち）', (s) => (text('src/feats.js').includes(`'${s.id}'`) ? '' : 'feats.js の recordFeats に無い'));
+  }
+
+  // 記録の欄は、デバッグの「記録と解放」などで、付けたり消したりできること
+  if (SPECIAL) {
+    const src = text('src/debug-menu.js') + text('src/debug.js'), top = new Set(Object.keys(save.data));
+    group('記録の欄とデバッグ', [...top].map((id) => ({ id })));
+    row('debug-save', 'デバッグで書きかえられる', (k) => (new RegExp(`(save\\.data|\\bd)\\.${k.id}\\b`).test(src) || (k.id === 'skills' && /save\.learn/.test(src)) || (k.id === 'met' && /setRivals\(/.test(src)) ? '' : 'debug-menu.js に出てこない'));
+  }
+}
+
+// ---- 6. ほかの道具・公開・書類 ----
+group('道具・公開・書類', [{ id: 'all' }]);
+NAME.all = '全体';
+{
+  const ids = CHARACTERS.map((c) => c.id);
+  row('save-ids', 'check-save.mjs の、キャラの一覧', () => {
+    const m = text('tools/check-save.mjs').match(/const IDS = \[(.*?)\]/);
+    if (!m) return ''; // 一覧を直書きしなくなった
+    const l = ids.filter((id) => !m[1].includes(`'${id}'`)); return l.length ? `無い：${l.join('、')}` : '';
+  });
+  row('site', '公開用のフォルダへ写す物（make-site.mjs）', () => {
+    const src = text('tools/make-site.mjs'), l = fs.readdirSync(file('assets'), { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== 'audio' && !src.includes(`copyDir('assets/${d.name}'`)).map((d) => d.name);
+    return l.length ? `写していない：${l.map((n) => `assets/${n}`).join('、')}` : ''; // 音は manifest から写す
+  });
+  row('audio', '音の一覧（manifest.json）のファイルが、全部ある', () => need(['bgm', 'sfx', 'voice'].flatMap((k) => Object.values(MANIFEST[k] || {}))));
+  row('orphan', '絵のフォルダに、持ち主がいる', () => {
+    const keys = new Set([...CHARACTERS, ...HIDDEN_CHARS].flatMap((c) => [c.key, ...(c.colors || []).map((k) => k.key)]).map((k) => k.replace(/\/$/, '')));
+    for (const x of RIVALS || []) keys.add(rivalArt(x).url.split('/').at(-2)); // 図鑑の相手役の絵（assets/ui/dex）。使っていない絵は check-dex.mjs が見る
+    const l = ['assets/sprites', 'assets/ui'].flatMap((d) => fs.readdirSync(file(d), { withFileTypes: true }).filter((e) => e.isDirectory() && !keys.has(e.name)).map((e) => `${d}/${e.name}`));
+    return l.length ? `どのキャラの物でもない：${l.join('、')}` : '';
+  });
+  const say = JSON.stringify(HISTORY), rd = text('README.md');
+  row('history', '更新履歴に、名前が出ている', () => { const l = CHARACTERS.filter((c) => c.key && !say.includes(c.name)).map((c) => c.name); return l.length ? `無い：${l.join('、')}` : ''; });
+  row('readme', 'README に、名前が出ている', () => { const l = [...CHARACTERS, ...HIDDEN_CHARS].filter((c) => !rd.includes(c.name)).map((c) => c.name); return l.length ? `無い：${l.join('、')}` : ''; });
+  row('notice', 'ことわり書きのあるキャラは、README にも「非公式」とある', () => { const l = CHARACTERS.filter((c) => c.notice && !new RegExp(`${c.name}[^\\n]*非公式|非公式[^\\n]*${c.name}`).test(rd)).map((c) => c.name); return l.length ? `無い：${l.join('、')}` : ''; });
+  row('conflict', '取り込みの印（<<<<<<<）が残っていない', () => {
+    const l = ['README.md', 'index.html', 'docs/new-character-art-guide.md', ...['src', 'tools'].flatMap((d) => fs.readdirSync(file(d)).filter((n) => /\.(m?js|json|py|sh)$/.test(n)).map((n) => `${d}/${n}`))].filter((f) => /^(<{7}|>{7}) /m.test(text(f)));
+    return l.length ? `残っている：${l.join('、')}` : '';
+  });
+
+  // 書体：src の字が、原本にはあるのに、絞った woff2 に無い（tools/build-fonts.py の回し忘れ）
+  row('font', '画面の字が、書体に入っている（build-fonts.py）', () => {
+    const cs = new Set(); for (const f of [...fs.readdirSync(file('src')).filter((n) => n.endsWith('.js')).map((n) => `src/${n}`), 'index.html']) for (const c of text(f)) if (c.codePointAt(0) > 0x7f) cs.add(c.codePointAt(0));
+    const out = [];
+    for (const f of fs.readdirSync(file('assets/fonts')).filter((n) => /^(Kaisei|Reggae|ZenKaku).*\.woff2$/.test(n))) {
+      const raw = `fonts-src/${f.replace('.woff2', '.ttf')}`; if (!here(raw)) continue;
+      const a = cmap(sfnt(fs.readFileSync(file(raw)))), b = cmap(woff2(fs.readFileSync(file(`assets/fonts/${f}`))));
+      const l = [...cs].filter((c) => a.has(c) && !b.has(c));
+      if (l.length) out.push(`${f}：${l.slice(0, 20).map((c) => String.fromCodePoint(c)).join('')}（${l.length}字）`);
+    }
+    return out.length ? `入っていない：${out.join('、')}` : '';
+  });
+}
+
+// ---- 7. ガイドの早見表（docs/new-character-art-guide.md）が、いまのゲームと合うか ----
+{
+  const g = text('docs/new-character-art-guide.md'), tbl = g.slice(g.indexOf('早見表'), g.indexOf('\n## 1.'));
+  const cells = (l) => l.split('|').slice(1, -1).map((s) => s.trim()), lines = tbl.split('\n').filter((l) => l.startsWith('|')).map(cells);
+  const head = lines.find((l) => l[0] === '項目') || [];
+  // 見出しは、短い名前（「魔法少女」）のことがある
+  const col = (c) => head.findIndex((h, i) => i > 1 && h && (c.name === h || (c.name.includes(h) && !CHARACTERS.some((x) => x.name === h))));
+  const foes = new Set(Object.values(ENEMY_DEFS).map((d) => d.char).filter(Boolean)), ex = (c, n) => here(`assets/ui/${c.key}${n}.jpg`);
+  const WANT = [
+    [/^待機/, (c) => !!c.anim?.idle], [/つなぎ/, (c) => !!c.anim?.trans], [/result-clear/, (c) => ex(c, 'result-clear')], [/result-over/, (c) => ex(c, 'result-over')],
+    [/cutin-defeat/, (c) => ex(c, 'cutin-defeat')], [/title-kv/, (c) => ex(c, 'title-kv')], [/`ending`/, (c) => ex(c, 'ending')],
+    [/^色ちがい/, (c) => colorsOf(c).length > 0], [/^声/, (c) => !!c.voice], [/^弾幕/, (c) => !!c.danmaku], [/^ボスとして/, (c) => foes.has(c.id)],
+    [/^技の動きを増やす/, (c) => (c.sheets || []).some((n) => n !== 'p-idle' && n !== 'p-glide')],
+    ...(CHARACTERS.some((c) => c.entry) ? [[/^登場のムービー/, (c) => !!c.entry]] : []),
+  ];
+  group('ガイドの早見表', CHARACTERS);
+  row('guide-col', '列がある', (c) => (col(c) >= 0 ? '' : '早見表に、このキャラの列が無い'));
+  row('guide', '○×が、いまのゲームと合う', (c) => {
+    if (col(c) < 0) return null;
+    const i = col(c), out = [];
+    for (const [re, f] of WANT) {
+      const l = lines.find((x) => re.test(x[0])), v = l && l[i];
+      if (!l) { if (c === CHARACTERS[0]) out.push(`行が無い ${re.source}`); continue; }
+      const m = /^○/.test(v) ? true : /^×/.test(v) ? false : null;
+      if (m !== null && m !== f(c)) out.push(`「${l[0].split('（')[0]}」が ${v || '空'}（いまは ${f(c) ? '○' : '×'}）`);
+      if (v === undefined || v === '') out.push(`「${l[0].split('（')[0]}」が空`);
+    }
+    return out.join('、');
+  });
+}
+
+// ---- 書体の中の字の一覧（cmap）を読む ----
+function sfnt(b) {
+  const n = b.readUInt16BE(4);
+  for (let i = 0; i < n; i += 1) { const p = 12 + i * 16; if (b.toString('latin1', p, p + 4) === 'cmap') return b.subarray(b.readUInt32BE(p + 8), b.readUInt32BE(p + 8) + b.readUInt32BE(p + 12)); }
+  throw new Error('cmap が無い');
+}
+function woff2(b) {
+  const n = b.readUInt16BE(12); let p = 48, off = 0, hit = null;
+  const num = () => { let v = 0; for (;;) { const x = b[p]; p += 1; v = v * 128 + (x & 127); if (!(x & 128)) return v; } };
+  for (let i = 0; i < n; i += 1) {
+    const flag = b[p]; p += 1; const k = flag & 63; let tag = k;
+    if (k === 63) { tag = b.toString('latin1', p, p + 4); p += 4; }
+    const orig = num(), glyf = k === 10 || k === 11, moved = glyf ? flag >> 6 !== 3 : flag >> 6 !== 0; // 10・11＝glyf・loca（0 が「変換あり」）
+    const len = moved ? num() : orig;
+    if (tag === 0 || tag === 'cmap') hit = [off, len];
+    off += len;
+  }
+  const data = zlib.brotliDecompressSync(b.subarray(p, p + b.readUInt32BE(20)));
+  return data.subarray(hit[0], hit[0] + hit[1]);
+}
+function cmap(t) {
+  const out = new Set(), n = t.readUInt16BE(2);
+  for (let i = 0; i < n; i += 1) {
+    const s = t.subarray(t.readUInt32BE(4 + i * 8 + 4)), fmt = s.readUInt16BE(0);
+    if (fmt === 12) for (let g = 0; g < s.readUInt32BE(12); g += 1) { const q = 16 + g * 12; for (let c = s.readUInt32BE(q); c <= s.readUInt32BE(q + 4); c += 1) out.add(c); }
+    if (fmt === 4) {
+      const k = s.readUInt16BE(6) / 2, u = (a) => s.readUInt16BE(a);
+      for (let g = 0; g < k; g += 1) {
+        const end = u(14 + g * 2), start = u(16 + k * 2 + g * 2), d = u(16 + k * 4 + g * 2), r = 16 + k * 6 + g * 2, ro = u(r);
+        for (let c = start; c <= end && c < 0xffff; c += 1) { const gid = ro ? u(r + ro + (c - start) * 2) : (c + d) & 0xffff; if (gid) out.add(c); }
+      }
+    }
+  }
+  return out;
+}
+
+// ---- 出す ----
+const width = (s) => [...s].reduce((n, c) => n + (c.codePointAt(0) > 0xff ? 2 : 1), 0), padTo = (s, n) => s + ' '.repeat(Math.max(0, n - width(s)));
+for (const g of groups) {
+  // 列が多く、行が少ない表は、縦横を入れ替えて出す
+  let head = ['項目', ...g.cols.map((c) => c.name || c.id)], rows = g.rows;
+  if (g.cols.length > 6 || g.cols[0]?.id === 'all') { const h = ['', ...g.rows.map((r) => r[0])]; rows = g.cols.map((c, i) => [c.name || c.id, ...g.rows.map((r) => r[i + 1])]); head = h; }
+  if (g.cols[0]?.id === 'all') { head = ['項目', '全体']; rows = g.rows; }
+  if (md) { console.log(`\n### ${g.title}\n\n| ${head.join(' | ')} |\n|${head.map(() => ' --- |').join('')}\n${rows.map((r) => `| ${r.join(' | ')} |`).join('\n')}`); continue; }
+  const w = head.map((h, i) => Math.max(width(h), ...rows.map((r) => width(r[i]))));
+  console.log(`\n■ ${g.title}`);
+  for (const r of [head, ...rows]) console.log(`  ${r.map((s, i) => padTo(s, w[i])).join('  ')}`);
+}
+const list = (title, l) => { if (l.length) { console.log(`\n${md ? '### ' : ''}${title} ${l.length} 件${md ? '\n' : ''}`); for (const s of l) console.log(`${md ? '- ' : '  '}${s}`); } };
+list('意図どおり（理由は INTENDED）', fine);
+list('決まっていない（ASK）', asks);
+// 許可の行のうち、もう物がそろっていて要らなくなった物
+list('もう要らない許可の行（消してよい）', [...Object.keys(INTENDED), ...Object.keys(ASK)].filter((k) => ready.has(k)));
+list('対応漏れ', bad);
+if (!bad.length) console.log('\n対応漏れは無い。');
+process.exit(bad.length ? 1 : 0);

@@ -52,6 +52,7 @@ DEFAULT_LAYOUT = {
     'thumbs': [],              # 新しい舞台などの小さな絵（3枚まで。プロジェクトからの相対パス）。帯の下に並べる
     'thumbScale': 1.0,         # 小さな絵の大きさ（1 で 120×72）
     'thumbFocus': [],          # 小さな絵ごとの、切り出す位置 [fx, fy]（0＝左／上、1＝右／下）。無ければ [0.5, 0.45]
+    'foot': 'ブラウザでそのまま遊べる',  # いちばん下の小さな字。ゲストの公式が「非公式ファンメイド」の明記を求めるときは、ここに書く
     'who': '残念院さん',        # 絵に描かれているキャラの名前（絵の説明文 og:image:alt に入る。ゲストの絵なら、そのキャラの名前に替える）
 }
 
@@ -394,7 +395,7 @@ def build(info, adir=None):
     # いちばん下の小さな一言
     d = ImageDraw.Draw(out)
     fs = font('ZenKakuGothicNew-Bold.ttf', 21)
-    d.text((30, H - 20), 'ブラウザでそのまま遊べる', font=fs, fill=CREAM + (240,), anchor='ls', stroke_width=3, stroke_fill=ink + (255,))
+    d.text((30, H - 20), L['foot'], font=fs, fill=CREAM + (240,), anchor='ls', stroke_width=3, stroke_fill=ink + (255,))
     return out, kv_path
 
 

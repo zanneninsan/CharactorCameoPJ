@@ -1,9 +1,10 @@
 // プレイ画面。ステージの読み込み、当たり判定、アイテム、カメラ、HUD。
 import { createEriseLive } from './erise-live.js';
+import { createEntry } from './entry.js'; // 登場のムービー（変身）。持たないキャラでは null で、呼び出し口（w.entry?.…）は何もしない
 import { createUpaTalk } from './upa-talk.js';
 import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawBackground } from './level.js';
 import { assets, drawFrame } from './assets.js';
-import { createFx, MINCHO, drawNote, drawGem, drawCard } from './fx.js';
+import { createFx, MINCHO, drawNote, drawGem, drawCard, drawWindow } from './fx.js';
 import { drawDefeatCutin, RESPAWN_DELAY } from './defeat.js';
 import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
@@ -202,6 +203,9 @@ export function createPlayScene(app) {
     // 敵が攻撃を受ける範囲は、敵の側が決める（ふだんは体の箱。首を伸ばす敵・ふくらむ敵は別の箱）
     const overlap = (r, e) => { const b = e.box(); return r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y; };
     w.hitEnemies = (rect, spec, set) => {
+      // 自機の攻撃の倍率（傷を受けるほど強くなるキャラ。specials.js の atkMul）
+      const am = w.player && w.player.sp ? w.player.sp.atkMul() : 1;
+      if (am !== 1) spec = Object.assign(spec, { dmg: spec.dmg * am });
       let n = 0;
       for (const e of w.enemies) {
         if (e.dead || (set && set.has(e))) continue;
@@ -448,8 +452,8 @@ export function createPlayScene(app) {
     w.camX = Math.max(0, Math.min(level.w * T - VW, start.x - VW / 2));
     w.camY = Math.max(0, Math.min(level.h * T - VH, start.y - VH * 0.76));
     if (dopaOpt.on) w.dopa = createDopa(w, app);
-    w.say('start', 6);
-    say(w.player.char, 'start');
+    w.entry = createEntry(app, w, p);
+    if (!w.entry) { w.say('start', 6); say(w.player.char, 'start'); } // 変身するときは、変身のあとに言う
     // チュートリアルの進行役。操作の形を切り替えたら、マウスの効き・カーソルもすぐ合わせる。
     if (w.tut) w.tutorial = createTutorial(w, app, { first: !!p.first, onScheme: () => syncMouse(), onClear: () => tutorialFlag.mark('clear') });
     debug.begin(w, p.debug);
@@ -1027,7 +1031,7 @@ export function createPlayScene(app) {
     drawPlayerUnder(g, w);
     w.dopa?.drawBack(g);
     for (const e of w.enemies) e.draw(g);
-    p.draw(g);
+    if (!w.entry?.drawPlayer(g)) p.draw(g);
     drawPlayerOver(g, w);
     w.dopa?.drawMid(g);
     if (SHOW_BOXES || window.__boxes || debug.boxes) drawBoxes(g, w);
@@ -1065,6 +1069,13 @@ export function createPlayScene(app) {
         g.fillStyle = `${col}66`; g.beginPath(); g.moveTo(-6, -8); g.lineTo(-62, 0); g.lineTo(-6, 8); g.closePath(); g.fill();
         g.restore();
         drawCard(g, 0, 0, s.kind === 'tarako' ? 34 : 40, s.kind === 'tarako' ? '#fffaf0' : (p.char.fx.cardColor || col), s.rot * 1.7 * Math.sign(s.vx || 1));
+      } else if (skin === 'window') {
+        // お知らせの小窓の弾（AIニケちゃん）。少し揺れながら、ゆっくり飛ぶ。弾2は、ばつ印の窓。
+        const two = s.kind === 'tarako', col = two ? p.char.fx.shot2Color : p.char.fx.shot1Color;
+        g.save(); g.rotate(Math.atan2(s.vy, s.vx)); g.globalCompositeOperation = 'lighter';
+        g.fillStyle = `${col}55`; for (let i = 1; i < 4; i += 1) g.fillRect(-22 - i * 17, -11 + i * 2, 9, 22 - i * 4);
+        g.restore();
+        drawWindow(g, 0, 0, two ? 46 : 58, col, Math.sin(s.rot * 0.7) * 0.16, 1, two ? 1 : 0);
       } else if (s.kind === 'tarako') {
         g.rotate(Math.atan2(s.vy, s.vx));
         g.fillStyle = '#ff8fb0'; g.beginPath(); g.ellipse(0, 0, 20, 11, 0, 0, Math.PI * 2); g.fill();
@@ -1184,6 +1195,7 @@ export function createPlayScene(app) {
     if (w.tutorial && !w.paused) w.tutorial.drawScreen(g);
     w.cutin.draw(g);
     w.live?.draw(g);
+    w.entry?.draw(g);
     w.talk?.draw(g);
     if (w.over) drawOver(g, w);
     if (w.player.dead && !w.cleared) {
@@ -1456,8 +1468,9 @@ export function createPlayScene(app) {
     const w = world, p = w.player;
     g.save();
     // 顔
-    const faces = assets.img(`${p.char.key}hud-face`);
-    const face = faces ? null : assets.img(`${p.char.key}cutin-special`);
+    const look = w.entry?.look || p.char; // 変身の前は、通常の姿の顔
+    const faces = assets.img(`${look.key}hud-face`);
+    const face = faces ? null : assets.img(`${look.key}cutin-special`);
     g.fillStyle = '#151217'; g.beginPath(); g.arc(62, 62, 46, 0, Math.PI * 2); g.fill();
     if (faces) {
       // 顔アイコン（4つの表情：ふだん／攻めている／痛い／あぶない）
@@ -1508,12 +1521,12 @@ export function createPlayScene(app) {
       const by = w.tut ? 134 : 118;
       bl.forEach((b, i) => {
         const bx = 116 + i * 172, bw = 164, k = Math.max(0, Math.min(1, b.t / b.max));
-        if (b.t < 3 && Math.floor(b.t * 6) % 2) g.globalAlpha = 0.55;
+        if (!b.count && b.t < 3 && Math.floor(b.t * 6) % 2) g.globalAlpha = 0.55;
         g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(bx, by, bw, 24);
         g.fillStyle = b.color; g.globalAlpha *= 0.42; g.fillRect(bx + 2, by + 2, (bw - 4) * k, 20); g.globalAlpha /= 0.42;
         g.strokeStyle = b.color; g.lineWidth = 1.5; g.strokeRect(bx, by, bw, 24);
         g.textAlign = 'left'; g.font = `800 13px ${BODY}`; outlined(g, b.name, bx + 7, by + 17, '#fff', 3);
-        g.textAlign = 'right'; g.font = `900 14px ${NUM}`; outlined(g, String(Math.ceil(b.t)), bx + bw - 6, by + 18, '#fff', 3);
+        g.textAlign = 'right'; g.font = `900 14px ${NUM}`; outlined(g, b.count || String(Math.ceil(b.t)), bx + bw - 6, by + 18, '#fff', 3);
         g.globalAlpha = 1;
       });
     }
@@ -1661,6 +1674,7 @@ export function createPlayScene(app) {
   function setPaused(v) {
     world.paused = v;
     world.live?.pause(v);
+    world.entry?.pause(v);
     syncMouse();
     // チュートリアル：ポーズの間は、手引きの札を隠す。開いて閉じたら、「ひとやすみ」の段が済む。
     const tut = world.tutorial;
@@ -1728,7 +1742,7 @@ export function createPlayScene(app) {
       app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
-    exit() { debug.end(); world?.live?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
+    exit() { debug.end(); world?.live?.destroy(); world?.entry?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
     update(dt) {
       const input = app.input;
       if (!world) return;
@@ -1750,6 +1764,7 @@ export function createPlayScene(app) {
         return;
       }
       if (input.pressed('pause') && (world.live?.busy || world.talk?.busy || (!world.cleared && !world.cutin.active))) { setPaused(true); return; }
+      if (world.entry?.update(dt)) return; // 変身が終わるまで、時間も敵も進めない
       if (world.live) {
         const hold = world.live.update(dt, input.confirm || input.pressed('attack') || app.pointer.clicked);
         if (hold || world.live.busy) return; // busy：画面が隠れて掛け合いが止まっている間も、先へ進めない
@@ -1765,6 +1780,7 @@ export function createPlayScene(app) {
     touchHide() {
       const w = world;
       if (!w || w.paused || w.stallUI) return '';
+      if (w.entry?.busy) return 'cine';         // 登場のムービー（変身）
       if (w.live?.busy || w.talk?.busy) return 'cine'; // 対バン・ラスボスの掛け合いとMV：字幕に重なる。飛ばすのは画面のタップ。ポーズは残す
       if (w.over || w.cleared) return 'all';    // ゲームオーバーとクリアの演出：操作もポーズも受けない
       if (w.cutin.active && w.cutin.opt && w.cutin.opt.kind === 'full' && !w.cutin.video) return 'veil'; // 超必殺などの全画面の絵（動画は、飛ばすボタンを見せておく）
