@@ -12,6 +12,8 @@ const clamp = x => Math.max(0, Math.min(1, x));
 // 静かなので、少し大きめにしてある（歌い出し 約 -18.5、サビ 約 -14）。
 // 曲を差し替えたら測り直す（README「音の大きさを測る」）。
 const gain = [2.8, 0.66, 1.1];
+// ガチャの景品（src/gacha-prizes.js の、曲と MV）が使う。i は 0〜2
+export const liveSong = (i) => ({ name: songs[i], audio: `assets/erise-live/${files[i]}.mp3`, gain: gain[i] });
 // 経路へつなげなかったとき（音の用意ができていない・対応していないブラウザ）：要素の volume で鳴らす（1 が上限）
 const plain = [1, 0.7, 0.75];
 // 掛け合いの台詞。キャラの id ごとに4場面（開演・2曲目の前・アンコールの前・勝ったあと）で、エリセの返事も変わる。色ちがいも同じ。

@@ -2,9 +2,9 @@
 // 使い方: node apps/zannenin-action/tools/check-gacha.mjs
 // 見るもの：
 //   景品の表（src/gacha-prizes.js）…… id の重なりと長さ（記録は32字まで）、種類の受け持ちがあるか、レア度・出やすさの値、
-//                                    絵のファイルと一覧用の小さい絵があるか、使っていない小さい絵が残っていないか、エンディングの絵が入っていないか
+//                                    絵のファイルと一覧用の小さい絵があるか、ムービーと曲のファイルがあるか・公開用のフォルダへ写しているか、使っていない小さい絵が残っていないか、エンディングの絵が入っていないか
 //   レア度 ………… 確率の合計が100か、どの段にも景品があるか、上の段ほど出にくく、かぶりの金貨が多いか
-//   引いた結果 …… 確率どおりに出るか（乱数を決めて数える）、話を終えるまで出ない景品（need）が、終える前に出ない・数に入らないか、かぶり→金貨、チケット、引けるステージ・引けないステージ、
+//   引いた結果 …… 確率どおりに出るか（乱数を決めて数える）、条件（need）つきの景品が、満たす前に出ない・数に入らないか、かぶり→金貨、チケット、引けるステージ・引けないステージ、
 //                  くり返しもらう種類、知らない種類・知らない id でも落ちないか
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
-const { PRIZES, RARITY, prizeById } = await import('../src/gacha-prizes.js');
+const { PRIZES, RARITY, NEEDS, needMet, needFill, prizeById } = await import('../src/gacha-prizes.js');
 const { TYPES, typeOf } = await import('../src/gacha-types.js');
 const { MODES, gachaMode, nextGachaMode, setGachaRng, rollPrize, gachaForClear, goResult, useTickets, openPrizes, ownedPrizes } = await import('../src/gacha.js');
 const { save } = await import('../src/save.js');
@@ -22,6 +22,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bad = [];
 const ok = (c, m) => { if (!c) bad.push(m); };
 const here = (p) => fs.existsSync(path.join(root, p));
+const siteSrc = fs.readFileSync(path.join(root, 'tools/make-site.mjs'), 'utf8');
+const inSite = (p) => siteSrc.includes(`copyDir('${p.split('/').slice(0, 2).join('/')}'`) && !path.basename(p).startsWith('_');
+
+// 動画（mp4・H.264）の細かさの段（レベル。42＝4.2）。高すぎると、端末のハードウェアで再生できない・四角いノイズが出る。読めなければ 0
+const h264Level = (p) => { const b = fs.readFileSync(path.join(root, p)), i = b.indexOf('avcC'); return i < 0 ? 0 : b[i + 7]; };
 
 // 景品の表
 const ids = new Set();
@@ -31,15 +36,27 @@ for (const p of PRIZES) {
   ok(Object.hasOwn(TYPES, p.type), `${p.id}: 種類「${p.type}」の受け持ちが src/gacha-types.js に無い`);
   ok(!!RARITY[p.r], `${p.id}: レア度が違う: ${p.r}`);
   ok(p.w == null || (Number.isFinite(p.w) && p.w > 0), `${p.id}: 出やすさ w が違う: ${p.w}`);
-  ok(p.need === undefined || STAGES.some((x) => x.id === p.need), `${p.id}: need の話が無い: ${p.need}`);
+  ok(p.need === undefined || Object.hasOwn(NEEDS, p.need) || STAGES.some((x) => x.id === p.need), `${p.id}: need の話・条件が無い: ${p.need}`);
   ok(!!p.name && !!p.who, `${p.id}: 名前か、添え字が無い`);
-  if (p.type === 'still') {
+  // ムービーと曲：流すファイルがそろっていて、公開用のフォルダへ写す場所にあるか
+  if (typeOf(p).play) {
+    const d = p.data;
+    ok(p.type !== 'movie' || !!d.video, `${p.id}: ムービーなのに、動画（data.video）が無い`);
+    ok(p.type !== 'song' || (!!d.audio && !d.video), `${p.id}: 曲は、音（data.audio）だけを持つ`);
+    for (const f of [d.video, d.audio, d.url].filter(Boolean)) { ok(here(f), `${p.id}: ファイルが無い: ${f}${f === d.url ? '（python tools/make-gacha-art.py）' : ''}`); ok(inSite(f), `${p.id}: 公開用のフォルダへ写していない: ${f}（tools/make-site.mjs）`); }
+    if (d.video && here(d.video)) { const lv = h264Level(d.video); ok(lv > 0 && lv <= 42, `${p.id}: 動画のレベルが ${lv / 10}（H.264 の 4.2 まで。ffmpeg に -refs 4 -level:v 3.1 などを付けて作り直す）: ${d.video}`); }
+    ok(Number.isFinite(d.gain) && d.gain > 0 && d.gain <= 8, `${p.id}: 音の倍率 gain が違う: ${d.gain}`);
+    ok(d.frame === undefined || (d.frame >= 0 && !!d.video && d.url.startsWith('assets/gallery/')), `${p.id}: frame は、動画の時刻（秒）。絵の置き場所は assets/gallery/`);
+  }
+  if (p.data.url) {
     ok(here(p.data.url), `${p.id}: 絵が無い: ${p.data.url}（${p.id.startsWith('ogp-') ? 'python tools/make-ogp.py' : '絵を置く'}）`);
     ok(here(`assets/gacha/th/${p.id}.jpg`), `${p.id}: 一覧用の小さい絵が無い（python tools/make-gacha-art.py）`);
     ok(!/ending/.test(p.data.url), `${p.id}: エンディングの絵は、景品に入れない（先に見せない決まり）`);
   }
 }
 for (const f of fs.readdirSync(path.join(root, 'assets/gacha/th'))) ok(ids.has(f.replace(/\.jpg$/, '')), `assets/gacha/th/${f}: 景品の表に無い絵が残っている`);
+const used = new Set(PRIZES.flatMap((p) => [p.data.url, p.data.video, p.data.audio]));
+for (const f of fs.readdirSync(path.join(root, 'assets/gallery'))) ok(used.has(`assets/gallery/${f}`), `assets/gallery/${f}: 景品の表に無いファイルが残っている`);
 ok(here('assets/gacha/machine.webp'), 'assets/gacha/machine.webp（ガチャ機の絵）が無い');
 
 // レア度
@@ -50,13 +67,13 @@ RARITY.forEach((q, r) => {
   if (r) ok(q.rate < RARITY[r - 1].rate && q.coins > RARITY[r - 1].coins, `「${q.name}」が、下の段より出やすいか、かぶりの金貨が少ない`);
 });
 
-// 確率どおりに出るか（決めた並びの乱数で数える）。話を終えるまで出ない景品（need）は、記録が無い間は1度も出ない・数にも入らない
-const SECRET = PRIZES.filter((p) => p.need), clearAll = () => { for (const x of STAGES) save.data.cleared[x.id] = true; };
+// 確率どおりに出るか（決めた並びの乱数で数える）。条件（need）つきの景品は、記録が無い間は1度も出ない・数にも入らない
+const SECRET = PRIZES.filter((p) => p.need), clearAll = () => { for (const x of STAGES) save.data.cleared[x.id] = true; for (const k of Object.keys(NEEDS)) needFill(k, save.data); };
 for (const done of [false, true]) {
   save.reset();
   if (done) clearAll();
   // 終えていないときは、need の話のほかを全部終え、景品の記録だけ残っていても（記録の書きかえなど）、出ない・見せない
-  else { clearAll(); for (const p of SECRET) { delete save.data.cleared[p.need]; save.data.gacha.got[p.id] = 1; } }
+  else { clearAll(); for (const p of SECRET) { delete save.data.cleared[p.need]; save.data.gacha.got[p.id] = 1; } for (const k of ['met', 'entry', 'feats']) save.data[k] = {}; }
   const open = openPrizes();
   ok(open.length === PRIZES.length - (done ? 0 : SECRET.length), `出す景品の数が違う（${done ? '終えたあと' : '終える前'}）: ${open.length}`);
   ok(ownedPrizes() === 0, 'まだ見せない景品が、持っている数に入っている');
@@ -65,9 +82,21 @@ for (const done of [false, true]) {
   for (let i = 0; i < N; i += 1) { const p = rollPrize(); hit[p.r] += 1; each.set(p.id, (each.get(p.id) || 0) + 1); }
   hit.forEach((n, r) => ok(Math.abs((n / N) * 100 - RARITY[r].rate) < 0.7, `「${RARITY[r].name}」の出方が、確率と違う: ${((n / N) * 100).toFixed(2)}%`));
   ok(done || !SECRET.some((p) => each.has(p.id)), `話を終える前に出てしまう: ${SECRET.filter((p) => each.has(p.id)).map((p) => p.id).join(' ')}`);
+  // 段の中では、w のとおりの割合で出る（重い物が、軽い物の w 倍くらい）
+  RARITY.forEach((q, r) => { const l = open.filter((p) => p.r === r), sumW = l.reduce((a, p) => a + (p.w ?? 1), 0); for (const p of l) { const want = hit[r] * (p.w ?? 1) / sumW; ok(Math.abs((each.get(p.id) || 0) - want) < 5 * Math.sqrt(want) + 5, `${p.id}: 出やすさが w と違う（${each.get(p.id)} 回。めやす ${want.toFixed(0)} 回）`); } });
   ok(each.size === open.length, `出ない景品がある: ${open.filter((p) => !each.has(p.id)).map((p) => p.id).join(' ')}`);
   for (const v of [0, 1, -1, 2, NaN, undefined, 0.9999999999]) { setGachaRng(() => v); ok(!!rollPrize(), `乱数が ${v} のとき、景品が出ない`); }
 }
+
+// 条件ごとに：満たすと、その条件の景品だけが増える。古い記録（印の欄が無い）でも、わかる物は出る
+for (const k of Object.keys(NEEDS)) {
+  save.reset(); ok(!needMet(k, save.data), `条件「${k}」が、はじめから満たされている`);
+  const before = openPrizes().length; needFill(k, save.data);
+  ok(needMet(k, save.data) && openPrizes().length === before + PRIZES.filter((p) => p.need === k).length && PRIZES.some((p) => p.need === k), `条件「${k}」を満たしても、その景品だけが増えない`);
+}
+save.reset(); save.data.best.special1 = { time: 100 }; ok(needMet('taiban', save.data), '対バンに勝った記録があるのに、曲と MV が出ない');
+save.reset(); save.data.feats.mahou = { st: {}, kills: 1, combo: 0, boss: 0 }; ok(needMet('mahou', save.data), '魔法少女で終えた記録があるのに、変身のムービーが出ない');
+for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data), `知らない条件「${k}」が満たされている`);
 
 // クリアのごほうび
 {
@@ -113,7 +142,7 @@ for (const done of [false, true]) {
     TYPES.testGrant.repeat = true; const coins = save.data.coins, b = gachaForClear({ from: 'story' }).results[0];
     ok(n === 2 && !b.dup && save.data.coins === coins, 'くり返しもらう種類が、金貨に替わってしまう');
   } finally { p.type = keep; delete TYPES.testGrant; setGachaRng(null); }
-  for (const t of ['movie', '__proto__', 'constructor', undefined]) ok(typeof typeOf({ type: t }).draw === 'function', `知らない種類「${t}」で落ちる`);
+  for (const t of ['video', '__proto__', 'constructor', undefined]) ok(typeof typeOf({ type: t }).draw === 'function', `知らない種類「${t}」で落ちる`);
   save.data.gacha.got = { 'someday-new': 3 };
   ok(ownedPrizes() === 0 && prizeById('someday-new') === null, '表に無い id を、持っている数に入れている');
 }
@@ -130,6 +159,7 @@ for (const done of [false, true]) {
     const e = pickGachaVideo(0, false, { all: v });
     if (!e) { bad.push(`videos.json の ${k}: ファイル名が無い`); continue; }
     ok(here(`assets/gacha/${e.file}`), `videos.json の ${k}: 動画が無い: assets/gacha/${e.file}`);
+    if (here(`assets/gacha/${e.file}`)) ok(h264Level(`assets/gacha/${e.file}`) <= 42, `videos.json の ${k}: 動画のレベルが高すぎる（H.264 の 4.2 まで）: ${e.file}`);
     ok(!e.file.startsWith('_'), `videos.json の ${k}: 「_」で始まるファイルは公開されない: ${e.file}`);
     if (v && typeof v === 'object') for (const [q, type] of [['at', 'number'], ['volume', 'number'], ['se', 'boolean']]) ok(v[q] === undefined || typeof v[q] === type, `videos.json の ${k}: ${q} の値の形が違う`);
     if (v && v.hot !== undefined) ok(e.hot && (!e.at || e.hot[1] <= e.at), `videos.json の ${k}: hot は [出す秒, 消す秒]（消すのは at まで）`);
@@ -144,7 +174,7 @@ for (const done of [false, true]) {
   ok(pickGachaVideo(3, true, t).file === 'm.mp4' && pickGachaVideo(0, false, t).file === 'a.mp4' && pickGachaVideo(0, false, {}) === null && pickGachaVideo(0, false, { all: 5 }) === null, '動画の選び方が違う（まとめて・ほか・なし）');
 }
 
-console.log(`景品 ${PRIZES.length} 件を見た（うち ${SECRET.length} 件は、話を終えた人にだけ出る）。`);
-RARITY.forEach((q, r) => { const l = PRIZES.filter((p) => p.r === r); console.log(`  ${'★'.repeat(r + 1)} ${q.name}：${l.length}件、${q.rate}%（1件あたり ${(q.rate / l.length).toFixed(2)}%）、かぶりは金貨 ${q.coins}`); });
+console.log(`景品 ${PRIZES.length} 件を見た（うち ${SECRET.length} 件は、条件を満たした人にだけ出る。ムービーと曲 ${PRIZES.filter((p) => typeOf(p).play).length} 件）。`);
+RARITY.forEach((q, r) => { const l = PRIZES.filter((p) => p.r === r); console.log(`  ${'★'.repeat(r + 1)} ${q.name}：${l.length}件、${q.rate}%（1件あたり ${(q.rate / l.reduce((a, p) => a + (p.w ?? 1), 0)).toFixed(2)}%${l.some((p) => p.w > 1) ? `。ムービーと曲は ${(q.rate * Math.max(...l.map((p) => p.w ?? 1)) / l.reduce((a, p) => a + (p.w ?? 1), 0)).toFixed(2)}%` : ''}）、かぶりは金貨 ${q.coins}`); });
 if (bad.length) { console.log(`だめな所 ${bad.length} 件:`); for (const b of bad) console.log(`  ${b}`); process.exit(1); }
 console.log('だめな所は無い。');

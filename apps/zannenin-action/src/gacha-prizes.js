@@ -3,16 +3,18 @@
 //
 // 景品の1行：{ id, type, r, w, name, who, need, data }
 //   id   …… 記録に残る名前（save.data.gacha.got）。いちど出した id は変えない（変えると、持っていた人が失う）。32字まで
-//   type …… 種類。'still'（一枚絵）。増やすときは、ここへ行を足し、gacha-types.js の TYPES に受け持ちを1つ書く（README「ガチャ」）
+//   type …… 種類。'still'（一枚絵）・'movie'（ムービー）・'song'（曲）。増やすときは、ここへ行を足し、gacha-types.js の TYPES に受け持ちを1つ書く（README「ガチャ」）
 //   r    …… レア度（RARITY の番号。0〜3）
 //   w    …… 同じレア度の中での出やすさ（省くと 1。2 なら2倍）
 //   name / who …… 見出しと、その下の小さい字
-//   need …… 話のID。その話を終えた記録がある人にだけ出る（省くと、だれにでも出る）。終えるまでは、抽選に入らず、一覧・数・「出るもの」にも出さない。
+//   need …… 話のID（その話を終えた記録がある人にだけ出る）か、下の NEEDS の名前。省くと、だれにでも出る。満たすまでは、抽選に入らず、一覧・数・「出るもの」にも出さない。
 //             先に見せたくない絵に使う。画面に出す表は、PRIZES でなく openPrizes()（src/gacha.js）を使う
-//   data …… 種類ごとの中身。still：{ img: assets の名前, url }
+//   data …… 種類ごとの中身。still：{ img: assets の名前, url }。movie・song：それに { video, audio, gain, frame }（src/gallery-movie.js）。
+//             url は一覧と結果に出す絵。frame（秒）を書くと、動画のその時刻から、tools/make-gacha-art.py が作る
 import { CHARACTERS, hiddenChar } from './characters.js';
 import { THEMES } from './level.js';
 import { HISTORY } from './version.js';
+import { liveSong } from './erise-live.js';
 
 // レア度。rate：出る確率（％。合計 100）。coins：かぶったときに替わる金貨。
 // 金貨の相場：布教所の値段は 30〜80枚。話に置いてある金貨は 3〜27枚（ほかに、宝箱と、敵が落とす分）。
@@ -61,6 +63,29 @@ const FIRST_OGP = '0.2.0'; // このころの告知の絵は、題名だけ（�
 const news = HISTORY.filter((h) => h.headline).reverse()
   .map((h) => still(`ogp-${h.v}`, 2, h.v === FIRST_OGP ? 'はじめての告知' : h.headline, `Ver.${h.v} の告知`, `gacha/ogp-${h.v}`, `assets/gacha/ogp-${h.v}.jpg`));
 
-export const PRIZES = [...chars, ...secret, ...places, ...news];
+// ムービーと曲（2026-12-25 追加、ユーザー指定）。コレクションから、全画面で流せる（src/gallery-movie.js）。名前・段・出やすさ・条件は仮。
+// 対バンの3曲のうち、MV があるのは3曲め（ワガママナアンコール）だけ。1・2曲めは、エリセの絵と曲。曲と MV のファイルは、対バンの物をそのまま使う（二重に置かない）。
+// 変身は、もとの動画の全編（tools/make-gallery-video.sh）。ゲームの中で流れるのは、これを短く切った物（assets/entry/）
+const MEDIA_W = 3; // 同じ段の、ほかの景品の何倍出やすいか
+const live = (id, type, r, i, who, data) => { const { name, audio, gain } = liveSong(i); return { id, type, r, w: MEDIA_W, need: 'taiban', name, who, data: { audio, gain, ...data } }; };
+const media = [
+  live('mv-encore', 'movie', 3, 2, 'エリセ・ヴーガのMV', { video: 'assets/erise-live/encore.mp4', frame: 74, img: 'gallery/mv-encore', url: 'assets/gallery/mv-encore.jpg' }),
+  { id: 'mv-mahou', type: 'movie', r: 3, w: MEDIA_W, need: 'mahou', name: '変身ムービー 全編', who: '魔法少女 残念院さん', data: { video: 'assets/gallery/mahou-full.mp4', gain: 1.4, frame: 31.2, img: 'gallery/mv-mahou', url: 'assets/gallery/mv-mahou.jpg' } },
+  live('song-frame', 'song', 2, 0, 'エリセ・ヴーガの曲', { img: 'erise/title-kv', url: 'assets/ui/erise/title-kv.jpg' }),
+  live('song-refrain', 'song', 2, 1, 'エリセ・ヴーガの曲', { img: 'erise/cutin-special', url: 'assets/ui/erise/cutin-special.jpg' }),
+];
+
+// 話のクリアのほかの条件（need）。ok(d)：満たしているか、fill(d)：満たした記録にする（デバッグと点検用）。d は save.data
+export const NEEDS = {
+  // 「対バン！」で、エリセとの戦いを始めたことがある（勝ち負けは問わない）
+  taiban: { ok: (d) => d.met.boss5 === true || !!d.best.special1, fill: (d) => { d.met.boss5 = true; } },
+  // 魔法少女の変身を見たか、魔法少女でステージを終えたことがある
+  mahou: { ok: (d) => d.entry.mahou === true || !!d.feats.mahou, fill: (d) => { d.entry.mahou = true; } },
+};
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+export const needMet = (need, d) => !need || (own(NEEDS, need) ? NEEDS[need].ok(d) : own(d.cleared, need) && !!d.cleared[need]);
+export const needFill = (need, d) => { if (own(NEEDS, need)) NEEDS[need].fill(d); else if (need) d.cleared[need] = true; };
+
+export const PRIZES = [...chars, ...secret, ...places, ...news, ...media];
 const BY_ID = new Map(PRIZES.map((p) => [p.id, p]));
 export const prizeById = (id) => BY_ID.get(id) || null;

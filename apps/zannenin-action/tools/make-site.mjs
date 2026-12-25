@@ -65,6 +65,7 @@ export function buildActionSite(outDir) {
   copyDir('assets/erise-live');
   copyDir('assets/entry');
   copyDir('assets/gacha', (n) => !n.startsWith('_'));
+  copyDir('assets/gallery');
   copyDir('assets/fonts');
   copyDir('assets/video', (n) => !n.startsWith('_'));
 

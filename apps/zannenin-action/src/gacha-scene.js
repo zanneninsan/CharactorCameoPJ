@@ -1,7 +1,7 @@
 // ガチャの画面。2026-12-25 追加（ユーザー指定）。見た目・秒数・文言は仮。
 //   gacha     …… 引いた物を見せる（演出あり：動画（gacha-video.js）か、動画が無い・読めないときは、ガチャ機の絵を動かす短い演出／演出なし：すぐに見せる）。クリアのあとと、チケットで引いたときの両方で使う
 //   gachabox  …… おたのしみの「満足教幸運ガチャ」。チケットで引く。「出るもの」（確率）もここ
-//   gachalist …… おたのしみの「コレクション」。集めた景品の一覧
+//   gachalist …… おたのしみの「コレクション」。集めた景品の一覧。ムービーと曲は、選ぶと全画面で流れる
 //   drawGachaNote …… 結果の画面に出す、小さな札
 // 何が出たかは、この画面に来る前に決まっていて、記録も済んでいる（src/gacha.js）。ここは見せるだけ。
 import { W, H } from './level.js';
@@ -12,6 +12,7 @@ import { createMenu, padEdge, padFit, btnTop, HEAD_DODGE } from './ui.js';
 import { backdrop, heading } from './menus.js';
 import { RARITY, prizeById } from './gacha-prizes.js';
 import { typeOf } from './gacha-types.js';
+import { createGalleryMovie } from './gallery-movie.js';
 import { loadGachaVideos, pickGachaVideo, createGachaVideo } from './gacha-video.js';
 import { useTickets, openPrizes, ownedCount, ownedPrizes, gachaMode } from './gacha.js';
 
@@ -278,6 +279,7 @@ export function createGachaScene(app) {
       g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText('持っているので、金貨に替わった', rx, 618);
     } else {
       g.textAlign = 'right'; g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(`コレクション ${ownedPrizes()} / ${openPrizes().length}`, rx, 662);
+      if (ty.note) { g.fillStyle = '#ffd84a'; g.fillText(ty.note, rx, 618); }
     }
     g.restore();
     if (x.isNew && t > 0.45) { const z = 1 + (1 - easeOut((t - 0.45) / 0.18)) * 0.8; g.save(); g.translate(b.x - 14, b.y - 14); g.rotate(-0.08); g.scale(z, z); badge(g, 'はじめて！', 0, 0, 40, '#ff5a7a', '#fff'); g.restore(); }
@@ -372,13 +374,13 @@ export function createGachaBoxScene(app) {
     drawMachine(g, cx, cy, ch - 16);
     g.fillStyle = 'rgba(15,9,13,0.88)'; g.fillRect(x, y + h - 42, w, 42);
     g.strokeStyle = '#d4a72c'; g.lineWidth = 3; g.strokeRect(x, y, w, h);
-    g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'center'; g.fillText('絵が出る。持っている物がもう一度出たら、金貨に替わる。', cx, y + h - 15, w - 24);
+    g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'center'; g.fillText(`${openPrizes().some((p) => typeOf(p).play) ? '絵・ムービー・曲' : '絵'}が出る。持っている物がもう一度出たら、金貨に替わる。`, cx, y + h - 15, w - 24);
   }
   function drawOdds(g, x, y, w, h) {
-    const hh = (h - 62) / 4;
+    const hh = (h - 62) / 4, up = openPrizes().find((p) => p.w > 1);
     g.fillStyle = 'rgba(21,18,23,0.86)'; g.beginPath(); g.roundRect(x, y, w, h, 8); g.fill(); g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
     g.textAlign = 'left'; g.font = `800 22px ${DISP}`; g.fillStyle = '#ffd84a'; tracking(g, 2); g.fillText('出るもの', x + 24, y + 38); tracking(g, 0);
-    g.font = `700 14px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.75)'; g.textAlign = 'right'; g.fillText('同じ段の中は、どれも同じ出やすさ', x + w - 24, y + 36);
+    g.font = `700 14px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.75)'; g.textAlign = 'right'; g.fillText(up ? `同じ段の中では、ムービーと曲が${up.w}倍 出やすい` : '同じ段の中は、どれも同じ出やすさ', x + w - 24, y + 36, w - 190);
     [...RARITY].reverse().forEach((q, i) => {
       const r = RARITY.length - 1 - i, yy = y + 54 + i * hh, all = openPrizes().filter((p) => p.r === r);
       g.fillStyle = 'rgba(212,167,44,0.4)'; g.fillRect(x + 20, yy, w - 40, 1);
@@ -386,7 +388,7 @@ export function createGachaBoxScene(app) {
       g.textAlign = 'left'; g.font = `800 24px ${DISP}`; g.fillStyle = rareColor(r, t); g.fillText(q.name, x + 150, yy + 39);
       g.textAlign = 'right'; g.font = `900 30px ${NUM}`; g.fillStyle = '#fff'; g.fillText(`${q.rate}%`, x + w - 24, yy + 40);
       g.textAlign = 'left'; g.font = `700 15px ${BODY}`; g.fillStyle = '#fff3c4';
-      g.fillText(ODDS_NOTE[r] + (r === 2 && all.some((p) => p.need) ? '・ラスボスとの場面' : ''), x + 28, yy + 68, w - 300);
+      g.fillText(ODDS_NOTE[r] + (r === 2 && all.some((p) => p.need === 's19') ? '・ラスボスとの場面' : '') + [...new Set(all.filter((p) => typeOf(p).play).map((p) => `・${typeOf(p).label}`))].join(''), x + 28, yy + 68, w - 300);
       g.textAlign = 'right'; g.fillText(`${ownedPrizes(all)} / ${all.length}　かぶりは金貨 ${q.coins}`, x + w - 24, yy + 68);
     });
   }
@@ -407,27 +409,33 @@ function ticket(g, x, y, k, rot = 0) {
 const BOX = { x: 52, y: 112, w: 1176, h: 510 }, COLS = 6, CW = 193, CH = 176; // 一覧の枠（この中だけに描く）
 export function createGachaListScene(app) {
   let menu = null, sel = 0, onMenu = false, big = null, from = '', t = 0;
+  let mov = null, sorry = 0; // mov：流しているムービー・曲。sorry：「読みこめなかった」を出しておく残りの秒数
   let scroll = 0, target = 0, drag = null, order = [];
   const fit = () => padFit(app, 104, BOX.x);
   const back = () => (from === 'gachabox' ? app.go('gachabox') : app.go('title', { open: 'extras', at: 'コレクション' }));
   const rows = () => Math.ceil(order.length / COLS), clamp = (v) => Math.max(0, Math.min(Math.max(0, rows() * CH - BOX.h), v));
   const known = (p) => ownedCount(p.id) > 0;
   const reveal = () => { const y = Math.floor(sel / COLS) * CH; if (y < target) target = clamp(y); if (y + CH > target + BOX.h) target = clamp(y + CH - BOX.h); };
-  const open = (i) => { if (!known(order[i])) { app.audio.sfx('ui_cancel'); return; } sel = i; big = order[i]; t = 0; typeOf(big).load(big); app.audio.sfx('ui_ok'); };
+  // えらんだ物を開く：絵は大きく、ムービーと曲は、すぐに流す（still=true なら、絵で止める。となりへ送ったとき）
+  const open = (i, still = false) => { if (!known(order[i])) { app.audio.sfx('ui_cancel'); return; } sel = i; const q = order[i]; typeOf(q).load(q); app.audio.sfx('ui_ok'); if (typeOf(q).play && !still) play(q); else { big = q; t = 0; } };
+  // 流す：ゲームの曲を止める。閉じたら（終わったら・読めなかったら）、もとの曲へ戻して、開いた所へ戻る。
+  // 音を出せるのは人が押した直後だけの端末があるので、押した流れの中で呼ぶ
+  const play = (q) => { app.audio.stopBgm(0.3); sorry = 0; mov = createGalleryMovie(app, q); mov.start(); };
+  const close = () => { const failed = mov.state === 'fail'; mov.stop(); mov = null; t = 0; app.pointer.clicked = false; app.audio.bgm('title'); if (failed) { big = null; sorry = 4; } };
   // 大きく見ている間の、となりの持っている物
-  const near = (d) => { for (let i = sel + d; i >= 0 && i < order.length; i += d) if (known(order[i])) { open(i); reveal(); return; } app.audio.sfx('ui_cancel'); };
+  const near = (d) => { for (let i = sel + d; i >= 0 && i < order.length; i += d) if (known(order[i])) { open(i, true); reveal(); return; } app.audio.sfx('ui_cancel'); };
   // ホイールと、なぞる操作（一覧だけ）。この画面が出ている間だけ聞く
   const lp = (e) => fit().map(app.toLogical(e));
-  function onWheel(e) { e.preventDefault(); if (big) return; const r = app.canvas.getBoundingClientRect(); target = clamp(target + e.deltaY * (e.deltaMode === 1 ? 34 : e.deltaMode === 2 ? BOX.h : H / Math.max(1, r.height))); }
-  function onDown(e) { const p = lp(e); if (!big && !e.button && inside(p, BOX)) drag = { id: e.pointerId, y: p.y, s: target, far: 0, i: at(p) }; }
+  function onWheel(e) { e.preventDefault(); if (big || mov) return; const r = app.canvas.getBoundingClientRect(); target = clamp(target + e.deltaY * (e.deltaMode === 1 ? 34 : e.deltaMode === 2 ? BOX.h : H / Math.max(1, r.height))); }
+  function onDown(e) { const p = lp(e); if (!big && !mov && !e.button && inside(p, BOX)) drag = { id: e.pointerId, y: p.y, s: target, far: 0, i: at(p) }; }
   function onMove(e) { if (!drag || e.pointerId !== drag.id) return; const d = lp(e).y - drag.y; drag.far = Math.max(drag.far, Math.abs(d)); if (drag.far > 10) { target = clamp(drag.s - d); scroll = target; } }
   // なぞらずに離したら、その絵を開く（押した瞬間に開くと、なぞって送れない）
-  function onUp(e) { if (!drag || e.pointerId !== drag.id) return; const q = drag; drag = null; if (e.type === 'pointerup' && q.far <= 10 && q.i >= 0 && !big) { onMenu = false; menu.index = -1; sel = q.i; open(q.i); app.pointer.clicked = false; } }
+  function onUp(e) { if (!drag || e.pointerId !== drag.id) return; const q = drag; drag = null; if (e.type === 'pointerup' && q.far <= 10 && q.i >= 0 && !big && !mov) { onMenu = false; menu.index = -1; sel = q.i; open(q.i); app.pointer.clicked = false; } }
   function at(p) { if (!inside(p, BOX)) return -1; const cx = Math.floor((p.x - BOX.x) / CW), i = Math.floor((p.y - BOX.y + scroll) / CH) * COLS + cx; return cx >= 0 && cx < COLS && i >= 0 && i < order.length ? i : -1; }
   const toMenu = () => { onMenu = true; menu.index = 0; app.audio.sfx('ui_move'); };
   return {
     enter(params) {
-      from = (params && params.back) || ''; big = null; drag = null; onMenu = false; t = 0;
+      from = (params && params.back) || ''; big = null; mov = null; sorry = 0; drag = null; onMenu = false; t = 0;
       order = openPrizes().sort((a, b) => b.r - a.r); // 上の段から。同じ段の中は、表の並びのまま
       sel = Math.min(sel, order.length - 1); target = clamp(target); reveal(); scroll = target;
       menu = createMenu(app, [{ label: 'もどる', onPick: back }], { x: 960, y: 642, w: 260, lineH: 50, onCancel: back, fit, dodge: HEAD_DODGE });
@@ -440,17 +448,26 @@ export function createGachaListScene(app) {
       const c = app.canvas; c.removeEventListener('wheel', onWheel); c.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp);
       drag = null;
+      if (mov) { mov.stop(); mov = null; }
     },
-    touchHide: () => (big ? 'pad' : ''),
+    // 流している間は、スティックもボタンも消す（どこを押しても閉じる）。再生を断られて待っている間は、「戻る」を残す
+    touchHide: () => (mov ? (mov.blocked ? 'pad' : 'cine') : big ? 'pad' : ''),
     update(dt) {
       t += dt; if (!drag) scroll += (target - scroll) * Math.min(1, dt * 16);
       const input = app.input, p = app.pointer;
+      sorry = Math.max(0, sorry - dt);
+      if (mov) {
+        mov.update(dt);
+        const press = !mov.blocked && mov.t > 0.4 && (input.pressed('ok') || p.clicked);
+        if (input.pressed('cancel') || press) { app.audio.sfx('ui_cancel'); close(); } else if (mov.state !== 'play') close();
+        return;
+      }
       if (big) {
         if (input.pressed('left')) { near(-1); return; }
         if (input.pressed('right')) { near(1); return; }
         if (t > 0.15 && (input.pressed('ok') || input.pressed('cancel') || p.clicked)) {
           const edge = p.clicked ? (p.x < 150 ? -1 : (p.x > W - 150 ? 1 : 0)) : 0; p.clicked = false;
-          if (edge) near(edge); else { big = null; app.audio.sfx('ui_cancel'); }
+          if (edge) near(edge); else if (typeOf(big).play && !input.pressed('cancel')) { app.audio.sfx('ui_ok'); play(big); } else { big = null; app.audio.sfx('ui_cancel'); }
         }
         return;
       }
@@ -476,6 +493,7 @@ export function createGachaListScene(app) {
       if (input.pressed('cancel')) { app.audio.sfx('ui_cancel'); back(); }
     },
     draw(g) {
+      if (mov) { mov.draw(g); return; }
       if (big) { drawBig(g); return; }
       backdrop(g);
       heading(g, 'コレクション', `${ownedPrizes()} / ${openPrizes().length}`);
@@ -496,12 +514,13 @@ export function createGachaListScene(app) {
       const max = Math.max(0, rows() * CH - BOX.h);
       if (max > 0) { const th = BOX.h * BOX.h / (rows() * CH), ty = BOX.y + (BOX.h - th) * (scroll / max); g.fillStyle = 'rgba(255,243,196,0.14)'; g.fillRect(BOX.x + BOX.w + 8, BOX.y, 6, BOX.h); g.fillStyle = '#d4a72c'; g.fillRect(BOX.x + BOX.w + 8, ty, 6, th); }
       g.textAlign = 'left'; g.font = `700 15px ${BODY}`; g.fillStyle = '#fff3c4';
-      g.fillText('えらんで決定で、大きく見る。ホイール・なぞっても送れる。', 56, 660);
+      if (sorry > 0) g.fillStyle = '#ff9f8a';
+      g.fillText(sorry > 0 ? '読みこめなかった。少したってから、もう一度えらんでほしい。' : `えらんで決定で、大きく見る${order.some((q) => known(q) && typeOf(q).play) ? '（ムービーと曲は流れる）' : ''}。ホイール・なぞっても送れる。`, 56, 660);
       g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 14px ${BODY}`; g.fillText('ステージを終えるたびに引けるガチャで集まる。', 56, 684);
       menu.draw(g);
       g.restore();
     },
-    get sel() { return sel; }, get big() { return big; }, // 動作確認用
+    get sel() { return sel; }, get big() { return big; }, get mov() { return mov; }, get order() { return order; }, // 動作確認用
   };
   function drawBig(g) {
     g.fillStyle = '#0d070b'; g.fillRect(0, 0, W, H);
@@ -511,7 +530,7 @@ export function createGachaListScene(app) {
     g.textAlign = 'left'; g.font = `800 30px ${DISP}`; g.fillStyle = '#ffd84a'; const x = 170 + starsW(13, q.r) + 10; g.fillText(q.name, x, 679, 460); const nw = Math.min(460, g.measureText(q.name).width);
     g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(`${q.who}　${typeOf(q).label}　出た回数 ${ownedCount(q.id)}`, x + nw + 18, 677);
     g.textAlign = 'center'; g.font = `800 44px ${DISP}`; g.fillStyle = 'rgba(212,167,44,0.85)'; g.fillText('◀', 76, 330); g.fillText('▶', W - 76, 330);
-    g.font = `700 14px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.7)'; g.fillText('左右で前後の絵へ　決定・戻るで閉じる', W / 2, 708);
+    g.font = `700 14px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.7)'; g.fillText(typeOf(q).play ? '左右で前後へ　決定・タップで流す　戻るで閉じる' : '左右で前後へ　決定・戻るで閉じる', W / 2, 708);
   }
 }
 

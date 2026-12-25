@@ -10,6 +10,8 @@
 //   size(prize)      …… 大きく見せるときの、縦横の比に使う大きさ { w, h }
 //   draw(g, prize, box, t) …… 大きく見せる（ガチャの結果と、コレクションの大きい表示）。box は size の比に合わせた枠
 //   thumb(g, prize, box, known) …… 小さく見せる（一覧・結果の画面・10回まとめて）。known=false は、影だけ
+//   play             …… true なら、コレクションで選ぶと全画面で流れる（src/gallery-movie.js。中身は prize.data）
+//   note             …… 引いたときに、名前の右に添えるひとこと（省いてよい）
 // TYPES に無い種類（新しい版の記録が残っていたときなど）は、UNKNOWN が受け持つ（落とさず「？」で出す）。
 import { assets } from './assets.js';
 import { DISP, BODY } from './fonts.js';
@@ -59,5 +61,20 @@ export const TYPES = {
     },
   },
 };
+// ムービーと曲：絵（動画の1コマか、キャラの絵）に、印（▶・♪）を重ねる。まだ持っていない物は、影だけで、印も出さない（種類が先に知れるため）
+function mark(g, b, text, r) {
+  const x = b.x + b.w / 2, y = b.y + b.h / 2;
+  g.save(); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = 'rgba(12,8,14,0.72)'; g.fill(); g.lineWidth = Math.max(2, r * 0.09); g.strokeStyle = '#ffd84a'; g.stroke();
+  g.fillStyle = '#ffd84a';
+  if (text === '▶') { g.beginPath(); g.moveTo(x - r * 0.32, y - r * 0.48); g.lineTo(x + r * 0.54, y); g.lineTo(x - r * 0.32, y + r * 0.48); g.closePath(); g.fill(); } else { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${Math.round(r * 1.3)}px ${BODY}`; g.fillText(text, x, y + r * 0.05); }
+  g.restore();
+}
+const playable = (label, sign) => ({
+  ...TYPES.still, label, play: true, note: 'コレクションで、いつでも流せる',
+  draw(g, p, box, t) { TYPES.still.draw(g, p, box, t); mark(g, box, sign, 46); },
+  thumb(g, p, box, known) { TYPES.still.thumb(g, p, box, known); if (known) mark(g, box, sign, Math.min(24, box.h * 0.22)); },
+});
+TYPES.movie = playable('ムービー', '▶');
+TYPES.song = playable('曲', '♪');
 const UNKNOWN = { label: '？', load: () => Promise.resolve(true), ready: () => true, size: () => ({ w: 3, h: 2 }), draw: (g, p, box) => blank(g, box, '？'), loadThumb: () => Promise.resolve(true), thumbReady: () => true, thumb: (g, p, box) => blank(g, box, '？') };
 export const typeOf = (p) => (p && Object.prototype.hasOwnProperty.call(TYPES, p.type) && TYPES[p.type]) || UNKNOWN;
