@@ -90,6 +90,7 @@ const MOVES = {
       if (p.char.fx.heavy) fx.kanji(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, p.char.fx.heavy, { size: 120, life: 0.45 });
       else if (p.char.fx.motif === 'gem') fx.gems(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 7, p.char.fx.shot1Color, p.facing);
       else if (p.char.fx.motif === 'window') fx.windows(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 5, p.char.fx.shot1Color, p.facing);
+      else if (p.char.fx.motif === 'photo') fx.photos(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 5, p.facing);
       else if (p.char.fx.motif === 'card') fx.cards(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 6, p.char.fx.cardColor || p.char.fx.shot1Color, p.facing);
       else fx.notes(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 6, p.char.color, p.facing);
       fx.shake(8, 0.2);
