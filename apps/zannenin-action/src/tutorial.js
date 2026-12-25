@@ -76,10 +76,12 @@ function choose(kind, v) {
   else if (kind === 'btns') touchOpt.btns = v;
   else mouseOpt.mode = v;
 }
-// いまの操作の形を、ひとことで
-export function schemeName() {
-  return GROUPS.map((gr) => { const o = gr.opts.find((x) => x.v === current(gr.kind)) || gr.opts[0]; return o.sub ? `${o.label}（${o.sub}）` : o.label; }).join(' ／ ');
-}
+// いまの操作の形。選んである物の名前（full は組の名前つき）と、ひとことの説明（ポーズの「操作の設定」でも使う）
+export const schemeNotes = () => GROUPS.map((gr) => {
+  const o = gr.opts.find((x) => x.v === current(gr.kind)) || gr.opts[0], name = o.sub ? `${o.label}（${o.sub}）` : o.label;
+  return { name, full: `${gr.name}：${name}`, note: o.note };
+});
+export const schemeName = () => schemeNotes().map((s) => s.name).join(' ／ ');
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const kb = (s) => `<kbd>${esc(s)}</kbd>`;
@@ -558,7 +560,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     {
       id: 'free', title: '自習', free: true,
       text: () => 'これで、ぜんぶですわ。……本当に、ぜんぶです。的は 何度でも出ますので、気のすむまで どうぞ。操作の形も、まだ変えられます。',
-      hint: () => '操作は、あとから「設定 → 操作の設定」でも 変えられます。',
+      hint: () => '操作は、あとから「設定」や、ポーズ中にも 変えられます。',
       setup() { for (let i = 0; i < 3; i += 1) this.spawn(i); },
       spawn(i) {
         const spots = [[CX + 260, 112 * KK, '攻'], [CX - 210, p.h + 96, '空'], [X1 - 80, 124 * KK, '弾']];
@@ -721,7 +723,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     const hint = L.hint ? L.hint.call(L, c) : '';
     if (L.pick || L.free) {
       // えらんである形の説明
-      body += `<ul class="tut-notes">${GROUPS.map((gr) => { const o = gr.opts.find((x) => x.v === current(gr.kind)) || gr.opts[0]; return `<li><b>${gr.name}：${o.label}${o.sub ? `（${o.sub}）` : ''}</b>${o.note}</li>`; }).join('')}</ul>`;
+      body += `<ul class="tut-notes">${schemeNotes().map((s) => `<li><b>${s.full}</b>${s.note}</li>`).join('')}</ul>`;
       // キーの一覧は、PC だけ（タッチは、画面のボタンに字が書いてある）
       if (c.kind !== 'touch') body += `<dl class="tut-keys">${[['移動', c.lr], ['しゃがむ', c.down], ['ジャンプ', c.jump], ['攻撃', c.attack], ['弾', c.shot], ['ダッシュ', c.dash], ['必殺技', c.special], ['奥義', c.ultimate]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
     }
@@ -1082,8 +1084,13 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     set leave(v) { st.leave = v; },
     get lesson() { return st.L ? st.L.id : ''; },
     get state() { return st; },
-    // ポーズ中は、札を隠す（ポーズのメニューに重ならないように）
-    setPaused(v) { st.paused = !!v; if (root) root.hidden = !!v; if (!v) layoutSoon(); },
+    // ポーズ中は、札を隠す（ポーズのメニューに重ならないように）。戻るときは描き直す（ポーズで操作の形を替えると、押す物の名前と、光らせるボタンが変わる）
+    setPaused(v) {
+      st.paused = !!v; if (root) root.hidden = !!v;
+      if (v) return;
+      if (st.phase !== 'grad' && st.phase !== 'fin') render();
+      layoutSoon();
+    },
     // 段を飛ばす（確かめ用）
     goto(id) { const i = LESSONS.findIndex((l) => l.id === id); if (i >= 0) start(i); },
     // 札をいますぐ置き直す（確かめ用。ふだんは、次の描画の前に置き直す）

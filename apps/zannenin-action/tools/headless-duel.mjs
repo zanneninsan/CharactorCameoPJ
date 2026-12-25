@@ -78,7 +78,8 @@ def('removeEventListener', et.removeEventListener.bind(et));
 def('dispatchEvent', et.dispatchEvent.bind(et));
 def('KeyboardEvent', class extends Event { constructor(type, o = {}) { super(type); this.code = o.code || ''; this.key = o.key || ''; this.repeat = false; } });
 def('innerWidth', 1280); def('innerHeight', 720); def('devicePixelRatio', 1);
-def('matchMedia', () => ({ matches: false, addEventListener() {}, addListener() {} }));
+// --touch：タッチ端末のふりをする（マウス操作の代わりに、移動とボタンの数の設定が出る）
+def('matchMedia', (q) => ({ matches: !!args.touch && /coarse/.test(q), addEventListener() {}, addListener() {} }));
 def('requestAnimationFrame', () => 0);
 def('cancelAnimationFrame', () => {});
 def('location', { hash: '', search: '', pathname: '/', href: 'http://localhost/', reload() {} });
