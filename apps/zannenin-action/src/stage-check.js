@@ -12,18 +12,18 @@
 // 行き着けるかの検査で「見ている物」と「見ていない物」は、REACH_NOTES に書く（結果に必ず付ける）。
 // 自機の数字は player.js と同じ値を、ここにも書いてある（tools/stage-check.test.mjs が、本物のゲームの跳び方と比べて、ずれを見る）。
 import { TILE_DEFS, ENT_DEFS, LEVEL_LIMITS, tileAt } from './level.js';
-import { SLOPES, UNSTEADY, COLORS, COLOR_KEYS, isColorTile, moverAt, moverSec } from './stage-parts.js';
+import { SLOPES, UNSTEADY, COLORS, COLOR_KEYS, isColorTile, moverAt, moverSec, BEAT } from './stage-parts.js';
 import { createTerrain } from './slopes.js';
 import { createBound } from './stage-bound.js';
 
 const T = 64, DT = 1 / 60;
 export const BODY = { w: 46, h: 168 };  // いちばん不利な体（幅・高さは、いま居るキャラの中で最大。走り・跳びは最小の1倍）
-export const MOVE = { RUN: 380, ACC_G: 4200, ACC_A: 2600, GRAV: 2700, JUMP: 930, DJUMP: 820, MAXFALL: 1300, SPRING: 1420, WIND_UP: -430, WIND_SIDE: 260, SHOT_H: [124, 166], SHOT_LOW: [54, 62], TALL: 1.15, SHOT_R: 13, SHOT_RANGE: 600 };
+export const MOVE = { RUN: 380, ACC_G: 4200, ACC_A: 2600, GRAV: 2700, JUMP: 930, DJUMP: 820, MAXFALL: 1300, SPRING: 1420, WIND_UP: -430, WIND_SIDE: 260, SHOT_H: [124, 166], SHOT_LOW: [54, 62], TALL: 1.15, SHOT_R: 13, SHOT_RANGE: 600, SHOT_V: [10, 18.7] };
 const M = MOVE;
 
 export const REACH_NOTES = {
-  seen: ['走る・跳ぶ（途中で離す、空中で向きを変える、も）・落ちる・坂・すり抜け床を降りる', '動く床・風・ばね・ワープの輪・鍵と扉・色玉・ふみ板・スイッチと門（弾は8方向、跳びながらは真横。打撃は、立ったまま・跳びながら）', 'どのキャラでも行けるか（体は、いちばん大きいキャラに合わせる。二段跳びの無い場合が基準）', '進めなくなる所（詰み）が無いか'],
-  unseen: ['敵・ボス・噴き出し口の強さ、よけられるか', '崩れる床の上で待つ間に、床が落ちるか（わざと崩して下へ降りる道は見る。急がないと渡れない所は、分からない）', '動く床どうしの間（ま）が合うか', 'ダッシュ・空中ダッシュ・技を使う道', '楽しいか、分かりやすいか'],
+  seen: ['走る・跳ぶ（途中で離す、空中で向きを変える、も）・落ちる・坂・すり抜け床を降りる', '動く床・風・ばね・ワープの輪・鍵と扉・色玉・ふみ板・スイッチと門・時間の床（弾は8方向、跳びながらは真横。打撃は、立ったまま・跳びながら）', 'どのキャラでも行けるか（体は、いちばん大きいキャラに合わせる。二段跳びの無い場合が基準）', '進めなくなる所（詰み）が無いか'],
+  unseen: ['敵・ボス・噴き出し口の強さ、よけられるか', '崩れる床の上で待つ間に、床が落ちるか（わざと崩して下へ降りる道は見る。急がないと渡れない所は、分からない）', '動く床どうしの間（ま）が合うか。玉で止める動く床を、ちょうどよい所で止められるか', '箱（B）をこわせるか（こわして通れるものとして見る）', 'ダッシュ・空中ダッシュ・技を使う道', '楽しいか、分かりやすいか'],
   sure: ['「ゴールまで行けない」「詰み」「行き着けない」は、走りとジャンプでは どうやっても届かないと確かめられたときだけ出す（ダッシュ・技・ふわり降下・敵に当たって飛ばされる勢いは、数えない）', '「見つけられなかった」は、道が見つからなかっただけ。行けるかもしれないので、遊んで確かめるか、間に床を足して分かりやすい道にする'],
 };
 
@@ -154,7 +154,7 @@ export function createReach(level, opt = {}) {
   const pt = (e) => ({ e, x: (e.x + 0.5) * T, y: footY(e) }), list = (t) => level.ents.filter((e) => e.t === t).map(pt);
   const start = list('start')[0], goals = list('goal');
   const isBoss = (e) => e.t.startsWith('boss');
-  const goalsAt = goals.length ? goals.map((g) => ({ x: g.x, y: g.y, rx: 46, ry: 150 })) : level.ents.filter(isBoss).map((e) => ({ x: (e.x + 0.5) * T, y: (e.y + 1) * T, rx: 420, ry: 260 }));
+  const goalsAt = goals.length ? goals.map((g) => ({ x: g.x, y: g.y, rx: 36, ry: 138 })) /* 本物は 46・150。ぎりぎり届くだけの物は、数えない */ : level.ents.filter(isBoss).map((e) => ({ x: (e.x + 0.5) * T, y: (e.y + 1) * T, rx: 420, ry: 260 }));
   const orbs = level.ents.filter((e) => e.t === 'orb').map((e) => ({ c: COLOR_KEYS.indexOf(e.color), by: e.by, f: Math.round(e.sec * 60), x: (e.x + 0.5) * T, y: (e.y + 0.5) * T, r: 26 }));
   for (const s of list('switch')) orbs.push({ c: 3, by: 'both', f: 0, x: s.x, y: s.y - 60, r: 26, tall: 58 });
   for (const s of list('inkpost')) orbs.push({ c: 3, by: 'both', f: 0, x: s.x + T / 2, y: s.y - 60, r: 26, tall: 58 }); // 墨柱：墨を3つ消すと開く門（消せる物として見る）
@@ -180,20 +180,27 @@ export function createReach(level, opt = {}) {
     movers.push({ o, w: T * o.wid - 10, at, n, loop, f0: Math.round(p0 * n) % at.length, frame: (o.sec * 60) / n });
   }
 
+  // 初めの位置から t コマ動いた床が、点 k のあたりに居るか
+  const nearStep = (m, k, t) => { const u = m.o.phase + t / 60 / (m.loop ? m.o.sec : m.o.sec * 2), q = (u * 2) % 2, i = (m.loop ? u % 1 : q <= 1 ? q : 2 - q) * m.n, d = Math.abs(i - k); return Math.min(d, m.loop ? m.n - d : d) <= 1; };
+
+  // 時間の床（t・T）：入れかわるまでの長さ（コマ）。使っていないステージでは、見ない
+  const beats = level.tiles.some((r) => r.some((ch) => ch === 't' || ch === 'T')), PHASE = Math.round(BEAT * 60), BIT_BEAT = 1 << 30;
+
   // ---- 色・門・扉の組（ctx）ごとの、固いマス ----
   const ctxs = new Map();
-  function ctxOf(on, gate, doors) {
-    const key = on | (gate << 3) | (doors << 4);
+  // beat：時間の床の、いま有る側（0＝t、1＝T）。無いステージでは、いつも 0
+  function ctxOf(on, gate, doors, beat = 0) {
+    const key = on | (gate << 3) | (doors << 4) | (beat ? BIT_BEAT : 0);
     let c = ctxs.get(key);
     if (c) return c;
     const color = (ch) => { const i = COLOR_KEYS.indexOf(ch.toLowerCase()), v = !!(on & (1 << i)); return ch === ch.toLowerCase() ? !v : v; };
-    const table = {}; for (const t of TILE_DEFS) table[t.ch] = '#~CB'.includes(t.ch) || (t.ch === 'G' && !gate) || (isColorTile(t.ch) && color(t.ch));
+    const table = {}; for (const t of TILE_DEFS) table[t.ch] = '#~CB'.includes(t.ch) || (t.ch === 'G' && !gate) || t.ch === (beat ? 'T' : 't') || (isColorTile(t.ch) && color(t.ch));
     const solid = (tx, ty) => { const ch = tileAt(level, tx, ty); return ch === 'K' ? !(doors & (1 << Math.min(MAX_LOCKS - 1, door.id.get(tx + ty * level.w)))) : !!table[ch]; };
-    const oneway = (tx, ty) => { const ch = tileAt(level, tx, ty); return ch === '=' || ch === 't' || ch === 'T'; };
+    const oneway = (tx, ty) => tileAt(level, tx, ty) === '=';
     const tr = createTerrain({ T, tile: (tx, ty) => tileAt(level, tx, ty), solid, oneway });
     const open = createTerrain({ T, tile: (tx, ty) => tileAt(level, tx, ty), solid: (tx, ty) => tileAt(level, tx, ty) !== 'B' && solid(tx, ty), oneway }); // 箱をこわしたあと
     const linked = (l) => !l || color(l);
-    c = { key, on, gate, doors, solid, oneway, tr, open, linked };
+    c = { key, on, gate, doors, beat, solid, oneway, tr, open, linked };
     ctxs.set(key, c);
     return c;
   }
@@ -206,8 +213,16 @@ export function createReach(level, opt = {}) {
   }
   // 動く床の上に、体が居られるか（壁・天井・坂や地面の中に重なっている所は、居られない）
   const free = (c, x, y) => room(c, x, y) && !c.tr.inside(x, y - 2) && !(c.solid(Math.floor(x / T), Math.floor((y - 2) / T)) && !breakable(Math.floor(x / T), Math.floor((y - 2) / T)));
+  // 輪の出口：壁や箱の中へ出る輪は、出たあとが本物でも読めないので、通れることにしない
+  const onSpring = (a) => springs.some((s) => Math.abs(a.x - s.x) < 32 && Math.abs(a.y - s.y) < 5); // ばねの上には、立っていられない
+  const clear = (c, x, y) => { if (!free(c, x, y)) return false; for (let ty = Math.floor((y - B.h + 1) / T); ty <= Math.floor((y - 2) / T); ty += 1) for (let tx = Math.floor((x - B.w / 2 + 1) / T); tx <= Math.floor((x + B.w / 2 - 1) / T); tx += 1) if (breakable(tx, ty)) return false; return true; };
   const spike = (x, y) => tileAt(level, Math.floor(x / T), Math.floor((y - 4) / T)) === '^';
   const inWarp = (x, y) => warps.find((q) => q.to && Math.abs(x - q.x) < 34 && y > q.y - 110 && y < q.y + 12) || null;
+  const warpBand = (x, y) => warps.find((q) => q.to && Math.abs(x - q.x) < 42 && y > q.y - 118 && y < q.y + 20) || null; // 輪の端の、すぐ外まで
+  // 端をかすめるだけでなく、しっかりくぐるか（少し先まで見る）
+  const deep = (q, b) => { let { x, y, vy } = b; for (let i = 0; i < 9; i += 1) { if (Math.abs(x - q.x) < 26 && y > q.y - 102 && y < q.y + 4) return true; x += b.vx * DT; if (!b.onGround) { vy += M.GRAV * DT; y += vy * DT; } } return false; };
+  const through = (c, q, b) => (b.onGround ? [0] : [-12, 0, 12]).every((e) => clear(c, q.to.x, q.to.y + Math.min(0, b.y - q.y + e))); // 出口が、入る高さが少しちがっても空いているか
+  const slips = (x, y) => steepSlip(x, y, 1) || steepSlip(x, y, -1); // すべる急な坂の上（着いた所より上へは、登れない）
   const steepSlip = (x, y, d) => { // 急なすべる坂は、歩いて登れない
     const tx = Math.floor(x / T), ty = Math.floor((y - 1) / T), s = SLOPES[tileAt(level, tx, ty)];
     return s && Math.abs(s[1] - s[0]) === 1 && Math.sign(s[1] - s[0]) === d && tileAt(level, tx, ty + 1) === '~';
@@ -216,15 +231,27 @@ export function createReach(level, opt = {}) {
   // ---- 立つ所（node） ----
   const nodes = new Map();
   const mk = (key, o) => { let n = nodes.get(key); if (!n) { n = { key, id: nodes.size, ...o }; nodes.set(key, n); } return n; };
-  function ground(c, gi, y, up, down, platOk = true) { // gi：立つ所の番号（1マスに3つ）
+  // 体の重なっている箱は、もうこわしたことにした地形。重なっていなければ null（箱の中から跳んで、箱の上へ押し上げられることは無い）
+  const smash = new Map();
+  function smashed(c, x, y) {
+    const cells = new Set();
+    for (let ty = Math.floor((y - B.h + 1) / T); ty <= Math.floor((y - 2) / T); ty += 1) for (let tx = Math.floor((x - B.w / 2 + 1) / T); tx <= Math.floor((x + B.w / 2 - 1) / T); tx += 1) if (breakable(tx, ty)) cells.add(tx + ty * level.w);
+    if (!cells.size) return null;
+    const key = `${c.key}|${[...cells].join()}`; let t = smash.get(key);
+    if (!t) smash.set(key, t = createTerrain({ T, tile: (tx, ty) => tileAt(level, tx, ty), solid: (tx, ty) => !cells.has(tx + ty * level.w) && c.solid(tx, ty), oneway: c.oneway }));
+    return t;
+  }
+  function ground(c, gi, y, up, down, platOk = true, tr = null) { // gi：立つ所の番号（1マスに3つ）
     const tx = Math.floor(gi / 3), x = tx * T + COLS[gi - tx * 3];
     if (tx < 0 || tx >= level.w) return null;
-    const f = c.tr.floorAt(x, y, up, down, { noPlat: !platOk }) ?? c.open.floorAt(x, y, up, down, { noPlat: !platOk });
+    const f = tr ? tr.floorAt(x, y, up, down, { noPlat: !platOk }) : c.tr.floorAt(x, y, up, down, { noPlat: !platOk }) ?? c.open.floorAt(x, y, up, down, { noPlat: !platOk });
     if (f == null || !room(c, x, f) || spike(x, f)) return null;
     return mk(`s${gi},${Math.round(f)}`, { kind: 's', gi, x, y: f });
   }
   const near = (x) => { const tx = Math.floor(x / T), r = []; for (let gi = tx * 3 - 3; gi < tx * 3 + 6; gi += 1) { const t = Math.floor(gi / 3), gx = t * T + COLS[gi - t * 3]; if (Math.abs(gx - x) <= 36) r.push(gi); } return r; };
   const moverNode = (m, k) => mk(`m${m},${k}`, { kind: 'm', m, k, x: movers[m].at[k][0], y: movers[m].at[k][1] });
+  // ばね：踏んだ所からはね上がる（真ん中へは寄らない）ので、踏んだ位置（横・高さ）も分ける。歩いて入ると、手前の端で踏む
+  const springNode = (s, x, y) => { const k = Math.trunc((x - s.x) / 4), j = Math.round((y - s.y) / 6); return mk(`p${s.e.x},${s.e.y},${k},${j}`, { kind: 'p', x: s.x + k * 4, y: s.y + j * 6 }); };
   const airNode = (w, x, y) => { const gx = Math.round(x / 32), gy = Math.round(y / 32); return mk(`a${w},${gx},${gy}`, { kind: 'a', w, x: gx * 32, y: gy * 32 }); };
 
   // 通り道で触れた物（鍵・鐘・ゴール）
@@ -252,10 +279,11 @@ export function createReach(level, opt = {}) {
   function ray(c, x, y, face, dx, dy, h, k) {
     const l = Math.hypot(dx, dy) || 1;
     let sx = x + face * 70 * k * (dy ? (dx ? 0.8 : 0.25) : 1), sy = y - h - (dy ? (dx ? 44 : 78) * k : 0);
+    let near0 = null; // 弾の出る所のすぐ前の玉：出たとたんに通りすぎるかもしれないので、28px 先でも当たる物だけ
     for (let d = 0; d <= M.SHOT_RANGE; d += 14) {
-      const tx = Math.floor(sx / T), ty = Math.floor(sy / T), ch = tileAt(level, tx, ty);
-      for (const o of orbs) if (Math.abs(sx - o.x) < o.r + M.SHOT_R && Math.abs(sy - o.y) < (o.tall || o.r) + M.SHOT_R) return { o, d };
-      if (ch !== 'G' && ch !== 'B' && ch !== 't' && ch !== 'T' && (c.solid(tx, ty) || c.tr.inside(sx, sy))) return null;
+      const tx = Math.floor(sx / T), ty = Math.floor(sy / T), ch = tileAt(level, tx, ty), o = orbs.find((q) => Math.abs(sx - q.x) < q.r + M.SHOT_R && Math.abs(sy - q.y) < (q.tall || q.r) + M.SHOT_R);
+      if (d < 28) near0 ||= o; else if (near0) return near0 === o ? { o, d } : null; else if (o) return { o, d };
+      if (ch !== 'G' && ch !== 'B' && (c.solid(tx, ty) || c.tr.inside(sx, sy))) return null;
       sx += (dx / l) * 14; sy += (dy / l) * 14;
     }
     return null;
@@ -264,26 +292,54 @@ export function createReach(level, opt = {}) {
   // 打撃が届くか
   const punch = (o, x, y) => Math.abs(o.x - x) < 84 && o.y > y - 150 && o.y < y - 30;
   // 1回ぶんの動きを、着地・落下まで進める（init.log：通った点を書き残す。自動で通す道具用）。out(結果) を、着ける所ごとに呼ぶ
+  // 体の中に、新しく固いマスが現れるか（本物では、体が離れるまで待って現れる。そこから先は、言い切らない）
+  function trapped(c0, c1, b) {
+    for (let ty = Math.floor((b.y - b.h + 1) / T); ty <= Math.floor((b.y - 1) / T); ty += 1) for (let tx = Math.floor((b.x - b.w / 2 + 1) / T); tx <= Math.floor((b.x + b.w / 2 - 1) / T); tx += 1) if (c1.solid(tx, ty) && !c0.solid(tx, ty)) return true;
+    return false;
+  }
+  function stepOut(c, n) {
+    const cells = (x) => { const r = []; for (let ty = Math.floor((n.y - B.h + 1) / T); ty <= Math.floor((n.y - 1) / T); ty += 1) for (let tx = Math.floor((x - B.w / 2 + 1) / T); tx <= Math.floor((x + B.w / 2 - 1) / T); tx += 1) r.push(tx + ty * level.w); return r; };
+    const held = new Set(cells(n.x)), out = [];
+    for (const d of [1, -1]) for (let j = 1; j <= 6; j += 1) {
+      const gi = n.gi + d * j, tx = Math.floor(gi / 3), x = tx * T + COLS[gi - tx * 3];
+      if (tx < 0 || tx >= level.w || cells(x).some((k) => !held.has(k) && c.solid(((k % level.w) + level.w) % level.w, Math.floor(k / level.w)))) break;
+      const a = ground(c, gi, n.y, 8, 8);
+      if (a) { out.push([a, d, 4 * j]); break; }
+    }
+    return out;
+  }
   // init.when：[{ f, c }] そのコマから、色の状態が c になる（時間で戻る玉・ふみ板が、動きの途中で切れるとき）
   let flyMax = 0; // いちばん長くかかった動きのコマ数
-  function fly(c0, n, prof, x, out, init = {}) {
+  // 時間で変わる物があるステージでは、動きの通り道の近くに、どの色・時間の床があるかを控える（変わる物に触れない動きは、計算し直さなくてよい）
+  const timedStage = beats || plates.length > 0 || orbs.some((o) => o.f > 0), nearMask = timedStage ? new Int32Array(level.w * (level.h + 6)) : null; // 足もとのマス（上へ1行ずらす）→ 体のまわりにある物
+  const maskAt = (x, y) => { const tx = Math.floor(x / T), ty = Math.floor(y / T) + 1; return tx < 0 || tx >= level.w || ty < 0 || ty >= level.h + 6 ? 0 : nearMask[tx + ty * level.w]; };
+  function fillMask(bitOf) { for (let y = 0; y < level.h; y += 1) for (let x = 0; x < level.w; x += 1) { const m = bitOf(tileAt(level, x, y)); if (m) for (let ty = y - 1; ty <= y + 4; ty += 1) for (let tx = Math.max(0, x - 1); tx <= Math.min(level.w - 1, x + 1); tx += 1) nearMask[tx + (ty + 1) * level.w] |= m; } }
+  function fly(c0, n, prof, x, out0, init = {}) {
     const b = { x, y: n.y, vx: 0, vy: init.vy || 0, w: B.w, h: B.h, onGround: !init.air, dropT: 0, ...(init.body || {}) };
-    let c = c0, rec = init.rec ? { ...init.rec } : { keys: 0, doors: 0, goal: false, bells: 0 }, f = init.f || 0, was = inWarp(b.x, b.y), left = !!init.air;
-    const hits = init.hits || [], seen = init.seen || new Set();
+    let c = c0, rec = init.rec ? { ...init.rec } : { keys: 0, doors: 0, goal: false, bells: 0 }, f = init.f || 0, was = inWarp(b.x, b.y), skip = warps.length ? warpBand(b.x, b.y) : null, graze = null, left = !!init.air;
+    const hits = init.hits || [], out = hits.length ? (r) => { if (f >= hits[0].at) out0(r); } : out0, seen = init.seen || new Set();
+    const box = !!smashed(c0, x, n.y);
     let won = rec.goal; // ゴールに触れたことを、もう知らせたか
     // 近くの動く床だけを見る
     const st = [];
     movers.forEach((m, i) => {
-      const live = c0.linked(m.o.link), all = live && m.o.mode !== 'ride';
+      const live = c0.linked(m.o.link), all = m.o.mode !== 'ride' && (live || (init.when || []).some((q) => q.c.linked(m.o.link))); // 途中で動きだす床も
       const stuck = !live && !ctxOf(startOn, 0, 0).linked(m.o.link);
-      (all || init.when ? m.at.map((_, k) => k) : m.o.mode === 'ride' ? [0] : stuck ? [m.f0] : m.at.map((_, k) => k)).forEach((k) => { const [lx, ly] = m.at[k]; if (Math.abs(lx - x) < SIDE && ly > n.y - 760) st.push([i, k, lx, ly, m.w / 2]); });
+      const go = !live && stuck ? (init.when || []).find((q) => q.c.linked(m.o.link)) : null; // まだ1度も動いていない床が、途中で動きだす：動きだしてからの時間で、居る所が決まる
+      (all ? m.at.map((_, k) => k) : stuck ? [m.f0] : m.o.mode === 'ride' ? [0] : m.at.map((_, k) => k)).forEach((k) => { const [lx, ly] = m.at[k]; if (Math.abs(lx - x) < SIDE && ly > n.y - 760) st.push([i, k, lx, ly, m.w / 2, !all && (m.o.mode === 'ride' || stuck), all && stuck && go ? go.f : -1]); });
     });
     let wd = winds.filter((q) => c.linked(q.link)), turn = 0;
+    const track = init.track || null;
+    if (track) {
+      track.mask |= maskAt(b.x, b.y);
+      for (const m of movers) if (m.o.link && m.at.some(([lx]) => Math.abs(lx - x) < SIDE)) track.mask |= linkBit(m.o.link);
+      for (const q of winds) if (q.link && x > q.x - SIDE && x < q.x + q.w + SIDE) track.mask |= linkBit(q.link);
+    }
     if (prof.drop) b.dropT = 0.22;
     for (; f < LONG; f += 1) {
       if (f >= 300 && b.vy <= 0) return;
       if (f > flyMax) flyMax = f;
-      if (init.when) while (turn < init.when.length && f >= init.when[turn].f) { c = init.when[turn].c; turn += 1; wd = winds.filter((q) => c.linked(q.link)); }
+      if (init.when) while (turn < init.when.length && f >= init.when[turn].f) { const c1 = init.when[turn].c; if (trapped(c, c1, b)) return; c = c1; turn += 1; wd = winds.filter((q) => c.linked(q.link)); }
       let ax = prof.walk && !left ? prof.walk : axOf(prof, f);
       let up = false;
       for (const q of wd) {
@@ -300,17 +356,25 @@ export function createReach(level, opt = {}) {
       const py = b.y;
       // 風に乗れた。下の端に、ぎりぎり（8px未満）触れただけなら、まだ数えない（人の手では、ねらって出せない）
       if (up && !prof.down && f > 6 && b.y - b.h * 0.5 < up.y + up.h - 8) { const a = airNode(winds.indexOf(up), b.x, b.y); if (!seen.has(a) && free(c, a.x, a.y)) { seen.add(a); out({ to: a, f, rec: { ...rec }, hits }); } if (f > 60 && Math.abs(b.vx) < 5) return; }
-      (init.tr || c.tr).move(b, DT);
+      (init.tr || (box ? smashed(c, x, n.y) : null) || c.tr).move(b, DT);
       if (init.log) init.log.push([b.x, b.y]);
+      if (track) track.mask |= maskAt(b.x, b.y);
       touch(rec, b.x, b.y);
       // ゴールは、触れた時点でクリア（着地できなくてよい）。ボスだけのステージは、近くに立てる所まで見る
       if (rec.goal && !won && goals.length) { won = true; out({ end: true, f, rec: { ...rec }, hits }); }
       if (b.vy >= 0 && !(b.dropT > 0)) {
-        for (const [i, k, lx, ly, hw] of st) if (py <= ly + 6 && b.y >= ly && Math.abs(b.x - lx) < hw - 4 && !(n.kind === 'm' && n.m === i)) { const a = moverNode(i, k); if (!seen.has(a) && free(c, lx, ly)) { seen.add(a); out({ to: a, f: f + 1, rec: { ...rec }, hits, x: b.x - lx }); } }
-        for (const s of springs) if (Math.abs(b.x - s.x) < 32 && b.y > s.y - 44 && b.y <= s.y + 4 && (left || b.y < s.y)) { const a = mk(`p${s.e.x},${s.e.y}`, { kind: 'p', x: s.x, y: s.y - 20 }); out({ to: a, f: f + 1, rec, hits }); return; }
+        for (const [i, k, lx, ly, hw, sits, from] of st) if ((from < 0 || nearStep(movers[i], k, Math.max(0, f - from))) && py <= ly + 6 && b.y >= ly && Math.abs(b.x - lx) < hw - Math.min(16, hw * 0.3) && !(n.kind === 'm' && n.m === i)) { const a = moverNode(i, k); if (track) track.mask |= maskAt(lx, ly); if (!seen.has(a) && free(c, lx, ly)) { seen.add(a); out({ to: a, f: f + 1, rec: { ...rec }, hits, x: b.x - lx }); } if (sits) return; } // 止まって待っている床は、素通りできない
+        for (const s of springs) if (Math.abs(b.x - s.x) < 32 && b.y > s.y - 44 && b.y <= s.y + 4 && (left || b.y < s.y)) { if (!b.onGround && Math.abs(b.x - s.x) > 24) return; const a = springNode(s, b.x, b.y); out({ to: a, f: f + 1, rec, hits }); return; }
       }
       const q = inWarp(b.x, b.y);
-      if (q && q !== was) { b.y = q.to.y + Math.min(0, b.y - q.y); b.x = q.to.x; was = q.to; } else if (!q) was = null;
+      if (q && q !== was && track) track.mask = -1; // 輪で遠くへ飛ぶ動きは、いつも計算し直す
+      if (q && q !== was) { if (!deep(q, b) || !through(c, q, b)) return; b.y = q.to.y + Math.min(0, b.y - q.y); b.x = q.to.x; was = skip = q.to; graze = null; } else if (!q) was = null;
+      else skip = q;
+      if (warps.length && !q) { // 輪の端を、かすめただけの動きは、くぐるともよけられるとも言えないので、数えない
+        const e = warpBand(b.x, b.y);
+        if (graze && e !== graze) return;
+        if (e !== skip) { skip = null; graze = e; }
+      }
       if (spike(b.x, b.y)) return;
       if (b.y > level.h * T + 160) { out({ pit: true, f, rec, hits }); return; }
       if (!b.onGround) left = true;
@@ -320,26 +384,34 @@ export function createReach(level, opt = {}) {
         if (h && h.o.by === 'hit') h = null;
         if (!h) { const o = orbs.find((q) => q.by !== 'shot' && punch(q, b.x, b.y) && (Math.sign(q.x - b.x) || 1) === face); if (o) h = { o, hit: true }; }
         if (!h) continue;
-        const c2 = flip(c, h.o);
-        if (!room(c2, b.x, b.y)) continue;
-        // 弾が届くまでの間は、いまの色のまま進む
-        fly(c2, n, prof, b.x, out, { ...init, f: f + 1, body: { ...b }, air: true, rec, hits: [{ i: orbs.indexOf(h.o), f, face, hit: !!h.hit }], mid: false, seen: new Set() });
+        // 弾・打撃が届くまでの間は、いまの色のまま進む
+        const at = f + (h.hit ? 5 : 5 + Math.ceil(h.d / M.SHOT_V[0])), soon = f + (h.hit ? 3 : 3 + Math.floor(h.d / M.SHOT_V[1])); // いちばん遅い弾と、いちばん速い弾
+        fly(c, n, prof, x, out0, { ...init, f: f + 1, body: { ...b }, air: true, rec, when: [{ f: at, c: flip(c, h.o) }], hits: [{ i: orbs.indexOf(h.o), f, at, soon, face, hit: !!h.hit }], mid: false, seen: new Set(), track: null });
       }
       if (b.onGround && (left || prof.walk)) {
         if (!left && c.tr.floorAt(b.x, b.y, 8, 8) != null) { if (f > 40) return; continue; } // まだ歩いている
         if (!left) continue;
         // 跳んだ先の角に、つま先だけが掛かる着地は、数えない（人の手では、ねらって出せない）
-        if (prof.jump && ![0, 14 - B.w / 2, B.w / 2 - 14].some((dx) => c.tr.floorAt(b.x + dx, b.y, 8, 8) != null)) return;
+        if (![0, 14 - B.w / 2, B.w / 2 - 14].some((dx) => c.tr.floorAt(b.x + dx, b.y, 8, 8) != null)) return;
         if (hits.length && f < hits[0].f + 14) return;
+        // 走りぬける勢いのまま着いたら、止まるまでの足場が要る
+        if (Math.abs(b.vx) > 200) { const dir = Math.sign(b.vx), far = b.x + dir * (c.tr.slope(Math.floor(b.x / T), Math.floor((b.y - 1) / T)) ? 30 : 16); if (c.tr.floorAt(far, b.y, 34, 34) == null && !c.solid(Math.floor((far + dir * B.w / 2) / T), Math.floor((b.y - 20) / T))) return; }
         let any = false;
-        for (const gi of near(b.x)) { const a = ground(c, gi, b.y, 40, 40); if (a) { any = true; if (!seen.has(a)) { seen.add(a); const r2 = { ...rec }; touch(r2, a.x, a.y); out({ to: a, f: f + 2 + Math.round(Math.abs(a.x - b.x) / 6), rec: r2, hits, x: b.x }); } } }
+        const slide = steepSlip(b.x, b.y, 1) ? 1 : steepSlip(b.x, b.y, -1) ? -1 : 0; // すべる急な坂：着いたら、すぐ下へすべる
+        for (const gi of near(b.x)) { const a = ground(c, gi, b.y, 40, 40, true, box ? smashed(c, x, n.y) : null); if (a && slide && (b.x - a.x) * slide < 10) { any = true; continue; } if (a && ((inWarp(a.x, a.y) && inWarp(a.x, a.y) !== q) || onSpring(a))) { any = true; continue; } if (a) { any = true; if (!seen.has(a)) { seen.add(a); const r2 = { ...rec }; touch(r2, a.x, a.y); out({ to: a, f: f + 2 + Math.round(Math.abs(a.x - b.x) / 6), rec: r2, hits, x: b.x }); } } }
         if (!any) return;
         return;
       }
     }
   }
-  const flip = (c, o) => (o.c === 3 ? ctxOf(c.on, c.gate ^ 1, c.doors) : ctxOf(c.on ^ (1 << o.c), c.gate, c.doors));
+  const flip = (c, o) => (o.c === 3 ? ctxOf(c.on, c.gate ^ 1, c.doors, c.beat) : ctxOf(c.on ^ (1 << o.c), c.gate, c.doors, c.beat));
 
+  // 歩き・動く床・風で少し動いた先が、輪の中か（飛ばされるので、そこに居られない）
+  const warpIn = (n, x, y) => { const q = inWarp(x, y); return !!q && q !== inWarp(n.x, n.y); };
+  // 同じ高さを x0 から x1 まで歩けるか（途中に、輪・壁が無いか）
+  const across = (c, n, x1, y) => { for (let x = n.x, d = Math.sign(x1 - x) * 12; ; x += d) { const at = (x1 - x) * d <= 0 ? x1 : x; if (warpIn(n, at, y) || !free(c, at, y)) return false; if (at === x1) return true; } };
+  // スタート・戻り場所：輪の上なら、すぐ相手の輪へ飛ばされる。出口が読めなければ、空
+  const settle = (c, n) => { const q = inWarp(n.x, n.y); return !q ? [n] : clear(c, q.to.x, q.to.y) ? near(q.to.x).map((gi) => ground(c, gi, q.to.y, 30, 30)).filter(Boolean) : []; };
   // 何も無い平地か（歩くだけでよい）
   const busy = new Set();
   for (const e of level.ents) if (ENT_DEFS[e.t].group !== 'enemy' && !['coin', 'sign', 'start'].includes(e.t)) for (let dx = -8; dx <= 8; dx += 1) busy.add(e.x + dx);
@@ -365,7 +437,8 @@ export function createReach(level, opt = {}) {
   const D = Math.ceil(fallSec * (M.RUN + (winds.length ? M.WIND_SIDE : 0)) / T) + 12, colMask = new Array(level.w).fill(0), edgeStore = [];
   const markAt = (x, m) => { for (let i = Math.max(0, Math.floor(x)); i <= Math.min(level.w - 1, Math.floor(x)); i += 1) colMask[i] |= m; };
   const linkBit = (l) => (l ? 1 << COLOR_KEYS.indexOf(l.toLowerCase()) : 0);
-  for (let y = 0; y < level.h; y += 1) for (let x = 0; x < level.w; x += 1) { const ch = tileAt(level, x, y); if (isColorTile(ch)) markAt(x, linkBit(ch)); else if (ch === 'G') markAt(x, 8); else if (ch === 'K') markAt(x, 1 << (4 + Math.min(MAX_LOCKS - 1, door.id.get(x + y * level.w)))); }
+  if (nearMask) fillMask((ch) => (isColorTile(ch) ? linkBit(ch) : ch === 't' || ch === 'T' ? BIT_BEAT : ch === 'G' ? 8 : 0));
+  for (let y = 0; y < level.h; y += 1) for (let x = 0; x < level.w; x += 1) { const ch = tileAt(level, x, y); if (isColorTile(ch)) markAt(x, linkBit(ch)); else if (ch === 't' || ch === 'T') markAt(x, BIT_BEAT); else if (ch === 'G') markAt(x, 8); else if (ch === 'K') markAt(x, 1 << (4 + Math.min(MAX_LOCKS - 1, door.id.get(x + y * level.w)))); }
   for (const m of movers) if (m.o.link) for (const [x] of m.at) markAt(x / T, linkBit(m.o.link));
   for (const q of winds) if (q.link) for (let x = q.x; x < q.x + q.w; x += T) markAt(x / T, linkBit(q.link));
   const around = (n) => {
@@ -381,19 +454,28 @@ export function createReach(level, opt = {}) {
     const ck = c.key & around(n), store = edgeStore[n.id] ||= new Map();
     let list0 = when ? null : store.get(ck);
     if (list0) return list0;
+    const plainRuns = when ? edgesOf(c, n).runs || [] : null, changed = when ? when.reduce((m, q) => m | (q.c.key ^ c.key), 0) : 0, runs = !when && timedStage ? [] : null; let turn0 = 0;
     flyMax = 0;
     const best = new Map();
     const put = (e) => {
       if (when) { if (e.act !== 'fly' || e.f < when[0].f) return; e.timed = true; }
       const h0 = e.hits && e.hits.length ? e.hits[0].i : '', r = e.rec;
-      const k = e.end ? `end|${h0}` : e.pit ? `pit|${h0}|${r.keys}|${r.doors}|${r.bells}` : `${e.to.id}|${h0}|${r ? r.keys : 0}|${r && r.goal}`;
+      const k = e.end ? `end|${h0}` : e.pit ? `pit|${h0}|${r.keys}|${r.doors}|${r.bells}` : `${e.to.id}|${h0}|${r ? r.keys : 0}|${r ? r.doors : 0}|${r && r.goal}`;
       const o = best.get(k), cost = e.f + (h0 === '' ? 0 : 20);
       if (!o || cost < o.cost) best.set(k, { ...e, cost });
     };
-    const launch = (profs, xs, init) => { for (const x of xs) if (n.kind !== 'm' || free(c, x, n.y)) for (const p of profs) fly(c, n, p, x, (r) => put({ ...r, act: 'fly', prof: p, x0: x }), when ? { ...init, mid: false, when } : init); };
+    const launch = (profs, xs, init) => { for (const x of xs) if (n.kind !== 'm' || across(c, n, x, n.y)) for (const p of profs) {
+      const add = (r) => put({ ...r, act: 'fly', prof: p, x0: x });
+      if (when) { // 変わる物の近くを通らない動きは、色が変わらないときと同じ
+        const run = plainRuns[turn0++];
+        if (run && !(run.mask & changed)) run.outs.forEach(add); else fly(c, n, p, x, add, { ...init, mid: false, when });
+      } else if (runs) { const run = { mask: 0, outs: [] }; runs.push(run); fly(c, n, p, x, (r) => { if (!r.hits || !r.hits.length) run.outs.push({ ...r }); add(r); }, { ...init, track: run }); } else fly(c, n, p, x, add, init);
+    } };
     const nearOrb = orbs.some((o) => Math.abs(o.x - n.x) < 760 && Math.abs(o.y - n.y) < 420);
     const jumps = dbl ? [...PROFILES, ...DOUBLE] : PROFILES;
-    if (n.kind === 's') {
+    // 上向きの風の中の地面には、立っていられない（すぐ吹き上げられる）
+    const lift = n.kind === 's' ? winds.findIndex((q) => q.dir === 'up' && c.linked(q.link) && n.x > q.x && n.x < q.x + q.w && n.y > q.y && n.y - B.h * 0.5 < q.y + q.h) : -1;
+    if (lift >= 0) { const a = airNode(lift, n.x, n.y - 20); if (free(c, a.x, a.y) && !warpIn(n, a.x, a.y)) { const rec = { keys: 0, doors: 0, goal: false, bells: 0 }; touch(rec, a.x, a.y); put({ to: a, f: 6, rec, act: 'float' }); } } else if (n.kind === 's') {
       for (const d of [1, -1]) {
         const dx = Math.abs(Math.floor((n.gi + d) / 3) * T + COLS[(n.gi + d) - Math.floor((n.gi + d) / 3) * 3] - n.x);
         const a = ground(c, n.gi + d, n.y, dx + 8, dx + 8);
@@ -401,7 +483,7 @@ export function createReach(level, opt = {}) {
         if (a && (tilt < 1 || c.tr.slope(Math.floor(n.x / T), Math.floor((n.y - 1) / T)) || c.tr.slope(Math.floor(a.x / T), Math.floor((a.y - 1) / T)) || c.tr.slope(Math.floor(a.x / T), Math.floor((a.y + 1) / T)) || c.tr.slope(Math.floor(n.x / T), Math.floor((n.y + 1) / T)))) {
           const rec = { keys: 0, doors: 0, goal: false, bells: 0 }; touch(rec, a.x, a.y);
           const wp = inWarp(a.x, a.y);
-          if (spike(a.x, a.y) || steepSlip(a.x, a.y, d)) { /* 通れない */ } else if (springs.some((s) => Math.abs(a.x - s.x) < 32 && Math.abs(a.y - s.y) < 5)) { const s = springs.find((q) => Math.abs(a.x - q.x) < 32 && Math.abs(a.y - q.y) < 5); put({ to: mk(`p${s.e.x},${s.e.y}`, { kind: 'p', x: s.x, y: s.y - 20 }), f: 5, rec, act: 'walk', d }); } else if (wp && wp !== inWarp(n.x, n.y)) { for (const gi of near(wp.to.x)) { const q = ground(c, gi, wp.to.y, 30, 30); if (q) { put({ to: q, f: 6, rec, act: 'walk', d, warp: true }); } } } else put({ to: a, f: 4, rec, act: 'walk', d });
+          if (spike(a.x, a.y) || steepSlip(a.x, a.y, d)) { /* 通れない */ } else if (onSpring(a)) { const s = springs.find((q) => Math.abs(a.x - q.x) < 32 && Math.abs(a.y - q.y) < 5); put({ to: springNode(s, s.x - d * 29, s.y), f: 5, rec, act: 'walk', d }); } else if (wp && wp !== inWarp(n.x, n.y)) { if (clear(c, wp.to.x, wp.to.y)) for (const gi of near(wp.to.x)) { const q = ground(c, gi, wp.to.y, 30, 30); if (q && !onSpring(q)) { put({ to: q, f: 6, rec, act: 'walk', d, warp: true }); } } } else put({ to: a, f: 4, rec, act: 'walk', d });
         } else launch(FALL.filter((p) => p.walk === d), [n.x], {});
       }
       const tx = Math.floor(n.x / T);
@@ -411,25 +493,25 @@ export function createReach(level, opt = {}) {
       if (gap && !when) for (const p of FALLTHRU) fly(c, n, p, n.x, (q) => put({ ...q, f: q.f + 40, act: 'crumble', prof: p, x0: n.x }), { air: true, tr: gap });
       if (!plain(c, n)) launch(jumps, [n.x], { mid: nearOrb });
       // 足もとの高さへ来た動く床へ、歩いて乗る
-      movers.forEach((m, i) => m.at.forEach(([lx, ly], k) => { if (Math.abs(ly - n.y) < 10 && Math.abs(lx - n.x) < m.w / 2 + B.w / 2 + 16 && (m.o.mode !== 'ride' || k === 0) && (c.linked(m.o.link) || k === m.f0) && free(c, lx, ly)) put({ to: moverNode(i, k), f: 6, rec: { keys: 0, doors: 0, goal: false, bells: 0 }, act: 'step' }); }));
+      movers.forEach((m, i) => m.at.forEach(([lx, ly], k) => { if (Math.abs(ly - n.y) < 10 && Math.abs(lx - n.x) < m.w / 2 + B.w / 2 + 16 && (c.linked(m.o.link) ? m.o.mode !== 'ride' || k === 0 : k === m.f0) && free(c, lx, ly) && across(c, n, lx, Math.min(ly, n.y))) put({ to: moverNode(i, k), f: 6, rec: { keys: 0, doors: 0, goal: false, bells: 0 }, act: 'step' }); }));
     } else if (n.kind === 'm') {
       const m = movers[n.m], live = c.linked(m.o.link);
       if (live) {
         const next = [], go = (k) => { if (k >= 0 && k < m.at.length && k !== n.k) next.push(k); };
         if (m.loop) go((n.k + 1) % m.at.length); else { go(n.k + 1); if (m.o.mode !== 'ride') go(n.k - 1); }
-        for (const k of next) { const [x, y] = m.at[k]; if (!free(c, x, y) || y > level.h * T + 60) continue; const rec = { keys: 0, doors: 0, goal: false, bells: 0 }; touch(rec, x, y); put({ to: moverNode(n.m, k), f: Math.ceil(m.frame), rec, act: 'ride' }); }
+        for (const k of next) { const [x, y] = m.at[k]; if (!free(c, x, y) || y > level.h * T + 60 || warpIn(n, x, y)) continue; const rec = { keys: 0, doors: 0, goal: false, bells: 0 }; touch(rec, x, y); put({ to: moverNode(n.m, k), f: Math.ceil(m.frame), rec, act: 'ride' }); }
       }
       const e = Math.max(0, m.w / 2 - 8), xs = e > 20 ? [n.x - e, n.x, n.x + e] : [n.x];
       launch(jumps, xs, { mid: nearOrb });
       launch(FALL, [n.x + m.w / 2 + B.w / 2 - 4].map((x) => x), { air: true }); launch(FALL, [n.x - m.w / 2 - B.w / 2 + 4], { air: true });
       launch(DROP.slice(-1), [n.x], { air: true });
-      for (const x of xs) for (const gi of near(x)) { const a = ground(c, gi, n.y, 10, 10); if (a) put({ to: a, f: 8, rec: { keys: 0, doors: 0, goal: false, bells: 0 }, act: 'step' }); }
+      for (const x of xs) for (const gi of near(x)) { const a = ground(c, gi, n.y, 10, 10); if (a && !onSpring(a) && across(c, n, a.x, Math.min(a.y, n.y))) put({ to: a, f: 8, rec: { keys: 0, doors: 0, goal: false, bells: 0 }, act: 'step' }); }
     } else if (n.kind === 'a') {
       const q = winds[n.w];
       if (c.linked(q.link)) {
         for (const [dx, dy] of [[32, 0], [-32, 0], [0, 32], [0, -32]]) {
           const x = n.x + dx, y = n.y + dy;
-          if (x > q.x && x < q.x + q.w && y > q.y - 24 && y - B.h * 0.5 < q.y + q.h && free(c, x, y)) { const rec = { keys: 0, doors: 0, goal: false, bells: 0 }; touch(rec, x, y); put({ to: airNode(n.w, x, y), f: 6, rec, act: 'float' }); }
+          if (x > q.x && x < q.x + q.w && y > q.y - 24 && y - B.h * 0.5 < q.y + q.h && free(c, x, y) && !warpIn(n, x, y)) { const rec = { keys: 0, doors: 0, goal: false, bells: 0 }; touch(rec, x, y); put({ to: airNode(n.w, x, y), f: 6, rec, act: 'float' }); }
         }
         launch(AIRP, [n.x], { air: true, vy: M.WIND_UP, seen: new Set() });
         if (dbl) launch(AIRP.slice(0, 4), [n.x], { air: true, vy: -M.DJUMP });
@@ -438,13 +520,13 @@ export function createReach(level, opt = {}) {
     if (when) return [...best.values()];
     // その場で玉を動かす
     const shots = [];
-    if (n.kind !== 'a' && n.kind !== 'p') {
-      const add = (o, f, act) => { if (!shots.some((s) => s.o === o)) shots.push({ o, f, act }); };
+    if (lift < 0 && n.kind !== 'a' && n.kind !== 'p') {
+      const add = (o, f, act, early = 0) => { if (!shots.some((s) => s.o === o)) shots.push({ o, f, act, early: Math.ceil(early) }); }; // early：いちばん速い弾は、これだけ早く届く（時間で戻る玉は、その分早く切れる）
       for (const o of orbs) if (o.by !== 'shot' && punch(o, n.x, n.y)) add(o, 16, { hit: true, face: Math.sign(o.x - n.x) || 1 });
-      if (orbs.some((o) => Math.abs(o.x - n.x) < 760 && Math.abs(o.y - n.y) < 760)) for (const [face, dx, dy, low] of [[1, 1, 0], [-1, -1, 0], [1, 1, 0, 1], [-1, -1, 0, 1], [1, 1, -1], [-1, -1, -1], [1, 0, -1], [-1, 0, -1]]) { const h = shot(c, n.x, n.y, face, dx, dy, low); if (h && h.o.by !== 'hit') add(h.o, 8 + Math.round(h.d / 16), { face, dx, dy, low: !!low }); }
+      if (orbs.some((o) => Math.abs(o.x - n.x) < 760 && Math.abs(o.y - n.y) < 760)) for (const [face, dx, dy, low] of [[1, 1, 0], [-1, -1, 0], [1, 1, 0, 1], [-1, -1, 0, 1], [1, 1, -1], [-1, -1, -1], [1, 0, -1], [-1, 0, -1]]) { const h = shot(c, n.x, n.y, face, dx, dy, low); if (h && h.o.by !== 'hit') add(h.o, 8 + Math.ceil(h.d / M.SHOT_V[0]), { face, dx, dy, low: !!low }, h.d / M.SHOT_V[0] - h.d / M.SHOT_V[1]); }
     }
     list0 = [...best.values()];
-    list0.shots = shots; list0.longest = flyMax;
+    list0.shots = shots; list0.longest = flyMax; list0.runs = runs;
     store.set(ck, list0);
     return list0;
   }
@@ -458,70 +540,98 @@ export function createReach(level, opt = {}) {
   const link = (from, to, edge, f) => { if (!from) return; from.next.push(to.i); if (opt.trace) (from.out ||= []).push({ to: to.i, edge, f }); };
   function push(node, s, from, edge, f) {
     // 扉・ふみ板は、そこへ着いた時に必ず効く
-    let { P, gate, kg, dr } = s; const t = [...s.t];
+    let { P, gate, kg, dr, b, r } = s; const t = [...s.t];
     if (node.kind === 's' || node.kind === 'm') {
-      for (const p of plates) if (Math.abs(node.x - p.x) < B.w / 2 + 16 && Math.abs(node.y - p.y) < 6) t[3 + p.c] = Math.max(t[3 + p.c], p.f);
+      for (const p of plates) if (Math.abs(node.x - p.x) < B.w / 2 + 24 && Math.abs(node.y - p.y) < 6) t[3 + p.c] = Math.max(t[3 + p.c], p.f);
     }
     for (let m = door.n && bit(kg) > bit(dr) ? ((edge.rec && edge.rec.doors) | doorAt(node.x, node.y)) & ~dr : 0; m && bit(kg) > bit(dr); m &= m - 1) dr |= m & -m;
     let sig = 0; t.forEach((v, i) => { if (v > 0) sig |= 1 << i; });
-    const key = `${node.id}|${P}|${gate}|${kg}|${dr}|${sig}`;
+    // 時間の床が近くに無ければ、好きなだけ待てるので、いつ来たかは区別しない
+    if (beats && node.kind === 's' && !sig && !(around(node) & BIT_BEAT) && tileAt(level, Math.floor(node.x / T), Math.floor((node.y + 2) / T)) !== 'C') { b = 0; r = PHASE; }
+    const key = `${node.id}|${P}|${gate}|${kg}|${dr}|${sig}|${b}|${NEAR_FLIP.includes(r) ? r : ''}`;
     let arr = byState.get(key);
     if (!arr) byState.set(key, arr = []);
-    for (const l of arr) if (l.s.t.every((v, i) => v >= t[i] - 1)) { link(from, l, edge, f); return l; }
+    for (const l of arr) if (l.s.r >= r - 1 && l.s.t.every((v, i) => v >= t[i] - 1)) { link(from, l, edge, f); return l; }
     if (arr.length >= 4) { link(from, arr[0], edge, f); return arr[0]; }
-    const l = { i: labels.length, node, s: { P, gate, kg, dr, t }, from, edge, cost: (from ? from.cost : 0) + f, next: [], goal: false };
+    const l = { i: labels.length, node, s: { P, gate, kg, dr, t, b, r }, from, edge, cost: (from ? from.cost : 0) + f, next: [], goal: false };
     labels.push(l); arr.push(l); hpush(l);
     link(from, l, edge, f);
     return l;
   }
   const spend = (t, f) => t.map((v) => (v > 0 ? Math.max(0, v - f) : 0));
-  const toggled = (s, o) => { // 玉を動かしたあとの状態
+  // f コマあとの状態
+  const later = (s, f) => { let { b, r } = s; if (beats) for (r -= f; r <= 0; r += PHASE) b ^= 1; return { ...s, t: spend(s.t, f), b, r }; };
+  const ctxAt = (s) => ctxOf(onOf(s), s.gate, s.dr, s.b);
+  // 玉を動かしたあとの状態。ago：動かしてから、たったコマ数
+  const toggled = (s, o, ago = 0) => {
     const n = { ...s, t: [...s.t] };
-    if (o.c === 3) n.gate ^= 1; else if (o.f > 0) n.t[o.c] = o.f; else if (n.t[o.c] > 0) n.t[o.c] = 0; else n.P ^= 1 << o.c;
+    if (o.c === 3) n.gate ^= 1; else if (o.f > 0) n.t[o.c] = Math.max(1, o.f - ago); else if (n.t[o.c] > 0) n.t[o.c] = 0; else n.P ^= 1 << o.c;
     return n;
   };
   // 時間で戻る色が、これから切れていく順。どれも n の近くの物を変えないなら null
   function whenOf(s, n) {
-    const fs = [...new Set(s.t.filter((v) => v > 0))].sort((a, b) => a - b);
-    if (!fs.length) return null;
-    const c = ctxOf(onOf(s), s.gate, s.dr), w = fs.map((f) => ({ f, c: ctxOf(onOf({ ...s, t: spend(s.t, f) }), s.gate, s.dr) }));
-    return w.some((q) => (q.c.key ^ c.key) & around(n)) ? w : null;
+    const at = s.t.filter((v) => v > 0 && v < Infinity);
+    if (beats) for (let f = s.r; f <= LONG; f += PHASE) at.push(f);
+    if (!at.length) return null;
+    const c = ctxAt(s), w = [...new Set(at)].sort((a, b) => a - b).map((f) => ({ f, c: ctxAt(later(s, f)) })), i = w.findIndex((q) => (q.c.key ^ c.key) & around(n));
+    return i < 0 ? null : w.slice(i);
   }
+  const NEAR_FLIP = [6, 20, 36]; // 時間の床が入れかわる、これだけ前（コマ）まで待ってから跳ぶ動きも見る
   let goal = null, bellsSeen = 0, keysSeen = 0;
   function expand(l) {
     const { node: n, s } = l;
-    const c = ctxOf(onOf(s), s.gate, s.dr), when = whenOf(s, n);
-    // 時間で戻るのを待つ
-    const live = s.t.filter((v) => v > 0);
-    const onPlate = plates.some((p) => (n.kind === 's' || n.kind === 'm') && Math.abs(n.x - p.x) < B.w / 2 + 16 && Math.abs(n.y - p.y) < 6);
-    if (live.length) { const m = Math.min(...live); if (!onPlate || s.t.some((v, i) => i < 3 && v > 0)) { const t = s.t.map((v, i) => (v > 0 ? (onPlate && i >= 3 ? v : Math.max(0, v - m)) : 0)); if (t.some((v, i) => (v > 0) !== (s.t[i] > 0))) push(n, { ...s, t }, l, { act: 'wait', f: m }, m); } }
+    const c = ctxAt(s), when = whenOf(s, n);
     // 足もとが消えていたら、落ちる
     if (n.kind === 's' && ground(c, n.gi, n.y, 3, 3) !== n) {
+      if (c.tr.floorAt(n.x, n.y, 3, 3) != null) { // 床は有るが、体の所に固いマスが現れた：重なっているマスは、体が離れるまで現れない。歩いて出る
+        for (const [a, d, f] of stepOut(c, n)) take(l, { to: a, f, rec: { keys: 0, doors: 0, goal: false, bells: 0 }, act: 'walk', d }, null);
+        if (beats) push(n, later(s, s.r), l, { act: 'wait', f: s.r, beat: 'flip' }, s.r); // 両わきにも現れて出られなければ、消えるまで待つ
+        return;
+      }
+      // 足もとは消えたが、つま先が、となりの床に残っている：落ちずに、そちらへ歩ける
+      const toe = [1, -1].filter((d) => c.tr.floorAt(n.x + d * (B.w / 2 - 6), n.y, 3, 3) != null);
+      if (toe.length) { for (const [a, d, f] of stepOut(c, n)) if (toe.includes(d) && f <= 8) take(l, { to: a, f, rec: { keys: 0, doors: 0, goal: false, bells: 0 }, act: 'walk', d }, null); return; }
       for (const p of [{ ax: [[999, 0]] }, { ax: [[999, 1]] }, { ax: [[999, -1]] }]) fly(c, n, p, n.x, (r) => take(l, { ...r, act: 'fall', prof: p, x0: n.x }, null), { air: true, when });
       return;
     }
+    // 時間で戻るのを待つ（ばねの上・止まった風の中・すべる急な坂では、待てない）
+    const hang = n.kind === 'p' || (n.kind === 's' && slips(n.x, n.y)) || (n.kind === 'a' && !c.linked(winds[n.w].link));
+    const live = s.t.filter((v) => v > 0), patience = n.kind === 's' && crumbled(c, n) ? 20 : Infinity; // 崩れる床の上では、長くは待てない（0.55秒で落ちる）
+    const under = plates.filter((p) => n.kind === 's' && Math.abs(n.x - p.x) < B.w / 2 + 16 && Math.abs(n.y - p.y) < 6), onPlate = under.length > 0; // 乗り続けられる所は、端すれすれを除く
+    const still = onPlate ? { ...s, t: s.t.map((v, i) => (under.some((p) => 3 + p.c === i) ? Infinity : v)) } : s; // ふみ板の上に立っている間は、その色は切れない
+    if (live.length && !hang) { const m = Math.min(...still.t.filter((v) => v > 0)); if (!onPlate || s.t.some((v, i) => i < 3 && v > 0)) { const t = s.t.map((v, i) => (v > 0 ? (onPlate && i >= 3 ? v : Math.max(0, v - m)) : 0)); if (m <= patience && t.some((v, i) => (v > 0) !== (s.t[i] > 0))) push(n, { ...later(s, m), t }, l, { act: 'wait', f: m }, m); } }
+    // 時間の床が入れかわるのを待つ。入れかわる少し前まで待つ、も
+    if (beats && !hang && around(n) & BIT_BEAT) for (const k of [0, ...NEAR_FLIP]) if (s.r > k && s.r - k <= patience && !NEAR_FLIP.includes(k && s.r)) push(n, later(s, s.r - k), l, { act: 'wait', f: s.r - k, beat: k ? 'near' : 'flip' }, s.r - k);
     const es = edgesOf(c, n);
     for (const e of es) take(l, e, when);
     if (when && es.longest >= when[0].f) for (const e of edgesOf(c, n, when)) take(l, e, null);
-    for (const h of es.shots) if (n.kind !== 's' || room(flip(c, h.o), n.x, n.y)) push(n, toggled({ ...s, t: spend(s.t, h.f) }, h.o), l, { act: 'shot', shot: h.act, orb: h.o, f: h.f }, h.f + 6);
+    const stay = onPlate ? whenOf(still, n) : when, off = (q) => { under.forEach((p) => { q.t[3 + p.c] = p.f; }); return q; };
+    for (const h of es.shots) if (h.f <= patience && !(stay && stay[0].f < h.f) && (n.kind !== 's' || room(flip(c, h.o), n.x, n.y))) push(n, off(toggled(later(still, h.f), h.o, 6 + h.early + Math.max(0, 14 - h.f))), l, { act: 'shot', shot: h.act, orb: h.o, f: h.f }, h.f + 6);
   }
   // 穴に落ちた：直前の、ゆるがない地面へ戻る（落ちるまでに取った鍵・開けた扉・切り替えた玉は、そのまま残る）。わざと落ちる道は遅いので、かかる時間を大きく見る
   const steady = (n) => n.kind === 's' && !`=G${UNSTEADY}`.includes(tileAt(level, Math.floor(n.x / T), Math.floor((n.y + 2) / T)));
   function fell(l, s, e) {
     let a = l;
     while (a && !steady(a.node)) a = a.from;
-    if (a) push(a.node, { ...s, t: s.t.map((v) => Math.max(0, v - 60)) }, l, { act: 'pit', f: 60, via: e, rec: e.rec }, 900);
+    if (a) for (const n of settle(ctxAt(later(s, 60)), a.node)) push(n, later(s, 60), l, { act: 'pit', f: 60, via: e, rec: e.rec }, 900);
   }
   // when：時間で戻る色が切れていく順（その色が関わる物が、近くにあるとき）。色が変わらないものとして計算した動き e が、時間切れをまたぐなら使えない（またぐ動きは、edgesOf の when で計算し直す）
+  const REACT = 6; // 着地してから次に動くまでの間（コマ）。時間で変わる物を、着いた瞬間に続けて動く前提で「行ける」と言わない
   function take(l, e, when) {
-    const s = l.s;
-    if (when && when[0].f < e.f && !['walk', 'step'].includes(e.act)) return;
-    let n = { ...s, t: spend(s.t, e.f), kg: s.kg | e.rec.keys };
-    if (e.hits && e.hits.length) { const o = orbs[e.hits[0].i]; if (o.f > 0 && s.t[o.c] > 0) return; n = toggled(n, o); }
+    const s = l.s, took = e.f + (e.act === 'fly' && !e.end && e.to?.kind !== 'p' ? REACT : 0);
+    if (when && when[0].f < e.f) {
+      if (!['walk', 'step', 'ride', 'float'].includes(e.act)) return;
+      if (e.to.kind !== 's') { // 動く床・風：止まらず、体の入る所へ着くときだけ
+        const c1 = ctxAt(later(s, e.f)), link = e.to.kind === 'm' ? movers[e.to.m].o.link : e.to.kind === 'a' ? winds[e.to.w].link : '';
+        if (e.act !== 'walk' && (!c1.linked(link) || !free(c1, e.to.x, e.to.y))) return;
+      }
+    }
+    let n = { ...later(s, took), kg: s.kg | e.rec.keys };
+    if (e.hits && e.hits.length) { const o = orbs[e.hits[0].i]; const ago = took - e.hits[0].soon; if (o.f > 0 && (s.t[o.c] > 0 || ago >= o.f)) return; n = toggled(n, o, ago); }
     bellsSeen |= e.rec.bells; keysSeen |= e.rec.keys;
     if (e.end) { l.goal = true; if (opt.trace) (l.ends ||= []).push(e); if (!goal || l.cost + e.f < goal.cost) goal = { cost: l.cost + e.f, label: l, edge: e }; return; }
     if (e.pit) { fell(l, n, e); return; }
-    const q = push(e.to, n, l, e, e.f);
+    const q = push(e.to, n, l, e, took);
     if (e.rec.goal) { q.goal = true; if (opt.trace) (l.ends ||= []).push(e); if (!goal || q.cost < goal.cost) goal = { cost: q.cost, label: l, edge: e }; }
   }
 
@@ -532,7 +642,7 @@ export function createReach(level, opt = {}) {
   if (!start) done = true;
   else {
     const c = ctxOf(0, 0, 0); let any = false;
-    for (const gi of near(start.x)) { const a = ground(c, gi, start.y, 20, 900); if (a) { const rec = { keys: 0, doors: 0, goal: false, bells: 0 }; touch(rec, a.x, a.y); push(a, { P: 0, gate: 0, kg: rec.keys, dr: 0, t: [0, 0, 0, 0, 0, 0] }, null, { act: 'start' }, 0); any = true; } }
+    for (const gi of near(start.x)) { for (const a of [ground(c, gi, start.y, 20, 900)].filter(Boolean).flatMap((n) => settle(c, n))) { const rec = { keys: 0, doors: 0, goal: false, bells: 0 }; touch(rec, a.x, a.y); push(a, { P: 0, gate: 0, kg: rec.keys, dr: 0, t: [0, 0, 0, 0, 0, 0], b: 0, r: PHASE }, null, { act: 'start' }, 0); any = true; } }
     if (!any) done = true;
   }
 
@@ -541,7 +651,7 @@ export function createReach(level, opt = {}) {
     labels, orbs, movers, winds, springs, keys, warps, plates, doors: door, near,
     // 1つの動きを、もう一度たどって、通る点を返す（自動で通す道具用）
     trace(s, n, e) {
-      const log = [], c = ctxOf(onOf(s), s.gate, s.dr), init = { log, when: whenOf(s, n) };
+      const log = [], c = ctxAt(s), h = e.hits && e.hits[0], init = { log, when: h ? [{ f: h.at, c: flip(c, orbs[h.i]) }] : whenOf(s, n) };
       if (e.act === 'crumble') { init.air = true; init.tr = crumbled(c, n); } else if (n.kind === 'a') { init.air = true; init.vy = M.WIND_UP; } else if (n.kind === 'p') { init.air = true; init.vy = -M.SPRING; } else if (e.act === 'fall' || e.prof.drop || (n.kind === 'm' && !e.prof.jump)) init.air = true;
       fly(c, n, e.prof, e.x0, () => {}, init);
       return log;

@@ -129,6 +129,33 @@ test('時間で戻る色が、落ちている途中で切れても、続きを�
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+// 時間の床は、有る間は四方とも固い。ふみ板は、乗っている間だけ効く。「行ける」と言ったら、本物でも通れる
+test('時間の床・ふみ板の上からの弾：通れる物だけ「行ける」と言う', async () => {
+  const make = (name, w, h, draw, ents) => expandDraw({ version: 2, name, theme: 'harbor', w, h, draw, ents });
+  const ends = [{ t: 'start', x: 2, y: 8 }, { t: 'goal', x: 21, y: 8 }], floor = ['#', 0, 9, 23, 11];
+  // 互いちがいの壁は、どちらの間（ま）でも体が通らない。証明まではできないので「見つけられなかった」
+  const wall = make('互いちがいの壁', 24, 12, [floor, ...Array.from({ length: 9 }, (_, y) => [y % 2 ? 'T' : 't', 12, y])], ends);
+  const r = await checkStage(normalizeLevel(wall), { raw: wall }); assert.ok(!r.reach.ok); assert.ok(has(r.items, 'warn', /見つけられなかった/), JSON.stringify(r.items));
+  const good = {
+    door: make('時間の戸', 24, 12, [floor, ['t', 12, 0, 12, 8]], ends),
+    stairs: make('時間の足場', 30, 20, [['#', 0, 16, 4, 19], ['t', 6, 16, 8, 16], ['T', 10, 16, 12, 16], ['t', 14, 16, 16, 16], ['T', 18, 16, 20, 16], ['#', 23, 16, 29, 19]], [{ t: 'start', x: 2, y: 15 }, { t: 'goal', x: 27, y: 15 }]),
+    // ふみ板に乗ったまま、開いたしきりの向こうの玉をうつと、うしろの壁が消える
+    plate: make('ふみ板と弾', 30, 12, [['#', 0, 9, 29, 11], ['r', 6, 0, 6, 8], ['y', 18, 0, 18, 8]], [{ t: 'start', x: 10, y: 8 }, { t: 'plate', x: 14, y: 8, color: 'y', sec: 0 }, { t: 'orb', x: 22, y: 6, color: 'r', by: 'both', sec: 0 }, { t: 'goal', x: 2, y: 8 }]),
+  };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zabeat-'));
+  try {
+    await Promise.all(Object.entries(good).map(async ([name, raw]) => {
+      const q = await checkStage(normalizeLevel(raw), { raw }); assert.ok(q.reach.ok, `${name}：${JSON.stringify(q.items)}`); assert.deepEqual(q.reach.traps, [], name);
+      const f = path.join(dir, `${name}.json`); fs.writeFileSync(f, JSON.stringify(raw));
+      const p = await node(['tools/headless-duel.mjs', '--run', 'tools/stage-play.mjs', '--file', f, '--sec', '60']); assert.equal(p.code, 0, `${name}：${p.out}`);
+    }));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('でたらめなステージでも、「行ける」と言った物は、本物のゲームで通れる', async () => {
+  for (const p of await Promise.all(['1,20', '735,8'].map((k) => node(['tools/headless-duel.mjs', '--run', 'tools/stage-play.mjs', '--fuzz', k, '--sec', '40'])))) { assert.equal(p.code, 0, p.out); assert.match(p.out, /「行ける」と言った [1-9]/); }
+});
+
 // 「行けない」「詰み」と言い切るのは、本物より必ず甘い計算（src/stage-bound.js）でも届かないときだけ。その計算が、本物より厳しくなっていないか
 test('「行けない」の計算は、どのキャラよりも甘い', async () => {
   for (const c of CHARACTERS) { const s = { ...BASE_STATS, ...c.stats }; assert.ok(s.run <= LOOSE.run && s.jump <= LOOSE.jump, `${c.name}：stage-bound.js の LOOSE より、速いか高く跳ぶ`); assert.ok(c.body.w >= LOOSE.bodyW && c.body.w <= LOOSE.footW && c.body.h >= LOOSE.bodyH, `${c.name}：体の大きさが、LOOSE の外`); for (const k of ['nen', 'tarako']) { const n = { ...BASE_STATS[k], ...s[k] }; assert.ok(n.speed * n.life + 100 <= LOOSE.shot, `${c.name}：弾が LOOSE.shot より遠くへ届く`); } }
