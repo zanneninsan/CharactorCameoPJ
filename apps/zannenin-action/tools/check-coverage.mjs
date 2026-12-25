@@ -14,6 +14,8 @@ const arg = process.argv.slice(2), md = arg.includes('--md'), at = arg.indexOf('
 const root = at >= 0 ? path.resolve(arg[at + 1] || '.') : fileURLToPath(new URL('..', import.meta.url));
 const file = (f) => path.join(root, f), here = (f) => fs.existsSync(file(f));
 const text = (f) => (here(f) ? fs.readFileSync(file(f), 'utf8') : '');
+// フォルダの下（その下のフォルダも。キャラ固有の処理は src/<ID>/ に置いてよい）の、名前が合うファイル
+const under = (d, re) => fs.readdirSync(file(d), { recursive: true }).map((n) => `${d}/${n.replaceAll(path.sep, '/')}`).filter((n) => re.test(n));
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 const load = async (f) => (here(f) ? import(pathToFileURL(file(f)).href) : {});
 
@@ -23,6 +25,8 @@ const INTENDED = {
   'color:zannenin': '色ちがいは任意（ガイドの早見表）',
   'color:mahou': '色ちがいは任意（ガイドの早見表）',
   'color:nike': '公式の色を変えることになるので、作らない（docs/guests/nikechan.md）',
+  'color:oto': 'ぬいと相棒は基本色のみ（README「静見おと（ぬい）の遊び方」）',
+  'voice:oto': VOICE,
   'voice:erise': VOICE,
   'voice:hanabi': VOICE,
   'voice:nike': '公式の決まりで、声を使わない（docs/guests/nikechan.md）',
@@ -318,13 +322,13 @@ NAME.all = '全体';
   row('readme', 'README に、名前が出ている', () => { const l = [...CHARACTERS, ...HIDDEN_CHARS].filter((c) => !rd.includes(c.name)).map((c) => c.name); return l.length ? `無い：${l.join('、')}` : ''; });
   row('notice', 'ことわり書きのあるキャラは、README にも「非公式」とある', () => { const l = CHARACTERS.filter((c) => c.notice && !new RegExp(`${c.name}[^\\n]*非公式|非公式[^\\n]*${c.name}`).test(rd)).map((c) => c.name); return l.length ? `無い：${l.join('、')}` : ''; });
   row('conflict', '取り込みの印（<<<<<<<）が残っていない', () => {
-    const l = ['README.md', 'index.html', 'docs/new-character-art-guide.md', ...['src', 'tools'].flatMap((d) => fs.readdirSync(file(d)).filter((n) => /\.(m?js|json|py|sh)$/.test(n)).map((n) => `${d}/${n}`))].filter((f) => /^(<{7}|>{7}) /m.test(text(f)));
+    const l = ['README.md', 'index.html', 'docs/new-character-art-guide.md', ...['src', 'tools'].flatMap((d) => under(d, /\.(m?js|json|py|sh)$/))].filter((f) => /^(<{7}|>{7}) /m.test(text(f)));
     return l.length ? `残っている：${l.join('、')}` : '';
   });
 
   // 書体：src の字が、原本にはあるのに、絞った woff2 に無い（tools/build-fonts.py の回し忘れ）
   row('font', '画面の字が、書体に入っている（build-fonts.py）', () => {
-    const cs = new Set(); for (const f of [...fs.readdirSync(file('src')).filter((n) => n.endsWith('.js')).map((n) => `src/${n}`), 'index.html']) for (const c of text(f)) if (c.codePointAt(0) > 0x7f) cs.add(c.codePointAt(0));
+    const cs = new Set(); for (const f of [...under('src', /\.js$/), 'index.html']) for (const c of text(f)) if (c.codePointAt(0) > 0x7f) cs.add(c.codePointAt(0));
     const out = [];
     for (const f of fs.readdirSync(file('assets/fonts')).filter((n) => /^(Kaisei|Reggae|ZenKaku).*\.woff2$/.test(n))) {
       const raw = `fonts-src/${f.replace('.woff2', '.ttf')}`; if (!here(raw)) continue;

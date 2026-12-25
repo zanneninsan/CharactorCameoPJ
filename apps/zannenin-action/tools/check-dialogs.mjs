@@ -4,7 +4,7 @@
 // 理由（README「ブラウザのダイアログを使わない」）：ダイアログが出ると全画面が解ける。指を押している途中で開くと
 // 「離した」が届かず、スマホではそのあとのタッチがおかしくなる（2026-12-23 の報告：布教所の「記録を消す」）。
 //
-// 見るもの：src/*.js の、コメントでない行にある呼び出し
+// 見るもの：src/ の js（下のフォルダも）の、コメントでない行にある呼び出し
 //   window.confirm( / globalThis.alert( / self.prompt( のような、頭つきの呼び出し
 //   頭なしの confirm( / alert( / prompt(（そのファイルが同じ名前の関数・変数を自分で持っているときは数えない）
 // 許しているもの（ALLOW。数が増えたら落ちる。増やすなら、ここを直して理由を README に書く）：
@@ -56,7 +56,7 @@ for (const [code, want] of SELF) {
 
 const dir = path.join(root, 'src');
 let files = 0, allowed = 0;
-for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js')).sort()) {
+for (const f of fs.readdirSync(dir, { recursive: true }).map((x) => x.replaceAll('\\', '/')).filter((x) => x.endsWith('.js')).sort()) {
   const rel = `src/${f}`;
   files += 1;
   const hits = findDialogs(fs.readFileSync(path.join(dir, f), 'utf8'));

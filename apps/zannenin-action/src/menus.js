@@ -8,7 +8,7 @@ import { danmakuOpt } from './danmaku.js';
 import { ambientOpt } from './ambient.js';
 import { createMenu, padEdge, padFit, btnTop, btnEdge, HEAD_DODGE, volumeItems, volumeNote, controlItems } from './ui.js';
 import { nextDiff, DIFF_NOTE } from './quickmenu.js';
-import { save, SKILLS, DIFFS } from './save.js';
+import { save, skillsOf, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
 import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, nextGoal } from './records.js';
@@ -356,7 +356,8 @@ export function createShopScene(app) {
     if (got.length) { save.store(); note += `　称号「${got.map((m) => m.name).join('」「')}」`; app.audio.sfx('medal'); }
   }
   function build(keep) {
-    const items = SKILLS.map((sk) => {
+    const skills = skillsOf(currentChar(assets));
+    const items = skills.map((sk) => {
       const have = save.skill(sk.id);
       const full = have >= sk.max;
       return {
@@ -375,12 +376,12 @@ export function createShopScene(app) {
       };
     });
     items.push({ label: '全部授かる（開発中のお試し）', sub: '無料', sk: { name: 'お試し', desc: 'いまのキャラが、技と強化を\nすべて覚えた状態にする。確認用。' }, onPick: () => {
-      for (const sk of SKILLS) save.learn(sk.id, sk.max);
+      for (const sk of skills) save.learn(sk.id, sk.max);
       save.store(); app.audio.sfx('levelup'); note = 'すべて授かった。'; medalNote(); build(menu.index);
     } });
     items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: '全キャラのレベル・技と、金貨・記録を消す。\n選ぶと、確認の画面が出る。' }, onPick: () => askReset(menu.index) });
     items.push({ label: 'もどる', onPick: () => app.go(back) });
-    menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: 45, onCancel: () => app.go(back) });
+    menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: Math.min(45, Math.floor(585 / items.length)), onCancel: () => app.go(back) });
     if (keep != null) menu.index = keep;
   }
   // 記録を消す前の確認。ブラウザのダイアログ（window.confirm）は使わない：全画面が解け、スマホでは、押している途中で

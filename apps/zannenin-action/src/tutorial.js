@@ -214,10 +214,13 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   }
   const MELEE_HINT = { shot: '弾ではなく、攻撃で', special: '必殺技ではなく、攻撃で' };
   // 打撃の、決まった技だけを受ける
+  // spec.partner：飛んでいった相棒の打撃（遠くへ届くので弾と同じに扱われるが、ここでは出した技として見る。値は、共通の技の名前）
+  const isShot = (spec) => !!spec.shot && !spec.partner;
+  const moveOf = (spec) => spec.partner || p.move?.like || p.moveId;
   const byMove = (ids, hint) => (spec) => {
-    if (spec.shot) return MELEE_HINT.shot;
+    if (isShot(spec)) return MELEE_HINT.shot;
     if (spec.special) return MELEE_HINT.special;
-    return ids.includes(p.moveId) || hint;
+    return ids.includes(moveOf(spec)) || hint;
   };
 
   // 的を置ける高さの上限（床からの高さ）。手引きの札がゲーム画面の上に重なるぶん、下げる（的が札の後ろに隠れないように）。
@@ -446,7 +449,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
       hint: (c) => (c.kind === 'touch' && c.few ? '「攻」は、押しっぱなしにすると 弾になります。トン、トン、トンと 押しましょう。' : c.kind === 'mouse' ? '左クリックは、押しっぱなしでも つながります。' : '当てるたびに、青いゲージが 少したまります。'),
       setup() {
         const x = clampX(p.x < CX ? p.x + 270 : p.x - 270);
-        addDummy(x, (spec) => { if (!spec.shot && !spec.special && p.moveId === 'a3') { fx.text(x, FY - 200, '三段！', { size: 30, color: '#ffd84a', life: 0.8 }); ok(); } });
+        addDummy(x, (spec) => { if (!isShot(spec) && !spec.special && moveOf(spec) === 'a3') { fx.text(x, FY - 200, '三段！', { size: 30, color: '#ffd84a', life: 0.8 }); ok(); } });
       },
     },
     {
@@ -508,7 +511,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
         const far = p.x < CX ? X1 - 70 : X0 + 70;
         const xs = [far, CX * 2 - far, far];
         const up = ((p.char.shotH && p.char.shotH.nen) || 124) * KK;
-        addTarget({ x: xs[st.s.k % 3], up, r: 38, label: '弾', color: '#8fd0ff', accept: (spec) => !!spec.shot || '弾で', onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
+        addTarget({ x: xs[st.s.k % 3], up, r: 38, label: '弾', color: '#8fd0ff', accept: (spec) => isShot(spec) || '弾で', onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
       },
     },
     {
@@ -525,7 +528,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
         // 弾の出る高さは、背丈と shotH で変わる。的がそれより低いと、真下から撃った弾が的の上から出て、当たらない
         const muzzle = (((p.char.shotH && p.char.shotH.nen) || 124) + 78) * KK;
         const o = hi ? { x: CX + side * 150, up: upTo(258, 36, Math.max(170, muzzle - 26)), r: 36, label: '上' } : { x: clampX(CX + side * 420), up: 52, r: 26, label: '低' };
-        addTarget({ ...o, color: '#8fd0ff', accept: (spec) => !!spec.shot || '弾で', onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
+        addTarget({ ...o, color: '#8fd0ff', accept: (spec) => isShot(spec) || '弾で', onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
       },
     },
     // 忘れた頃に、もう一度「立つ」（今度は5秒）。派手な「必殺技」を待っている所へ置く

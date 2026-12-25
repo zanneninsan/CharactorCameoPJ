@@ -440,7 +440,7 @@ export function setupRival(e, world) {
     const decay = Math.exp(-dt / 9);
     R.habit.shot *= decay; R.habit.air *= decay; R.habit.melee *= decay;
     if (!p.onGround && !p.dead) R.habit.air += dt;
-    const pm = p.move ? p.moveId : '';
+    const pm = p.move ? p.move.like || p.moveId : '';
     if (pm !== R.lastMv) {
       if (pm) { R.mvAt = R.time; if (MELEE.has(pm)) R.habit.melee += 1; else if (p.move.fire) R.habit.shot += 1; }
       R.lastMv = pm;
