@@ -44,7 +44,7 @@ const { CHARACTERS, HIDDEN_CHARS = [], colorsOf } = await load('src/characters.j
 const { STAGES, stageLevel } = await load('src/levels.js');
 const { THEMES, ENT_DEFS } = await load('src/level.js');
 const { ENEMY_DEFS } = await load('src/enemies.js');
-const { TALES, TURNS, STORY } = await load('src/prologue-lines.js');
+const { TALES, TURNS, STORY, panelsOf, turnVoice } = await load('src/prologue-lines.js');
 const { PRIZES } = await load('src/gacha-prizes.js');
 const { MEDALS } = await load('src/records.js');
 const { MODE_POWER } = await load('src/balance.js');
@@ -131,6 +131,19 @@ group('台詞と文', CHARACTERS);
   const own = (kind, all) => (c) => { const l = all.filter((s) => !STORY[c.id]?.[kind]?.[s]?.length); return l.length ? `無い（共通の文になる）：${l.join('、')}` : ''; };
   row('tales', `小話 ${Object.keys(TALES).length}本`, own('tales', Object.keys(TALES)));
   row('turns', `話のはじめのひとこと ${TURNS.length}本`, own('turns', TURNS));
+  // 小話の掛け合い（0.16.3）：うーぱは全キャラの小話に、残念院さんはゲストの小話に、1話に1コマ以上。声は、その2人の行だけ（文と台詞の一致は check-prologue.mjs が見る）
+  if (turnVoice) {
+    const ids = Object.keys(TALES), chat = (by) => (c) => { const l = ids.filter((s) => !panelsOf(c.id, s).some((p) => p.by === by)); return l.length ? `行が無い：${l.join('、')}` : ''; };
+    row('tales-upa', '小話に、うーぱの行', chat('upa'));
+    row('tales-guru', '小話に、残念院さんの行（ゲストだけ）', (c) => (GURU.includes(c.id) ? null : chat('zannenin')(c)));
+    row('tales-voice', '小話の声（うーぱ・残念院さんの行）', (c) => {
+      // 声の付く行なのに名前が無い／一覧（manifest.json）かファイルが無い
+      const lines = ids.flatMap((s) => panelsOf(c.id, s).map((p, i) => ({ at: `${s} の ${i + 1}コマめ`, who: p.by || p.as || c.id, voice: p.voice })));
+      for (const s of TURNS) lines.push({ at: `${s} のひとこと`, who: c.id, voice: turnVoice(c.id, s) });
+      const l = lines.filter((x) => (x.who === 'upa' || GURU.includes(x.who)) && !(MANIFEST.voice?.[x.voice] && here(MANIFEST.voice[x.voice]))).map((x) => `${x.at}（${x.voice || '声の名前が無い'}）`);
+      return half(l.length ? `音声が無い：${l.join('、')}` : '');
+    });
+  }
   row('live', '対バンの掛け合い（erise-live.js）', (c) => (LIVE_TALK[c.id] ? '' : '無い（共通の文になる）'));
   if (EXCHANGES) row('upa-talk', 'うーぱとの掛け合い（upa-talk.js）', (c) => (EXCHANGES[c.id] ? '' : '無い（共通の文になる）'));
   row('danmaku', '弾幕コメントの差し替え', (c) => (c.danmaku ? '' : '無い'));
