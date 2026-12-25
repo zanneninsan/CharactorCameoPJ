@@ -33,6 +33,7 @@ export function lintRaw(raw) {
   const out = [], add = (lv, text, x, y) => out.push({ lv, text, x, y });
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.tiles)) { add('error', 'tiles（行の配列）も draw（塗る指示）も無い'); return out; }
   for (const [text, x, y] of (raw.issues || []).slice(0, 12)) add('error', text, x, y);
+  if (raw.issues?.length > 12) add('error', `塗る指示・並べる指示のおかしな所が、ほかに ${raw.issues.length - 12} 件`);
   const rows = raw.tiles.map((r) => (Array.isArray(r) ? r.join('') : String(r ?? '')));
   const w = Number(raw.w) || Math.max(0, ...rows.map((r) => r.length)), h = Number(raw.h) || rows.length;
   if (raw.w == null || raw.h == null) add('warn', 'w（幅）と h（高さ）を書く');

@@ -4,6 +4,10 @@
 //   ["slope", x, y, n, "J", "#", bottom]   坂。左の端 (x, y) から右へ n 個ぶん（J・L は1個1マス、"12"・"34" は1個2マス）。
 //                                          下に敷く文字（省くと "#"。"~" ならすべる坂）を、bottom の行まで（省くと1マスだけ）敷く
 // 置く物（ents）には repeat: [個数, 横の間, 縦の間] を書ける。同じ物を並べる（縦は、下が＋）。
+// 数が多すぎる・大きすぎるときは、上限で切って、切ったことを必ず issues に書く（黙って減らさない）。
+import { LEVEL_LIMITS as L } from './level.js';
+
+const DRAW_MAX = 5000;
 const SLOPE_KIND = { J: ['J', -1], L: ['L', 1], 12: ['12', -1], 34: ['34', 1] };
 const int = (v, d) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.round(Number(v)) : d);
 
@@ -12,14 +16,19 @@ export function expandDraw(data) {
   if (!data || typeof data !== 'object') return data;
   const issues = [], out = { ...data };
   if (Array.isArray(data.draw) && !Array.isArray(data.tiles)) {
-    const w = Math.max(1, Math.min(400, int(data.w, 60))), h = Math.max(1, Math.min(160, int(data.h, 20)));
+    const w0 = int(data.w, 60), h0 = int(data.h, 20), w = Math.max(1, Math.min(L.maxW, w0)), h = Math.max(1, Math.min(L.maxH, h0));
+    if (w !== w0) issues.push([`幅 w は ${L.minW}〜${L.maxW}（いま ${w0}）。${w} として読んだ`]);
+    if (h !== h0) issues.push([`高さ h は ${L.minH}〜${L.maxH}（いま ${h0}）。${h} として読んだ`]);
+    if (data.w == null || data.h == null) issues.push([`w（幅）と h（高さ）を書く。${w}×${h} として読んだ`]);
+    if (data.draw.length > DRAW_MAX) issues.push([`draw は ${DRAW_MAX} 個まで（いま ${data.draw.length}）。残りは読んでいない`]);
     const g = Array.from({ length: h }, () => Array(w).fill('.'));
     const put = (x, y, ch) => { if (x >= 0 && y >= 0 && x < w && y < h) g[y][x] = ch; };
-    data.draw.slice(0, 5000).forEach((c, i) => {
+    data.draw.slice(0, DRAW_MAX).forEach((c, i) => {
       if (!Array.isArray(c) || typeof c[0] !== 'string') { issues.push([`draw の ${i + 1} 番目が、指示の形でない`]); return; }
       if (c[0] === 'slope') {
-        const [, x, y, n, kind = 'J', under = '#', bottom] = c, k = SLOPE_KIND[kind], x0 = int(x, NaN), y0 = int(y, NaN), m = Math.min(400, int(n, 1));
+        const [, x, y, n, kind = 'J', under = '#', bottom] = c, k = SLOPE_KIND[kind], x0 = int(x, NaN), y0 = int(y, NaN), m = Math.max(1, Math.min(L.maxW, int(n, 1)));
         if (!k || !Number.isFinite(x0) || !Number.isFinite(y0)) { issues.push([`draw の ${i + 1} 番目の坂は ["slope", x, y, 個数, "J"・"L"・"12"・"34"]`, x0, y0]); return; }
+        if (n !== undefined && int(n, NaN) !== m) issues.push([`draw の ${i + 1} 番目の坂の個数 ${n} は、1〜${L.maxW}`, x0, y0]);
         if (int(bottom, y0) >= h) issues.push([`draw の ${i + 1} 番目の坂の、下に敷く行 ${bottom} が、ステージの外（y は 0〜${h - 1}）`, x0, y0]);
         const deep = Math.min(h - 1, int(bottom, 0)); // 大きすぎる数で、止まらないように
         const last = [x0 + m * k[0].length - 1, y0 + (m - 1) * k[1]];
@@ -41,11 +50,17 @@ export function expandDraw(data) {
   }
   delete out.draw;
   if (Array.isArray(data.ents) && data.ents.some((e) => e && e.repeat !== undefined)) {
+    let total = data.ents.length; // 広げたあとの数。上限を超えたら、もう広げない（数が多すぎることは、検査が必ず言う）
     out.ents = data.ents.flatMap((e) => {
       if (!e || e.repeat === undefined) return [e];
       const { repeat, ...one } = e, [n, dx, dy] = [].concat(repeat);
       if (!Number.isFinite(Number(n))) { issues.push(['repeat は [個数, 横の間, 縦の間]', e.x, e.y]); return [one]; }
-      return Array.from({ length: Math.max(1, Math.min(200, int(n, 1))) }, (_, i) => ({ ...one, x: Number(one.x) + i * int(dx, 1), y: Number(one.y) + i * int(dy, 0) }));
+      const m = Math.max(1, Math.min(L.maxEnts, int(n, 1)));
+      if (int(n, 1) !== m) issues.push([`repeat の個数 ${n} は、1〜${L.maxEnts}。${m} 個だけ置いた`, e.x, e.y]);
+      for (const v of [dx, dy]) if (v !== undefined && !Number.isFinite(Number(v))) issues.push(['repeat は [個数, 横の間, 縦の間]', e.x, e.y]);
+      if (total > L.maxEnts) return [one];
+      total += m - 1;
+      return Array.from({ length: m }, (_, i) => ({ ...one, x: Number(one.x) + i * int(dx, 1), y: Number(one.y) + i * int(dy, 0) }));
     });
   }
   if (issues.length) Object.defineProperty(out, 'issues', { value: issues, enumerable: false });

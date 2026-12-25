@@ -167,6 +167,12 @@ test('塗る指示（draw・slope・repeat）を、マスの文字へ直す', as
   for (const re of [/draw の 1 番目.*外へ出ている/, /draw の 2 番目の坂/, /draw の 3 番目/, /draw の 4 番目/]) assert.ok(has(bad, 'error', re), String(re));
   const huge = expandDraw({ ...base, draw: [['slope', 1, 4, 1, 'J', '#', 1e20]], ents: [] }); // 大きすぎる数でも、すぐ終わる
   assert.equal(huge.tiles[11][1], '#'); assert.ok(has(lintRaw(huge), 'error', /下に敷く行/));
+  // 並べる数が多くても、黙って減らさない
+  const many = (n) => expandDraw({ ...base, w: 320, draw: [['#', 0, 9, 319, 11]], ents: [{ t: 'coin', x: 5, y: 8, repeat: [n, 1, 0] }] });
+  assert.equal(many(300).ents.length, 300); assert.deepEqual(lintRaw(many(300)), []);
+  assert.ok(has(lintRaw(many(700)), 'error', /repeat の個数 700/)); assert.ok(has(lintRaw(many(0)), 'error', /repeat の個数 0/));
+  assert.ok(has(lintRaw(expandDraw({ ...base, draw: [['#', 0, 9, 23, 11]], ents: Array.from({ length: 5 }, () => ({ t: 'coin', x: 5, y: 8, repeat: [200, 1, 0] })) })), 'error', /置ける物は 600 まで/));
+  assert.ok(has(lintRaw(expandDraw({ ...base, w: 500, draw: [['#', 0, 9, 23, 11]], ents: [] })), 'error', /幅 w は/)); assert.ok(has(lintRaw(expandDraw({ ...base, draw: [['slope', 0, 8, 500, 'J']], ents: [] })), 'error', /坂の個数 500/));
   // 前後に説明の文が付いた JSON も、貼り付けて読める
   const text = `できました。\n\`\`\`json\n${JSON.stringify({ ...base, draw: [['#', 0, 9, 23, 11]], ents: [{ t: 'start', x: 1, y: 8 }] })}\n\`\`\`\n遊んでみてください。`;
   const read = await decodeShare(text); assert.equal((read.level || read).tiles[9], '#'.repeat(24));
