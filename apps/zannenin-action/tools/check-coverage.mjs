@@ -23,6 +23,8 @@ const INTENDED = {
   'color:zannenin': '色ちがいは任意（ガイドの早見表）',
   'color:mahou': '色ちがいは任意（ガイドの早見表）',
   'color:nike': '公式の色を変えることになるので、作らない（docs/guests/nikechan.md）',
+  'color:oto': 'ぬいと相棒は基本色のみ（README「静見おと（ぬい）の遊び方」）',
+  'voice:oto': VOICE,
   'voice:erise': VOICE,
   'voice:hanabi': VOICE,
   'voice:nike': '公式の決まりで、声を使わない（docs/guests/nikechan.md）',
