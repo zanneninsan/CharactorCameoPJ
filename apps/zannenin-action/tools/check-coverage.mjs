@@ -42,7 +42,8 @@ const GURU_WORDS = /教祖|入信|満足|昇天|十字|滅|銀髪|ツインテ|�
 // ---- 読む ----
 const { CHARACTERS, HIDDEN_CHARS = [], colorsOf } = await load('src/characters.js');
 const { STAGES, stageLevel } = await load('src/levels.js');
-const { THEMES, ENT_DEFS } = await load('src/level.js');
+const { THEMES, ENT_DEFS, TILE_DEFS } = await load('src/level.js');
+const { PART_TILES = [], PART_ENTS = {} } = await load('src/stage-parts.js');
 const { ENEMY_DEFS } = await load('src/enemies.js');
 const { TALES, TURNS, STORY, panelsOf, turnVoice } = await load('src/prologue-lines.js');
 const { PRIZES } = await load('src/gacha-prizes.js');
@@ -224,6 +225,31 @@ group('台詞と文', CHARACTERS);
     group('記録の欄とデバッグ', [...top].map((id) => ({ id })));
     row('debug-save', 'デバッグで書きかえられる', (k) => (new RegExp(`(save\\.data|\\bd)\\.${k.id}\\b`).test(src) || (k.id === 'skills' && /save\.learn/.test(src)) || (k.id === 'met' && /setRivals\(/.test(src)) ? '' : 'debug-menu.js に出てこない'));
   }
+}
+
+// ---- 坂としかけ（ステージの部品）。1つ足したら、工房の一覧・絵・動き・説明・見本・点検にも足す ----
+if (PART_TILES.length) {
+  const { demoLevel } = await load('tools/parts-demo.js');
+  const demo = demoLevel ? demoLevel() : { tiles: [], ents: [] }, play = text('tools/parts-play.mjs'), rd = text('README.md'), ed = text('src/editor.js');
+  const rows0 = demo.tiles.join(''), tile = (id) => TILE_DEFS.find((t) => `tile-${t.id}` === id);
+  group('坂としかけ', [...PART_TILES.map((t) => ({ id: `tile-${t.id}`, name: `${t.ch}　${t.name}`, ch: t.ch })), ...Object.entries(ENT_DEFS).filter(([, d]) => d.group === 'gimmick' && !d.hidden).map(([id, d]) => ({ id, name: `${id}　${d.name}`, part: !!PART_ENTS[id] }))]);
+  // 工房の一覧は、定義の group ごとの段でできる。段に無い group は、どこにも出ない
+  row('part-editor', '工房の一覧に出る', (p) => {
+    const g = p.ch ? tile(p.id)?.group : ENT_DEFS[p.id].group, l = (ed.match(p.ch ? /^const TILE_GROUPS = .*$/m : /^const ENT_GROUPS = .*$/m) || [''])[0];
+    return g && l.includes(`'${g}'`) ? '' : 'editor.js の段に無い';
+  });
+  row('part-art', '絵', (p) => {
+    if (p.ch) return null; // タイルの絵は、色と坂の形からプログラムで描く
+    const d = ENT_DEFS[p.id];
+    if (p.part) return new RegExp(`type === '${p.id}'|case '${p.id}'`).test(text('src/parts-draw.js')) ? '' : 'parts-draw.js の drawPartIcon に無い';
+    return need(sheet('', d.sheet)) || (JSON.parse(text(`assets/sprites/${d.sheet}.json`)).bbox?.[d.frame] ? '' : `${d.sheet} の ${d.frame} 番のコマが無い`);
+  });
+  row('part-move', '動き', (p) => (p.ch ? null : new RegExp(`['"]${p.id}['"]`).test(text(p.part ? 'src/gimmicks.js' : 'src/play.js')) ? '' : `${p.part ? 'gimmicks.js' : 'play.js'} に無い`));
+  // 坂とからくりは「坂とからくり」の節に、記号・id で（`J`、`r a y` など）。前からあるしかけは、名前で書いてある
+  const at0 = rd.indexOf('### 坂とからくり'), words = new Set([...rd.slice(at0, rd.indexOf('\n### ', at0 + 5)).matchAll(/`([^`\n]+)`/g)].flatMap((m) => m[1].split(/[\s/]+/)).flatMap((x) => (/^\d+$/.test(x) ? [...x] : [x])));
+  row('part-readme', 'README の説明', (p) => (p.ch || p.part ? (words.has(p.ch || p.id) ? '' : '「坂とからくり」の節に無い') : rd.includes(ENT_DEFS[p.id].name.split('（')[0]) ? '' : '名前が出てこない'));
+  row('part-demo', '見本のステージ（parts-demo.js）', (p) => (p.ch ? (rows0.includes(p.ch) ? '' : '置いていない') : p.part ? (demo.ents.some((e) => e.t === p.id) ? '' : '置いていない') : null));
+  row('part-play', '本物のゲームでの点検（parts-play.mjs）', (p) => (p.part ? (play.includes(`t: '${p.id}'`) ? '' : 'parts-play.mjs に出てこない') : null));
 }
 
 // ---- 6. ほかの道具・公開・書類 ----

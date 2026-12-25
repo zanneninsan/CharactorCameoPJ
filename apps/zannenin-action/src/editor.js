@@ -3,8 +3,10 @@
 import {
   W, H, ZOOM, TILE, LEVEL_LIMITS, TILE_DEFS, ENT_DEFS, THEMES,
   blankLevel, normalizeLevel, serializeLevel, tileAt, setTile,
-  drawTile, drawTileChar, drawEntIcon, drawBackground,
+  drawTile, drawSlopeAt, drawTileChar, drawEntIcon, drawBackground,
 } from './level.js';
+import { SLOPES, PART_ENTS, cleanProp } from './stage-parts.js';
+import { drawMoverPath, moverOf } from './parts-draw.js';
 import { assets } from './assets.js';
 import {
   listUserLevels, loadUserLevel, saveUserLevel, deleteUserLevel,
@@ -18,7 +20,11 @@ const MAP = { x: PAL_W, y: BAR_H, w: W - PAL_W, h: H - BAR_H }; // 地図が見�
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 1.5;
 const UNDO_MAX = 100;
-const ENT_MAX = 600; // normalizeLevel の上限と同じ
+const ENT_MAX = LEVEL_LIMITS.maxEnts;
+const entW = (e) => (e.t === 'mover' ? e.wid : ENT_DEFS[e.t].w); // 置いた物の幅（マス）。動く床は、設定で変わる
+// 坂のペン：横へなぞると、坂がのびる。run：1つぶんのマス（ゆるい坂は2マスで1組）、up：右へ1つ進むと、何マス上がるか
+const SLOPE_RUN = { J: { run: 'J', up: 1 }, L: { run: 'L', up: -1 }, 1: { run: '12', up: 1 }, 2: { run: '12', up: 1 }, 3: { run: '34', up: -1 }, 4: { run: '34', up: -1 } };
+const TILE_GROUPS = [['タイル', undefined], ['坂（横へなぞると、のびる）', 'slope'], ['からくりの床', 'trick']];
 const DRAFT_DELAY = 300;
 const PAN_SPEED = 900; // 矢印キーでの移動（画面上の px/秒）
 
@@ -200,7 +206,7 @@ export function createEditorScene(app) {
   // ---------------------------------------------------------------- 編集の操作
   function entCovers(e, cx, cy) {
     const d = ENT_DEFS[e.t];
-    return cx >= e.x && cx < e.x + d.w && cy <= e.y && cy > e.y - d.h;
+    return cx >= e.x && cx < e.x + entW(e) && cy <= e.y && cy > e.y - d.h;
   }
   function topEntAt(c) {
     const ents = L().ents;
@@ -230,6 +236,17 @@ export function createEditorScene(app) {
   function paintCell(c, ch) {
     if (!inLevel(c)) return;
     if (tileAt(L(), c.x, c.y) !== ch) setTile(L(), c.x, c.y, ch);
+  }
+  // 坂を、始めのマス a から、横へなぞった所 c まで置く。上っていく坂は、下の空きを地面で埋める（始めの高さまで）
+  function paintSlope(a, c, ch) {
+    const { run, up } = SLOPE_RUN[ch], n = run.length, k1 = Math.floor((c.x - a.x) / n);
+    for (let k = Math.min(0, k1); k <= Math.max(0, k1); k += 1) {
+      for (let i = 0; i < n; i += 1) {
+        const x = a.x + k * n + i, y = a.y - k * up;
+        paintCell({ x, y }, run[i]);
+        for (let yy = y + 1; yy <= a.y; yy += 1) if (inLevel({ x, y: yy }) && tileAt(L(), x, yy) === '.') paintCell({ x, y: yy }, '#');
+      }
+    }
   }
   function eraseCell(c) {
     if (!inLevel(c)) return;
@@ -293,6 +310,10 @@ export function createEditorScene(app) {
     const lv = L(), lim = LEVEL_LIMITS;
     nw = clamp(Math.round(Number(nw) || lv.w), lim.minW, lim.maxW);
     nh = clamp(Math.round(Number(nh) || lv.h), lim.minH, lim.maxH);
+    if (nw * nh > lim.maxCells) {
+      if (nh !== lv.h) nh = Math.max(lim.minH, Math.floor(lim.maxCells / nw)); else nw = Math.max(lim.minW, Math.floor(lim.maxCells / nh));
+      toast(`広さは、幅×高さで ${lim.maxCells.toLocaleString()} マスまでです`, 2200, true);
+    }
     if (nw === lv.w && nh === lv.h) { syncBar(); return; }
     const pre = snapshot();
     // 幅：右端を足す（地面は右へ続ける）か削る。
@@ -327,14 +348,17 @@ export function createEditorScene(app) {
     tryFromMode = false;
     if (id !== 'select' && selected) { selected = null; syncProps(); }
     // 四角・塗りつぶしはタイルだけを扱う。
-    if ((id === 'rect' || id === 'fill') && session.brush.kind !== 'tile') session.brush = { kind: 'tile', ch: session.tileCh };
+    if (id === 'rect' || id === 'fill') {
+      if (SLOPES[session.tileCh]) session.tileCh = '#'; // 坂は、ペンでだけ置く
+      if (session.brush.kind !== 'tile' || SLOPES[session.brush.ch]) session.brush = { kind: 'tile', ch: session.tileCh };
+    }
     if (!quiet) sfx('ui_move');
     syncPalette();
   }
   function setBrush(b) {
     session.brush = b;
     if (b.kind === 'tile') session.tileCh = b.ch;
-    if (b.kind === 'ent' || session.tool === 'pick' || session.tool === 'select' || session.tool === 'erase') setTool('pen', true);
+    if (b.kind === 'ent' || SLOPES[b.ch] || session.tool === 'pick' || session.tool === 'select' || session.tool === 'erase') setTool('pen', true);
     sfx('ui_move');
     syncPalette();
   }
@@ -371,7 +395,7 @@ export function createEditorScene(app) {
     }
     switch (s.tool) {
       case 'pen':
-        if (s.brush.kind === 'tile') { drag = { kind: 'paint', pre: snapshot(), last: c }; paintCell(c, s.brush.ch); }
+        if (s.brush.kind === 'tile' && SLOPES[s.brush.ch]) { drag = { kind: 'slope', pre: snapshot(), a: c, last: c }; paintSlope(c, c, s.brush.ch); } else if (s.brush.kind === 'tile') { drag = { kind: 'paint', pre: snapshot(), last: c }; paintCell(c, s.brush.ch); }
         else {
           drag = { kind: 'place', pre: snapshot(), last: c };
           const o = placeEnt(s.brush.t, c);
@@ -425,6 +449,9 @@ export function createEditorScene(app) {
         eachCellOnLine(drag.last, c, (q) => paintCell(q, session.brush.ch));
         drag.last = c;
         break;
+      case 'slope': // なぞり直せるように、始めの状態から描き直す
+        if (c.x !== drag.last.x) { const q = drag; restore(q.pre); drag = q; paintSlope(q.a, c, session.brush.ch); drag.last = c; }
+        break;
       case 'erase':
         eachCellOnLine(drag.last, c, eraseCell);
         drag.last = c;
@@ -448,7 +475,7 @@ export function createEditorScene(app) {
         break;
       case 'move': {
         const d = ENT_DEFS[drag.ent.t], lv = L();
-        drag.ent.x = clamp(c.x - drag.ox, 0, Math.max(0, lv.w - d.w));
+        drag.ent.x = clamp(c.x - drag.ox, 0, Math.max(0, lv.w - entW(drag.ent)));
         drag.ent.y = clamp(c.y - drag.oy, Math.min(d.h - 1, lv.h - 1), lv.h - 1);
         syncProps();
         break;
@@ -472,7 +499,7 @@ export function createEditorScene(app) {
     const d = drag;
     drag = null;
     if (!d) return;
-    if (d.kind === 'paint' || d.kind === 'erase' || d.kind === 'place' || d.kind === 'move') commit(d.pre);
+    if (d.kind === 'paint' || d.kind === 'slope' || d.kind === 'erase' || d.kind === 'place' || d.kind === 'move') commit(d.pre);
     else if (d.kind === 'rect') {
       const pre = snapshot();
       fillRect(d.a, d.b, session.tileCh);
@@ -702,7 +729,9 @@ export function createEditorScene(app) {
       }
       pal.append(box);
     };
-    section('タイル', TILE_DEFS.map((t) => ({ kind: 'tile', key: t.ch, name: t.name })));
+    // 坂は、組で置くので（SLOPE_RUN）、1組につき1つだけ並べる
+    const SLOPE_NAMES = { J: '急な坂 ◢', L: '急な坂 ◣', 1: 'ゆるい坂 ◢（2マス）', 3: 'ゆるい坂 ◣（2マス）' };
+    for (const [label, g] of TILE_GROUPS) section(label, TILE_DEFS.filter((t) => t.group === g && !(t.slope && !SLOPE_NAMES[t.ch])).map((t) => ({ kind: 'tile', key: t.ch, name: SLOPE_NAMES[t.ch] || t.name })));
     for (const [g, label] of ENT_GROUPS) {
       section(label, Object.entries(ENT_DEFS).filter(([, d]) => d.group === g && !d.hidden).map(([k, d]) => ({ kind: 'ent', key: k, name: d.name + (d.unique ? '（1つ）' : '') })));
     }
@@ -735,6 +764,12 @@ export function createEditorScene(app) {
           g.strokeStyle = '#d4a72c'; g.lineWidth = 3; g.setLineDash([6, 5]);
           g.strokeRect(8, 8, 48, 48); g.setLineDash([]);
           g.beginPath(); g.moveTo(18, 18); g.lineTo(46, 46); g.moveTo(46, 18); g.lineTo(18, 46); g.stroke();
+        } else if (SLOPES[it.key]) {
+          const { run } = SLOPE_RUN[it.key];
+          g.save(); g.beginPath(); g.rect(0, 0, 64, 64); g.clip();
+          if (run.length === 2) { g.translate(0, 16); g.scale(0.5, 0.5); }
+          [...run].forEach((c, i) => drawTileChar(g, theme, c, i * 64, 0, true));
+          g.restore();
         } else drawTileChar(g, theme, it.key, 0, 0, true);
       } else {
         const d = ENT_DEFS[it.key];
@@ -749,7 +784,7 @@ export function createEditorScene(app) {
     for (const [id, b] of Object.entries(ui.toolBtns)) b.classList.toggle('ze-on', session.tool === id);
     const br = session.brush;
     for (const it of ui.items) {
-      const on = it.kind === br.kind && (it.kind === 'tile' ? it.key === br.ch : it.key === br.t);
+      const on = it.kind === br.kind && (it.kind === 'tile' ? it.key === (SLOPES[br.ch] ? SLOPE_RUN[br.ch].run[0] : br.ch) : it.key === br.t);
       it.btn.classList.toggle('ze-on', on);
       // 四角・塗りつぶしで使うタイル（ペンの道具が配置物でも分かるように）
       it.btn.classList.toggle('ze-sub', it.kind === 'tile' && it.key === session.tileCh && !on);
@@ -798,18 +833,37 @@ export function createEditorScene(app) {
     const kids = [
       el('div', { class: 'ze-props-head' }, [el('b', { text: d.name }), el('span', { class: 'ze-props-pos', text: pos })]),
     ];
+    if (d.note && PART_ENTS[selected.t]) kids.push(el('div', { class: 'ze-props-note', text: d.note }));
     if (d.props) {
+      const target = selected, grid = el('div', { class: 'ze-props-grid' });
+      // 値を変えて、「元に戻す」に積む
+      const change = (k, pd, v) => { const pre = snapshot(); target[k] = cleanProp(pd, v); commit(pre); return target[k]; };
       for (const [k, pd] of Object.entries(d.props)) {
-        const input = pd.type === 'text'
-          ? el('textarea', { class: 'ze-text', maxlength: '200', rows: '3' })
-          : el('input', { class: 'ze-text', type: 'text', maxlength: '200' });
-        input.value = selected[k] ?? pd.default ?? '';
-        const target = selected;
-        input.addEventListener('focus', () => { propsPre = snapshot(); });
-        input.addEventListener('input', () => { if (propsPre == null) propsPre = snapshot(); target[k] = input.value.slice(0, 200); });
-        input.addEventListener('change', () => { commit(propsPre); propsPre = null; });
-        kids.push(el('label', { class: 'ze-props-label', text: pd.label || k }), input);
+        const label = el('span', { class: 'ze-props-label', text: pd.label || k });
+        if (pd.type === 'num') {
+          const input = el('input', { class: 'ze-num', type: 'number', inputmode: 'decimal', min: pd.min, max: pd.max, step: pd.step });
+          input.value = target[k];
+          input.addEventListener('change', () => { input.value = change(k, pd, input.value); });
+          input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+          const step = (n) => () => { input.value = change(k, pd, Number(target[k]) + n * pd.step); };
+          grid.append(label, el('div', { class: 'ze-size' }, [btn('−', '減らす', step(-1), 'ze-mini'), input, btn('＋', '増やす', step(1), 'ze-mini')]));
+        } else if (pd.type === 'pick') {
+          const sel = el('select', { class: 'ze-select' }, pd.options.map(([v, name]) => el('option', { value: v, text: name })));
+          sel.value = target[k];
+          sel.addEventListener('change', () => { change(k, pd, sel.value); sel.blur(); });
+          grid.append(label, sel);
+        } else {
+          const input = pd.type === 'text'
+            ? el('textarea', { class: 'ze-text', maxlength: '200', rows: '3' })
+            : el('input', { class: 'ze-text', type: 'text', maxlength: '200' });
+          input.value = target[k] ?? pd.default ?? '';
+          input.addEventListener('focus', () => { propsPre = snapshot(); });
+          input.addEventListener('input', () => { if (propsPre == null) propsPre = snapshot(); target[k] = input.value.slice(0, 200); });
+          input.addEventListener('change', () => { commit(propsPre); propsPre = null; });
+          kids.push(label, input);
+        }
       }
+      if (grid.childNodes.length) kids.push(grid);
     }
     kids.push(el('div', { class: 'ze-row' }, [
       btn('削除', '選んだ物を消す（Delete）', deleteSelected, 'ze-danger'),
@@ -915,15 +969,20 @@ export function createEditorScene(app) {
       if (!f) return;
       try { loadExternal(await readLevelFile(f), 'ファイルから読み込みました'); } catch (err) { toast(err.message || '読み込めませんでした', 2200, true); }
     });
-    const codeIn = el('textarea', { class: 'ze-code', rows: '3', placeholder: '共有コード、または共有URLを貼り付け' });
-    const loadCode = btn('コードから読み込む', '貼り付けた共有コードを読み込む', async () => {
-      try { loadExternal(await decodeShare(codeIn.value), '共有コードから読み込みました'); } catch (err) { toast(err.message || '読み込めませんでした', 2200, true); }
+    const codeIn = el('textarea', { class: 'ze-code', rows: '3', placeholder: '共有コード・共有URL・ステージのJSON（AIに作ってもらった文字）を貼り付け' });
+    const loadCode = btn('貼り付けた文字を読み込む', '貼り付けた共有コードやJSONを読み込む', async () => {
+      try { loadExternal(await decodeShare(codeIn.value), '貼り付けた文字から読み込みました'); } catch (err) { toast(err.message || '読み込めませんでした', 2200, true); }
     });
 
     openModal('共有', el('div', { class: 'ze-modal-body' }, [
       el('div', { class: 'ze-sec', text: 'このステージを渡す' }),
       urlBox, info,
-      el('div', { class: 'ze-row' }, [copyBtn, btn('ファイルへ書き出す', '.zanstage.json として保存', () => { downloadLevelFile(serializeLevel(L())); sfx('ui_ok'); })]),
+      el('div', { class: 'ze-row' }, [copyBtn, btn('JSONをコピー', 'AIや、文字の編集に渡せる形でコピーする', async () => {
+        const text = JSON.stringify(serializeLevel(L()));
+        let ok = false;
+        try { await navigator.clipboard.writeText(text); ok = true; } catch { urlBox.value = text; urlBox.focus(); urlBox.select(); }
+        toast(ok ? 'JSONをコピーしました' : '上の欄に出しました。選んでコピーしてください', 1800, !ok);
+      }), btn('ファイルへ書き出す', '.zanstage.json として保存', () => { downloadLevelFile(serializeLevel(L())); sfx('ui_ok'); })]),
       el('div', { class: 'ze-sec', text: 'ステージを受け取る' }),
       codeIn,
       el('div', { class: 'ze-row' }, [loadCode, btn('ファイルから読み込む', '.zanstage.json を選ぶ', () => fileInput.click()), fileInput]),
@@ -959,18 +1018,20 @@ export function createEditorScene(app) {
     const tx0 = Math.max(0, Math.floor(s.camX / T)), tx1 = Math.min(lv.w - 1, Math.floor(vx1 / T));
     const ty0 = Math.max(0, Math.floor(s.camY / T)), ty1 = Math.min(lv.h - 1, Math.floor(vy1 / T));
     for (let ty = ty0; ty <= ty1; ty += 1) for (let tx = tx0; tx <= tx1; tx += 1) drawTile(g, lv, tx, ty, tx * T, ty * T);
+    for (let ty = Math.max(0, ty0 - 1); ty <= ty1; ty += 1) for (let tx = tx0; tx <= tx1; tx += 1) drawSlopeAt(g, lv, tx, ty, tx * T, ty * T);
+    drawReach(g, lv, z);
 
     // 配置物
     for (const e of lv.ents) {
       const d = ENT_DEFS[e.t];
-      const left = e.x * T, right = (e.x + d.w) * T, bottom = (e.y + 1) * T, top = bottom - d.h * T;
+      const left = e.x * T, right = (e.x + entW(e)) * T, bottom = (e.y + 1) * T, top = bottom - d.h * T;
       if (right < s.camX - T * 2 || left > vx1 + T * 2 || bottom < s.camY - T * 2 || top > vy1 + T * 2) continue;
-      drawEntIcon(g, e.t, (e.x + d.w / 2) * T, bottom, T);
+      drawEntIcon(g, e.t, (e.x + entW(e) / 2) * T, bottom, T, e);
       if (e.t === 'sign' && e.text) drawSignText(g, e.text, (e.x + 0.5) * T, top - 6, z);
       if (e === selected) {
         g.save();
         g.strokeStyle = '#fff3c4'; g.lineWidth = 3 / z; g.setLineDash([8 / z, 6 / z]);
-        g.strokeRect(left + 1, top + 1, d.w * T - 2, d.h * T - 2);
+        g.strokeRect(left + 1, top + 1, entW(e) * T - 2, d.h * T - 2);
         g.restore();
       }
     }
@@ -1012,6 +1073,28 @@ export function createEditorScene(app) {
 
     drawCursor(g);
     g.setTransform(app.renderScale || 1, 0, 0, app.renderScale || 1, 0, 0);
+  }
+
+  // 置いた物が、どこまで動くか・届くか・どこへつながるか
+  function drawReach(g, lv, z) {
+    const T = TILE;
+    for (const e of lv.ents) {
+      if (e.t === 'mover') drawMoverPath(g, moverOf(e), 0.95, true);
+      else if (e.t === 'lift' || e.t === 'liftv') {
+        const n = clamp(parseInt(e.dist, 10) || 0, -12, 12);
+        drawMoverPath(g, moverOf({ ...e, wid: 3, sec: 3, mode: 'swing', link: '', dx: e.t === 'lift' ? n : 0, dy: e.t === 'liftv' ? n : 0 }), 0.8, true);
+      } else if (e.t === 'wind') {
+        const up = e.dir === 'up', x = up ? e.x : e.dir === 'right' ? e.x : e.x + 1 - e.len, y = up ? e.y + 1 - e.len : e.y + 1 - e.wid;
+        g.save(); g.fillStyle = 'rgba(191,233,255,0.16)'; g.strokeStyle = 'rgba(191,233,255,0.8)'; g.lineWidth = 2 / z; g.setLineDash([8 / z, 6 / z]);
+        const w = (up ? e.wid : e.len) * T, h = (up ? e.len : e.wid) * T;
+        g.fillRect(x * T, y * T, w, h); g.strokeRect(x * T, y * T, w, h);
+        g.fillStyle = 'rgba(225,244,255,0.9)'; g.font = `${Math.round(30)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(up ? '↑' : e.dir === 'right' ? '→' : '←', x * T + w / 2, y * T + h / 2); g.restore();
+      } else if (e.t === 'warp') {
+        const to = lv.ents.find((q) => q !== e && q.t === 'warp' && q.id === e.id);
+        if (to) { g.save(); g.globalAlpha = 0.5; g.strokeStyle = '#b48cff'; g.lineWidth = 3; g.setLineDash([4, 14]); g.beginPath(); g.moveTo((e.x + 0.5) * T, (e.y - 0.2) * T); g.lineTo((to.x + 0.5) * T, (to.y - 0.2) * T); g.stroke(); g.restore(); }
+      }
+    }
   }
 
   function drawSignText(g, text, x, y, z) {
@@ -1065,9 +1148,10 @@ export function createEditorScene(app) {
     } else if (s.tool === 'select') {
       const e = topEntAt(c);
       g.strokeStyle = e ? '#fff3c4' : 'rgba(255,243,196,0.4)'; g.lineWidth = 2 / z;
-      if (e) { const d = ENT_DEFS[e.t]; g.strokeRect(e.x * T, (e.y + 1 - d.h) * T, d.w * T, d.h * T); } else g.strokeRect(c.x * T, c.y * T, T, T);
+      if (e) { const d = ENT_DEFS[e.t]; g.strokeRect(e.x * T, (e.y + 1 - d.h) * T, entW(e) * T, d.h * T); } else g.strokeRect(c.x * T, c.y * T, T, T);
     } else {
-      if (s.tool === 'pen' && s.brush.ch !== '.') { g.globalAlpha = 0.5; drawTileChar(g, L().theme, s.brush.ch, c.x * T, c.y * T, true); g.globalAlpha = 1; }
+      const runs = s.tool === 'pen' && SLOPE_RUN[s.brush.ch] ? SLOPE_RUN[s.brush.ch].run : s.brush.ch;
+      if (s.tool === 'pen' && s.brush.ch !== '.') { g.globalAlpha = 0.5; [...runs].forEach((ch, i) => drawTileChar(g, L().theme, ch, (c.x + i) * T, c.y * T, true)); g.globalAlpha = 1; }
       const col = s.tool === 'erase' || (s.tool === 'pen' && s.brush.ch === '.') ? '#ff7a6a' : '#fff3c4';
       g.strokeStyle = col; g.lineWidth = 2 / z;
       g.strokeRect(c.x * T, c.y * T, T, T);

@@ -593,13 +593,12 @@ export function createUserLevelsScene(app) {
       const mine = menu;
       // 指を離す前に「戻る」で題名へ出たら、窓を開かない（exit では menu が変わらないので、live も見る）
       const here = () => live && menu === mine;
-      const code = await askText('共有コード、または共有URLを貼ってください', '', here);
+      const code = await askText('共有コード・共有URL・ステージのJSONのどれかを貼ってください', '', here);
       if (!code || !here()) return;
       try {
-        const m = /lv=([^&\s]+)/.exec(code);
-        const level = await decodeShare(decodeURIComponent(m ? m[1] : code.trim()));
-        app.go('play', { level, from: 'share', onExit: () => app.go('userlevels') });
-      } catch { note = 'コードを読めませんでした。'; app.audio.sfx('ui_cancel'); }
+        const level = await decodeShare(code); // 共有コード・共有URL・ステージのJSON のどれでもよい
+        if (here()) app.go('play', { level, from: 'share', onExit: () => app.go('userlevels') });
+      } catch (e) { note = `読めませんでした：${String(e?.message || '形がちがいます').slice(0, 60)}`; app.audio.sfx('ui_cancel'); }
     } });
     items.push({ label: 'ステージをつくる', onPick: () => app.go('editor') });
     items.push({ label: 'もどる', onPick: toTitle });

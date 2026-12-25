@@ -12,6 +12,8 @@ import { debug } from './debug.js';
 const RUN = 380, ACC_G = 4200, ACC_A = 2600, ACC_SLIP = 640, GRAV = 2700, JUMP = 930, DJUMP = 820, MAXFALL = 1300;
 // ふわり降下でブレーキが掛かる強さ（落下の加速より強く、すぐ遅くなる）
 const GLIDE_BRAKE = 6400;
+// すべる坂で、下へ引かれる強さ（急な坂。ゆるい坂は半分）と、すべる速さの上限
+const SLIDE_ACC = 1000, SLIDE_MAX = 640;
 export const GAUGE_MAX = 300;
 // 走りの1周期（2歩）で進む距離(px)と、走り始めに入るコマ番号。
 let RUN_CYCLE = 200, RUN_START = 1;
@@ -546,6 +548,9 @@ export function createPlayer(world, x, y) {
       if (p.vx < target) p.vx = Math.min(target, p.vx + acc * dt); else if (p.vx > target) p.vx = Math.max(target, p.vx - acc * dt);
       if (ax && !p.move) p.facing = ax;
     }
+    // すべる坂：下へ引かれる。ゆるい坂は、がんばれば登れる。急な坂は、登れない（勢いか、ジャンプが要る）
+    const slide = slip && world.slideAt ? world.slideAt(p) : 0;
+    if (slide) p.vx = Math.max(-SLIDE_MAX, Math.min(SLIDE_MAX, p.vx + slide * SLIDE_ACC * dt + (ax || p.move ? 0 : Math.sign(p.vx) * Math.min(ACC_SLIP * dt, Math.abs(p.vx)))));
 
     // --- ジャンプ ---
     const canCancel = !p.move || p.moveT >= p.move.cancel || (p.hitConfirm && p.moveId === 'up');

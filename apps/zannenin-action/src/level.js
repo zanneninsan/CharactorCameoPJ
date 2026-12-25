@@ -2,12 +2,16 @@
 // ゲーム本体とステージエディタの両方がここを使う。
 import { assets, drawFrame } from './assets.js';
 import { currentChar } from './characters.js';
+import { PART_TILES, PART_ENTS, SLOPES, SLOPE_CHARS, isColorTile, cleanProp } from './stage-parts.js';
+import { paintSlope, drawPartTile, drawPartIcon } from './parts-draw.js';
 
 export const W = 1280;
 export const H = 720;
 export const TILE = 64;
-export const LEVEL_VERSION = 1;
-export const LEVEL_LIMITS = { minW: 20, maxW: 400, minH: 12, maxH: 40 };
+// データの形の版。2（0.17.0）：坂とからくり（stage-parts.js）、縦の上限 160。1 のデータも、そのまま読める（知らない文字・配置物は、読み飛ばす）。
+export const LEVEL_VERSION = 2;
+// maxCells：幅×高さの上限（横も縦も上限いっぱいの、重すぎるステージを作らせない）。maxEnts：配置物の数
+export const LEVEL_LIMITS = { minW: 20, maxW: 400, minH: 12, maxH: 160, maxCells: 40000, maxEnts: 600 };
 
 // タイル。ch はステージデータ内の1文字。
 export const TILE_DEFS = [
@@ -20,10 +24,12 @@ export const TILE_DEFS = [
   { ch: '~', id: 'slip', name: 'ぬるぬる床（すべる）', solid: true },
   { ch: 'C', id: 'crumble', name: '崩れる床', solid: true },
   { ch: 'G', id: 'gate', name: '門（スイッチで開く）', solid: true },
+  // 坂と、色・時間・鍵のからくり（2026-12-25。stage-parts.js）
+  ...PART_TILES,
 ];
 // 地面として続いて見えるタイル（下の地面に「表面」の絵を出さない）
-const GROUNDISH = '#~C';
-const TILE_BY_CH = Object.fromEntries(TILE_DEFS.map((t) => [t.ch, t]));
+const GROUNDISH = `#~C${SLOPE_CHARS}`;
+const TILE_BY_CH = Object.assign(Object.create(null), Object.fromEntries(TILE_DEFS.map((t) => [t.ch, t])));
 export function tileDef(ch) { return TILE_BY_CH[ch] || TILE_BY_CH['.']; }
 
 // 舞台（見た目と曲）。
@@ -53,6 +59,8 @@ export const ENT_DEFS = {
   liftv: { name: '動く床（上下）', group: 'gimmick', w: 3, h: 1, color: '#d4a72c', sheet: 'gimmicks', frame: 2, props: { dist: { label: '動くマス数（上が＋、−12〜12）', type: 'line', default: '4' } } },
   switch: { name: 'スイッチ（門を開け閉め）', group: 'gimmick', w: 1, h: 1, color: '#ff5a5a', sheet: 'gimmicks', frame: 3 },
   geyser: { name: '墨の噴き出し口', group: 'gimmick', w: 1, h: 1, color: '#2c3f9a', sheet: 'gimmicks', frame: 7 },
+  // からくり（2026-12-25。色玉・ふみ板・ななめに動く床・風・鍵・ワープ。stage-parts.js）
+  ...PART_ENTS,
   slime: { name: 'ぬるぬるスライム', group: 'enemy', w: 1, h: 1, color: '#a05be0', sheet: 'e-slime', frame: 0 },
   octo: { name: 'タコ歩兵', group: 'enemy', w: 1, h: 2, color: '#e0503a', sheet: 'e-octo', frame: 0 },
   squid: { name: 'イカ砲兵', group: 'enemy', w: 1, h: 2, color: '#9fd6f0', sheet: 'e-squid', frame: 0 },
@@ -113,10 +121,11 @@ export function normalizeLevel(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const L = LEVEL_LIMITS;
   const rowsIn = Array.isArray(src.tiles) ? src.tiles : [];
-  let h = Math.max(L.minH, Math.min(L.maxH, Number(src.h) || rowsIn.length || L.minH));
-  let w = Number(src.w) || 0;
-  if (!w) for (const r of rowsIn) w = Math.max(w, (r && r.length) || 0);
+  let h = Math.max(L.minH, Math.min(L.maxH, Math.floor(Number(src.h)) || rowsIn.length || L.minH));
+  let w = Math.floor(Number(src.w)) || 0;
+  if (!w) for (const r of rowsIn) w = Math.max(w, (r && Number(r.length)) || 0);
   w = Math.max(L.minW, Math.min(L.maxW, w || 60));
+  if (w * h > L.maxCells) h = Math.floor(L.maxCells / w); // 大きすぎるときは、上を切り落とす（地面は下にあるため）
   const tiles = [];
   // 行が足りないときは上に空行を足す（地面は下にあるため）。
   const offset = h - rowsIn.length;
@@ -134,7 +143,7 @@ export function normalizeLevel(raw) {
   const ents = [];
   const seenUnique = new Set();
   for (const e of Array.isArray(src.ents) ? src.ents : []) {
-    if (!e || !ENT_DEFS[e.t]) continue;
+    if (!e || typeof e.t !== 'string' || !Object.hasOwn(ENT_DEFS, e.t)) continue;
     const def = ENT_DEFS[e.t];
     if (def.unique) { if (seenUnique.has(e.t)) continue; seenUnique.add(e.t); }
     const o = {
@@ -142,14 +151,14 @@ export function normalizeLevel(raw) {
       x: Math.max(0, Math.min(w - 1, Math.round(Number(e.x) || 0))),
       y: Math.max(0, Math.min(h - 1, Math.round(Number(e.y) || 0) + (rowsIn.length ? offset : 0))),
     };
-    if (def.props) for (const k of Object.keys(def.props)) o[k] = e[k] != null ? String(e[k]).slice(0, 200) : def.props[k].default;
+    if (def.props) for (const k of Object.keys(def.props)) o[k] = cleanProp(def.props[k], e[k]);
     ents.push(o);
-    if (ents.length >= 600) break;
+    if (ents.length >= L.maxEnts) break;
   }
   return {
     version: LEVEL_VERSION,
     name: String(src.name || '名前のないステージ').slice(0, 40),
-    theme: THEMES[src.theme] ? src.theme : 'shimokita',
+    theme: Object.hasOwn(THEMES, String(src.theme)) ? src.theme : 'shimokita',
     w, h, tiles, ents,
     author: src.author ? String(src.author).slice(0, 24) : undefined,
   };
@@ -340,12 +349,25 @@ function paintTile(theme, ch, top, variant = false) {
 
 export function drawTile(g, level, tx, ty, px, py) {
   const ch = level.tiles[ty] ? level.tiles[ty][tx] : '.';
-  if (!ch || ch === '.') return;
+  if (!ch || ch === '.' || SLOPES[ch]) return; // 坂は、ほかのタイルのあとで描く（drawSlopeAt）
   const top = GROUNDISH.includes(ch) ? !GROUNDISH.includes(tileAt(level, tx, ty - 1)) : false;
   drawTileChar(g, level.theme, ch, px, py, top, ch === '#' && top && (tx * 7 + ty * 13) % 5 === 0);
 }
+// 坂。となりのタイルを描き終えてから描く（面の帯が、坂の低い端で、下のマスへ少しはみ出すため）
+export function drawSlopeAt(g, level, tx, ty, px, py) {
+  const ch = level.tiles[ty] ? level.tiles[ty][tx] : '.';
+  if (SLOPES[ch]) drawSlopeChar(g, level.theme, ch, px, py, tileAt(level, tx, ty + 1) === '~');
+}
+export function drawSlopeChar(g, theme, ch, px, py, slip = false) {
+  const key = `${theme}|slope${ch}|${slip ? 1 : 0}|${assets.ready ? 1 : 0}`;
+  let c = tileCache.get(key);
+  if (!c) { c = paintSlope(ch, (top) => paintTile(theme, slip ? '~' : '#', top)); tileCache.set(key, c); }
+  g.drawImage(c, Math.round(px), Math.round(py), TILE + 0.6, TILE * 2 + 1.2);
+}
 export function drawTileChar(g, theme, ch, px, py, top = true, variant = false) {
   if (!ch || ch === '.') return;
+  if (SLOPES[ch]) { drawSlopeChar(g, theme, ch, px, py); return; }
+  if (isColorTile(ch) || ch === 't' || ch === 'T' || ch === 'K') { drawPartTile(g, ch, px, py, { ghost: ch !== 'K' && ch !== 't' && ch !== ch.toLowerCase() }); return; }
   const key = `${theme}|${ch}|${top ? 1 : 0}|${variant ? 1 : 0}|${assets.ready ? 1 : 0}`;
   let c = tileCache.get(key);
   if (!c) { c = paintTile(theme, ch, top, variant); tileCache.set(key, c); }
@@ -355,9 +377,10 @@ export function drawTileChar(g, theme, ch, px, py, top = true, variant = false) 
 
 // ---- 配置物のアイコン（エディタ用。ゲーム本体の仮表示にも使う） ----
 // (px, py) は配置物の「足もと中央」。size は1タイルの表示サイズ。
-export function drawEntIcon(g, type, px, py, size = TILE) {
+export function drawEntIcon(g, type, px, py, size = TILE, ent = null) {
   const def = ENT_DEFS[type];
   if (!def) return;
+  if (PART_ENTS[type] && drawPartIcon(g, type, px, py, size, ent)) return;
   const w = def.w * size, h = def.h * size;
   if (def.sheet) {
     const s = assets.sheet(def.sheet);

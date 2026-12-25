@@ -6,6 +6,7 @@ const KEY_LEVELS = 'zanact.userLevels';
 const KEY_DRAFT = 'zanact.editorDraft';
 const SHARE_MAX_CHARS = 400000; // 共有コードの長さの上限（壊れた・悪意ある入力への備え）
 const FILE_MAX_BYTES = 5 * 1024 * 1024;
+const OPEN_MAX_BYTES = 4 * 1024 * 1024; // 圧縮をほどいたあとの大きさの上限（短い文字が、とても大きなデータにふくらむのを防ぐ）
 
 // ---- localStorage の安全な読み書き ----
 const memory = new Map(); // localStorage が使えないときの控え
@@ -137,9 +138,21 @@ function b64urlToBytes(s) {
   for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
   return out;
 }
-async function pipeBytes(bytes, stream) {
-  const res = new Response(new Blob([bytes]).stream().pipeThrough(stream));
-  return new Uint8Array(await res.arrayBuffer());
+async function pipeBytes(bytes, stream, max = Infinity) {
+  const rd = new Blob([bytes]).stream().pipeThrough(stream).getReader();
+  const parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    n += value.length;
+    if (n > max) { rd.cancel().catch(() => {}); throw new Error('大きすぎます'); }
+    parts.push(value);
+  }
+  const out = new Uint8Array(n);
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
 }
 
 export async function encodeShare(level) {
@@ -154,9 +167,22 @@ export async function encodeShare(level) {
   return 'j1.' + bytesToB64url(bytes);
 }
 
-// 共有コード（または共有URLそのもの）→ normalizeLevel 前の level。壊れたコードは例外。
+// 貼り付けた文字が、ステージの JSON そのものか（AIエージェントが書き出した形。前後の説明や ``` は、取りのぞく）
+function parseJsonText(s) {
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a < 0 || b < a || !/"tiles"/.test(s)) return null;
+  let o;
+  try { o = JSON.parse(s.slice(a, b + 1)); } catch (e) { throw new Error(`JSONとして読めません（${String(e.message).slice(0, 80)}）`); }
+  if (!o || typeof o !== 'object' || !Array.isArray(o.tiles)) throw new Error('ステージのデータではありません（tiles がありません）');
+  return o;
+}
+
+// 共有コード（または共有URLそのもの、またはステージの JSON）→ normalizeLevel 前の level。壊れたコードは例外。
 export async function decodeShare(code) {
   let s = String(code ?? '').trim();
+  if (s.length > SHARE_MAX_CHARS) throw new Error('文字が長すぎます');
+  const plain = parseJsonText(s);
+  if (plain) return plain;
   const at = s.indexOf('lv=');
   if (at >= 0) s = s.slice(at + 3);
   s = s.split('&')[0].replace(/\s+/g, '');
@@ -171,7 +197,7 @@ export async function decodeShare(code) {
   let jsonBytes;
   if (ver === 'z1') {
     if (typeof DecompressionStream !== 'function') throw new Error('このブラウザでは圧縮された共有コードを読めません');
-    try { jsonBytes = await pipeBytes(bytes, new DecompressionStream('deflate-raw')); } catch { throw new Error('共有コードが壊れています'); }
+    try { jsonBytes = await pipeBytes(bytes, new DecompressionStream('deflate-raw'), OPEN_MAX_BYTES); } catch (e) { throw new Error(e && e.message === '大きすぎます' ? '共有コードの中身が大きすぎます' : '共有コードが壊れています'); }
   } else if (ver === 'j1') {
     jsonBytes = bytes;
   } else {

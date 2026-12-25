@@ -196,7 +196,7 @@ export function setupHanabiRival(e, world) {
   function stepFan(q, dt) {
     if (e.dead) { q.dead = true; return; }
     if (!q.back) {
-      if (q.t >= FAN_RET || world.shotSolid(Math.floor(q.x / TILE), Math.floor(q.y / TILE))) {
+      if (q.t >= FAN_RET || world.shotBlocked(q.x, q.y)) {
         q.back = true; q.bt = 0; q.dmg = DMG_FAN_BACK; q.vx *= 0.25; q.vy *= 0.25;
         fx.spark(q.x, q.y, col2, 4, 200);
       }
