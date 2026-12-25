@@ -1,0 +1,19 @@
+niku-p-move	KEY SETTEI ZAN:p-move
+niku-p-run2	KEY SETTEI imagegen/niku-p-run-c/image.png
+niku-p-attack	KEY SETTEI ZAN:p-attack
+niku-p-launch	KEY SETTEI OWN:p-attack
+niku-p-attack2	KEY SETTEI ZAN:p-attack2
+niku-p-attack3	KEY SETTEI ZAN:p-attack3
+niku-p-special	KEY SETTEI ZAN:p-special
+niku-hud-face	KEY SETTEI ZAN:hud-face
+niku-cutin-special	KEY SETTEI
+niku-cutin-pillar	KEY SETTEI
+niku-cutin-tea	KEY SETTEI
+niku-cutin-ultimate	KEY SETTEI
+niku-result-clear	KEY SETTEI
+niku-result-over	KEY SETTEI
+niku-cutin-defeat	KEY SETTEI
+niku-title-kv	KEY SETTEI assets/ui/title-kv.jpg
+niku-ending	KEY SETTEI ZAN:bg-shimokita
+niku-p-idle	KEY OWN:p-move
+niku-p-trans	KEY OWN:p-move OWN:p-run

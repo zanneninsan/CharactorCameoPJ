@@ -26,9 +26,11 @@ const INTENDED = {
   'color:mahou': '色ちがいは任意（ガイドの早見表）',
   'color:nike': '公式の色を変えることになるので、作らない（docs/guests/nikechan.md）',
   'color:oto': 'ぬいと相棒は基本色のみ（README「静見おと（ぬい）の遊び方」）',
+  'color:niku': '実在のご本人の姿なので、服や髪の色を変えた版は作らない（docs/guests/niku.md）',
   'voice:oto': VOICE,
   'voice:erise': VOICE,
   'voice:hanabi': VOICE,
+  'voice:niku': VOICE,
   'voice:nike': '公式の決まりで、声を使わない（docs/guests/nikechan.md）',
   'danmaku:zannenin': '共通の文が、残念院さんのための文',
   'debug-save:diff': '「行き先」の「難しさ」で替える',
@@ -39,6 +41,8 @@ const INTENDED = {
 };
 // ---- 決まっていない物。'項目:だれ' → 何を決めるか ----
 const ASK = {
+  'tales-voice:niku': 'うーぱと残念院さんの相づち（小話14行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
+  'talk-voice:niku': 'うーぱの行（6行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
 };
 // 教祖ご本人（共通の弾幕の「教祖さま」「満足」などが、そのまま合うキャラ）
 const GURU = ['zannenin', 'mahou'];
@@ -162,7 +166,9 @@ group('台詞と文', CHARACTERS);
       // 声の付く行なのに名前が無い／一覧（manifest.json）かファイルが無い
       const lines = ids.flatMap((s) => panelsOf(c.id, s).map((p, i) => ({ at: `${s} の ${i + 1}コマめ`, who: p.by || p.as || c.id, voice: p.voice })));
       for (const s of TURNS) lines.push({ at: `${s} のひとこと`, who: c.id, voice: turnVoice(c.id, s) });
-      const l = lines.filter((x) => (x.who === 'upa' || GURU.includes(x.who)) && !(MANIFEST.voice?.[x.voice] && here(MANIFEST.voice[x.voice]))).map((x) => `${x.at}（${x.voice || '声の名前が無い'}）`);
+      const need = lines.filter((x) => x.who === 'upa' || GURU.includes(x.who));
+      if (need.length && need.every((x) => !x.voice)) return 'まだ1本も録っていない'; // まるごと無い（VOICE_LATER）
+      const l = need.filter((x) => !(MANIFEST.voice?.[x.voice] && here(MANIFEST.voice[x.voice]))).map((x) => `${x.at}（${x.voice || '声の名前が無い'}）`);
       return half(l.length ? `音声が無い：${l.join('、')}` : '');
     });
   }
