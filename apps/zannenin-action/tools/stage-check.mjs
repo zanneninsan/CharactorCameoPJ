@@ -4,7 +4,7 @@
 //   node tools/stage-check.mjs --id t1                 ゲームに入っているステージ（s1〜s18・t1〜t3 など）
 //   --map     行けた所（+）を、ステージの図に重ねて出す
 //   --double  二段跳びありで見る　--no-reach  行き着けるかを見ない　--json  結果を JSON で出す
-// 終わりの番号：だめな所（✖）があれば 1
+// 終わりの番号：だめな所（✖）があるか、ゴールまで行けると確かめられなければ 1（二段跳びありなら行けるときは 0）
 import fs from 'node:fs';
 import { normalizeLevel } from '../src/level.js';
 import { decodeShare } from '../src/userlevels.js';
@@ -38,7 +38,7 @@ for (const [name, load] of jobs) {
     for (const e of level.ents) if (mark[e.t]) m[e.y][e.x] = mark[e.t];
     console.log(m.map((row, y) => `${String(y).padStart(3)} ${row.join('')}`).join('\n'));
   }
-  if (res.items.some((i) => i.lv === 'error')) bad += 1;
+  if (res.items.some((i) => i.lv === 'error') || (res.reach && !res.reach.ok && !res.reachDouble)) bad += 1;
 }
-if (!has('--json')) console.log(`\n見ている物：${REACH_NOTES.seen.join('／')}\n見ていない物：${REACH_NOTES.unseen.join('／')}`);
+if (!has('--json')) console.log(`\n見ている物：${REACH_NOTES.seen.join('／')}\n見ていない物：${REACH_NOTES.unseen.join('／')}\n${REACH_NOTES.sure.join('\n')}`);
 process.exitCode = bad ? 1 : 0;

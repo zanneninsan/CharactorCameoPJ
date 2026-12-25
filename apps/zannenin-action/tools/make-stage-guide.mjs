@@ -101,7 +101,7 @@ const BLOCKS = {
   跳ぶ表: () => `${table(['渡った先の高さ', '1回のジャンプで跳べる幅', '二段跳び（覚えた人だけ）'], jt.map((r) => [r.rise > 0 ? `${r.rise}マス上` : r.rise < 0 ? `${-r.rise}マス下` : '同じ高さ', cell(r.one), cell(r.two)]))}\n\n頭の上の空きが少ないと、跳べる幅がへる（同じ高さへ渡るとき）：${[3, 4, 5].map((h) => `空き${h}マスなら ${cell(widest(0, { head: h })) === '0（となりへ上がるだけ）' ? '跳べない' : cell(widest(0, { head: h }))}`).join('、')}。**跳ばせる所の上は、5マス以上あける**。`,
   時間: () => table(['事', '秒'], [['崩れる床が、乗ってから消えるまで', N.shake], ['崩れる床が、消えてから戻るまで', N.back], ['出たり消えたりする床（t と T が入れかわる間）', BEAT], ['1マス走る', (T / MOVE.RUN).toFixed(2)], ['10マス走る', f1((T * 10) / MOVE.RUN)]]),
   戻らない床: () => `やられた後・落ちた後に戻る場所にならない床：\`${[...UNSTEADY].join('` `')}\` と、動く床・すり抜け床（\`=\`）。`,
-  検査: () => `見ている物：\n${REACH_NOTES.seen.map((s) => `- ${s}`).join('\n')}\n\n見ていない物（人が遊んで確かめる）：\n${REACH_NOTES.unseen.map((s) => `- ${s}`).join('\n')}`,
+  検査: () => `見ている物：\n${REACH_NOTES.seen.map((s) => `- ${s}`).join('\n')}\n\n見ていない物（人が遊んで確かめる）：\n${REACH_NOTES.unseen.map((s) => `- ${s}`).join('\n')}\n\n言い切るとき・言い切らないとき：\n${REACH_NOTES.sure.map((s) => `- ${s}`).join('\n')}`,
   見本: () => `\`\`\`json\n${pretty(SAMPLE)}\n\`\`\``,
   手本: () => TRICKS.map((t, i) => `### 手本${i + 1}「${t.name}」（${t.draw().w}×${t.draw().h}、めやす ${t.par} 秒）\n\n- **主題**：${t.design.主題}\n- **区間**：\n${t.design.区間.map((s) => `  - ${s}`).join('\n')}\n- **気をつけた事**：\n${t.design.気をつけた事.map((s) => `  - ${s}`).join('\n')}\n\n\`\`\`json\n${pretty(t.draw())}\n\`\`\``).join('\n\n'),
 };

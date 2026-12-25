@@ -6,11 +6,15 @@
 //   lintLevel(level)  整えたあとのステージの、置き方の間違い（スタートが壁の中、相手のいないワープ、鍵の足りない扉、など）
 //   createReach(level) 行き着けるか。自機と同じ数式（走る・跳ぶ・落ちる・坂・動く床・風・ばね）を少しずつ動かして、行ける所を広げる
 //
+// 言い切りの決まり：createReach で道が見つかれば「行ける」と言い切れる。見つからないだけでは「行けない」「詰み」「行き着けない」と言い切らない（見本に無い動きで行けるかもしれない）。
+// 本物より必ず甘い動き（stage-bound.js）でも届かないと確かめられたときだけ言い切り、そうでなければ「見つけられなかった。確かめきれない」と言う（checkStage）。
+//
 // 行き着けるかの検査で「見ている物」と「見ていない物」は、REACH_NOTES に書く（結果に必ず付ける）。
 // 自機の数字は player.js と同じ値を、ここにも書いてある（tools/stage-check.test.mjs が、本物のゲームの跳び方と比べて、ずれを見る）。
 import { TILE_DEFS, ENT_DEFS, LEVEL_LIMITS, tileAt } from './level.js';
 import { SLOPES, UNSTEADY, COLORS, COLOR_KEYS, isColorTile, moverAt, moverSec } from './stage-parts.js';
 import { createTerrain } from './slopes.js';
+import { createBound } from './stage-bound.js';
 
 const T = 64, DT = 1 / 60;
 export const BODY = { w: 46, h: 168 };  // いちばん不利な体（幅・高さは、いま居るキャラの中で最大。走り・跳びは最小の1倍）
@@ -20,6 +24,7 @@ const M = MOVE;
 export const REACH_NOTES = {
   seen: ['走る・跳ぶ（途中で離す、空中で向きを変える、も）・落ちる・坂・すり抜け床を降りる', '動く床・風・ばね・ワープの輪・鍵と扉・色玉・ふみ板・スイッチと門（弾は8方向、跳びながらは真横。打撃は、立ったまま・跳びながら）', 'どのキャラでも行けるか（体は、いちばん大きいキャラに合わせる。二段跳びの無い場合が基準）', '進めなくなる所（詰み）が無いか'],
   unseen: ['敵・ボス・噴き出し口の強さ、よけられるか', '崩れる床の上で待つ間に、床が落ちるか（わざと崩して下へ降りる道は見る。急がないと渡れない所は、分からない）', '動く床どうしの間（ま）が合うか', 'ダッシュ・空中ダッシュ・技を使う道', '楽しいか、分かりやすいか'],
+  sure: ['「ゴールまで行けない」「詰み」「行き着けない」は、走りとジャンプでは どうやっても届かないと確かめられたときだけ出す（ダッシュ・技・ふわり降下・敵に当たって飛ばされる勢いは、数えない）', '「見つけられなかった」は、道が見つからなかっただけ。行けるかもしれないので、遊んで確かめるか、間に床を足して分かりやすい道にする'],
 };
 
 // ---------------------------------------------------------------- 文字の形
@@ -104,7 +109,7 @@ export function lintLevel(level) {
 }
 
 // つながった鍵の扉のまとまり
-function groups(level) {
+export function groups(level) {
   const id = new Map(); let n = 0;
   for (let y = 0; y < level.h; y += 1) for (let x = 0; x < level.w; x += 1) {
     if (tileAt(level, x, y) !== 'K' || id.has(x + y * level.w)) continue;
@@ -198,6 +203,8 @@ export function createReach(level, opt = {}) {
     for (let ty = Math.floor((y - B.h + 1) / T); ty <= Math.floor((y - 2) / T); ty += 1) for (let tx = x0; tx <= x1; tx += 1) if (c.solid(tx, ty) && !breakable(tx, ty) && !(y - ty * T <= T && (c.tr.slope(tx - 1, ty) || c.tr.slope(tx + 1, ty)))) return false;
     return true;
   }
+  // 動く床の上に、体が居られるか（壁・天井・坂や地面の中に重なっている所は、居られない）
+  const free = (c, x, y) => room(c, x, y) && !c.tr.inside(x, y - 2) && !(c.solid(Math.floor(x / T), Math.floor((y - 2) / T)) && !breakable(Math.floor(x / T), Math.floor((y - 2) / T)));
   const spike = (x, y) => tileAt(level, Math.floor(x / T), Math.floor((y - 4) / T)) === '^';
   const inWarp = (x, y) => warps.find((q) => q.to && Math.abs(x - q.x) < 34 && y > q.y - 110 && y < q.y + 12) || null;
   const steepSlip = (x, y, d) => { // 急なすべる坂は、歩いて登れない
@@ -256,6 +263,8 @@ export function createReach(level, opt = {}) {
   // 打撃が届くか
   const punch = (o, x, y) => Math.abs(o.x - x) < 84 && o.y > y - 150 && o.y < y - 30;
   // 1回ぶんの動きを、着地・落下まで進める（init.log：通った点を書き残す。自動で通す道具用）。out(結果) を、着ける所ごとに呼ぶ
+  // init.when：[{ f, c }] そのコマから、色の状態が c になる（時間で戻る玉・ふみ板が、動きの途中で切れるとき）
+  let flyMax = 0; // いちばん長くかかった動きのコマ数
   function fly(c0, n, prof, x, out, init = {}) {
     const b = { x, y: n.y, vx: 0, vy: init.vy || 0, w: B.w, h: B.h, onGround: !init.air, dropT: 0, ...(init.body || {}) };
     let c = c0, rec = init.rec ? { ...init.rec } : { keys: 0, doors: 0, goal: false, bells: 0 }, f = init.f || 0, was = inWarp(b.x, b.y), left = !!init.air;
@@ -266,12 +275,14 @@ export function createReach(level, opt = {}) {
     movers.forEach((m, i) => {
       const live = c0.linked(m.o.link), all = live && m.o.mode !== 'ride';
       const stuck = !live && !ctxOf(startOn, 0, 0).linked(m.o.link);
-      (all ? m.at.map((_, k) => k) : m.o.mode === 'ride' ? [0] : stuck ? [m.f0] : m.at.map((_, k) => k)).forEach((k) => { const [lx, ly] = m.at[k]; if (Math.abs(lx - x) < SIDE && ly > n.y - 760) st.push([i, k, lx, ly, m.w / 2]); });
+      (all || init.when ? m.at.map((_, k) => k) : m.o.mode === 'ride' ? [0] : stuck ? [m.f0] : m.at.map((_, k) => k)).forEach((k) => { const [lx, ly] = m.at[k]; if (Math.abs(lx - x) < SIDE && ly > n.y - 760) st.push([i, k, lx, ly, m.w / 2]); });
     });
-    const wd = winds.filter((q) => c.linked(q.link));
+    let wd = winds.filter((q) => c.linked(q.link)), turn = 0;
     if (prof.drop) b.dropT = 0.22;
     for (; f < LONG; f += 1) {
       if (f >= 300 && b.vy <= 0) return;
+      if (f > flyMax) flyMax = f;
+      if (init.when) while (turn < init.when.length && f >= init.when[turn].f) { c = init.when[turn].c; turn += 1; wd = winds.filter((q) => c.linked(q.link)); }
       let ax = prof.walk && !left ? prof.walk : axOf(prof, f);
       let up = false;
       for (const q of wd) {
@@ -286,14 +297,15 @@ export function createReach(level, opt = {}) {
       b.vy = Math.min(M.MAXFALL, b.vy + M.GRAV * DT);
       if (b.dropT > 0) b.dropT -= DT;
       const py = b.y;
-      if (up && !prof.down && f > 6) { const a = airNode(winds.indexOf(up), b.x, b.y); if (!seen.has(a) && room(c, a.x, a.y)) { seen.add(a); out({ to: a, f, rec: { ...rec }, hits }); } if (f > 60 && Math.abs(b.vx) < 5) return; }
+      // 風に乗れた。下の端に、ぎりぎり（8px未満）触れただけなら、まだ数えない（人の手では、ねらって出せない）
+      if (up && !prof.down && f > 6 && b.y - b.h * 0.5 < up.y + up.h - 8) { const a = airNode(winds.indexOf(up), b.x, b.y); if (!seen.has(a) && free(c, a.x, a.y)) { seen.add(a); out({ to: a, f, rec: { ...rec }, hits }); } if (f > 60 && Math.abs(b.vx) < 5) return; }
       (init.tr || c.tr).move(b, DT);
       if (init.log) init.log.push([b.x, b.y]);
       touch(rec, b.x, b.y);
       // ゴールは、触れた時点でクリア（着地できなくてよい）。ボスだけのステージは、近くに立てる所まで見る
       if (rec.goal && !won && goals.length) { won = true; out({ end: true, f, rec: { ...rec }, hits }); }
       if (b.vy >= 0 && !(b.dropT > 0)) {
-        for (const [i, k, lx, ly, hw] of st) if (py <= ly + 6 && b.y >= ly && Math.abs(b.x - lx) < hw - 4 && !(n.kind === 'm' && n.m === i)) { const a = moverNode(i, k); if (!seen.has(a) && room(c, lx, ly)) { seen.add(a); out({ to: a, f: f + 1, rec: { ...rec }, hits, x: b.x - lx }); } }
+        for (const [i, k, lx, ly, hw] of st) if (py <= ly + 6 && b.y >= ly && Math.abs(b.x - lx) < hw - 4 && !(n.kind === 'm' && n.m === i)) { const a = moverNode(i, k); if (!seen.has(a) && free(c, lx, ly)) { seen.add(a); out({ to: a, f: f + 1, rec: { ...rec }, hits, x: b.x - lx }); } }
         for (const s of springs) if (Math.abs(b.x - s.x) < 32 && b.y > s.y - 44 && b.y <= s.y + 4 && (left || b.y < s.y)) { const a = mk(`p${s.e.x},${s.e.y}`, { kind: 'p', x: s.x, y: s.y - 20 }); out({ to: a, f: f + 1, rec, hits }); return; }
       }
       const q = inWarp(b.x, b.y);
@@ -363,19 +375,21 @@ export function createReach(level, opt = {}) {
     n.mask = m; return m;
   };
 
-  // その場所から、1手で行ける所
-  function edgesOf(c, n) {
+  // その場所から、1手で行ける所。when があれば、途中で色が変わる動き（変わったあとまで続く物）だけを返す
+  function edgesOf(c, n, when = null) {
     const ck = c.key & around(n), store = edgeStore[n.id] ||= new Map();
-    let list0 = store.get(ck);
+    let list0 = when ? null : store.get(ck);
     if (list0) return list0;
+    flyMax = 0;
     const best = new Map();
     const put = (e) => {
+      if (when) { if (e.act !== 'fly' || e.f < when[0].f) return; e.timed = true; }
       const h0 = e.hits && e.hits.length ? e.hits[0].i : '', r = e.rec;
       const k = e.end ? `end|${h0}` : e.pit ? `pit|${h0}|${r.keys}|${r.doors}|${r.bells}` : `${e.to.id}|${h0}|${r ? r.keys : 0}|${r && r.goal}`;
       const o = best.get(k), cost = e.f + (h0 === '' ? 0 : 20);
       if (!o || cost < o.cost) best.set(k, { ...e, cost });
     };
-    const launch = (profs, xs, init) => { for (const x of xs) for (const p of profs) fly(c, n, p, x, (r) => put({ ...r, act: 'fly', prof: p, x0: x }), init); };
+    const launch = (profs, xs, init) => { for (const x of xs) if (n.kind !== 'm' || free(c, x, n.y)) for (const p of profs) fly(c, n, p, x, (r) => put({ ...r, act: 'fly', prof: p, x0: x }), when ? { ...init, mid: false, when } : init); };
     const nearOrb = orbs.some((o) => Math.abs(o.x - n.x) < 760 && Math.abs(o.y - n.y) < 420);
     const jumps = dbl ? [...PROFILES, ...DOUBLE] : PROFILES;
     if (n.kind === 's') {
@@ -393,16 +407,16 @@ export function createReach(level, opt = {}) {
       if (c.tr.floorAt(n.x, n.y, 2, 2, { noPlat: true }) == null && tileAt(level, tx, Math.round(n.y / T)) === '=') launch(DROP, [n.x], { air: true });
       // 崩れる床：足もとが全部 C なら、待っていると落ちる
       const gap = crumbled(c, n);
-      if (gap) for (const p of FALLTHRU) fly(c, n, p, n.x, (q) => put({ ...q, f: q.f + 40, act: 'crumble', prof: p, x0: n.x }), { air: true, tr: gap });
+      if (gap && !when) for (const p of FALLTHRU) fly(c, n, p, n.x, (q) => put({ ...q, f: q.f + 40, act: 'crumble', prof: p, x0: n.x }), { air: true, tr: gap });
       if (!plain(c, n)) launch(jumps, [n.x], { mid: nearOrb });
       // 足もとの高さへ来た動く床へ、歩いて乗る
-      movers.forEach((m, i) => m.at.forEach(([lx, ly], k) => { if (Math.abs(ly - n.y) < 10 && Math.abs(lx - n.x) < m.w / 2 + B.w / 2 + 16 && (m.o.mode !== 'ride' || k === 0) && (c.linked(m.o.link) || k === m.f0)) put({ to: moverNode(i, k), f: 6, rec: { keys: 0, doors: 0, goal: false, bells: 0 }, act: 'step' }); }));
+      movers.forEach((m, i) => m.at.forEach(([lx, ly], k) => { if (Math.abs(ly - n.y) < 10 && Math.abs(lx - n.x) < m.w / 2 + B.w / 2 + 16 && (m.o.mode !== 'ride' || k === 0) && (c.linked(m.o.link) || k === m.f0) && free(c, lx, ly)) put({ to: moverNode(i, k), f: 6, rec: { keys: 0, doors: 0, goal: false, bells: 0 }, act: 'step' }); }));
     } else if (n.kind === 'm') {
       const m = movers[n.m], live = c.linked(m.o.link);
       if (live) {
         const next = [], go = (k) => { if (k >= 0 && k < m.at.length && k !== n.k) next.push(k); };
         if (m.loop) go((n.k + 1) % m.at.length); else { go(n.k + 1); if (m.o.mode !== 'ride') go(n.k - 1); }
-        for (const k of next) { const [x, y] = m.at[k]; if (!room(c, x, y)) continue; const rec = { keys: 0, doors: 0, goal: false, bells: 0 }; touch(rec, x, y); put({ to: moverNode(n.m, k), f: Math.ceil(m.frame), rec, act: 'ride' }); }
+        for (const k of next) { const [x, y] = m.at[k]; if (!free(c, x, y) || y > level.h * T + 60) continue; const rec = { keys: 0, doors: 0, goal: false, bells: 0 }; touch(rec, x, y); put({ to: moverNode(n.m, k), f: Math.ceil(m.frame), rec, act: 'ride' }); }
       }
       const e = Math.max(0, m.w / 2 - 8), xs = e > 20 ? [n.x - e, n.x, n.x + e] : [n.x];
       launch(jumps, xs, { mid: nearOrb });
@@ -414,12 +428,13 @@ export function createReach(level, opt = {}) {
       if (c.linked(q.link)) {
         for (const [dx, dy] of [[32, 0], [-32, 0], [0, 32], [0, -32]]) {
           const x = n.x + dx, y = n.y + dy;
-          if (x > q.x && x < q.x + q.w && y > q.y - 24 && y - B.h * 0.5 < q.y + q.h && room(c, x, y)) { const rec = { keys: 0, doors: 0, goal: false, bells: 0 }; touch(rec, x, y); put({ to: airNode(n.w, x, y), f: 6, rec, act: 'float' }); }
+          if (x > q.x && x < q.x + q.w && y > q.y - 24 && y - B.h * 0.5 < q.y + q.h && free(c, x, y)) { const rec = { keys: 0, doors: 0, goal: false, bells: 0 }; touch(rec, x, y); put({ to: airNode(n.w, x, y), f: 6, rec, act: 'float' }); }
         }
         launch(AIRP, [n.x], { air: true, vy: M.WIND_UP, seen: new Set() });
         if (dbl) launch(AIRP.slice(0, 4), [n.x], { air: true, vy: -M.DJUMP });
       } else launch(AIRP, [n.x], { air: true });
     } else launch(dbl ? [...SPRUNG, { dj: 32, ax: [[999, 1]] }, { dj: 32, ax: [[999, -1]] }] : SPRUNG, [n.x], { air: true, vy: -M.SPRING });
+    if (when) return [...best.values()];
     // その場で玉を動かす
     const shots = [];
     if (n.kind !== 'a' && n.kind !== 'p') {
@@ -428,7 +443,7 @@ export function createReach(level, opt = {}) {
       if (orbs.some((o) => Math.abs(o.x - n.x) < 760 && Math.abs(o.y - n.y) < 760)) for (const [face, dx, dy, low] of [[1, 1, 0], [-1, -1, 0], [1, 1, 0, 1], [-1, -1, 0, 1], [1, 1, -1], [-1, -1, -1], [1, 0, -1], [-1, 0, -1]]) { const h = shot(c, n.x, n.y, face, dx, dy, low); if (h && h.o.by !== 'hit') add(h.o, 8 + Math.round(h.d / 16), { face, dx, dy, low: !!low }); }
     }
     list0 = [...best.values()];
-    list0.shots = shots;
+    list0.shots = shots; list0.longest = flyMax;
     store.set(ck, list0);
     return list0;
   }
@@ -464,21 +479,29 @@ export function createReach(level, opt = {}) {
     if (o.c === 3) n.gate ^= 1; else if (o.f > 0) n.t[o.c] = o.f; else if (n.t[o.c] > 0) n.t[o.c] = 0; else n.P ^= 1 << o.c;
     return n;
   };
+  // 時間で戻る色が、これから切れていく順。どれも n の近くの物を変えないなら null
+  function whenOf(s, n) {
+    const fs = [...new Set(s.t.filter((v) => v > 0))].sort((a, b) => a - b);
+    if (!fs.length) return null;
+    const c = ctxOf(onOf(s), s.gate, s.dr), w = fs.map((f) => ({ f, c: ctxOf(onOf({ ...s, t: spend(s.t, f) }), s.gate, s.dr) }));
+    return w.some((q) => (q.c.key ^ c.key) & around(n)) ? w : null;
+  }
   let goal = null, bellsSeen = 0, keysSeen = 0;
   function expand(l) {
     const { node: n, s } = l;
-    const c = ctxOf(onOf(s), s.gate, s.dr);
+    const c = ctxOf(onOf(s), s.gate, s.dr), when = whenOf(s, n);
     // 時間で戻るのを待つ
     const live = s.t.filter((v) => v > 0);
     const onPlate = plates.some((p) => (n.kind === 's' || n.kind === 'm') && Math.abs(n.x - p.x) < B.w / 2 + 16 && Math.abs(n.y - p.y) < 6);
     if (live.length) { const m = Math.min(...live); if (!onPlate || s.t.some((v, i) => i < 3 && v > 0)) { const t = s.t.map((v, i) => (v > 0 ? (onPlate && i >= 3 ? v : Math.max(0, v - m)) : 0)); if (t.some((v, i) => (v > 0) !== (s.t[i] > 0))) push(n, { ...s, t }, l, { act: 'wait', f: m }, m); } }
     // 足もとが消えていたら、落ちる
     if (n.kind === 's' && ground(c, n.gi, n.y, 3, 3) !== n) {
-      for (const p of [{ ax: [[999, 0]] }, { ax: [[999, 1]] }, { ax: [[999, -1]] }]) fly(c, n, p, n.x, (r) => take(l, { ...r, act: 'fall', prof: p, x0: n.x }), { air: true });
+      for (const p of [{ ax: [[999, 0]] }, { ax: [[999, 1]] }, { ax: [[999, -1]] }]) fly(c, n, p, n.x, (r) => take(l, { ...r, act: 'fall', prof: p, x0: n.x }, null), { air: true, when });
       return;
     }
     const es = edgesOf(c, n);
-    for (const e of es) take(l, e);
+    for (const e of es) take(l, e, when);
+    if (when && es.longest >= when[0].f) for (const e of edgesOf(c, n, when)) take(l, e, null);
     for (const h of es.shots) if (n.kind !== 's' || room(flip(c, h.o), n.x, n.y)) push(n, toggled({ ...s, t: spend(s.t, h.f) }, h.o), l, { act: 'shot', shot: h.act, orb: h.o, f: h.f }, h.f + 6);
   }
   // 穴に落ちた：直前の、ゆるがない地面へ戻る（落ちるまでに取った鍵・開けた扉・切り替えた玉は、そのまま残る）。わざと落ちる道は遅いので、かかる時間を大きく見る
@@ -488,10 +511,10 @@ export function createReach(level, opt = {}) {
     while (a && !steady(a.node)) a = a.from;
     if (a) push(a.node, { ...s, t: s.t.map((v) => Math.max(0, v - 60)) }, l, { act: 'pit', f: 60, via: e, rec: e.rec }, 900);
   }
-  function take(l, e) {
+  // when：時間で戻る色が切れていく順（その色が関わる物が、近くにあるとき）。色が変わらないものとして計算した動き e が、時間切れをまたぐなら使えない（またぐ動きは、edgesOf の when で計算し直す）
+  function take(l, e, when) {
     const s = l.s;
-    // 途中で時間が切れる動きは、しない（切れたあとの状態から、別に見る）
-    if (s.t.some((v) => v > 0 && v < e.f)) { if (!(e.act === 'walk')) return; }
+    if (when && when[0].f < e.f && !['walk', 'step'].includes(e.act)) return;
     let n = { ...s, t: spend(s.t, e.f), kg: s.kg | e.rec.keys };
     if (e.hits && e.hits.length) { const o = orbs[e.hits[0].i]; if (o.f > 0 && s.t[o.c] > 0) return; n = toggled(n, o); }
     bellsSeen |= e.rec.bells; keysSeen |= e.rec.keys;
@@ -500,6 +523,9 @@ export function createReach(level, opt = {}) {
     const q = push(e.to, n, l, e, e.f);
     if (e.rec.goal) { q.goal = true; if (opt.trace) (l.ends ||= []).push(e); if (!goal || q.cost < goal.cost) goal = { cost: q.cost, label: l, edge: e }; }
   }
+
+  // stage-bound.js へ渡す、いまの状態
+  const stateOf = (l) => { const { P, t, gate, kg, dr } = l.s; let any = 0; t.forEach((v, i) => { if (v > 0) any |= 1 << (i % 3); }); return { on: P, any, gate, doors: dr, keys: bit(kg) > bit(dr) }; };
 
   let done = false, cut = false;
   if (!start) done = true;
@@ -514,7 +540,7 @@ export function createReach(level, opt = {}) {
     labels, orbs, movers, winds, springs, keys, warps, plates, doors: door, near,
     // 1つの動きを、もう一度たどって、通る点を返す（自動で通す道具用）
     trace(s, n, e) {
-      const log = [], c = ctxOf(onOf(s), s.gate, s.dr), init = { log };
+      const log = [], c = ctxOf(onOf(s), s.gate, s.dr), init = { log, when: whenOf(s, n) };
       if (e.act === 'crumble') { init.air = true; init.tr = crumbled(c, n); } else if (n.kind === 'a') { init.air = true; init.vy = M.WIND_UP; } else if (n.kind === 'p') { init.air = true; init.vy = -M.SPRING; } else if (e.act === 'fall' || e.prof.drop || (n.kind === 'm' && !e.prof.jump)) init.air = true;
       fly(c, n, e.prof, e.x0, () => {}, init);
       return log;
@@ -558,7 +584,11 @@ export function createReach(level, opt = {}) {
           if (okv[l.i]) continue;
           const x = Math.floor(l.node.x / T), y = Math.round(l.node.y / T) - 1;
           const g = seen.find((s) => Math.abs(s.x - x) < 14 && Math.abs(s.y - y) < 10);
-          if (g) g.n += 1; else seen.push({ x, y, n: 1, on: onOf(l.s), gate: l.s.gate, keys: bit(l.s.kg) - bit(l.s.dr) });
+          const t = g || { x, y, n: 0, on: onOf(l.s), gate: l.s.gate, keys: bit(l.s.kg) - bit(l.s.dr), from: [] };
+          t.n += 1; if (!g) seen.push(t);
+          // 言い切れるかを確かめる元（状態のちがう物を、4つまで）
+          const st = stateOf(l), k = JSON.stringify(st);
+          if (t.from.length < 4 && !t.from.some((q) => q.k === k)) { let a = l; while (a && !steady(a.node)) a = a.from; t.from.push({ k, st, seeds: [l.node, a && a.node].filter(Boolean).map((v) => [v.x, v.y, v.kind === 'p' ? -M.SPRING : undefined]) }); }
         }
         res.traps = seen.sort((a, b) => b.n - a.n).slice(0, 8);
       }
@@ -567,8 +597,11 @@ export function createReach(level, opt = {}) {
   };
 }
 
+// 言い切れないときの断り
+const UNSURE = '行けないとは言い切れないので、遊んで確かめる';
+
 // 検査ひととおり。raw：受け取ったままのデータ（形の間違いも見る。省ける）。
-// yieldMs：この長さごとに、ほかの処理へゆずる（画面を止めない）。limitMs：全体の上限
+// yieldMs：この長さごとに、ほかの処理へゆずる（画面を止めない）。limitMs：1回の調べ物の上限（行けるかを探すのに、これだけ。行けないと確かめるのに、その4分の1ずつ）
 export async function checkStage(level, { raw = null, yieldMs = 0, limitMs = 60000, double = false, reach = true, still = null, maxLabels = undefined } = {}) {
   const items = [...(raw ? lintRaw(raw) : []), ...lintLevel(level)];
   const res = { items, reach: null, notes: REACH_NOTES };
@@ -578,28 +611,55 @@ export async function checkStage(level, { raw = null, yieldMs = 0, limitMs = 600
   if (locks > MAX_LOCKS) { items.push({ lv: 'warn', text: `鍵か扉が ${locks} あって多すぎるので、ゴールまで行けるかは調べられない（${MAX_LOCKS} まで）` }); return res; }
   // 途中で打ち切ったら、まだ見ていない所を「行き着けない」「詰み」と言わない
   const part = (R) => (R.timeout || R.cut ? { ...R, traps: [], missed: { bells: [], keys: [] } } : R);
-  const run = async (opt) => {
-    const r = createReach(level, { ...opt, maxLabels }), t0 = performance.now();
+  let stop = false; // 途中でやめた
+  const spin = async (r, limit) => { // 終わったら true、時間切れなら false
+    const t0 = performance.now();
     while (!r.step(yieldMs || 1000)) {
-      if (still && !still()) return null;
-      if (performance.now() - t0 > limitMs) return part({ ...r.report(), timeout: true });
-      if (yieldMs) await new Promise((f) => setTimeout(f, 0));
+      if (still && !still()) { stop = true; return false; }
+      if (performance.now() - t0 > limit) return false;
+      if (yieldMs) await new Promise((ok) => setTimeout(ok, 0));
     }
-    return part(r.report());
+    return true;
   };
+  const run = async (opt) => { const r = createReach(level, { ...opt, maxLabels }), ok = await spin(r, limitMs); return stop ? null : part(ok ? r.report() : { ...r.report(), timeout: true }); };
+  // 本物より必ず甘い動きでも届かないか（stage-bound.js）。届かないと確かめられたときだけ、結果を返す。確かめきれなければ null
+  const door = groups(level), at = level.ents.find((e) => e.t === 'start');
+  const first = { st: { on: 0, any: 0, gate: 0, doors: 0, keys: false }, seeds: [[(at.x + 0.5) * T, SLOPES[tileAt(level, at.x, at.y)] ? at.y * T : (at.y + 1) * T]] };
+  const goalOnly = level.ents.some((e) => e.t === 'goal'); // ボスは動くので、ボスだけのステージは、行けないと言い切らない
+  const bound = async (from, opt) => { const b = createBound(level, { ...from, ...opt, door, maxLocks: MAX_LOCKS }); return (await spin(b, limitMs / 4)) && b.cells ? b.out : null; };
+  const cannot = async (from, two) => { if (!goalOnly) return false; const o = await bound(from, { double: two }); return !!o && !o.goal && !o.lost; };
+
   res.reach = await run({ double });
   if (!res.reach) return res;
-  const R = res.reach, says = (lv, text, x, y) => items.push({ lv, text, x, y });
+  const R = res.reach, says = (lv, text, x, y) => items.push({ lv, text, x, y }), cutOff = R.timeout || R.cut;
   if (R.ok) says('ok', `ゴールまで行ける（二段跳び${double ? 'あり' : 'なし'}・いちばん大きいキャラの体で。最短およそ ${R.sec} 秒）`);
-  else if (R.timeout || R.cut) says('warn', `途中で打ち切った（広すぎるか、しかけの組み合わせが多い）。ゴールにいちばん近づけたのは、しるしの所`, ...(R.near || []));
   else {
-    const two = double ? null : await run({ double: true });
-    if (!double && !two) return res; // 途中でやめた
-    if (two && !two.ok && (two.timeout || two.cut)) says('warn', '二段跳びなしでは、ゴールまで行けない。二段跳びありで行けるかは、途中で打ち切ったので分からない', ...(two.near || []));
-    else if (two && two.ok) { res.reachDouble = two; says('warn', '二段跳びを覚えていないと、ゴールまで行けない'); } else says('error', 'ゴールまで行けない。ゴールにいちばん近づけたのは、しるしの所', ...(R.near || []));
+    const no = await cannot(first, double); if (stop) return res;
+    if (cutOff && !no) says('warn', '途中で打ち切った（広すぎるか、しかけの組み合わせが多い）。ゴールにいちばん近づけたのは、しるしの所', ...(R.near || []));
+    else {
+      const two = double ? null : await run({ double: true }); if (stop) return res;
+      const no2 = two && !two.ok ? await cannot(first, true) : no; if (stop) return res;
+      if (two && two.ok) { res.reachDouble = two; says('warn', no ? '二段跳びを覚えていないと、ゴールまで行けない' : `二段跳びなしで行く道を、見つけられなかった（二段跳びありなら行ける）。${UNSURE}`, ...(no ? [] : R.near || [])); }
+      else if (no2) says('error', 'ゴールまで行けない（走りとジャンプだけでは）。ゴールにいちばん近づけたのは、しるしの所', ...((two || R).near || []));
+      else if (two && (two.timeout || two.cut)) says('warn', `${no ? '二段跳びなしでは、ゴールまで行けない' : '二段跳びなしで行く道を、見つけられなかった'}。二段跳びありで行けるかは、途中で打ち切ったので分からない`, ...(two.near || []));
+      else says('warn', `ゴールまでの道を、見つけられなかった${no && !double ? '（二段跳びなしでは行けない）' : ''}。${UNSURE}。ゴールにいちばん近づけたのは、しるしの所`, ...((two || R).near || []));
+    }
   }
-  if (R.ok && (R.timeout || R.cut)) says('warn', '途中で打ち切ったので、詰みと、行き着けない鐘・鍵があるかは調べきれていない');
-  for (const t of R.traps) says('error', `ここまで来ると、もうゴールへ行けないことがある（詰み）${t.on ? `。色：${COLOR_KEYS.filter((_, i) => t.on & (1 << i)).map((c) => COLORS[c].name).join('・')}が入` : ''}${t.gate ? '。門が開いているとき' : ''}`, t.x, t.y);
-  if (R.ok) { for (const [x, y] of R.missed.bells) says('warn', '行き着けない中間の鐘', x, y); for (const [x, y] of R.missed.keys) says('warn', '行き着けない鍵', x, y); }
+  if (R.ok && cutOff) says('warn', '途中で打ち切ったので、詰みと、行き着けない鐘・鍵があるかは調べきれていない');
+  for (const t of R.traps) {
+    const how = `${t.on ? `。色：${COLOR_KEYS.filter((_, i) => t.on & (1 << i)).map((c) => COLORS[c].name).join('・')}が入` : ''}${t.gate ? '。門が開いているとき' : ''}`;
+    t.sure = false;
+    for (const from of t.from) { if (await cannot(from, double)) { t.sure = true; break; } if (stop) return res; }
+    delete t.from;
+    if (t.sure) says('error', `ここまで来ると、もうゴールへ行けないことがある（詰み）${how}`, t.x, t.y);
+    else says('warn', `ここから先へ進む道を、見つけられなかった（詰みかもしれない）${how}。${UNSURE}`, t.x, t.y);
+  }
+  if (R.ok && R.missed.bells.length + R.missed.keys.length) {
+    const o = await bound(first, { double, all: true }); if (stop) return res;
+    for (const [kind, ent, name] of [['bells', 'checkpoint', '中間の鐘'], ['keys', 'key', '鍵']]) for (const [x, y] of R.missed[kind]) {
+      const i = level.ents.filter((e) => e.t === ent).findIndex((e) => e.x === x && e.y === y);
+      if (o && !o.lost && !o[kind].has(i)) says('warn', `行き着けない${name}`, x, y); else says('warn', `行き着く道を見つけられなかった${name}。${UNSURE}`, x, y);
+    }
+  }
   return res;
 }

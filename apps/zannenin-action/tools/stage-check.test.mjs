@@ -13,7 +13,9 @@ import { CHARACTERS, BASE_STATS } from '../src/characters.js';
 import { TRICKS } from '../src/trick-levels.js';
 import { expandDraw } from '../src/stage-draw.js';
 import { decodeShare } from '../src/userlevels.js';
+import { LOOSE } from '../src/stage-bound.js';
 import { jumpStage, canJump } from './jump-table.mjs';
+import { compare } from './stage-fuzz.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const node = (args) => new Promise((ok) => { execFile(process.execPath, args, { cwd: root, encoding: 'utf8', timeout: 170000 }, (e, out, err) => ok({ code: e ? e.code ?? 1 : 0, out: `${out}\n${err}` })); });
@@ -55,7 +57,9 @@ test('置き方の間違いを見つける', () => {
 test('行ける・行けない・二段跳びなら行ける・詰み', async () => {
   const see = (raw) => checkStage(normalizeLevel(raw), { raw });
   assert.ok(has((await see(jumpStage(0, 3))).items, 'ok', /ゴールまで行ける/));
-  assert.ok(has((await see(jumpStage(0, 6))).items, 'warn', /二段跳びを覚えていないと/));
+  assert.ok(has((await see(jumpStage(0, 7))).items, 'warn', /二段跳びを覚えていないと/));
+  // 1回のジャンプで届くかどうか、ぎりぎりの幅：道は見つからないが、行けないとは言い切らない
+  const edge = (await see(jumpStage(0, 6))).items; assert.ok(has(edge, 'warn', /二段跳びなしで行く道を、見つけられなかった.*言い切れない/), JSON.stringify(edge)); assert.ok(!edge.some((i) => i.lv === 'error'));
   const far = await see(jumpStage(0, 12)); assert.ok(has(far.items, 'error', /ゴールまで行けない/)); assert.ok(far.reach.near, '近づけた所を出す');
   // 深い穴（床あり）へ落ちると、登れない
   const pit = jumpStage(0, 3); pit.tiles = pit.tiles.map((r, y) => (y >= 20 ? '#'.repeat(r.length) : r));
@@ -102,7 +106,7 @@ test('背の高いステージの、長い落下も見る。本物のゲーム�
 
 test('途中で打ち切ったら、行けない・詰みと言い切らない', async () => {
   // はじめに二段跳びの要る穴があり、その先が長い
-  const raw = expandDraw({ version: 2, name: '長い廊下', theme: 'harbor', w: 160, h: 12, draw: [['#', 0, 9, 4, 11], ['#', 11, 9, 159, 11]], ents: [{ t: 'start', x: 1, y: 8 }, { t: 'checkpoint', x: 130, y: 8 }, { t: 'goal', x: 157, y: 8 }] }), lv = normalizeLevel(raw);
+  const raw = expandDraw({ version: 2, name: '長い廊下', theme: 'harbor', w: 160, h: 12, draw: [['#', 0, 9, 4, 11], ['#', 12, 9, 159, 11]], ents: [{ t: 'start', x: 1, y: 8 }, { t: 'checkpoint', x: 130, y: 8 }, { t: 'goal', x: 157, y: 8 }] }), lv = normalizeLevel(raw);
   const all = await checkStage(lv, { raw }); assert.ok(has(all.items, 'warn', /二段跳びを覚えていないと/));
   const cut = await checkStage(lv, { raw, maxLabels: all.reach.states + 5 }); assert.ok(has(cut.items, 'warn', /二段跳びありで行けるかは.*分からない/), JSON.stringify(cut.items)); assert.ok(!cut.items.some((i) => i.lv === 'error'));
   // 途中でやめたら、何も言わない
@@ -112,6 +116,26 @@ test('途中で打ち切ったら、行けない・詰みと言い切らない',
   const half = await checkStage(normalizeLevel(near), { raw: near, maxLabels: 60 }); assert.ok(half.reach.ok && half.reach.cut); assert.ok(has(half.items, 'warn', /調べきれていない/)); assert.ok(!half.items.some((i) => /行き着けない中間|（詰み）/.test(i.text)));
   assert.ok(!half.items.some((i) => i.lv === 'error'));
   const slow = await checkStage(normalizeLevel(near), { raw: near, yieldMs: 0.01, limitMs: 3 }); if (slow.reach.timeout) assert.deepEqual(slow.reach.traps, []);
+});
+
+test('時間で戻る色が、落ちている途中で切れても、続きを見る。本物のゲームでも通れる', async () => {
+  // 立つとすぐ、足もとの赤い床が消えて落ちる。着く前に、ふみ板の時間が切れる
+  const raw = expandDraw({ version: 2, name: '途中で切れる', theme: 'harbor', w: 24, h: 34, draw: [['r', 0, 9, 23, 9], ['#', 0, 30, 23, 33]], ents: [{ t: 'start', x: 2, y: 8 }, { t: 'plate', x: 2, y: 8, color: 'r', sec: 0.5 }, { t: 'goal', x: 18, y: 29 }] });
+  const r = await checkStage(normalizeLevel(raw), { raw }); assert.ok(r.reach.ok, JSON.stringify(r.items)); assert.deepEqual(r.reach.traps, []);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zatime-'));
+  try {
+    const f = path.join(dir, 'time.json'); fs.writeFileSync(f, JSON.stringify(raw));
+    const p = await node(['tools/headless-duel.mjs', '--run', 'tools/stage-play.mjs', '--file', f, '--sec', '60']); assert.equal(p.code, 0, p.out);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// 「行けない」「詰み」と言い切るのは、本物より必ず甘い計算（src/stage-bound.js）でも届かないときだけ。その計算が、本物より厳しくなっていないか
+test('「行けない」の計算は、どのキャラよりも甘い', async () => {
+  for (const c of CHARACTERS) { const s = { ...BASE_STATS, ...c.stats }; assert.ok(s.run <= LOOSE.run && s.jump <= LOOSE.jump, `${c.name}：stage-bound.js の LOOSE より、速いか高く跳ぶ`); assert.ok(c.body.w >= LOOSE.bodyW && c.body.w <= LOOSE.footW && c.body.h >= LOOSE.bodyH, `${c.name}：体の大きさが、LOOSE の外`); for (const k of ['nen', 'tarako']) { const n = { ...BASE_STATS[k], ...s[k] }; assert.ok(n.speed * n.life + 100 <= LOOSE.shot, `${c.name}：弾が LOOSE.shot より遠くへ届く`); } }
+  // 探索で行けた所は、全部「行けるかもしれない」に入る
+  for (let s = 1; s <= 24; s += 1) { const r = compare(s, s % 2 === 0); assert.ok(!r.bad, `種 ${s}：${r.miss.join(' ')}`); }
+  // 本物のゲームで、でたらめに動いて居た所も、全部入る
+  const p = await node(['tools/headless-duel.mjs', '--run', 'tools/bound-play.mjs', '--from', '1', '--n', '36', '--sec', '20']); assert.equal(p.code, 0, p.out);
 });
 
 test('「行ける」と言った いちばんきびしい跳び方が、本物のゲームで跳べる', async () => {
