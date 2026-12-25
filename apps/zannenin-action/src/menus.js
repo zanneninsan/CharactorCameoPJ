@@ -66,7 +66,8 @@ export function createTitleScene(app) {
   const diffLabel = () => `難しさ：${save.diff().name}`;
   // 題名のメニューの置き場所。行の高さは、行の数に合わせる（下の端まで使える。2026-12-25 に、下の操作の案内をやめた）
   const MENU = { x: 90, y: 318, w: 430 };
-  const rowH = (n) => (n > 12 ? 30 : Math.max(34, Math.min(54, Math.floor(376 / n)))); // 13行は、設定の段で「ドパ」と「デバッグ」が両方あるときだけ
+  // いちばん長い一覧（設定の段で「ドパ」と「デバッグ」が両方ある13行）でも、左下の権利の一言（y 692〜712）に掛からない高さにする
+  const rowH = (n) => Math.min(54, Math.floor(376 / n));
   const open = (items, onCancel, opt) => { menu = createMenu(app, items, { ...MENU, lineH: rowH(items.length), onCancel, ...opt }); };
   const at = (label) => { menu.index = Math.max(0, menu.items.findIndex((i) => i.label === label)); };
   // おたのしみ（称号・図鑑・はじまりの話・ステージ工房）。本筋でない遊びを、1つにまとめる（2026-12-25 ユーザー指定）。

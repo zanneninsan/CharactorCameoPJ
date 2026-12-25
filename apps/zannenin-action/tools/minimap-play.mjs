@@ -51,6 +51,26 @@ export default async function run(errors) {
   app.go('title', { open: 'settings' }); assert.ok(labels().includes('マップ：なし')); pick('マップ：なし'); assert.equal(minimapOpt.on, true); assert.equal(localStorage.getItem(KEY), '1');
   ok('入り切り');
 
+  // 設定の行：いちばん長いとき（ドパ＋デバッグ）でも、左下の権利の一言（字の上の端が y 692 あたり）に掛からない
+  for (const dopa of [false, true]) for (const dbg of [false, true]) {
+    dopaOpt.on = dopa; debug.show(dbg); app.go('title', { open: 'settings' }); tick(2);
+    const pl = window.__menu.place(), last = pl.rect(window.__menu.items.length - 1);
+    assert.ok(last.y + last.h <= 690, `設定 ドパ${dopa} デバッグ${dbg}：${window.__menu.items.length}行で、下の端が ${last.y + last.h}`);
+  }
+  dopaOpt.on = false; debug.show(false);
+  ok('設定の行');
+
+  // 動かない物は1枚の絵にしてある：毎コマは作らない。中間地点にふれたら、1度だけ描き直す
+  start(tallLevel()); look(3);
+  const make = document.createElement; let made = 0;
+  document.createElement = function count(...a) { made += 1; return make.apply(this, a); };
+  try {
+    const face = document.createElement('canvas').getContext('2d'), m = W().map, bell = W().props.find((p) => p.t === 'checkpoint'); made = 0;
+    for (let i = 0; i < 30; i += 1) m.draw(face); assert.equal(made, 0, '毎コマ作っている');
+    bell.on = true; for (let i = 0; i < 30; i += 1) m.draw(face); assert.equal(made, 1, '中間地点にふれても、絵が変わらない');
+  } finally { document.createElement = make; }
+  ok('1枚の絵');
+
   // 4. 操作を受けない演出の間は、隠れる（やられた・クリア）
   start(tallLevel()); assert.ok(look().shown);
   W().player.inv = 0; W().player.damage(99999, null); assert.ok(W().player.dead); assert.ok(!look().shown, 'やられた絵の上に出る');

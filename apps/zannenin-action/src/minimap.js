@@ -3,7 +3,8 @@
 //   載せる物：固定の地形（床・壁・坂・すり抜け床）、自分、ゴール、中間地点、いま画面に映っている範囲
 //   載せない物：敵・金貨・からくりの部品と、「あるとき・ないとき」が変わる地形（崩れる床・壊せるブロック・門・色ブロック・鍵の扉・時間の床）と、トゲ。
 //               謎解きの答えを先に見せない・無い床を有るように見せないため
-// 地形は、出す大きさごとに一度だけ別のキャンバスへ描く。毎コマは、その1枚と、印・四角だけ。
+// 重くしないため、動かない物（板・地形・ゴール・中間地点）は、出す大きさごとに1枚の絵にしておく（描き直すのは、中間地点にふれたときと、画面の大きさが変わったときだけ）。
+// 毎コマ描くのは、その1枚と、範囲の四角と、自分の印だけ。
 import { W, H, ZOOM, TILE } from './level.js';
 import { SLOPES } from './stage-parts.js';
 import { BODY } from './fonts.js';
@@ -112,25 +113,41 @@ function mark(g, kind, x, y, r, full = true) {
 export function createMinimap(w) {
   const level = w.level;
   if (!hasMinimap(level)) return null;
-  const lands = new Map(); // 地形の絵。キーは、描いた大きさ（小さい版と、ポーズの大きい版の2枚）
+  const lands = new Map(), plates = new Map(); // 地形の絵と、動かない物をまとめた絵。キーは、描いた大きさ（小さい版と、ポーズの大きい版の2枚）
   let alpha = 0;
-  function land(r) {
-    const k = w.app.renderScale || 1, cw = Math.round(r.w * k), ch = Math.round(r.h * k), key = `${cw}x${ch}`;
+  function land(cw, ch) {
+    const key = `${cw}x${ch}`;
     let c = lands.get(key);
-    if (!c) { if (lands.size > 3) lands.clear(); c = paintLand(level, cw, ch); lands.set(key, c); } // 画面の大きさが変わったら、描き直す
+    if (!c) { if (lands.size > 3) lands.clear(); c = paintLand(level, cw, ch); lands.set(key, c); }
     return c;
   }
-  // 板・地形・四角・印。u：印の半径
-  function paint(g, r, u) {
-    g.fillStyle = COL.board; g.beginPath(); g.roundRect(r.x - PAD, r.y - PAD, r.w + PAD * 2, r.h + PAD * 2, 6); g.fill();
+  // 動かない物の絵。u：印の半径。まわりに、ふちの上の印がはみ出す分（m）を空けておく
+  function plate(r, u) {
+    const k = w.app.renderScale || 1, m = PAD + u * 2;
+    const fixed = w.props.filter((p) => p.t === 'checkpoint' || p.t === 'goal'), size = `${k} ${r.w} ${r.h} ${u}`, state = fixed.map((p) => `${p.x},${p.y},${p.on ? 1 : 0}`).join(' ');
+    let e = plates.get(size);
+    if (e && e.state === state) return e;
+    if (plates.size > 3) plates.clear();
+    const c = document.createElement('canvas'); c.width = Math.ceil((r.w + m * 2) * k); c.height = Math.ceil((r.h + m * 2) * k);
+    const g = c.getContext('2d'), q = { x: m, y: m, w: r.w, h: r.h };
+    g.scale(k, k);
+    g.fillStyle = COL.board; g.beginPath(); g.roundRect(m - PAD, m - PAD, r.w + PAD * 2, r.h + PAD * 2, 6); g.fill();
     g.strokeStyle = COL.edge; g.lineWidth = 1.5; g.stroke();
-    g.drawImage(land(r), r.x, r.y, r.w, r.h);
-    const v = viewRect(level, r, w.camX, w.camY);
+    g.drawImage(land(Math.round(r.w * k), Math.round(r.h * k)), m, m, r.w, r.h);
+    for (const kind of ['bell', 'goal']) for (const p of fixed) if ((p.t === 'goal') === (kind === 'goal')) {
+      const a = toMap(level, q, p.x, p.y - TILE / 2);
+      mark(g, kind, a.x, a.y, kind === 'bell' ? u * 0.72 : u, kind === 'goal' || !!p.on);
+    }
+    e = { c, m, state, w: c.width / k, h: c.height / k };
+    plates.set(size, e);
+    return e;
+  }
+  function paint(g, r, u) {
+    const e = plate(r, u), v = viewRect(level, r, w.camX, w.camY), me = toMap(level, r, w.player.x, w.player.y - TILE / 2);
+    g.drawImage(e.c, r.x - e.m, r.y - e.m, e.w, e.h);
     g.strokeStyle = COL.view; g.lineWidth = u * 0.3; g.strokeRect(v.x, v.y, v.w, v.h);
-    const put = (kind, wx, wy, size, full) => { const p = toMap(level, r, wx, wy); mark(g, kind, p.x, p.y, size, full); };
-    for (const pr of w.props) if (pr.t === 'checkpoint') put('bell', pr.x, pr.y - TILE / 2, u * 0.72, pr.on);
-    for (const pr of w.props) if (pr.t === 'goal') put('goal', pr.x, pr.y - TILE / 2, u);
-    put('me', w.player.x, w.player.y - TILE / 2, u);
+    // 範囲の四角が小さいステージ（横に長い）では、自分の印も小さくする（四角が隠れない大きさ）
+    mark(g, 'me', me.x, me.y, Math.min(u, Math.max(u * 0.75, (VH / (level.h * TILE)) * r.h * 0.4)));
   }
   return {
     // 小さい版の板が、画面のどこにあるか。出さないときは null
