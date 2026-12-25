@@ -1,0 +1,22 @@
+{
+  "kv": { "zoom": 0.86, "fx": 1, "fy": 0.12 },
+  "veil": [34, 18, 58],
+  "veilAlpha": 0.86,
+  "edge": 0.33,
+  "ink": [44, 20, 58],
+  "accent": [255, 140, 60],
+  "logoW": 280,
+  "newsW": 500,
+  "newsX": 10,
+  "newsY": 170,
+  "subW": 500,
+  "tagX": 306,
+  "tagY": 66,
+  "thumbs": [
+    "assets/ui/vanilla/cutin-special.jpg",
+    "assets/ui/vanilla/cutin-pillar.jpg"
+  ],
+  "thumbScale": 1.0,
+  "thumbFocus": [[0.35, 0.25], [0.45, 0.25]],
+  "who": "バニラ"
+}

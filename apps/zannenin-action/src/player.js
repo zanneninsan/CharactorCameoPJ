@@ -9,6 +9,7 @@ import { say } from './voice.js';
 import { createSpecials } from './specials.js';
 import { debug } from './debug.js';
 import { slideStep } from './slopes.js';
+import { rainbowRain } from './vanilla/art.js';
 
 const RUN = 380, ACC_G = 4200, ACC_A = 2600, ACC_SLIP = 640, GRAV = 2700, JUMP = 930, DJUMP = 820, MAXFALL = 1300;
 // ふわり降下でブレーキが掛かる強さ（落下の加速より強く、すぐ遅くなる）
@@ -92,6 +93,7 @@ const MOVES = {
       else if (p.char.fx.motif === 'gem') fx.gems(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 7, p.char.fx.shot1Color, p.facing);
       else if (p.char.fx.motif === 'window') fx.windows(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 5, p.char.fx.shot1Color, p.facing);
       else if (p.char.fx.motif === 'photo') fx.photos(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 5, p.facing);
+      else if (p.char.fx.motif === 'carrot') fx.carrots(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 5, p.facing);
       else if (p.char.fx.motif === 'card') fx.cards(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 6, p.char.fx.cardColor || p.char.fx.shot1Color, p.facing);
       else fx.notes(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 6, p.char.color, p.facing);
       fx.shake(8, 0.2);
@@ -422,6 +424,7 @@ export function createPlayer(world, x, y) {
         world.breakTiles({ x: world.camX, y: world.camY, w: 1280, h: 720 });
       }
       partner?.ride.update(t);
+      if (C.fx.ultimate === 'missiles' && t < 1.1) rainbowRain(fx, world, p.facing, dt); // 虹色のミサイル（バニラ）
       if (Math.random() < 0.6) fx.mote(world.camX + Math.random() * world.viewW, world.camY + Math.random() * world.viewH);
       if (t >= 1.5) { p.spec = null; p.inv = 0.6; setState(p.onGround ? 'idle' : 'fall'); }
     }
