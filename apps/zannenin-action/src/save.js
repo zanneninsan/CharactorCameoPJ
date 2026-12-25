@@ -6,6 +6,8 @@
 //   保存した文字にも、この3つは入る（いま選んでいるキャラの値）。開いたままの古い版のゲームが読んでも、レベル1に戻らないようにするため。
 //   grow の無い記録（キャラごとに分ける前の記録）は、その成長を全キャラへ写す（今あそんでいる人の成長を、一旦全キャラへ）。
 //   二段跳びは、この先ずっと要る技なので、だれか1人が覚えれば全キャラが使える（SKILLS の shared）。
+import { rivalsFromOld } from './dex-rivals.js';
+
 const KEY = 'zanact.save.v1';
 
 // 布教所で覚える技・強化。max は買える回数。名前と値段は仮。
@@ -82,7 +84,7 @@ function fresh() {
     skills: { enumerable: true, get() { return growOf(d).skills; }, set(v) { growOf(d).skills = v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } },
   });
   VIEWS.add(d);
-  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, ending: false, doctor: false, entry: {} });
+  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, ending: false, doctor: false, entry: {}, met: {} });
 }
 
 // 読み込んだ記録を、1つずつ確かめて取り込む（欄が欠けている・型が違う記録でも起動できるように）。知らない欄は捨てる。
@@ -127,6 +129,10 @@ function clean(src) {
     // そこを終えていれば「見た」とする（2026-12-25 に第十九話を足しても、行が消えないように）。
     const old = src.ending === undefined;
     d.ending = src.ending === true || (old && obj(src.cleared).s18 === true);
+    // 図鑑の相手役に会った印（src/dex-rivals.js）。欄の無い古い記録は、勝った記録から起こす。勝った数（dex）があれば、会っている
+    const mt = obj(src.met);
+    for (const k of Object.keys(mt).slice(0, 64)) if (mt[k] === true && k !== '__proto__') d.met[k.slice(0, 32)] = true;
+    if (src.met === undefined) rivalsFromOld(d);
     // キャラ別の実績の元になる数（src/feats.js）。キャラのID → { st: 終えた話, kills, combo, boss, s, nd, hard, sp, all }
     const ft = obj(src.feats);
     for (const k of Object.keys(ft).slice(0, 16)) {

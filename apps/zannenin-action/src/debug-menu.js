@@ -14,13 +14,14 @@ import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, 
 import { charById, colorOf } from './characters.js';
 import { MEDALS, DEX, dexCount, sealCount, SEAL_TOTAL, medalCount } from './records.js';
 import { FEATS, featCount } from './feats.js';
+import { RIVALS, metCount, rivalStage, setRivals } from './dex-rivals.js';
 import { GAUGE_MAX } from './player.js';
 import { nextDiff } from './quickmenu.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { startStory } from './prologue.js';
 import { hasTale } from './prologue-lines.js';
-import { ownedPrizes, rollPrize, ownedCount } from './gacha.js';
-import { PRIZES, RARITY } from './gacha-prizes.js';
+import { openPrizes, ownedPrizes, rollPrize, ownedCount } from './gacha.js';
+import { RARITY } from './gacha-prizes.js';
 
 // メニューの置き方（幅が要るので、ふつうの設定より広い）。y と maxRows は呼ぶ側で決める
 export const DEBUG_MENU = { w: 640, lineH: 44, nav: 'side' };
@@ -50,6 +51,7 @@ function setLevel(n) {
   d.lv = Math.max(1, Math.min(LV_MAX, Math.round(n)));
   d.exp = keepExp ? Math.min(d.exp, save.expNext() - 1) : 0;
 }
+const rivalLow = () => Math.min(...RIVALS.map((r) => rivalStage(r.id, save.data)));
 const each = (list, v) => Object.fromEntries(list.map((x) => [x.id, v]));
 // 「そろえる／消す」を行き来する物。have・all：いまの数と全部の数
 const SETS = [
@@ -57,13 +59,13 @@ const SETS = [
     fill: () => { Object.assign(save.data.cleared, each(STAGES, true)); },
     drop: () => { for (const s of STAGES) { delete save.data.cleared[s.id]; delete save.data.best[s.id]; } } },
   { name: '金の印', have: () => sealCount(), all: () => SEAL_TOTAL, fill: () => { Object.assign(save.data.seals, each(STAGES, 7)); }, drop: () => { save.data.seals = {}; } },
-  { name: '図鑑', have: () => dexCount(), all: () => DEX.length, fill: () => { for (const e of DEX) save.data.dex[e.id] = save.data.dex[e.id] || 1; }, drop: () => { save.data.dex = {}; } },
+  { name: '図鑑', have: () => dexCount(), all: () => DEX.length, fill: () => { for (const e of DEX) save.data.dex[e.id] = save.data.dex[e.id] || 1; }, drop: () => { for (const e of DEX) delete save.data.dex[e.id]; } },
   { name: '称号', have: () => medalCount(), all: () => MEDALS.length, fill: () => { Object.assign(save.data.medals, each(MEDALS, true)); }, drop: () => { save.data.medals = {}; } },
   { name: 'このキャラの実績（色ちがい）', have: () => featCount(me().id), all: () => FEATS.length,
     fill: () => { save.data.feats[me().id] = { st: each(STAGES, true), kills: 300, combo: 30, boss: 1, s: true, nd: true, hard: true, sp: true }; },
     drop: () => { delete save.data.feats[me().id]; delete save.data.colors[me().id]; } },
-  { name: 'ガチャのコレクション', have: () => ownedPrizes(), all: () => PRIZES.length,
-    fill: () => { for (const p of PRIZES) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; } },
+  { name: 'ガチャのコレクション', have: () => ownedPrizes(), all: () => openPrizes().length,
+    fill: () => { for (const p of openPrizes()) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; } },
 ];
 const me = () => charById(save.data.char);
 
@@ -175,6 +177,8 @@ export function openDebug(host) {
       { label: `ザンネーン博士：${save.data.doctor ? 'まだに戻す' : '会ったことにする'}`, sub: save.data.doctor ? 'いま 会った' : 'いま まだ', onPick: () => { const v = !save.data.doctor; write(() => { save.data.doctor = v; }, records, n + 1); } },
       // 話えらびの「エンディング」の行は、この印か、最後の話のクリアで出る
       { label: `エンディング：${save.data.ending ? 'まだに戻す' : '見たことにする'}`, sub: save.data.ending ? 'いま 見た' : 'いま まだ', onPick: () => { const v = !save.data.ending; write(() => { save.data.ending = v; }, records, n + 2); } },
+      // 図鑑の相手役：まだ → 会った → 勝った → まだ（いちばん進んでいない1人に合わせて、全員をそろえて進める）
+      { label: `図鑑の相手役：${['会ったことにする', '勝ったことにする', 'まだに戻す'][rivalLow()]}`, sub: `会った ${metCount(save.data)} / ${RIVALS.length}`, onPick: () => { const v = (rivalLow() + 1) % 3; write(() => setRivals(v, save.data), records, n + 3); } },
     );
     // 登場のムービー（変身）を見た印。持っているキャラを選んでいるときだけ（第一話は、印によらず毎回流れる）
     const c = me(), seen = save.data.entry[c.id] === true, k = rows.length;
@@ -221,7 +225,7 @@ export function openDebug(host) {
       { label: '修行場', onPick: () => play({ level: trainingLevel(), from: 'training', onExit: home }) },
       { label: '小話だけ見る', sub: '画面', onPick: () => tales() },
       { label: 'ザンネーン博士', sub: '画面', onPick: () => app.go('doctor', { keep: false, onExit: home }) },
-      { label: 'エンディング', sub: '画面', onPick: () => app.go('ending', { back: 'title' }) },
+      { label: 'エンディング', sub: '画面', onPick: () => app.go('ending', { back: 'title', keep: false }) },
       { label: 'ガチャの演出', sub: 'レア度を選ぶ', onPick: () => gacha() },
     ];
     show(rows, up('行き先'), typeof cur === 'string' ? rows.findIndex((r) => r.label.startsWith(cur)) : cur);
@@ -235,7 +239,7 @@ export function openDebug(host) {
     };
     show([
       back(goto, 99),
-      ...RARITY.map((q, r) => ({ q, list: PRIZES.filter((p) => p.r === r) })).filter((x) => x.list.length)
+      ...RARITY.map((q, r) => ({ q, list: openPrizes().filter((p) => p.r === r) })).filter((x) => x.list.length)
         .map((x) => ({ label: `1回：${x.q.name}`, sub: '記録しない', onPick: () => see([rollPrize(x.list)])() })),
       { label: '10回まとめて', sub: '記録しない', onPick: () => see(Array.from({ length: 10 }, () => rollPrize()))() },
     ], () => goto(99));

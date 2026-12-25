@@ -862,6 +862,7 @@ python tools/slice-sheet.py <生成した画像> p-trans --cols 4 --rows 2 --out
 
 ### 12-4. 画面で確かめる所
 
+- [ ] 先に `node tools/check-coverage.mjs` で、足し忘れ（絵・景品・小話・掛け合い・弾幕・早見表など）が無いことを見る。わざと持たせない物は、道具の `INTENDED` に理由を書く。
 - [ ] キャラクターを選ぶ画面：待機の動き、名前、紹介、特長の文（4行に収まる）。色ちがいがあれば、切り替え。
 - [ ] 題名画面：後ろの絵、頭が切れていない、題名・メニュー・達成率の札と顔が重ならない。
 - [ ] ステージ：立ち・走り・ジャンプ・しゃがみ・ダッシュと、つなぎのコマ。シートが替わるときに、頭の大きさが変わらない（`rel`）。
@@ -887,6 +888,7 @@ python tools/slice-sheet.py <生成した画像> p-trans --cols 4 --rows 2 --out
 
 - 相手の動きは、キャラクターごとに1ファイル（`src/rival.js`・`src/rival-hanabi.js`）。舞台は `src/levels.js`、入口は `src/menus.js` の `SPECIALS` に1行（相手・行・記録名・ステージ）。
 - 先にボスとして出し、あとで自機にするときは、定義を `src/characters-hidden.js` に置く（選ぶ画面に出ない。見本は「うーぱ」）。自機にするときは、その1件を `src/characters-guest.js` へ移す。まだ無い一枚絵は `lacks` に書いておくと、読みにいかない。
+- 図鑑の「相手役」の段にも1件足す：`src/dex-rivals.js` の `RIVALS`（名前・文・勝ちの印）と、`tools/make-dex-art.py` の切り出し1行（`cutin-special` などの採用済みの絵でよい。新しい絵は要らない）。`python tools/make-dex-art.py` → `python tools/build-fonts.py` → `node tools/check-dex.mjs`。会うまでは人影と「？？？」だけが出る。キャラクターページがある人は `link` を書く（作者名は書かない）。
 - 強さの数字は `node tools/headless-duel.mjs --which <番号> --runs <回数>` で測る（ブラウザなしで動く）。
 - 相手は、いつも元の色で出る。頭の上の印は、絵の背丈（`standH`）で置く。
 - 細かい決まりは README の「スペシャルステージ」の2つの節。

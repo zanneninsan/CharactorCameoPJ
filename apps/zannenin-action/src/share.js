@@ -137,6 +137,18 @@ const coarse = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse
 const NO_IMAGE = '画像を作れませんでした';
 const HINT_PRESS = 'キーボードか画面のタッチで、もう一度押してください';
 
+// ほかのページを、別のタブで開く（図鑑の、キャラクターページの札）。決まりは上と同じ：離れるのを待ち、押しっぱなしを忘れさせてから、1つだけ。
+// still：待っている間に画面が変わっていないか。返り値：開けなかったわけ（開けたら ''）
+export async function openPage(url, still = () => true) {
+  await whenReleased();
+  if (!still()) return '';
+  forget();
+  const w = window.open(url, '_blank');
+  if (!w) return pressedNow() ? 'ページを開けませんでした' : HINT_PRESS;
+  try { w.opener = null; } catch { /* 別のサイトになっていれば、もう切れている */ }
+  return '';
+}
+
 export function createShare(app) {
   // d：カードの中身。cv：カードの絵。file：PNG。menu：開いている小さなメニュー。seq：開くのを待っている間に、画面が変わったかを見る番号
   // noCopy：コピーを断られた（つぎの押しからは、コピーを試さずに X を開く）
