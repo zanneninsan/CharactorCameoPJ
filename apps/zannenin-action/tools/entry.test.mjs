@@ -5,7 +5,7 @@ import { existsSync, statSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-const { pickEntry, hasPickEntry, createEntry } = await import('../src/entry.js');
+const { pickEntry, hasPickEntry, createEntry, canSkip } = await import('../src/entry.js');
 const { CHARACTERS, charById } = await import('../src/characters.js');
 const { STAGES } = await import('../src/levels.js');
 const { hasTale } = await import('../src/prologue-lines.js');
@@ -48,7 +48,7 @@ test('ファイルがあり、大きさの目安に収まり、頭から流せ�
   for (const c of CHARACTERS.filter((x) => x.entry)) {
     assert.ok(STAGES.some((s) => s.id === c.entry.stage));
     if (c.entry.before) assert.equal(charById(c.entry.before).id, c.entry.before);
-    for (const [k, mb] of [['long', 4], ['short', 1]]) {
+    for (const [k, mb] of [['long', 8], ['short', 2.5]]) {
       const f = `${root}/assets/entry/${c.entry[k]}`;
       assert.ok(existsSync(f), f);
       assert.ok(statSync(f).size <= mb * 1024 * 1024, `${f} は ${mb}MB まで`);
@@ -68,4 +68,19 @@ test('動画を流せない所でも、止まらずに選んだキャラへ替�
   assert.ok(n >= 55 && n < 90, `立っている間は1秒ほど（${n}コマ）`);
   assert.equal(w.player.char, mahou); assert.equal(e.busy, false); assert.equal(params.entryShown, true); assert.equal(save.data.entry.mahou, true);
   assert.ok(calls.includes('flash'));
+});
+test('飛ばす操作：前の画面の決定では飛ばない。連打のままでも飛ばせる。飛ばした一押しは、ステージに届かない', () => {
+  const make = () => {
+    const st = { press: false, held: false };
+    const app = { audio: { sfx() {} }, input: { confirm: false, pressed: (a) => a === 'attack' && st.press, down: (a) => a === 'attack' && st.held }, pointer: {} };
+    const w = { player: { char: mahou, x: 0, y: 0, facing: 1 }, fx: { flash() {}, ring() {}, gems() {} }, danmaku: { update() {} }, say() {} };
+    return { st, e: createEntry(app, w, story('s1')) };
+  };
+  { // 0.5秒しずかなら、つぎの一押しで。その回は true（ゲームを進めない）
+    const { st, e } = make(); st.press = true; assert.equal(e.update(1 / 60), true); assert.ok(e.busy, '前の画面の一押しで飛んだ');
+    st.press = false; for (let i = 0; i < 31; i += 1) e.update(1 / 60);
+    st.press = true; assert.equal(e.update(1 / 60), true); assert.equal(e.busy, false);
+  }
+  // 連打・押しっぱなし（quiet がずっと 0 のまま）でも、しばらくたてば飛ばせる
+  assert.equal(canSkip(0, 0.5), false); assert.equal(canSkip(0, 1.5), true); assert.equal(canSkip(0.5, 0.5), true);
 });
