@@ -76,7 +76,7 @@ function drawBoxes(g, w) {
   g.save(); g.lineWidth = 2;
   g.strokeStyle = '#4aa8ff'; g.strokeRect(p.x - p.w / 2, p.y - p.h, p.w, p.h);
   const ph = p.crouch ? p.crouchH : p.h;
-  g.strokeStyle = '#5dff8a'; g.strokeRect(p.x - p.w / 2 + 3, p.y - ph + 3, p.w - 6, ph - 6);
+  g.strokeStyle = '#5dff8a'; g.strokeRect(p.x - p.hurtW / 2 + 3, p.y - ph + 3, p.hurtW - 6, ph - 6);
   g.strokeStyle = '#ff4a4a'; g.fillStyle = 'rgba(255,74,74,0.18)';
   for (const r of p.atkRects) { g.fillRect(r.x, r.y, r.w, r.h); g.strokeRect(r.x, r.y, r.w, r.h); }
   for (const s of w.shots) g.strokeRect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
@@ -236,8 +236,10 @@ export function createPlayScene(app) {
           w.dopa?.hit(e, spec);
         }
       }
-      w.gim?.hit(rect, spec);
+      // 相棒の遠隔判定は敵だけ。仕掛け、門、宝箱は手元の打撃で操作する。
+      if (!spec.enemiesOnly) w.gim?.hit(rect, spec);
       for (const pr of w.props) {
+        if (spec.enemiesOnly) break;
         // スイッチは、ふつうの攻撃と弾でだけ動く（広い範囲に届く必殺技・奥義で、思わぬ門が動かないように）
         if (pr.t === 'switch' && !spec.special && pr.cd <= 0 && rect.x < pr.x + 26 && rect.x + rect.w > pr.x - 26 && rect.y < pr.y && rect.y + rect.h > pr.y - SWITCH_H) {
           // どのスイッチをたたいても、すべての門がいっしょに切り替わる。続けて当たっても、少しの間は切り替わらない。
@@ -291,7 +293,7 @@ export function createPlayScene(app) {
       const p = w.player;
       if (p.dead || p.inv > 0) return false;
       const ph = p.crouch ? p.crouchH : p.h; // しゃがんでいる間は、受ける範囲が低い
-      if (rect.x < p.x + p.w / 2 && rect.x + rect.w > p.x - p.w / 2 && rect.y < p.y && rect.y + rect.h > p.y - ph) {
+      if (rect.x < p.x + p.hurtW / 2 && rect.x + rect.w > p.x - p.hurtW / 2 && rect.y < p.y && rect.y + rect.h > p.y - ph) {
         const d = w.dmgOf(dmg);
         if (p.damage(d, fromX)) { w.dmgTaken += p.lastDmg; return true; }
       }
@@ -494,6 +496,7 @@ export function createPlayScene(app) {
     if (w.cutin.active) { w.cutin.update(dt, input); fx.update(dt * 0.3); return; }
     if (w.hitstop > 0) {
       // 止めの間に押されたボタンは捨てずに、動き出した最初のコマへ持ち越す（連打の取りこぼしを防ぐ）
+      if (input.pressed('attack')) p.partner?.queue(input);
       for (const a of CARRY_ACTIONS) if (input.pressed(a)) w.carry[a] = true;
       w.hitstop -= dt; fx.update(dt * 0.25); return;
     }
@@ -1243,6 +1246,7 @@ export function createPlayScene(app) {
     w.dopa?.drawHud(g);
     fx.drawScreen(g, W, H);
     if (w.tutorial && !w.paused) w.tutorial.drawScreen(g);
+    w.player.partner?.ride.draw(g);
     w.cutin.draw(g);
     w.live?.draw(g);
     w.entry?.draw(g);

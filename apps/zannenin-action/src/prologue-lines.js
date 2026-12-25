@@ -96,7 +96,10 @@ export const TALES = {
 // ひとことを出す話：ボスや大物が待っている話（小話を流す話は除く。第三話には、いまは出さない）
 export const TURNS = ['s6', 's12', 's15', 's18'];
 
+import { opening as oto } from './oto/opening.js';
+
 export const STORY = {
+  oto,
   common: {
     tales: {
       s1: [
