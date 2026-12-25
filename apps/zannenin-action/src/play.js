@@ -9,6 +9,7 @@ import { hasSlopes, createTerrain } from './slopes.js';
 import { createGimmicks } from './gimmicks.js';
 import { assets, drawFrame } from './assets.js';
 import { createFx, MINCHO, drawNote, drawGem, drawCard, drawWindow } from './fx.js';
+import { drawPaperBall, drawPlan } from './niku-art.js';
 import { drawDefeatCutin, RESPAWN_DELAY } from './defeat.js';
 import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
@@ -1126,6 +1127,10 @@ export function createPlayScene(app) {
         g.fillStyle = `${col}66`; g.beginPath(); g.moveTo(-6, -8); g.lineTo(-62, 0); g.lineTo(-6, 8); g.closePath(); g.fill();
         g.restore();
         drawCard(g, 0, 0, s.kind === 'tarako' ? 34 : 40, s.kind === 'tarako' ? '#fffaf0' : (p.char.fx.cardColor || col), s.rot * 1.7 * Math.sign(s.vx || 1));
+      } else if (skin === 'ball') {
+        drawPaperBall(g, 0, 0, 44, s.rot); // 丸めた紙（大鹿ニク）
+      } else if (skin === 'plan') {
+        drawPlan(g, 0, 0, 44, Math.sin(s.rot * 0.7) * 0.3 + Math.atan2(s.vy, Math.abs(s.vx)) * Math.sign(s.vx || 1)); // 企画書（大鹿ニク）
       } else if (skin === 'window') {
         // お知らせの小窓の弾（AIニケちゃん）。少し揺れながら、ゆっくり飛ぶ。弾2は、ばつ印の窓。
         const two = s.kind === 'tarako', col = two ? p.char.fx.shot2Color : p.char.fx.shot1Color;

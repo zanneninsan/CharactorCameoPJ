@@ -1,5 +1,6 @@
 // 演出（斬撃の光、火花、数字、漢字、残像、画面の揺れ・光）。斬撃の弧・打撃の閃光・金の輪は絵（fx-anime）があれば絵で、無ければプログラムで描く。
 import { drawFrame, assets } from './assets.js';
+import { drawPhoto } from './niku-art.js';
 import { DISP, POP, HIT, drawGlow, hasGlow, drawWord, wordSize } from './fonts.js';
 
 // 絵で持っているエフェクト（assets/ui/fx-anime。黒地の絵を光として足す）。無ければ null（線で描く）。
@@ -105,6 +106,13 @@ export function createFx() {
         const a = -0.9 + (i / Math.max(1, n - 1)) * 1.8 + (Math.random() - 0.5) * 0.3;
         const v = 240 + Math.random() * 260;
         this.add({ kind: 'window', x, y, vx: dir * Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.45 + Math.random() * 0.25, size: 34 + Math.random() * 16, color, rot: (Math.random() - 0.5) * 0.7, spin: (Math.random() - 0.5) * 5, icon: i % 3 });
+      }
+    },
+    // 本人の写真を散らす（字の代わりの飾り。大鹿ニク）。dir は前の向き。
+    photos(x, y, n = 5, dir = 1) {
+      for (let i = 0; i < n; i += 1) {
+        const a = -0.9 + (i / Math.max(1, n - 1)) * 1.8 + (Math.random() - 0.5) * 0.3, v = 240 + Math.random() * 260;
+        this.add({ kind: 'photo', x, y, vx: dir * Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.5 + Math.random() * 0.25, size: 44 + Math.random() * 18, rot: (Math.random() - 0.5) * 0.9, spin: (Math.random() - 0.5) * 6, icon: i % 4 });
       }
     },
     // 爆発のけむり。r は届く半径。
@@ -251,6 +259,7 @@ export function createFx() {
           case 'note': drawNote(g, e.x, e.y, e.size * (1 + k * 0.25), e.color, e.variant, e.rot, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9); break;
           case 'gem': drawGem(g, e.x, e.y, e.size * (1 + k * 0.2), e.color, e.rot + (e.spin || 0) * e.t, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9); break;
           case 'card': drawCard(g, e.x, e.y, e.size * (1 + k * 0.2), e.color, e.rot + (e.spin || 0) * e.t, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9); break;
+          case 'photo': drawPhoto(g, e.x, e.y, e.size * (1 + k * 0.2), e.rot + (e.spin || 0) * e.t, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9, e.icon); break;
           case 'window': drawWindow(g, e.x, e.y, e.size * (1 + k * 0.2), e.color, e.rot + (e.spin || 0) * e.t, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9, e.icon); break;
           case 'puff': {
             const r = e.size * (0.6 + k * 0.9), a = 0.75 * (1 - k);

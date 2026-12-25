@@ -7,7 +7,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-const { talkLines, createUpaTalk, VOICE_LATER } = await import('../src/upa-talk.js');
+const { talkLines, createUpaTalk } = await import('../src/upa-talk.js');
+const { VOICE_LATER } = await import('../src/prologue-lines.js');
 const { dialogue } = await import('../src/erise-live.js');
 const { DOCTOR_SETS } = await import('../src/doctor-lines.js');
 const { LESSON_VOICES } = await import('../src/tutorial-lines.js');
@@ -37,7 +38,7 @@ for (const c of [...CHARACTERS, { id: 'だれでもない', name: '？' }]) {
 }
 for (const [key, list] of Object.entries(DOCTOR_SETS)) list.forEach((p, i) => voiced(`博士 ${key} ${i + 1}`, true, p.voice, p.text.join('')));
 for (const [text, name] of LESSON_VOICES) voiced(`おけいこ「${text}」`, true, name, text);
-for (const id of VOICE_LATER) ok(`${id}：声の台詞が入ったので、VOICE_LATER（src/upa-talk.js）から消す`, CHARACTERS.some((c) => c.id === id) && !VOICE_LINES.some((l) => l.id.startsWith(`${TALK_HEAD}upa_${id}_`)));
+for (const id of VOICE_LATER) ok(`${id}：声の台詞が入ったので、VOICE_LATER（src/prologue-lines.js）から消す`, CHARACTERS.some((c) => c.id === id) && !VOICE_LINES.some((l) => l.id.startsWith(`${TALK_HEAD}upa_${id}_`)));
 for (const l of VOICE_LINES) if (l.id.startsWith(TALK_HEAD)) ok(`声 ${l.id} が、どこかで使われている`, used.has(l.id));
 
 // 送り方と、声の止め方。声は、1本4秒の作り物
@@ -117,4 +118,4 @@ if (bad.length) {
   process.exit(1);
 }
 console.log(`台詞の声と送り方：${count} 項目、すべて合う（声 ${used.size}本）`);
-if (VOICE_LATER.length) console.log(`  うーぱの行の声を、まだ録っていないキャラ：${VOICE_LATER.join('、')}（src/upa-talk.js の VOICE_LATER。いまは文だけで進む）`);
+if (VOICE_LATER.length) console.log(`  うーぱの行の声を、まだ録っていないキャラ：${VOICE_LATER.join('、')}（src/prologue-lines.js の VOICE_LATER。いまは文だけで進む）`);

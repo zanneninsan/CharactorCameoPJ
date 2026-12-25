@@ -11,7 +11,7 @@
 //   1行目はうーぱで、交互に話す。1行は全角25字まで（tools/check-upa-talk.mjs が見る）。書き足したら python tools/build-fonts.py と、うーぱの行の声
 import { W } from './level.js';
 import { BODY } from './fonts.js';
-import { VOICED } from './prologue-lines.js';
+import { VOICED, VOICE_LATER } from './prologue-lines.js';
 import { TALK_HEAD, TALK_HINT, createTalk, skipBox, drawTalkFoot } from './talk.js';
 
 export const UPA = 'うーぱ';
@@ -128,6 +128,22 @@ export const EXCHANGES = {
       '……具だけは、先に調べておくうぱ。爆発は無しうぱ。',
     ],
   },
+  niku: {
+    before: [
+      '……だれうぱ。ひとりだけ、絵がちがううぱ。',
+      '大鹿ニクだ。私は、もとからこうだぜ。',
+      '目が、チカチカするうぱ。帰るうぱ。',
+      '町のぬるぬるの件で、会見をひらきたい。',
+      '質問は、受けつけないうぱ。つまみ出すうぱ。',
+    ],
+    after: [
+      '……負けたうぱ。顔が、一回も動かなかったうぱ。',
+      '中では、わりと慌ててたぜ。マジかって。',
+      'うちの子は、連れて帰るうぱ。写真は返すうぱ。',
+      'フリー素材だ、飾ってくれ。ラーメン、行くか？',
+      '……具が、うちの子じゃないなら。おごりうぱ。',
+    ],
+  },
 };
 // 台詞が出る時刻（秒）と、ぜんぶの長さ。次の台詞は、前の台詞を読み終えるころに出る
 const AT = [0.4, 3.6, 7.0, 10.4, 13.8];
@@ -139,8 +155,6 @@ const HEAD = { before: 'ぬるぬるの地下水路', after: '勝負のあと' }
 
 const has = (id) => id !== 'common' && Object.prototype.hasOwnProperty.call(EXCHANGES, id);
 const own = (id) => (has(id) ? EXCHANGES[id] : EXCHANGES.common);
-// うーぱの行の声を、まだ録っていないキャラの id（文だけで進む）。キャラを足して、声が後になるときに書く。6行の声がそろったら消す（tools/check-talk-voice.mjs が知らせる）
-export const VOICE_LATER = [];
 // 声の名前（声の無い人の行と、既定の文、まだ録っていないキャラは、空）
 const voiceOf = (id, scene, i) => (has(id) && !VOICE_LATER.includes(id) && VOICED.includes(i % 2 ? id : 'upa') ? `${TALK_HEAD}upa_${id}_${scene}_${i + 1}` : '');
 // そのキャラの掛け合い：[開始の秒, 話す人（'upa' か 'me'）, 台詞, うーぱの顔, 声の名前]
