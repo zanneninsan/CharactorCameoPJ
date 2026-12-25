@@ -12,6 +12,7 @@ import { W, H, THEMES } from './level.js';
 import { assets, drawFrame } from './assets.js';
 import { DISP, BODY, tracking, outlined } from './fonts.js';
 import { btnEdge } from './ui.js';
+import { warmEntryFor } from './entry.js';
 import { charById, currentChar } from './characters.js';
 import { playerScale, idleFrame, runFrame } from './player.js';
 import { panelsOf, panelTime, hasTale, TALES, SHOP } from './prologue-lines.js';
@@ -51,7 +52,9 @@ const OPENERS = [
 // ものがたりの話を始める。話えらび・「つぎの話へ」・「もう一度」・やり直し、どこから始めるときも、ここを通す。
 // ものがたりでない遊び（stageId が無い）は、そのまま始まる。params.skipOpening：頭の物をぜんぶ飛ばす（デバッグの行き先。やり直しでも飛ばす）
 // 場面へ渡す keep：見た印を記録に付けるか（デバッグの行き先からは付けない）
+// 変身のムービー（src/entry.js）は、ステージに立ってから始まるので OPENERS には入れず、play.js が出す（skipOpening なら、これも出ない）。ここでは、読みはじめておくだけ。
 export function startStory(app, stageId, params) {
+  warmEntryFor(params);
   const queue = params.from === 'story' && !params.skipOpening ? OPENERS.filter((o) => o.due(stageId)) : [];
   for (const o of queue) if (o.warm) o.warm();
   const next = () => {

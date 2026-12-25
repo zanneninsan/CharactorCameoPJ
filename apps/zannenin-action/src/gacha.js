@@ -35,14 +35,16 @@ function pick(list, weight) {
   for (const v of list) { x -= weight(v); if (x < 0) return v; }
   return list[list.length - 1];
 }
+// いま出る景品。need（話のID）のある物は、その話を終えた記録がある間だけ入る。抽選も、画面に出す一覧・数も、これを使う。
+export const openPrizes = () => PRIZES.filter((p) => !p.need || !!save.data.cleared[p.need]);
 // 景品を1つ選ぶ：先にレア度、つぎに、その中から。景品の無いレア度は飛ばす。
-export function rollPrize(prizes = PRIZES) {
+export function rollPrize(prizes = openPrizes()) {
   const tiers = RARITY.map((q, r) => ({ rate: q.rate, list: prizes.filter((p) => p.r === r) })).filter((x) => x.list.length);
   return pick(pick(tiers, (x) => x.rate).list, (p) => p.w ?? 1);
 }
 
 export const ownedCount = (id) => save.data.gacha.got[id] || 0;
-export const ownedPrizes = (list = PRIZES) => list.filter((p) => ownedCount(p.id) > 0).length;
+export const ownedPrizes = (list = openPrizes()) => list.filter((p) => ownedCount(p.id) > 0).length;
 
 // 1回ぶんを引いて、記録の中身へ入れる（保存は呼ぶ側）。返すのは、演出と結果の画面へ渡す物。
 function drawOne() {

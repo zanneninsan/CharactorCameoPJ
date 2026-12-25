@@ -7,6 +7,8 @@ export default async function run(errors) {
   const { save, SKILLS } = await import('/src/save.js');
   const { STAGES, stageLevel } = await import('/src/levels.js');
   const { demoLevel } = await import('/tools/parts-demo.js');
+  const { CHARACTERS } = await import('/src/characters.js');
+  const { assets } = await import('/src/assets.js');
   for (let i = 0; i < 400 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
   assert.ok(app.heavyReady, '絵がそろわない');
   for (const s of SKILLS) save.data.skills[s.id] = 0; // 技なし（二段跳びも空中ダッシュも無い）で動くこと
@@ -109,6 +111,41 @@ export default async function run(errors) {
   go(flat([], [{ t: 'checkpoint', x: 10, y: 11 }, { t: 'orb', x: 20, y: 10, color: 'r' }])); w = W();
   w.gim.tog.r = true; at(10.5, 12); w.gim.tog.r = false; w.player.inv = 0; w.player.damage(9999, null); assert.ok(w.player.dead); tick(60 * 5); assert.ok(!w.player.dead); assert.ok(w.gim.on('r'));
   ok('やられたあとの、色の状態');
+
+  const special = (q, kind) => {
+    q.gauge = 300; const arrow = { pillar: 'ArrowUp', tea: 'ArrowDown' }[kind];
+    if (arrow) window.kd(arrow); window.tapk(kind === 'ultimate' ? 'KeyB' : 'KeyV', 3); if (arrow) window.ku(arrow);
+    assert.equal(q.spec, kind, `${q.char.id} ${kind} が出ない`); tick(60); for (let i = 0; i < 1200 && !(q.onGround && !q.spec); i += 1) tick(1); // 技が終わって、降りてくるまで
+  };
+  // 10. どのキャラでも：坂を走る・玉に弾と打撃が届く・ふみ板・動く床に乗る・鍵・輪。必殺技を、坂の上と動く床の上で使っても、地面を抜けない
+  for (const c of CHARACTERS) {
+    if (c.key) await assets.loadChar(c.key);
+    save.data.char = c.id === 'zannenin' ? '' : c.id;
+    for (const s of SKILLS) save.data.skills[s.id] = ['pillar', 'tea'].includes(s.id) ? 1 : 0; // 技の記録は、キャラごと
+    go(demoLevel()); W().enemies.length = 0; p = at(27, 22); assert.equal(p.char.id, c.id);
+    window.kd('ArrowRight'); for (let i = 0; i < 80; i += 1) { tick(1); assert.ok(p.onGround && !p.hitWall, `${c.id} 坂 x=${p.x / T}`); } window.ku('ArrowRight');
+    go(flat([[14, 11, 'r'], [14, 10, 'r'], [14, 9, 'r'], [40, 11, 'K']], [{ t: 'orb', x: 12, y: 9, color: 'r', by: 'shot' }, { t: 'orb', x: 22, y: 10, color: 'a', by: 'hit' }, { t: 'plate', x: 28, y: 11, color: 'y', sec: 0 }, { t: 'key', x: 34, y: 11 }, { t: 'warp', x: 46, y: 11, id: 1 }, { t: 'warp', x: 52, y: 11, id: 1 }])); w = W();
+    // 弾の出る高さはキャラでちがう。床の行から3つ上の玉には、どのキャラの弾も当たる
+    at(8, 12); window.tapk('KeyC', 60); assert.ok(w.gim.on('r'), `${c.id} の弾が、玉に届かない`);
+    at(21.2, 12); window.tapk('KeyX', 30); assert.ok(w.gim.on('a'), `${c.id} の打撃が、玉に届かない`);
+    at(28.5, 12); assert.ok(w.gim.on('y'), `${c.id} ふみ板`);
+    at(34.5, 12); assert.equal(w.gim.keys, 1, `${c.id} 鍵`); at(39.6, 12); assert.ok(!w.solid(40, 11), `${c.id} 扉`);
+    p = at(46.5, 12); assert.ok(p.x > 51 * T, `${c.id} 輪`);
+    for (const kind of ['beam', 'pillar', 'tea', 'ultimate']) {
+      // 坂の上（右下がりの急な坂。22 列目の面の高さは、10 マス目の途中）
+      go(flat([[20, 9, 'L'], [20, 10, '#L'], [20, 11, '##L']], [])); p = at(21.5, 10.4); assert.ok(p.onGround, `${c.id} 坂に立てない`);
+      special(p, kind);
+      assert.ok(p.onGround && p.y <= 12 * T + 1 && !p.dead, `${c.id} ${kind} で、坂を抜けた（${(p.x / T).toFixed(1)}, ${(p.y / T).toFixed(1)}）`);
+      // 動く床の上
+      go(flat([], [{ t: 'mover', x: 20, y: 8, dx: 6, dy: 3, sec: 3, mode: 'swing', wid: 5 }], 20)); w = W();
+      const l = w.lifts[0]; p = w.player; p.x = l.x; p.y = l.y - 2; p.vx = p.vy = 0; for (let i = 0; i < 90 && p.ride !== l; i += 1) tick(1);
+      special(p, kind);
+      assert.ok(p.onGround && p.y <= 18 * T + 1 && !p.dead, `${c.id} ${kind} で、床を抜けた`);
+    }
+    console.log(`   ${c.name}`);
+  }
+  save.data.char = '';
+  ok(`${CHARACTERS.length}キャラとも、坂とからくりが使える`);
 
   assert.deepEqual(errors, []);
 }

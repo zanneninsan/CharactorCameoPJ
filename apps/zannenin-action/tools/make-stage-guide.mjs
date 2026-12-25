@@ -16,7 +16,8 @@ const { MOVE, REACH_NOTES, checkStage, BODY } = await import('../src/stage-check
 const { TRICKS } = await import('../src/trick-levels.js');
 const { ENEMY_DEFS } = await import('../src/enemies.js');
 const { DEX_NOTE } = await import('../src/records.js');
-const { CHARACTERS } = await import('../src/characters.js');
+const { CHARACTERS, BASE_STATS } = await import('../src/characters.js');
+const farShot = Math.max(...CHARACTERS.map((c) => { const n = { ...BASE_STATS.nen, ...c.stats?.nen }; return n.speed * n.life; })); // いちばん遠くまで届く弾
 const { expandDraw } = await import('../src/stage-draw.js');
 const { jumpTable, widest } = await import('./jump-table.mjs');
 
@@ -92,7 +93,7 @@ const BLOCKS = {
       ['1回のジャンプの高さ', `${f1(MOVE.JUMP ** 2 / (2 * MOVE.GRAV) / T)} マス（**登れるのは2マスまで**）。滞空は約 ${f1((2 * MOVE.JUMP) / MOVE.GRAV)} 秒`],
       ['ばねの高さ', `約 ${f1(springUp)} マス（**5マス上の床まで**）`],
       ['上向きの風', `1秒に ${f1(-MOVE.WIND_UP / T)} マスずつ上がる`], ['横向きの風', `1秒に ${f1(MOVE.WIND_SIDE / T)} マス分、押される`],
-      ['弾の高さ（立って撃つ）', `足もとから ${f1(MOVE.SHOT_H[0] / T)}〜${f1(MOVE.SHOT_H[1] / T)} マス（キャラでちがう）。届くのは約 ${f1(MOVE.SHOT_RANGE / T)} マス。斜め・真上にも撃てる`],
+      ['弾の高さ（立って撃つ）', `足もとから ${f1(MOVE.SHOT_H[0] / T)}〜${f1(MOVE.SHOT_H[1] / T)} マス（キャラでちがう）。届くのは約 ${f1(MOVE.SHOT_RANGE / T)} マス（いちばん遠くまで届くキャラは、約 ${f1(farShot / T)} マス）。斜め・真上にも撃てる`],
       ['穴に落ちたとき', `${N.pit} の傷を受けて、最後に立っていた動かない床へ戻る（やられた扱いではない）`],
       ['体力が無くなったとき', '最後にふれた中間の鐘へ戻る。残機が無くなると、ゲームオーバー'],
     ]);

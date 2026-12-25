@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { normalizeLevel } from '../src/level.js';
 import { checkStage, lintRaw, lintLevel, MOVE, BODY } from '../src/stage-check.js';
-import { CHARACTERS } from '../src/characters.js';
+import { CHARACTERS, BASE_STATS } from '../src/characters.js';
 import { TRICKS } from '../src/trick-levels.js';
 import { expandDraw } from '../src/stage-draw.js';
 import { decodeShare } from '../src/userlevels.js';
@@ -26,6 +26,8 @@ test('自機の数字が、本物のゲームと同じ', () => {
   for (const k of ['RUN', 'ACC_G', 'ACC_A', 'GRAV', 'JUMP', 'DJUMP', 'MAXFALL']) assert.equal(MOVE[k], num(p, k), k);
   for (const k of ['WIND_UP', 'WIND_SIDE']) assert.equal(MOVE[k], num(g, k), k);
   assert.match(read('src/play.js'), new RegExp(`p\\.spring\\(${MOVE.SPRING}\\)`));
+  // 弾は、どのキャラでも、検査が見ている距離まで届く
+  for (const c of CHARACTERS) { const n = { ...BASE_STATS.nen, ...c.stats?.nen }; assert.ok(n.speed * n.life >= MOVE.SHOT_RANGE, `${c.name}：弾の届く距離が、stage-check.js の SHOT_RANGE より短い`); }
   for (const c of CHARACTERS) assert.ok((c.stats?.run ?? 1) >= 1 && (c.stats?.jump ?? 1) >= 1, `${c.name}：走り・跳びが1倍より弱いキャラが入ったら、stage-check.js の BODY・MOVE を直す`);
 });
 
