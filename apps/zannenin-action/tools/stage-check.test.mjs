@@ -16,6 +16,7 @@ import { decodeShare } from '../src/userlevels.js';
 import { LOOSE } from '../src/stage-bound.js';
 import { jumpStage, canJump } from './jump-table.mjs';
 import { compare } from './stage-fuzz.mjs';
+import { planStage } from './stage-bot.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const node = (args) => new Promise((ok) => { execFile(process.execPath, args, { cwd: root, encoding: 'utf8', timeout: 170000 }, (e, out, err) => ok({ code: e ? e.code ?? 1 : 0, out: `${out}\n${err}` })); });
@@ -159,6 +160,13 @@ test('でたらめなステージでも、「行ける」と言った物は、�
 });
 
 // 「行けない」「詰み」と言い切るのは、本物より必ず甘い計算（src/stage-bound.js）でも届かないときだけ。その計算が、本物より厳しくなっていないか
+test('坂を登る途中で、頭が天井の角につかえる所は、「行ける」と言わない', () => {
+  // でたらめ 414 の形。床から2マス上の天井の、すぐ右が登り坂。背の低いキャラ（113）でも、坂の途中で角に当たる（本物で走り・跳びを総当たりして、480通りで2回だけ。種414の面では1476通りで0回）
+  const at = (roof) => { const t = rows(24, 12); t[9] = `${'.'.repeat(12)}J${'#'.repeat(11)}`; for (let y = 0; y <= roof; y += 1) t[y] = `${'.'.repeat(11)}#${'.'.repeat(12)}`; return normalizeLevel(stage({ tiles: t, ents: [{ t: 'start', x: 2, y: 9 }, { t: 'goal', x: 21, y: 8 }] })); };
+  assert.equal(planStage(at(7), { body: { w: 42, h: 113 } }).ok, false);
+  assert.equal(planStage(at(6), { body: { w: 42, h: 113 } }).ok, true);
+});
+
 test('「行けない」の計算は、どのキャラよりも甘い', async () => {
   for (const c of CHARACTERS) { const s = { ...BASE_STATS, ...c.stats }; assert.ok(s.run <= LOOSE.run && s.jump <= LOOSE.jump, `${c.name}：stage-bound.js の LOOSE より、速いか高く跳ぶ`); assert.ok(c.body.w >= LOOSE.bodyW && c.body.w <= LOOSE.footW && c.body.h >= LOOSE.bodyH, `${c.name}：体の大きさが、LOOSE の外`); for (const k of ['nen', 'tarako']) { const n = { ...BASE_STATS[k], ...s[k] }; assert.ok(n.speed * n.life + 100 <= LOOSE.shot, `${c.name}：弾が LOOSE.shot より遠くへ届く`); } }
   // 探索で行けた所は、全部「行けるかもしれない」に入る

@@ -249,6 +249,8 @@ export function createReach(level, opt = {}) {
     return mk(`s${gi},${Math.round(f)}`, { kind: 's', gi, x, y: f });
   }
   const near = (x) => { const tx = Math.floor(x / T), r = []; for (let gi = tx * 3 - 3; gi < tx * 3 + 6; gi += 1) { const t = Math.floor(gi / 3), gx = t * T + COLS[gi - t * 3]; if (Math.abs(gx - x) <= 36) r.push(gi); } return r; };
+  // 坂を登って、すぐ横の立つ所まで行けるか（登る途中で、頭が天井の角につかえないか）
+  const climbs = (c, b, a) => { let y = b.y; if (a.y > b.y - 2) return true; for (let x = b.x, d = Math.sign(a.x - b.x) * 3; (a.x - x) * d > 0; x += d) { y = c.tr.floorAt(x, y, 12, 12) ?? y; if (!room(c, x, y)) return false; } return true; };
   const moverNode = (m, k) => mk(`m${m},${k}`, { kind: 'm', m, k, x: movers[m].at[k][0], y: movers[m].at[k][1] });
   // ばね：踏んだ所からはね上がる（真ん中へは寄らない）ので、踏んだ位置（横・高さ）も分ける。歩いて入ると、手前の端で踏む
   const springNode = (s, x, y) => { const k = Math.trunc((x - s.x) / 4), j = Math.round((y - s.y) / 6); return mk(`p${s.e.x},${s.e.y},${k},${j}`, { kind: 'p', x: s.x + k * 4, y: s.y + j * 6 }); };
@@ -398,7 +400,7 @@ export function createReach(level, opt = {}) {
         if (Math.abs(b.vx) > 200) { const dir = Math.sign(b.vx), far = b.x + dir * (c.tr.slope(Math.floor(b.x / T), Math.floor((b.y - 1) / T)) ? 30 : 16); if (c.tr.floorAt(far, b.y, 34, 34) == null && !c.solid(Math.floor((far + dir * B.w / 2) / T), Math.floor((b.y - 20) / T))) return; }
         let any = false;
         const slide = steepSlip(b.x, b.y, 1) ? 1 : steepSlip(b.x, b.y, -1) ? -1 : 0; // すべる急な坂：着いたら、すぐ下へすべる
-        for (const gi of near(b.x)) { const a = ground(c, gi, b.y, 40, 40, true, box ? smashed(c, x, n.y) : null); if (a && slide && (b.x - a.x) * slide < 10) { any = true; continue; } if (a && ((inWarp(a.x, a.y) && inWarp(a.x, a.y) !== q) || onSpring(a))) { any = true; continue; } if (a) { any = true; if (!seen.has(a)) { seen.add(a); const r2 = { ...rec }; touch(r2, a.x, a.y); out({ to: a, f: f + 2 + Math.round(Math.abs(a.x - b.x) / 6), rec: r2, hits, x: b.x }); } } }
+        for (const gi of near(b.x)) { const a = ground(c, gi, b.y, 40, 40, true, box ? smashed(c, x, n.y) : null); if (a && slide && (b.x - a.x) * slide < 10) { any = true; continue; } if (a && !climbs(c, b, a)) { any = true; continue; } if (a && ((inWarp(a.x, a.y) && inWarp(a.x, a.y) !== q) || onSpring(a))) { any = true; continue; } if (a) { any = true; if (!seen.has(a)) { seen.add(a); const r2 = { ...rec }; touch(r2, a.x, a.y); out({ to: a, f: f + 2 + Math.round(Math.abs(a.x - b.x) / 6), rec: r2, hits, x: b.x }); } } }
         if (!any) return;
         return;
       }
@@ -483,7 +485,7 @@ export function createReach(level, opt = {}) {
         if (a && (tilt < 1 || c.tr.slope(Math.floor(n.x / T), Math.floor((n.y - 1) / T)) || c.tr.slope(Math.floor(a.x / T), Math.floor((a.y - 1) / T)) || c.tr.slope(Math.floor(a.x / T), Math.floor((a.y + 1) / T)) || c.tr.slope(Math.floor(n.x / T), Math.floor((n.y + 1) / T)))) {
           const rec = { keys: 0, doors: 0, goal: false, bells: 0 }; touch(rec, a.x, a.y);
           const wp = inWarp(a.x, a.y);
-          if (spike(a.x, a.y) || steepSlip(a.x, a.y, d)) { /* 通れない */ } else if (onSpring(a)) { const s = springs.find((q) => Math.abs(a.x - q.x) < 32 && Math.abs(a.y - q.y) < 5); put({ to: springNode(s, s.x - d * 29, s.y), f: 5, rec, act: 'walk', d }); } else if (wp && wp !== inWarp(n.x, n.y)) { if (clear(c, wp.to.x, wp.to.y)) for (const gi of near(wp.to.x)) { const q = ground(c, gi, wp.to.y, 30, 30); if (q && !onSpring(q)) { put({ to: q, f: 6, rec, act: 'walk', d, warp: true }); } } } else put({ to: a, f: 4, rec, act: 'walk', d });
+          if (spike(a.x, a.y) || steepSlip(a.x, a.y, d) || !climbs(c, n, a)) { /* 通れない */ } else if (onSpring(a)) { const s = springs.find((q) => Math.abs(a.x - q.x) < 32 && Math.abs(a.y - q.y) < 5); put({ to: springNode(s, s.x - d * 29, s.y), f: 5, rec, act: 'walk', d }); } else if (wp && wp !== inWarp(n.x, n.y)) { if (clear(c, wp.to.x, wp.to.y)) for (const gi of near(wp.to.x)) { const q = ground(c, gi, wp.to.y, 30, 30); if (q && !onSpring(q)) { put({ to: q, f: 6, rec, act: 'walk', d, warp: true }); } } } else put({ to: a, f: 4, rec, act: 'walk', d });
         } else launch(FALL.filter((p) => p.walk === d), [n.x], {});
       }
       const tx = Math.floor(n.x / T);
