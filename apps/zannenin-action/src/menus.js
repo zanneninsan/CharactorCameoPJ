@@ -5,7 +5,7 @@ import { MINCHO } from './fx.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
 import { danmakuOpt } from './danmaku.js';
 import { ambientOpt } from './ambient.js';
-import { createMenu, padEdge, padFit, btnTop, btnEdge, HEAD_DODGE, volumeItems, volumeNote } from './ui.js';
+import { createMenu, padEdge, padFit, btnTop, btnEdge, HEAD_DODGE, volumeItems, volumeNote, controlItems } from './ui.js';
 import { nextDiff, DIFF_NOTE } from './quickmenu.js';
 import { save, SKILLS, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
@@ -14,7 +14,7 @@ import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
-import { mouseOpt, MOUSE_CAPABLE, touchOpt, TOUCH_CAPABLE } from './input.js';
+import { TOUCH_CAPABLE } from './input.js';
 import { playerScale, idleFrame } from './player.js';
 import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor, hiddenChar } from './characters.js';
 import { FEATS, featCount } from './feats.js';
@@ -127,22 +127,15 @@ export function createTitleScene(app) {
     const back = () => { buildSettings(); at('音量'); };
     open([...volumeItems(app, () => say(charById(save.data.char), 'select')), { label: 'もどる', onPick: back }], back);
   }
-  // 操作の設定。マウスは PC だけ、移動とボタンはタッチ端末だけに出す。
+  // 操作の設定。操作の形の行（PC のマウス、タッチの移動とボタン）は、ポーズと同じ物（src/ui.js の controlItems）。
   function buildControls(cur) {
     const back = () => { buildSettings(); at('操作の設定'); };
-    const mouseLabel = () => `操作：${mouseOpt.label}`;
-    const moveLabel = () => `移動：${touchOpt.moveName}`;
-    const btnsLabel = () => `ボタン：${touchOpt.btnsName}`;
     const items = [
       // 操作のおけいこ（チュートリアル）を、もう一度。操作の形を、動かしながら選び直せる。
       { label: '操作のおけいこ', sub: 'チュートリアル', onPick: () => app.go('play', tutorialParams(app)) },
       { label: 'キーの割り当て', sub: 'キーボード', onPick: () => app.go('keys') },
       { label: 'パッドの割り当て', sub: 'ゲームパッド', onPick: () => app.go('pad') },
-      ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.next(); it.label = mouseLabel(); } }] : []),
-      ...(TOUCH_CAPABLE ? [
-        { label: moveLabel(), onPick: (it) => { touchOpt.nextMove(); it.label = moveLabel(); } },
-        { label: btnsLabel(), onPick: (it) => { touchOpt.nextBtns(); it.label = btnsLabel(); } },
-      ] : []),
+      ...controlItems(),
       { label: 'もどる', onPick: back },
     ];
     open(items, back);
