@@ -17,6 +17,8 @@
 // img：'a'＝すすめる、'b'＝しょんぼり。card：横に出す札（'name'＝ドパモードの値札、'graph'＝効き目のグラフ）。
 // say：見ている人のコメント（弾幕のときに流れる）
 
+import { TALK_HEAD } from './talk.js';
+
 export const DOCTOR = 'ザンネーン博士';
 export const BADGE = '深夜の ご案内';
 
@@ -55,6 +57,16 @@ export const ENDS = {
     { text: ['どうぞ そのまま、褒められて いてください。', '戻すときは「設定」か ポーズの「演出」から'], note: '※ では、白衣を 返して まいります', img: 'b', say: ['借り物だったｗ', 'もう帰るの', 'おつかれ博士'] },
   ],
 };
+
+// 声の名前：talk_doctor_<ひとまとまり>_<何番めか>。台詞・演じ方は tools/voice-lines.mjs（博士は残念院さんの変装なので、残念院さんの声で、作った声色。仮）。
+// 声にするのは text だけ（※ は、画面で読む物）。文を直したら、声も直す（tools/check-talk-voice.mjs が、文と声の食い違いを見る）
+export const DOCTOR_SETS = { talk: TALK, ask: [ASK], ...ENDS };
+export const DOCTOR_VOICES = { all: [] };
+for (const [key, list] of Object.entries(DOCTOR_SETS)) {
+  list.forEach((p, i) => { p.voice = `${TALK_HEAD}doctor_${key}_${i + 1}`; });
+  DOCTOR_VOICES[key] = list.map((p) => p.voice);
+  DOCTOR_VOICES.all.push(...DOCTOR_VOICES[key]);
+}
 
 // 効き目のグラフ（card: 'graph'）
 export const GRAPH = { title: 'ほめられた回数', by: '博士しらべ', rows: ['ノーマル', 'ドパ'], over: '紙が 足りません' };

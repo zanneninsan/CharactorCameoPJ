@@ -6,16 +6,16 @@ import { MINCHO } from './fx.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
 import { danmakuOpt } from './danmaku.js';
 import { ambientOpt } from './ambient.js';
-import { createMenu, padEdge, padFit, btnTop, btnEdge, HEAD_DODGE, volumeItems, volumeNote } from './ui.js';
+import { createMenu, padEdge, padFit, btnTop, btnEdge, HEAD_DODGE, volumeItems, volumeNote, controlItems } from './ui.js';
 import { nextDiff, DIFF_NOTE } from './quickmenu.js';
-import { save, SKILLS, DIFFS } from './save.js';
+import { save, skillsOf, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
 import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, nextGoal } from './records.js';
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
-import { mouseOpt, MOUSE_CAPABLE, touchOpt, TOUCH_CAPABLE } from './input.js';
+import { TOUCH_CAPABLE } from './input.js';
 import { playerScale, idleFrame } from './player.js';
 import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor, hiddenChar } from './characters.js';
 import { FEATS, featCount } from './feats.js';
@@ -129,22 +129,15 @@ export function createTitleScene(app) {
     const back = () => { buildSettings(); at('音量'); };
     open([...volumeItems(app, () => say(charById(save.data.char), 'select')), { label: 'もどる', onPick: back }], back);
   }
-  // 操作の設定。マウスは PC だけ、移動とボタンはタッチ端末だけに出す。
+  // 操作の設定。操作の形の行（PC のマウス、タッチの移動とボタン）は、ポーズと同じ物（src/ui.js の controlItems）。
   function buildControls(cur) {
     const back = () => { buildSettings(); at('操作の設定'); };
-    const mouseLabel = () => `操作：${mouseOpt.label}`;
-    const moveLabel = () => `移動：${touchOpt.moveName}`;
-    const btnsLabel = () => `ボタン：${touchOpt.btnsName}`;
     const items = [
       // 操作のおけいこ（チュートリアル）を、もう一度。操作の形を、動かしながら選び直せる。
       { label: '操作のおけいこ', sub: 'チュートリアル', onPick: () => app.go('play', tutorialParams(app)) },
       { label: 'キーの割り当て', sub: 'キーボード', onPick: () => app.go('keys') },
       { label: 'パッドの割り当て', sub: 'ゲームパッド', onPick: () => app.go('pad') },
-      ...(MOUSE_CAPABLE ? [{ label: mouseLabel(), onPick: (it) => { mouseOpt.next(); it.label = mouseLabel(); } }] : []),
-      ...(TOUCH_CAPABLE ? [
-        { label: moveLabel(), onPick: (it) => { touchOpt.nextMove(); it.label = moveLabel(); } },
-        { label: btnsLabel(), onPick: (it) => { touchOpt.nextBtns(); it.label = btnsLabel(); } },
-      ] : []),
+      ...controlItems(),
       { label: 'もどる', onPick: back },
     ];
     open(items, back);
@@ -363,7 +356,8 @@ export function createShopScene(app) {
     if (got.length) { save.store(); note += `　称号「${got.map((m) => m.name).join('」「')}」`; app.audio.sfx('medal'); }
   }
   function build(keep) {
-    const items = SKILLS.map((sk) => {
+    const skills = skillsOf(currentChar(assets));
+    const items = skills.map((sk) => {
       const have = save.skill(sk.id);
       const full = have >= sk.max;
       return {
@@ -382,12 +376,12 @@ export function createShopScene(app) {
       };
     });
     items.push({ label: '全部授かる（開発中のお試し）', sub: '無料', sk: { name: 'お試し', desc: 'いまのキャラが、技と強化を\nすべて覚えた状態にする。確認用。' }, onPick: () => {
-      for (const sk of SKILLS) save.learn(sk.id, sk.max);
+      for (const sk of skills) save.learn(sk.id, sk.max);
       save.store(); app.audio.sfx('levelup'); note = 'すべて授かった。'; medalNote(); build(menu.index);
     } });
     items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: '全キャラのレベル・技と、金貨・記録を消す。\n選ぶと、確認の画面が出る。' }, onPick: () => askReset(menu.index) });
     items.push({ label: 'もどる', onPick: () => app.go(back) });
-    menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: 45, onCancel: () => app.go(back) });
+    menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: Math.min(45, Math.floor(585 / items.length)), onCancel: () => app.go(back) });
     if (keep != null) menu.index = keep;
   }
   // 記録を消す前の確認。ブラウザのダイアログ（window.confirm）は使わない：全画面が解け、スマホでは、押している途中で

@@ -85,6 +85,7 @@ export function createCutin(app) {
       const inK = Math.min(1, t / 0.14);
       const outK = Math.min(1, Math.max(0, (d - t) / 0.14));
       const k = Math.min(inK, outK);
+      if (o.kind === 'band' && img && o.drawBand) { o.drawBand(g, img, o, t/d, k); return; }
       g.save();
       if (o.kind === 'full') {
         g.globalAlpha = k;
@@ -166,7 +167,8 @@ function drawTitle(g, o, inK, outK, full) {
   let px = size;
   g.font = `900 ${px}px ${MINCHO}`; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
   const tw = g.measureText(o.title).width;
-  if (tw > W - 150) { px = Math.floor(size * (W - 150) / tw); g.font = `900 ${px}px ${MINCHO}`; }
+  const maxW = Math.min(o.titleMaxW ?? W, W - 150);
+  if (tw > maxW) { px = Math.floor(size * maxW / tw); g.font = `900 ${px}px ${MINCHO}`; }
   g.lineJoin = 'round';
   g.lineWidth = Math.max(8, 14 * px / size); g.strokeStyle = '#151217'; g.strokeText(o.title, x, y);
   const grad = g.createLinearGradient(0, y - px, 0, y);

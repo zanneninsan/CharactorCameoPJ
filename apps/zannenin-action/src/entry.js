@@ -12,7 +12,8 @@
 // 話の頭の順：導入・小話（prologue.js の startStory）→ ステージが始まる → 変身（ここ）→ 操作。
 // 決まり：
 //   - 立ち姿からムービーの終わりまで、時間・敵・当たりは進めない（play.js の update が、ここで止まる）
-//   - 飛ばすのは、QUIET 秒なにも押していない所からの一押しだけ（対バンの掛け合いと同じ約束）
+//   - 飛ばすのは、QUIET 秒なにも押していない所からの一押し（対バンの掛け合いと同じ約束。前の画面の決定で飛ばないように）。
+//     はじめから連打しつづけている人も、MASH 秒たてば飛ばせる。飛ばした一押しは、ここで使い切る（ステージの攻撃にならない）
 //   - 読めない・流せない・進まないときは、待たせすぎずに、短い光だけで替わる
 import { W, H } from './level.js';
 import { assets, drawFrame } from './assets.js';
@@ -25,6 +26,7 @@ import { idleFrame, playerScale } from './player.js';
 import { hasTale } from './prologue-lines.js';
 
 const QUIET = 0.5;       // 飛ばす操作を受けるまでに、何も押さずにいる秒数
+const MASH = 1.5;        // 押しつづけ・連打のままでも、飛ばす操作を受けはじめる秒数
 const STAND = 1.0;       // ムービーの前に、立っている秒数
 const LOAD_MAX = 4;      // 読み込みを待つ秒数（立っている間も含む）
 const SCENE_LOAD_MAX = 1.5, SCENE_TRY = 1; // 同（キャラを選んだとき。短く）
@@ -72,6 +74,8 @@ function createMovie(app, file, vol, tryAt = TRY) {
   let v;
   if (warm && warm.file === file && !warm.el.error) { v = warm.el; warm = null; } else v = newVideo(file).el;
   let line = null, still = 0, last = -1, paused = false, dead = false, ducked = false, wait = 0;
+  // BGM は止めておく（ムービーに曲がある）。止める長さは残りの秒数なので、ポーズや読み込み待ちから戻るたびに掛け直す
+  const duck = () => { ducked = true; app.audio.duck(Math.max(0.1, (Number.isFinite(v.duration) ? v.duration : 60) - v.currentTime), 0); };
   const unduck = () => { if (ducked) app.audio.duck(0.05, 1); ducked = false; }; // 止めた BGM を戻す（終わり方によらず、必ず1回）
   const o = {
     state: v.readyState >= 3 ? 'ready' : 'load', el: v,
@@ -86,8 +90,7 @@ function createMovie(app, file, vol, tryAt = TRY) {
     // 音つきを断られたら（押した直後でないと許さない端末がある）、音なしで流し、ゲームの効果音を1つ鳴らす。それもだめなら 'fail'
     run() {
       if (dead || paused || document.hidden || this.state !== 'play') return;
-      // BGM は止めておく（ムービーに曲がある）。止める長さは残りの秒数なので、ポーズから戻るたびに掛け直す
-      ducked = true; app.audio.duck(Math.max(0.1, (Number.isFinite(v.duration) ? v.duration : 15) - v.currentTime), 0);
+      duck();
       v.play().catch((e) => {
         if (dead || paused || document.hidden || e.name === 'AbortError') return;
         if (v.muted) { this.state = 'fail'; return; }
@@ -100,7 +103,7 @@ function createMovie(app, file, vol, tryAt = TRY) {
       if (this.state !== 'play') return;
       this.volume();
       if (v.ended) { this.state = 'end'; return; }
-      if (v.currentTime !== last) { last = v.currentTime; still = 0; } else if ((still += dt) > STALL) this.state = 'fail';
+      if (v.currentTime !== last) { if (still > 0.2 && !v.paused) duck(); last = v.currentTime; still = 0; } else if ((still += dt) > STALL) this.state = 'fail';
     },
     pause(on) { paused = on; if (on) { v.pause(); unduck(); } else this.run(); },
     // 音を止めて、BGM を戻す（絵の最後のコマは残る）
@@ -159,6 +162,8 @@ function drawHint(app, g, armed) {
   g.fillText('攻撃・タップでスキップ', x + w / 2, y + 27);
   g.restore();
 }
+// 飛ばす操作を受けるか。quiet：なにも押していない秒数、all：出てからの秒数
+export const canSkip = (quiet, all) => quiet >= QUIET || all >= MASH;
 const pressed = (app) => app.input.confirm || app.input.pressed('attack') || app.pointer.clicked;
 const holding = (app) => app.input.down('attack') || app.pointer.down;
 
@@ -193,7 +198,7 @@ export function createEntry(app, w, params) {
       if (phase === 'out') { out -= dt; if (out <= 0) { movie.stop(); phase = 'done'; } return false; }
       if (document.hidden) return true;
       t += dt; all += dt; movie.update(dt);
-      const go = pressed(app), armed = quiet >= QUIET;
+      const go = pressed(app), armed = canSkip(quiet, all);
       if (go || holding(app)) quiet = 0; else quiet += dt;
       if (go && armed) { finish(false); return true; }
       if (phase === 'stand') {
@@ -224,7 +229,7 @@ export function createEntry(app, w, params) {
     draw(g) {
       if (phase === 'movie') drawMovie(g, movie.el, clamp01(t / FADE_IN));
       else if (phase === 'out' && out > 0) drawMovie(g, movie.el, out / FADE_OUT);
-      if (this.busy) drawHint(app, g, quiet >= QUIET);
+      if (this.busy) drawHint(app, g, canSkip(quiet, all));
     },
     destroy() { movie.stop(); phase = 'done'; },
   };
@@ -234,19 +239,19 @@ export function createEntry(app, w, params) {
 // 流す物があるか（ほかのキャラから替えたときだけ）
 export const hasPickEntry = (c, prevId) => REAL && !!(c.entry && c.entry.short) && c.id !== prevId;
 export function createEntryScene(app) {
-  let movie = null, t = 0, quiet = 0, onExit = null, playing = false;
+  let movie = null, t = 0, all = 0, quiet = 0, onExit = null, playing = false;
   const leave = () => { const go = onExit; onExit = null; if (go) go(); };
   return {
     enter(p) {
-      t = quiet = 0; playing = false; onExit = p.onExit;
+      t = all = quiet = 0; playing = false; onExit = p.onExit;
       movie = createMovie(app, p.char.entry.short, p.char.entry.vol || 1, SCENE_TRY);
     },
     exit() { if (movie) movie.stop(); movie = null; },
     touchHide: () => 'cine',
     update(dt) {
       if (!movie || document.hidden) return;
-      t += dt; movie.update(dt);
-      const go = pressed(app) || app.input.pressed('ok') || app.input.pressed('cancel'), armed = quiet >= QUIET;
+      t += dt; all += dt; movie.update(dt);
+      const go = pressed(app) || app.input.pressed('ok') || app.input.pressed('cancel'), armed = canSkip(quiet, all);
       if (go || holding(app) || app.input.down('ok') || app.input.down('cancel')) quiet = 0; else quiet += dt;
       if (go && armed) { leave(); return; }
       if (!playing) {
@@ -258,7 +263,7 @@ export function createEntryScene(app) {
       g.fillStyle = '#0b0910'; g.fillRect(0, 0, W, H);
       if (!movie || !playing) return;
       drawMovie(g, movie.el, clamp01(t / 0.2));
-      drawHint(app, g, quiet >= QUIET);
+      drawHint(app, g, canSkip(quiet, all));
     },
   };
 }

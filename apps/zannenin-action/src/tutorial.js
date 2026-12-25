@@ -19,7 +19,8 @@ import { K, MK } from './ctltext.js';
 import { GAUGE_MAX } from './player.js';
 import { say as voiceSay } from './voice.js';
 import { charById } from './characters.js';
-import { NOTE, PRAISE, WORDS, CLAP, MISS, WAIT, CHAT, SEALS } from './tutorial-lines.js';
+import { NOTE, PRAISE, WORDS, CLAP, MISS, WAIT, CHAT, SEALS, FIN, LESSON_VOICES, praiseVoice, lessonVoice } from './tutorial-lines.js';
+import { createSpeaker } from './talk.js';
 
 const T = TILE;
 // 部屋の大きさ（マス）。両はしは壁、穴は無い。
@@ -76,10 +77,12 @@ function choose(kind, v) {
   else if (kind === 'btns') touchOpt.btns = v;
   else mouseOpt.mode = v;
 }
-// いまの操作の形を、ひとことで
-export function schemeName() {
-  return GROUPS.map((gr) => { const o = gr.opts.find((x) => x.v === current(gr.kind)) || gr.opts[0]; return o.sub ? `${o.label}（${o.sub}）` : o.label; }).join(' ／ ');
-}
+// いまの操作の形。選んである物の名前（full は組の名前つき）と、ひとことの説明（ポーズの「操作の設定」でも使う）
+export const schemeNotes = () => GROUPS.map((gr) => {
+  const o = gr.opts.find((x) => x.v === current(gr.kind)) || gr.opts[0], name = o.sub ? `${o.label}（${o.sub}）` : o.label;
+  return { name, full: `${gr.name}：${name}`, note: o.note };
+});
+export const schemeName = () => schemeNotes().map((s) => s.name).join(' ／ ');
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const kb = (s) => `<kbd>${esc(s)}</kbd>`;
@@ -146,7 +149,7 @@ export function createTutorial(w, app, opt = {}) {
     missMsg: '', missT: 0, missLife: 0, missTone: 'miss', // 画面の札：やり直しの わけ（miss）と、進まないときの教祖のひとこと（wait）
     // 修了証に書く数（かかった秒数、ほめられた回数、割った的、跳んだ回数、やり直した回数）
     stat: { time: 0, praise: 0, steps: 0, targets: 0, jumps: 0, retries: 0 },
-    waitT: 0, waitI: 0, chatT: 4, air: false, doneN: 0, finT: 0, gradT: 0,
+    waitT: 0, waitI: 0, chatT: 4, air: false, doneN: 0, finT: 0, gradT: 0, praise: '', praiseT: 0,
   };
   const TOAST = 2.7; // ほめ言葉を出している秒数（そのあと、次の課へ）。大げさに ほめるぶん、長め
   const SEAL_AT = 0.5; // 大きな字が出てから、はんこを押すまでの秒数
@@ -156,6 +159,9 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   const chat = (list, n = 2, spread = 1.2) => { if (list && w.danmaku && w.danmaku.say) w.danmaku.say(list, n, spread); };
   // 語り手は教祖。ほめ言葉の声は、残念院さんの声（遊んでいるキャラが だれでも）
   const guru = charById('zannenin');
+  // 教祖の声（ほめ言葉・やり直し・待ち・式のおわり）。やり直しと待ちは、何か言っている間は言わない
+  const sp = createSpeaker(audio);
+  const aside = (text) => { const v = lessonVoice(text); if (v) { sp.warm([v]); sp.aside(v, { pri: 3, polite: true, gap: 4, group: 'lesson' }); } };
   const PRAISE_VOICE = ['combo5', 'combo10', 'combo20', 'combo30', 'combo50'];
 
   // ---- 的（決まった技でしか割れない）。敵の一覧（w.enemies）に入れて、攻撃の当たりをそのまま使う ----
@@ -208,10 +214,13 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   }
   const MELEE_HINT = { shot: '弾ではなく、攻撃で', special: '必殺技ではなく、攻撃で' };
   // 打撃の、決まった技だけを受ける
+  // spec.partner：飛んでいった相棒の打撃（遠くへ届くので弾と同じに扱われるが、ここでは出した技として見る。値は、共通の技の名前）
+  const isShot = (spec) => !!spec.shot && !spec.partner;
+  const moveOf = (spec) => spec.partner || p.move?.like || p.moveId;
   const byMove = (ids, hint) => (spec) => {
-    if (spec.shot) return MELEE_HINT.shot;
+    if (isShot(spec)) return MELEE_HINT.shot;
     if (spec.special) return MELEE_HINT.special;
-    return ids.includes(p.moveId) || hint;
+    return ids.includes(moveOf(spec)) || hint;
   };
 
   // 的を置ける高さの上限（床からの高さ）。手引きの札がゲーム画面の上に重なるぶん、下げる（的が札の後ろに隠れないように）。
@@ -269,7 +278,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     st.count = 0; st.stat.retries += 1;
     chat(chatList || CHAT.miss, 2, 0.8);
     // やり直しの わけは、画面の札で出す（drawScreen。頭の上の字だと、流れる弾幕コメントに隠れて読めない）
-    st.missMsg = msg; st.missT = st.missLife = MISS_SEC; st.missTone = 'miss';
+    st.missMsg = msg; st.missT = st.missLife = MISS_SEC; st.missTone = 'miss'; aside(msg);
     audio.sfx('ui_cancel');
     renderPips();
   }
@@ -285,7 +294,10 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     st.phase = 'done'; st.doneT = TOAST; st.toast = TOAST; st.missT = 0; st.toastText = pr[0]; st.toastSub = pr[1]; st.toastMore = pr[2] || '';
     // はんこ（修了証に並ぶ印と同じ字）を、大きな字の横へ押す
     st.toastSeal = SEALS[LESSONS.slice(0, st.i + 1).filter((l) => !l.pick && !l.free).length - 1] || ''; st.sealHit = false;
-    voiceSay(guru, PRAISE_VOICE[st.doneN % PRAISE_VOICE.length]); st.doneN += 1;
+    // まだ読めていなければ、いつもの短いほめ言葉
+    const pv = praiseVoice(st.L.id);
+    if (pv && audio.voiceReady?.(pv)) { st.praise = pv; st.praiseT = 0; } else voiceSay(guru, PRAISE_VOICE[st.doneN % PRAISE_VOICE.length]);
+    st.doneN += 1;
     clap(stand ? CLAP.stand : CLAP.done);
     chat(st.L.id === 'stand2' ? CHAT.doneStand2 : (stand ? CHAT.doneStand : CHAT.done), stand ? 14 : 9, 2.0);
     audio.sfx('checkpoint'); audio.sfx('cheer', { vol: 0.75 }); fx.flash('#fff3c4', 0.34, 0.4); fx.shake(5, 0.25);
@@ -437,7 +449,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
       hint: (c) => (c.kind === 'touch' && c.few ? '「攻」は、押しっぱなしにすると 弾になります。トン、トン、トンと 押しましょう。' : c.kind === 'mouse' ? '左クリックは、押しっぱなしでも つながります。' : '当てるたびに、青いゲージが 少したまります。'),
       setup() {
         const x = clampX(p.x < CX ? p.x + 270 : p.x - 270);
-        addDummy(x, (spec) => { if (!spec.shot && !spec.special && p.moveId === 'a3') { fx.text(x, FY - 200, '三段！', { size: 30, color: '#ffd84a', life: 0.8 }); ok(); } });
+        addDummy(x, (spec) => { if (!isShot(spec) && !spec.special && moveOf(spec) === 'a3') { fx.text(x, FY - 200, '三段！', { size: 30, color: '#ffd84a', life: 0.8 }); ok(); } });
       },
     },
     {
@@ -499,7 +511,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
         const far = p.x < CX ? X1 - 70 : X0 + 70;
         const xs = [far, CX * 2 - far, far];
         const up = ((p.char.shotH && p.char.shotH.nen) || 124) * KK;
-        addTarget({ x: xs[st.s.k % 3], up, r: 38, label: '弾', color: '#8fd0ff', accept: (spec) => !!spec.shot || '弾で', onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
+        addTarget({ x: xs[st.s.k % 3], up, r: 38, label: '弾', color: '#8fd0ff', accept: (spec) => isShot(spec) || '弾で', onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
       },
     },
     {
@@ -516,7 +528,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
         // 弾の出る高さは、背丈と shotH で変わる。的がそれより低いと、真下から撃った弾が的の上から出て、当たらない
         const muzzle = (((p.char.shotH && p.char.shotH.nen) || 124) + 78) * KK;
         const o = hi ? { x: CX + side * 150, up: upTo(258, 36, Math.max(170, muzzle - 26)), r: 36, label: '上' } : { x: clampX(CX + side * 420), up: 52, r: 26, label: '低' };
-        addTarget({ ...o, color: '#8fd0ff', accept: (spec) => !!spec.shot || '弾で', onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
+        addTarget({ ...o, color: '#8fd0ff', accept: (spec) => isShot(spec) || '弾で', onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
       },
     },
     // 忘れた頃に、もう一度「立つ」（今度は5秒）。派手な「必殺技」を待っている所へ置く
@@ -558,7 +570,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     {
       id: 'free', title: '自習', free: true,
       text: () => 'これで、ぜんぶですわ。……本当に、ぜんぶです。的は 何度でも出ますので、気のすむまで どうぞ。操作の形も、まだ変えられます。',
-      hint: () => '操作は、あとから「設定 → 操作の設定」でも 変えられます。',
+      hint: () => '操作は、あとから「設定」や、ポーズ中にも 変えられます。',
       setup() { for (let i = 0; i < 3; i += 1) this.spawn(i); },
       spawn(i) {
         const spots = [[CX + 260, 112 * KK, '攻'], [CX - 210, p.h + 96, '空'], [X1 - 80, 124 * KK, '弾']];
@@ -572,12 +584,17 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
 
   function start(i) {
     cleanup();
+    st.praise = ''; sp.cut(); // 前の課の声を、持ち越さない（はじめの声など、ほかの声は切らない）
     st.i = i; st.L = LESSONS[i]; st.count = 0; st.need = st.L.need || 0; st.t = 0;
     st.phase = st.L.pick ? 'pick' : (st.L.free ? 'free' : 'run');
     st.waitT = 0; st.waitI = 0; st.missT = 0;
     if (i === 0) { st.stat = { time: 0, praise: 0, steps: 0, targets: 0, jumps: 0, retries: 0 }; st.doneN = 0; }
     if (root) root.classList.remove('ok', 'grad', 'fin');
     chat(CHAT.start[st.L.id], 3, 2.2);
+    // 声は、使う少し前に読む：この課と次の課のほめ言葉。やり直し・待ちの ひとことは、はじめに。式のおわりは、最後の課で
+    sp.warm([st.L, LESSONS[i + 1]].filter(Boolean).map((l) => praiseVoice(l.id)));
+    if (i === 0) sp.warm(LESSON_VOICES.map((v) => v[1]).filter((v) => /_(miss|wait)_/.test(v)));
+    if (i >= LESSONS.length - 2) sp.warm([lessonVoice(FIN.thanks + (opt.first ? FIN.first : FIN.again))]);
     // 先に札を置く（的を出す高さを、札の下端から決めるため）
     render(); layout();
     if (p.clearEffects) p.clearEffects(); // 必殺技のあとに続く効果は、段が替わったら消す（次の段の的を、勝手に割らないように）
@@ -683,13 +700,13 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   }
   function openFin() {
     st.phase = 'fin'; st.finT = FIN_SEC;
-    audio.sfx('ui_ok'); voiceSay(guru, 'result');
+    audio.sfx('ui_ok'); sp.say(lessonVoice(FIN.thanks + (opt.first ? FIN.first : FIN.again)));
     root.querySelector('.tut-fin').innerHTML = `
       <div>
         <p class="tf-1">操作のおけいこ</p>
         <p class="tf-2">完</p>
-        <p class="tf-3">ご受講、ありがとうございました</p>
-        <p class="tf-4">${opt.first ? '……と 思わせて、ここからが 本編ですわ。' : '……本編は、あちらですわ。おけいこは、何度でも どうぞ。'}</p>
+        <p class="tf-3">${FIN.thanks}</p>
+        <p class="tf-4">${opt.first ? FIN.first : FIN.again}</p>
       </div>`;
     root.classList.remove('grad'); root.classList.add('fin');
   }
@@ -721,7 +738,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     const hint = L.hint ? L.hint.call(L, c) : '';
     if (L.pick || L.free) {
       // えらんである形の説明
-      body += `<ul class="tut-notes">${GROUPS.map((gr) => { const o = gr.opts.find((x) => x.v === current(gr.kind)) || gr.opts[0]; return `<li><b>${gr.name}：${o.label}${o.sub ? `（${o.sub}）` : ''}</b>${o.note}</li>`; }).join('')}</ul>`;
+      body += `<ul class="tut-notes">${schemeNotes().map((s) => `<li><b>${s.full}</b>${s.note}</li>`).join('')}</ul>`;
       // キーの一覧は、PC だけ（タッチは、画面のボタンに字が書いてある）
       if (c.kind !== 'touch') body += `<dl class="tut-keys">${[['移動', c.lr], ['しゃがむ', c.down], ['ジャンプ', c.jump], ['攻撃', c.attack], ['弾', c.shot], ['ダッシュ', c.dash], ['必殺技', c.special], ['奥義', c.ultimate]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
     }
@@ -1031,10 +1048,15 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
 
   function update(dt, input) {
     st.t += dt;
+    // ほめ言葉を言っている間は、大きな字を残して、次の課へ進むのを待つ
+    const praising = st.phase === 'done' && (!!st.praise || sp.busy);
     if (st.toast > 0) {
-      st.toast -= dt;
+      st.toast = praising ? Math.max(st.toast - dt, Math.min(st.toast, 0.3)) : st.toast - dt;
       if (!st.sealHit && st.toastSeal && TOAST - st.toast >= SEAL_AT) { st.sealHit = true; audio.sfx('over_stamp', { vol: 0.7 }); fx.shake(4, 0.14); }
     }
+    // ほめ言葉の声：技の名前などを言っている途中なら、言い終わるのを少し待つ
+    if (st.praise && ((st.praiseT += dt) > 1.2 || audio.voiceLeft() <= 0)) { sp.say(st.praise); st.praise = ''; }
+    sp.tick(dt);
     if (st.clapT > 0) st.clapT -= dt;
     if (st.missT > 0) st.missT -= dt;
     if (st.skipArm > 0) { st.skipArm -= dt; if (st.skipArm <= 0) renderHead(); }
@@ -1048,7 +1070,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     st.layT -= dt; if (st.layT <= 0) { st.layT = 0.5; layoutSoon(); }
     // 修了式：修了証は、押すまで待つ。「完」は、時間で先へ進む
     if (st.phase === 'grad') { st.gradT -= dt; return; }
-    if (st.phase === 'fin') { st.finT -= dt; if (st.finT <= 0) st.leave = 'clear'; return; }
+    if (st.phase === 'fin') { st.finT -= dt; if (st.finT <= 0 && !sp.busy) st.leave = 'clear'; return; }
     // 修了証に書く数
     if (st.phase !== 'pick') st.stat.time += dt;
     const airNow = !p.onGround;
@@ -1061,14 +1083,14 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     if (st.phase === 'run') {
       st.waitT += dt;
       const wv = WAIT[st.waitI];
-      if (wv && st.waitT >= wv[0]) { st.waitI += 1; st.missMsg = wv[1]; st.missT = st.missLife = MISS_SEC + 1.2; st.missTone = 'wait'; chat(CHAT.wait, 2, 1); }
+      if (wv && st.waitT >= wv[0]) { st.waitI += 1; st.missMsg = wv[1]; st.missT = st.missLife = MISS_SEC + 1.2; st.missTone = 'wait'; aside(wv[1]); chat(CHAT.wait, 2, 1); }
     }
     const s = st.s;
     if (s.timers) { for (const tm of s.timers) { tm.t -= dt; if (tm.t <= 0 && !tm.done) { tm.done = true; if (st.phase !== 'done') tm.fn(); } } s.timers = s.timers.filter((tm) => !tm.done); }
     if (st.phase === 'done') {
       st.doneT -= dt;
       firework(dt);
-      if (st.doneT <= 0) start(Math.min(LESSONS.length - 1, st.i + 1));
+      if (st.doneT <= 0 && !praising) start(Math.min(LESSONS.length - 1, st.i + 1));
       return;
     }
     if (st.L && st.L.update) st.L.update.call(st.L, dt, input);
@@ -1082,13 +1104,19 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     set leave(v) { st.leave = v; },
     get lesson() { return st.L ? st.L.id : ''; },
     get state() { return st; },
-    // ポーズ中は、札を隠す（ポーズのメニューに重ならないように）
-    setPaused(v) { st.paused = !!v; if (root) root.hidden = !!v; if (!v) layoutSoon(); },
+    // ポーズ中は、札を隠す（ポーズのメニューに重ならないように）。戻るときは描き直す（ポーズで操作の形を替えると、押す物の名前と、光らせるボタンが変わる）
+    setPaused(v) {
+      st.paused = !!v; sp.pause(!!v); if (root) root.hidden = !!v;
+      if (v) return;
+      if (st.phase !== 'grad' && st.phase !== 'fin') render();
+      layoutSoon();
+    },
     // 段を飛ばす（確かめ用）
     goto(id) { const i = LESSONS.findIndex((l) => l.id === id); if (i >= 0) start(i); },
     // 札をいますぐ置き直す（確かめ用。ふだんは、次の描画の前に置き直す）
     layout() { layout(); },
     destroy() {
+      sp.stop(); sp.drop(LESSON_VOICES.map((v) => v[1]));
       window.removeEventListener('resize', layoutSoon);
       if (layRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(layRaf);
       const tEl = document.getElementById('touch');

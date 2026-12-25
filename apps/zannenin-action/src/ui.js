@@ -1,6 +1,7 @@
 // canvas に描く縦並びのメニュー。キーボード・ゲームパッド・マウス・タッチで選べる。
 import { DISP, BODY, tracking } from './fonts.js';
 import { W, H } from './level.js';
+import { mouseOpt, MOUSE_CAPABLE, touchOpt, TOUCH_CAPABLE } from './input.js';
 
 // 横持ちのスマホでは、移動スティックがゲーム画面の左下に重なる（app.padZone＝ゲーム画面の座標の円。重ねていないときは null）。
 // padEdge：高さ y0〜y1 の帯が、スティックをよけるために空けておく左端の x（スティックに掛からない帯は 0）。
@@ -339,6 +340,18 @@ export function volumeItems(app, onVoice) {
     step: 0.1, toggle: true, on,
   } });
   return [row('全体', 'master', 0.8), row('BGM', 'bgm', 0.6), row('効果音', 'sfx', 0.8), row('ボイス', 'voice', 0.8)];
+}
+// 操作の形の行。設定の「操作の設定」とポーズで、同じ物を使う（押すたびに次へ）。PC はマウス操作の1行、タッチ端末は移動とボタンの数の2行。
+// 押しっぱなしの物は、替えた瞬間に忘れる（src/input.js の forget）。
+export function controlItems() {
+  const row = (label, next) => ({ label: label(), onPick: (it) => { next(); it.label = label(); } });
+  return [
+    ...(MOUSE_CAPABLE ? [row(() => `操作：${mouseOpt.label}`, () => mouseOpt.next())] : []),
+    ...(TOUCH_CAPABLE ? [
+      row(() => `移動：${touchOpt.moveName}`, () => touchOpt.nextMove()),
+      row(() => `ボタン：${touchOpt.btnsName}`, () => touchOpt.nextBtns()),
+    ] : []),
+  ];
 }
 // 音量のまとめ（設定の「音量」の行の右に出す字）
 export const volumeNote = (app) => `全体 ${Math.round(app.audio.getVolume('master') * 100)}%`;

@@ -20,7 +20,7 @@ const G5 = 2700 * FR / 60, VMAX = 1300; // 1回で増える落ちる速さ、落
 const rowsOf = (v) => Math.floor(Math.min(v / 12 + 11.25, VMAX / 12) / SY);
 const DOWN = Math.ceil(VMAX / 12 / SY);
 // いちばん速い・高いキャラの数字（stage-check.test.mjs が、いまのキャラを超えていないかを見る）
-export const LOOSE = { run: 1.08, jump: 1.06, bodyW: 42, bodyH: 146, shot: 1100, footW: 46 };
+export const LOOSE = { run: 1.08, jump: 1.06, bodyW: 42, bodyH: 113, shot: 1100, footW: 46 };
 const VX = 380 * LOOSE.run, JUMP = 930 * LOOSE.jump, DJUMP = 820 * LOOSE.jump, SPRING = 1420;
 const NONE = 32767;
 

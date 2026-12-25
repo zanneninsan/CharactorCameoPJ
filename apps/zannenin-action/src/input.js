@@ -58,6 +58,7 @@ export const mouseOpt = {
   set mode(v) {
     mouseMode = MOUSE_MODES.includes(v) ? v : 'off';
     try { localStorage.setItem(MOUSE_KEY, String(MOUSE_MODES.indexOf(mouseMode))); } catch { /* 保存できなくても動かす */ }
+    input.forget();
   },
   get on() { return this.mode !== 'off'; },
   set on(v) { this.mode = v ? 'aim' : 'off'; },
@@ -87,7 +88,7 @@ function touchLoad() {
   } catch { /* 読めなければ、はじめの設定 */ }
   return touchSet;
 }
-function touchStore() { try { localStorage.setItem(TOUCH_KEY, JSON.stringify(touchSet)); } catch { /* 保存できなくても動かす */ } input._applyTouch(); }
+function touchStore() { try { localStorage.setItem(TOUCH_KEY, JSON.stringify(touchSet)); } catch { /* 保存できなくても動かす */ } input.forget(); input._applyTouch(); }
 export const touchOpt = {
   get move() { return touchLoad().move; },
   set move(v) { touchLoad().move = TOUCH_MOVES.includes(v) ? v : 'stick'; touchStore(); },
@@ -115,7 +116,8 @@ const MENU_ACTS = new Set(['left', 'right', 'up', 'down', 'ok', 'cancel']); // �
 const TOUCH_HIDES = ['pad', 'cine', 'all', 'veil'];
 export const input = {
   now: {}, prev: {},
-  _keys: new Set(), _latch: new Set(), _touch: new Set(), _touchLatch: new Set(), _stick: new Set(), _pad: {},
+  // _stale：押したまま忘れたキー（forget）。いちど離して押し直すまで、入力にしない
+  _keys: new Set(), _stale: new Set(), _latch: new Set(), _touch: new Set(), _touchLatch: new Set(), _stick: new Set(), _pad: {},
   anyPressed: false,
   // マウス操作：_mouseOn 有効か、_mouseHeld 押しているボタンの動作、_mouseLatch 押した瞬間、_mouseT 押している長さ（コマ）、
   // mouseT 直前にマウスで出した動作からのコマ数（player.js が「マウスで出した攻撃・弾か」を見る）、
@@ -130,7 +132,7 @@ export const input = {
   _flickDir: 0, _flickAt: 0, _flickCur: 0, _flickNeutral: true,
   _capture: null,
   // ゲームパッド：_padPrev 前のコマに押していたボタン、_padCapture 割り当ての画面が次のボタンを待っているか、
-  // _padMute 割り当てに使ったボタンを離すまで、パッドのボタンを読まない、padHeld いま押しているボタン（割り当ての画面に出す）
+  // _padMute 割り当てに使ったボタン・押したまま忘れたボタン（forget）を離すまで、パッドのボタンを読まない、padHeld いま押しているボタン（割り当ての画面に出す）
   _padPrev: new Set(), _padCapture: null, _padMute: false, padHeld: [],
   init() {
     for (const a of ACTIONS) { this.now[a] = false; this.prev[a] = false; }
@@ -148,11 +150,12 @@ export const input = {
       if (codeMap().has(e.code) || MENU_FIXED[e.code]) {
         if (!(e.ctrlKey || e.metaKey || e.altKey)) e.preventDefault();
       }
+      if (this._stale.has(e.code)) { if (e.repeat) return; this._stale.delete(e.code); } // 押しっぱなしのキーは、連打（repeat）として何度も届く
       this._keys.add(e.code);
       this._latch.add(e.code);
       this._any = true;
     });
-    window.addEventListener('keyup', (e) => { this._keys.delete(e.code); });
+    window.addEventListener('keyup', (e) => { this._keys.delete(e.code); this._stale.delete(e.code); });
     window.addEventListener('blur', () => { this._keys.clear(); this._touch.clear(); this._mouseHeld.clear(); if (this._stickRelease) this._stickRelease(); });
     // タッチ
     const touch = document.getElementById('touch');
@@ -220,7 +223,19 @@ export const input = {
     el.classList.toggle('compact', touchOpt.compact);
     const sp = el.querySelector('.b-sp');
     if (sp) sp.textContent = touchOpt.few ? '技' : '必';
+  },
+  // いま押している物を、ぜんぶ離したことにする。押しつづけても、いちど離して押し直すまで、入力にしない。
+  // 操作の形（mouseOpt・touchOpt）を替えたときに呼ぶ：前の形で押していた物が、替えたあとの形で別の動作にならないように（遊んでいる最中・ポーズ中のどちらで替えても）。
+  forget() {
+    for (const c of this._keys) this._stale.add(c);
+    if (this._padPrev.size) this._padMute = true;
+    this.clear();
+    this._cSpFired = false; this._flickDir = 0;
     if (this._stickRelease) this._stickRelease();
+    const el = this._touchEl;
+    if (!el) return;
+    el.classList.remove('charging');
+    for (const b of el.querySelectorAll('button.on')) b.classList.remove('on');
   },
   // 奥義を出せるか（ゲージが満タンか）。ボタンを減らした配置で、「技」の押し方を決めるのに使う。play.js が毎コマ入れる。
   setUltReady(v) {

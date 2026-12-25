@@ -13,6 +13,8 @@
 //   口ぶりは教祖のまま（落ち着いて、大まじめに、言うことだけが大きい）。
 // - 「立つ」の課をもう一度（stand2。5秒）。必殺技の前＝派手な課を待っている所へ置く。
 
+import { TALK_HEAD } from './talk.js';
+
 // 課ごとの「※」の注意書き（手引きの札の下に、小さく出す）
 export const NOTE = {
   pick: '※ このおけいこは、世界一 ていねいに 進みます（当教団しらべ）。',
@@ -83,6 +85,27 @@ export const WAIT = [
   [38, 'お茶を いれてきますわね'],
   [70, '……まだ、おりますわよ'],
 ];
+
+// 式のおわりの字
+export const FIN = {
+  thanks: 'ご受講、ありがとうございました',
+  first: '……と 思わせて、ここからが 本編ですわ。',
+  again: '……本編は、あちらですわ。おけいこは、何度でも どうぞ。',
+};
+
+// 教祖（残念院さん）の声。声にするのは、ほめ言葉の2行めの ひとこと・やり直しの ひとこと・待っているときの ひとこと・式のおわりだけ。
+// 操作の説明と「※」は、声にしない（量が多く、操作の形で文が変わり、読む速さも人によるため）。台詞・演じ方は tools/voice-lines.mjs。
+// 文を直したら、声も直す（tools/check-talk-voice.mjs が、文と声の食い違いを見る）。[文, 声の名前] の一覧は LESSON_VOICES
+const L = `${TALK_HEAD}lesson_`;
+export const praiseVoice = (id) => (PRAISE[id] ? `${L}${id}` : '');
+export const LESSON_VOICES = [
+  ...Object.keys(PRAISE).map((id) => [PRAISE[id][1], praiseVoice(id)]),
+  ...Object.entries(MISS).flatMap(([k, v]) => (typeof v === 'function' ? [1, 2, 3, 4, 5].map((n) => [v(n), `${L}miss_${k.toLowerCase()}_${n}`]) : [[v, `${L}miss_${k.toLowerCase()}`]])),
+  ...WAIT.map(([, s], i) => [s, `${L}wait_${i + 1}`]),
+  ...['first', 'again'].map((k) => [FIN.thanks + FIN[k], `${L}fin_${k}`]),
+];
+// 出した文から、声の名前を引く（声の無い文は、空）
+export const lessonVoice = (text) => (LESSON_VOICES.find(([s]) => s === text) || [])[1] || '';
 
 // 見ている人たちの弾幕コメント（設定の「コメント」が 弾幕 か 配信風 のときだけ出る）
 export const CHAT = {

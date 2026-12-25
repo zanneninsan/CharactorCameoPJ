@@ -4,6 +4,8 @@
 // 技名は作者の案。背丈 240、性能（stats・moves・traits）、合いの手、結果画面の見出し、弾幕コメントの文は仮。
 // 切り出しは python tools/slice-sheet.py <原画> <名前> --cols 4 --rows 2 --keep-cyan --out assets/sprites/erise
 // （走りは --cols 3 --rows 2 --keep-air --anchor-face --keep-cyan）。
+import { oto } from './oto/character.js';
+
 export default [
   {
     id: 'erise',
@@ -294,4 +296,5 @@ export default [
       kill: ['ないす', 'ぬるっ', 'たおした', 'ばいばい', 'ナイス', '処理完了'],
     },
   },
+  oto,
 ];

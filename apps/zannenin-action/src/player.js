@@ -158,6 +158,7 @@ export function buildMoves(C, S) {
     if (mv.hits && S.melee !== 1) mv.hits = mv.hits.map((h) => ({ ...h, dmg: Math.round(h.dmg * S.melee * 10) / 10 }));
     out[id] = mv;
   }
+  C.extendMoves?.(out);
   return out;
 }
 
@@ -182,6 +183,7 @@ export function createPlayer(world, x, y) {
     // ride: 乗っている動く床（play.js が入れる）。springT: ばねで跳ねた直後（ジャンプを離しても上昇を切らない間）。
     ride: null, springT: 0,
     // crouch: しゃがんでいるか。地形との当たり（h）は立ちのまま変えず、攻撃を受ける高さだけ crouchH に下げる。
+    hurtW: C.body.hurtW ?? C.body.w,
     crouch: false, crouchH: Math.round(C.body.h * crouchRatio),
     state: 'idle', st: 0, animT: 0,
     // idleT・glideT：待機・ふわり降下が始まってからの秒数（追加の動きの絵のコマ送りに使う）
@@ -202,6 +204,7 @@ export function createPlayer(world, x, y) {
   // キャラごとの必殺技の中身と、しばらく続く効果（specials.js）
   const sp = createSpecials(p, world, C, S, K);
   p.sp = sp;
+  const partner = p.partner = C.createPartner?.(p, world, save);
 
   function setState(s) { p.state = s; p.st = 0; p.idleT = 0; }
   function startMove(id) {
@@ -209,6 +212,7 @@ export function createPlayer(world, x, y) {
     p.move = m; p.moveId = id; p.moveT = 0; p.state = 'attack'; p.st = 0;
     p.hitSets = m.hits ? m.hits.map(() => new Set()) : [];
     p.fired = false; p.fxDone = false; p.lunged = false; p.hitConfirm = false; p.chased = false;
+    partner?.start(id, m);
     if (m.sfx) world.app.audio.sfx(m.sfx);
     // 声：打撃の掛け声（ときどき）。連撃のしめは、その声を持つキャラだけ専用の声
     if (m.hits) { if (id !== 'a4' || !say(C, 'heavy')) say(C, 'atk'); }
@@ -290,6 +294,7 @@ export function createPlayer(world, x, y) {
     p.hp -= dmg;
     p.inv = 1.1;
     p.move = null; p.moveId = '';
+    partner?.clear();
     world.comboBreak();
     world.app.audio.sfx('hurt');
     world.fx.shake(7, 0.2); world.fx.flash('#ff3b3b', 0.18, 0.2);
@@ -309,6 +314,7 @@ export function createPlayer(world, x, y) {
   function startSpecial(kind) {
     p.move = null; p.moveId = '';
     p.spec = kind; p.specT = 0; p.specTick = 0; p.specPhase = 0;
+    partner?.special(kind);
     sp.begin();
     setState(kind === 'tea' ? 'tea' : 'special');
     p.inv = Math.max(p.inv, 3);
@@ -317,7 +323,7 @@ export function createPlayer(world, x, y) {
     world.say(kind === 'beam' ? 'special' : kind, kind === 'ultimate' ? 9 : 4);
     // カットインの絵・技名・帯の位置はキャラごと（characters.js）。動画への差し替え（cutins.json）は、キャラごとの名前で引く。
     const ci = C.cutin[kind] || {};
-    const cut = (o) => world.cutin.play({ title: ci.title, sub: ci.sub, bandY: ci.bandY, fullY: ci.fullY, ...o });
+    const cut = (o) => world.cutin.play({ ...ci, ...o });
     if (kind === 'ultimate') world.shout(C.fx.shout);
     if (kind === 'beam') { a.sfx('special_start'); cut({ kind: 'band', image: `${C.key}cutin-special`, videoKey: `${C.key}special` }); }
     if (kind === 'pillar') { a.sfx('special_start'); cut({ kind: 'band', image: `${C.key}cutin-pillar`, alt: `${C.key}cutin-special`, videoKey: `${C.key}pillar` }); }
@@ -355,7 +361,7 @@ export function createPlayer(world, x, y) {
       const by = p.y - 118 * K; // 光線の高さ（胸のあたり）
       if (p.specPhase === 0) {
         p.specPhase = 1; a.sfx('special_hit');
-        fx.beam(p.x + p.facing * 70 * K, by, p.facing, { life: 0.75, rgb: C.rgb, h: S.beam.h - 20 });
+        (partner?.effects || fx).beam(p.x + p.facing * 70 * K, by, p.facing, { life: 0.75, rgb: C.rgb, h: S.beam.h - 20 });
         fx.shake(10, 0.7); fx.flash('#fff3c4', 0.5, 0.25);
       }
       p.specTick -= dt;
@@ -373,7 +379,8 @@ export function createPlayer(world, x, y) {
         // 光線に乗って流れる飾り。字を持つキャラは字、'notes' のキャラは音符。
         const fxX = p.x + p.facing * (120 + Math.random() * 300), fxY = by + (Math.random() - 0.5) * 50;
         const step = Math.floor(t / 0.07);
-        if (C.fx.beam === 'gems') fx.add({ kind: 'gem', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, life: 0.4, size: 44, color: step % 2 ? '#ffffff' : C.fx.shot1Color, rot: Math.PI / 2 + (Math.random() - 0.5) * 0.5, spin: 0 });
+        if (partner?.effects) partner.effects.pulse();
+        else if (C.fx.beam === 'gems') fx.add({ kind: 'gem', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, life: 0.4, size: 44, color: step % 2 ? '#ffffff' : C.fx.shot1Color, rot: Math.PI / 2 + (Math.random() - 0.5) * 0.5, spin: 0 });
         else if (C.fx.beam === 'notes') fx.add({ kind: 'note', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, life: 0.4, size: 52, color: step % 2 ? C.fx.shot2Color : C.fx.shot1Color, variant: step % 3, rot: (Math.random() - 0.5) * 0.5 });
         else fx.add({ kind: 'kanji', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, ch: C.fx.beam[step % C.fx.beam.length], life: 0.4, size: 70, color: '#ffd84a', grow: 0.2 });
       }
@@ -389,7 +396,7 @@ export function createPlayer(world, x, y) {
         const xs = targets.map((e) => e.x);
         for (const off of [-240, -120, 120, 240]) if (xs.length < 5) xs.push(p.x + off);
         for (const x of xs) {
-          fx.pillar(x, p.y + 40, { rgb: C.rgb, core: C.core, cross: C.fx.pillarCross });
+          (partner?.effects || fx).pillar(x, p.y + 40, { rgb: C.rgb, core: C.core, cross: C.fx.pillarCross });
           world.hitEnemies({ x: x - 70, y: p.y - 600, w: 140, h: 700 }, { dmg: S.pillar.dmg, kb: [0, -1050], stun: 1.1, special: true, heavy: true, launcher: true, dir: p.facing }, null);
         }
       }
@@ -406,10 +413,11 @@ export function createPlayer(world, x, y) {
         const cx = world.camX + world.viewW / 2, cy = world.camY + world.viewH * 0.46;
         fx.word(640, 330, C.fx.ultimateWord, { h: 250, life: 1.5, color: C.color });
         for (let i = 0; i < 6; i += 1) fx.ring(cx + (Math.random() - 0.5) * world.viewW * 0.7, cy + (Math.random() - 0.5) * world.viewH * 0.55, tint(p, { r1: 260, life: 0.5 + Math.random() * 0.4, width: 18 }));
-        world.hitEnemies({ x: world.camX - 120, y: world.camY - 200, w: 1520, h: 1200 }, { dmg: 160, kb: [300, -900], stun: 1.5, special: true, heavy: true, launcher: true, dir: p.facing, ultimate: true }, null);
+        world.hitEnemies({ x: world.camX - 120, y: world.camY - 200, w: 1520, h: 1200 }, { dmg: partner?.ride.damage ?? 160, kb: [300, -900], stun: 1.5, special: true, heavy: true, launcher: true, dir: p.facing, ultimate: true }, null);
         world.clearEnemyShots(null);
         world.breakTiles({ x: world.camX, y: world.camY, w: 1280, h: 720 });
       }
+      partner?.ride.update(t);
       if (Math.random() < 0.6) fx.mote(world.camX + Math.random() * world.viewW, world.camY + Math.random() * world.viewH);
       if (t >= 1.5) { p.spec = null; p.inv = 0.6; setState(p.onGround ? 'idle' : 'fall'); }
     }
@@ -432,7 +440,7 @@ export function createPlayer(world, x, y) {
     p.bufJump -= dt; p.bufAtk -= dt;
     p.squash += (1 - p.squash) * Math.min(1, dt * 14);
     // しばらく続く効果・必殺技の弾（やられ・必殺技の最中も進む）
-    if (p.dead) sp.clear(); else sp.update(dt, !!p.flying && !p.locked());
+    if (p.dead) p.clearEffects(); else sp.update(dt, !!p.flying && !p.locked());
     const wasCrouch = p.crouch;
     p.crouch = false; // しゃがみは、下の「しゃがみ」の段まで進んだコマでだけ立てる（やられ・必殺技・ダッシュの間は立ち扱い）
 
@@ -460,12 +468,15 @@ export function createPlayer(world, x, y) {
     // しゃがみの入力：下だけ（左右も上も入れていない）。ななめ下は走る。
     const downOnly = input.down('down') && !input.down('up') && !ax;
     if (input.pressed('jump')) p.bufJump = 0.12;
-    if (input.pressed('attack')) p.bufAtk = 0.16;
+    if (input.pressed('attack')) {
+      p.bufAtk = 0.16;
+      if (!input.carry?.attack) partner?.queue(input);
+    }
     const wasGround = p.onGround;
     if (p.onGround) { p.coyote = 0.09; p.jumps = 0; p.airDashUsed = false; p.airAtk = 0; } else p.coyote -= dt;
     // 効果で変わる性能：走る速さ、空中で攻撃できる回数
     const RUN_N = RUN_C * sp.runMul();
-    const AIR_N = sp.freeAir() ? 99 : S.airAtk;
+    const AIR_N = sp.freeAir() ? 99 : S.airAtk + (partner?.bonusAir || 0);
 
     // --- 必殺技 ---
     if (input.pressed('ultimate') && p.state !== 'dash') {
@@ -485,6 +496,7 @@ export function createPlayer(world, x, y) {
       if (ax) p.facing = ax;
       if (!p.onGround) p.airDashUsed = true;
       p.move = null; p.moveId = '';
+      partner?.clear();
       setState('dash'); p.dashT = 0.2; p.dashCd = sp.has('encore') ? 0.26 : 0.42; p.inv = Math.max(p.inv, 0.24);
       p.vx = p.facing * 900; p.vy = 0;
       audio.sfx('dash');
@@ -506,7 +518,9 @@ export function createPlayer(world, x, y) {
     const keyV = input.down('up') || input.down('down');
     const mAtk = !keyV && input.byMouse('attack') ? input.mouseAim : null;
     const atkX = mAtk && mAtk.side ? mAtk.side : ax;
-    if (p.bufAtk > 0) {
+    if (partner && p.bufAtk > 0) {
+      if (partner.attack(AIR_N, startMove)) p.bufAtk = 0;
+    } else if (p.bufAtk > 0) {
       const dir = mAtk ? null : directional(input, ax);
       const diag = dir === 'dup' || dir === 'adup' || dir === 'akick'; // 連撃の途中からでも出せるのは、ななめの技だけ
       if (m && m.next && p.moveT >= m.cancel && (diag || !m.needNext || save.skill(m.needNext)) && !(m.air && (p.onGround || (p.airAtk >= AIR_N && dir !== 'akick')))) {
@@ -594,8 +608,10 @@ export function createPlayer(world, x, y) {
     }
     // 飛んでいる間の絵は、ふわり降下の絵（持っていれば）を送る
     p.glideT = p.flying ? (wasFlying ? p.glideT + dt : 0) : p.glide ? (wasGlide ? p.glideT + dt : 0) : 0;
+    partner?.fall(input);
     world.moveBody(p, dt);
     if (!wasGround && p.onGround) {
+      partner?.land();
       p.squash = 0.84; p.landT = 0;
       if (p.moveId === 'dive') {
         audio.sfx('hit_heavy'); fx.ring(p.x, p.y, tint(p, { r1: 190 * K, width: 14 })); fx.shake(10, 0.25); fx.debris(p.x, p.y, C.color || '#d4a72c', 8);
@@ -641,12 +657,14 @@ export function createPlayer(world, x, y) {
             // アンコール中：当たった技ごとに1回、音符が追い撃ちする
             if (!p.chased) { p.chased = true; sp.onMeleeHit(); }
             if (h.hop && p.vy > -260) p.vy = -260;
-            if (h.bounce) { p.vy = -620; p.vx = -p.facing * 120; p.move = null; p.moveId = ''; setState('jump'); p.airAtk = 0; p.jumps = 0; }
+            if (h.bounce) { partner?.bounce(); p.vy = -620; p.vx = -p.facing * 120; p.move = null; p.moveId = ''; setState('jump'); p.airAtk = 0; p.jumps = 0; }
           }
         });
       }
       if (p.move && p.moveT >= mv.dur) endMove();
     }
+
+    partner?.update(dt);
 
     // --- しゃがみ ---
     // 地上で下だけ（左右なし）を入れている間。ななめ下は走る。技の最中は、しゃがみ撃ちの間だけ。
@@ -710,22 +728,21 @@ export function createPlayer(world, x, y) {
   };
 
   p.draw = (g) => {
-    if (p.inv > 0 && p.state !== 'special' && p.state !== 'tea' && p.state !== 'dash' && Math.floor(p.inv * 24) % 2 === 0 && !p.dead) return;
+    // 無敵の間の点滅（消えているコマ）
+    const blink = p.inv > 0 && p.state !== 'special' && p.state !== 'tea' && p.state !== 'dash' && Math.floor(p.inv * 24) % 2 === 0 && !p.dead;
+    // 光らせる濃さ：ゲージが1本たまった瞬間（glowT）と、満タンの間のゆっくりした明滅（奥義が出せる合図）
+    const glow = p.glowT > 0 ? Math.min(0.85, (p.glowT / (p.glowMax || 0.5)) * 0.9) : p.gauge >= GAUGE_MAX && !p.dead ? 0.16 + 0.14 * Math.sin(world.time * 7) : 0;
+    if (partner?.draw(g, blink, glow) || blink) return;
     const sc = playerScale(p.sheet, C);
     g.save();
     g.translate(p.x, p.y); g.scale(1 / p.squash, p.squash); g.translate(-p.x, -p.y);
     // 振り向きのコマは「右向きから左向きへ回る途中」の絵なので、向いた先と逆に反転して描く
     const flip = (p.facing < 0) !== !!p.flipInv;
     const ok = drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, flip);
-    // ゲージが1本たまった瞬間：絵を明るく重ねて、自機を光らせる
-    if (ok && p.glowT > 0) {
+    // 絵を明るく重ねて、自機を光らせる
+    if (ok && glow > 0) {
       g.globalCompositeOperation = 'lighter';
-      drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, flip, Math.min(0.85, (p.glowT / (p.glowMax || 0.5)) * 0.9));
-      g.globalCompositeOperation = 'source-over';
-    } else if (ok && p.gauge >= GAUGE_MAX && !p.dead) {
-      // ゲージ満タンの間：絵が、ゆっくり明滅する（奥義が出せる合図）
-      g.globalCompositeOperation = 'lighter';
-      drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, flip, 0.16 + 0.14 * Math.sin(world.time * 7));
+      drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, flip, glow);
       g.globalCompositeOperation = 'source-over';
     }
     g.restore();
@@ -739,13 +756,14 @@ export function createPlayer(world, x, y) {
   };
 
   // 続く効果と必殺技の弾（自機の後ろ・手前。play.js が呼ぶ）
-  p.drawBack = (g) => sp.drawBack(g);
+  p.drawBack = (g) => { sp.drawBack(g); partner?.effects.back(g); };
   p.drawFront = (g) => sp.drawFront(g);
   // 続く効果をすべて消す（おけいこの段が替わるとき）
-  p.clearEffects = () => sp.clear();
+  p.clearEffects = () => { sp.clear(); partner?.clear(); };
 
-  p.setWin = () => { p.move = null; p.moveId = ''; p.spec = null; p.flying = false; sp.clear(); setState('win'); p.inv = 99; };
+  p.setWin = () => { p.move = null; p.moveId = ''; p.spec = null; p.flying = false; p.clearEffects(); setState('win'); p.inv = 99; };
   p.respawn = (x, y) => {
+    partner?.clear();
     p.x = x; p.y = y; p.vx = 0; p.vy = 0; p.hp = p.maxHp; p.dead = false; p.inv = 2; p.move = null; p.moveId = ''; p.spec = null; p.ride = null; p.flying = false; sp.clear();
     p.pinchSaid = false;
     setState('idle');

@@ -30,8 +30,8 @@ def charset():
                 cs.add(ord(bytes([hi, lo]).decode('euc_jp')))
             except UnicodeDecodeError:
                 pass
-    for pat in ('src/*.js', 'levels/*', 'index.html', 'tools/rec-helper.js'):
-        for f in glob.glob(os.path.join(ROOT, pat)):
+    for pat in ('src/**/*.js', 'levels/*', 'index.html', 'tools/rec-helper.js'):
+        for f in glob.glob(os.path.join(ROOT, pat), recursive=True):
             if os.path.isfile(f):
                 with open(f, encoding='utf-8', errors='ignore') as fh:
                     cs |= {ord(c) for c in fh.read() if ord(c) > 0x7F}

@@ -19,7 +19,8 @@ import { save } from './save.js';
 import { createFx } from './fx.js';
 import { createDanmaku, danmakuOpt } from './danmaku.js';
 import { createDopa, dopaOpt, DOPA_ITEMS } from './dopa.js';
-import { DOCTOR, BADGE, TALK, DEMO, ASK, YES, NO, ENDS, GRAPH, PRICE, lineTime } from './doctor-lines.js';
+import { QUIET, COARSE, inside, skipBox, drawTalkFoot, createSpeaker } from './talk.js';
+import { DOCTOR_VOICES, DOCTOR, BADGE, TALK, DEMO, ASK, YES, NO, ENDS, GRAPH, PRICE, lineTime } from './doctor-lines.js';
 
 // 出すか。第三話の前か、もう第三話を終えた人の、つぎの話の前。1度見たら出さない
 export const doctorDue = (data, stageId) => data.doctor !== true && (stageId === 's3' || !!data.cleared.s3);
@@ -28,11 +29,8 @@ const ART = { a: ['doctor-a', 'assets/ui/doctor-a.webp'], b: ['doctor-b', 'asset
 // 絵は、まだ見ていない人が話を始めるときに読む（全員の最初の読み込みを重くしない）。間に合わなければ、届いてから出てくる
 export const warmDoctor = () => { for (const [name, url] of Object.values(ART)) assets.loadLazy(name, url); };
 
-const QUIET = 0.5;
-const COARSE = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 const HINT = COARSE ? '決定・タップで つぎへ　／　戻るで とばす' : '決定・クリックで つぎへ　／　Escで とばす';
 const BOX_Y = 520;               // 字を置く所の上の端
-const SKIP = { y: H - 52, w: 132, h: 36 };
 const DEMO_SEC = 6.2;
 const WAIT_SEC = 3;              // 博士の絵が届くのを待つ長さの上限（暗いまま待つ。届かなくても、字だけで進める）
 const YOU = { x: 440, y: 380 };  // 見本の褒め言葉が出る所（画面の座標）。画面の向こうの人へ向けて出す
@@ -42,21 +40,21 @@ const CENTER = 640 - DOC.x;               // 札もメニューも無い間は�
 const SHOT = { x: 330, w: 900 }, K = W / SHOT.w;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const ease = (v) => 1 - (1 - clamp01(v)) ** 3;
-const inside = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
-const skipBox = (app) => ({ ...SKIP, x: Math.min(W - 24, Math.round(btnEdge(app, SKIP.y, SKIP.y + SKIP.h))) - SKIP.w });
+const boxOf = (app) => { const b = skipBox(); return skipBox(btnEdge(app, b.y, b.y + b.h)); };
 
 export function createDoctorScene(app) {
   let onExit = null, done = false, keep = true; // keep：見た印を付けるか（デバッグの行き先からは付けない）
   let mode = 'talk', seq = [], i = 0;      // talk（すすめる）→ demo（見本）→ ask（えらぶ）→ end（ひとこと）
   let t = 0, all = 0, quiet = 0, shift = 0, docA = 0, docAt = 0, img = 'a', wait = 0;
   let menu = null, w = null, dopa = null;
+  const sp = createSpeaker(app.audio); // 声（鳴らし方・止め方は talk.js）
 
   const cur = () => (mode === 'ask' ? ASK : mode === 'demo' ? null : seq[i]);
   const mark = () => { if (keep && save.data.doctor !== true) { save.data.doctor = true; save.store(); } };
   const dropDopa = () => { if (dopa) dopa.destroy(); dopa = null; };
   const open = () => {
     const p = cur(), pic = p.img || 'a';
-    t = 0;
+    t = 0; sp.say(p.voice);
     if (pic !== img) { img = pic; docAt = all; }
     w.danmaku.say(p.say, Math.min(3, p.say.length), 1.8);
     if (p.card) app.audio.sfx(p.card === 'name' ? 'special_start' : 'dp_combo', { vol: 0.6 });
@@ -73,7 +71,7 @@ export function createDoctorScene(app) {
     mode = 'end'; seq = ENDS[key]; i = 0; quiet = 0; open();
   };
   function startDemo() {
-    mode = 'demo'; t = 0;
+    mode = 'demo'; t = 0; sp.stop();
     w.player.state = 'idle';
     // 内わけで切ってある演出も、見本では ぜんぶ見せる
     dopa = createDopa(w, app, { all: true });
@@ -202,24 +200,12 @@ export function createDoctorScene(app) {
       g.translate(x, BOX_Y + 142); g.scale(m, m); outlined(g, p.note, 0, 0, '#e6d6f4', 4, ink); g.restore();
     }
   }
-  function drawFoot(g) {
-    const box = skipBox(app), on = inside(app.pointer, box), cy = box.y + box.h / 2;
-    g.save();
-    g.textBaseline = 'middle';
-    g.globalAlpha = quiet >= QUIET ? 0.92 : 0.4; // 押しても受けない間は、薄く
-    g.font = `700 16px ${BODY}`; g.textAlign = 'right';
-    outlined(g, HINT, box.x - 20, cy + 1, '#fff3c4', 4, 'rgba(14,10,20,0.9)');
-    g.fillStyle = on ? 'rgba(74,58,30,0.92)' : 'rgba(21,18,23,0.82)'; g.beginPath(); g.roundRect(box.x, box.y, box.w, box.h, 6); g.fill();
-    g.strokeStyle = '#d4a72c'; g.lineWidth = 1.5; g.stroke();
-    g.fillStyle = '#fff3c4'; g.font = `800 17px ${DISP}`; g.textAlign = 'left'; tracking(g, 2); g.fillText('とばす', box.x + 20, cy + 1); tracking(g, 0);
-    for (const dx of [0, 14]) { const x = box.x + 88 + dx; g.beginPath(); g.moveTo(x, cy - 7); g.lineTo(x + 11, cy); g.lineTo(x, cy + 7); g.closePath(); g.fill(); }
-    g.restore();
-  }
+  const drawFoot = (g) => drawTalkFoot(g, { box: boxOf(app), pointer: app.pointer, ready: quiet >= QUIET, hint: HINT });
 
   return {
     // p.onExit：終わったあとに行く所（始めようとしていた話）
     enter(p = {}) {
-      warmDoctor();
+      warmDoctor(); sp.warm(dopaOpt.on ? DOCTOR_VOICES.already : DOCTOR_VOICES.all);
       onExit = p.onExit || (() => app.go('title'));
       keep = p.keep !== false;
       done = false; all = 0; quiet = 0; shift = CENTER; docA = 0; docAt = 0; img = 'a'; menu = null; dopa = null;
@@ -235,7 +221,7 @@ export function createDoctorScene(app) {
       i = 0; open();
       app.audio.bgm('shop');
     },
-    exit() { dropDopa(); w = null; menu = null; },
+    exit() { sp.stop(); sp.drop(DOCTOR_VOICES.all); dropDopa(); w = null; menu = null; },
     // えらぶ間だけ、スティックを出す（上下で えらべるように）。「決定」「戻る」は、いつも残す（'cine' にすると消える）
     touchHide: () => (mode === 'ask' ? '' : 'pad'),
     // 検査・確認用
@@ -244,7 +230,7 @@ export function createDoctorScene(app) {
       if (done || !w || (typeof document !== 'undefined' && document.hidden)) return;
       const input = app.input, p = app.pointer;
       if (wait > 0) { wait = assets.img(ART.a[0]) ? 0 : wait - dt; return; }
-      t += dt; all += dt;
+      t += dt; all += dt; sp.tick(dt);
       if (assets.img(ART.a[0]) && all > 0.35) docA = Math.min(1, docA + dt / 0.45);
       shift += (place() - shift) * Math.min(1, dt * 6);
       w.fx.update(dt); w.danmaku.update(dt);
@@ -262,12 +248,12 @@ export function createDoctorScene(app) {
       }
       // 攻撃と「戻る」が同じキーのとき（はじめの割り当ての X など）は、1つ送るほうにする
       const back = input.pressed('cancel') && !input.pressed('attack');
-      const tap = p.clicked, off = back || (tap && inside(p, skipBox(app))), go = tap || input.pressed('ok') || input.pressed('attack');
+      const tap = p.clicked, off = back || (tap && inside(p, boxOf(app))), go = tap || input.pressed('ok') || input.pressed('attack');
       if (off || go || held) quiet = 0; else quiet += dt;
       if (tap) p.clicked = false;
       if (armed && off) { app.audio.sfx('ui_ok'); skip(); return; }
       if (armed && go) { app.audio.sfx('ui_ok'); next(); return; }
-      if (t >= (mode === 'demo' ? DEMO_SEC : lineTime(seq[i]))) next();
+      if (t >= (mode === 'demo' ? DEMO_SEC : lineTime(seq[i])) && !sp.busy) next();
     },
     draw(g) {
       if (!w) return;

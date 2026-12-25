@@ -14,6 +14,8 @@ const arg = process.argv.slice(2), md = arg.includes('--md'), at = arg.indexOf('
 const root = at >= 0 ? path.resolve(arg[at + 1] || '.') : fileURLToPath(new URL('..', import.meta.url));
 const file = (f) => path.join(root, f), here = (f) => fs.existsSync(file(f));
 const text = (f) => (here(f) ? fs.readFileSync(file(f), 'utf8') : '');
+// フォルダの下（その下のフォルダも。キャラ固有の処理は src/<ID>/ に置いてよい）の、名前が合うファイル
+const under = (d, re) => fs.readdirSync(file(d), { recursive: true }).map((n) => `${d}/${n.replaceAll(path.sep, '/')}`).filter((n) => re.test(n));
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 const load = async (f) => (here(f) ? import(pathToFileURL(file(f)).href) : {});
 
@@ -23,6 +25,8 @@ const INTENDED = {
   'color:zannenin': '色ちがいは任意（ガイドの早見表）',
   'color:mahou': '色ちがいは任意（ガイドの早見表）',
   'color:nike': '公式の色を変えることになるので、作らない（docs/guests/nikechan.md）',
+  'color:oto': 'ぬいと相棒は基本色のみ（README「静見おと（ぬい）の遊び方」）',
+  'voice:oto': VOICE,
   'voice:erise': VOICE,
   'voice:hanabi': VOICE,
   'voice:nike': '公式の決まりで、声を使わない（docs/guests/nikechan.md）',
@@ -35,6 +39,7 @@ const INTENDED = {
 };
 // ---- 決まっていない物。'項目:だれ' → 何を決めるか ----
 const ASK = {
+  'talk-voice:oto': 'うーぱの6行の声は、声の担当が足す（それまでは文だけで進む。src/upa-talk.js の VOICE_LATER）',
 };
 // 教祖ご本人（共通の弾幕の「教祖さま」「満足」などが、そのまま合うキャラ）
 const GURU = ['zannenin', 'mahou'];
@@ -48,13 +53,15 @@ const { PART_TILES = [], PART_ENTS = {} } = await load('src/stage-parts.js');
 const { TRICKS = [] } = await load('src/trick-levels.js');
 const { ENEMY_DEFS } = await load('src/enemies.js');
 const { TALES, TURNS, STORY, panelsOf, turnVoice } = await load('src/prologue-lines.js');
-const { PRIZES } = await load('src/gacha-prizes.js');
+const { PRIZES, NEEDS = {} } = await load('src/gacha-prizes.js');
+const { typeOf: prizeType } = await load('src/gacha-types.js');
 const { MEDALS } = await load('src/records.js');
 const { MODE_POWER } = await load('src/balance.js');
 const { HISTORY } = await load('src/version.js');
 const { SPECIAL } = await load('src/debug-menu.js');
 const { save } = await load('src/save.js');
-const { EXCHANGES } = await load('src/upa-talk.js');
+const { EXCHANGES, talkLines } = await load('src/upa-talk.js');
+const { dialogue } = await load('src/erise-live.js');
 const { shareData, drawCard } = await load('src/share.js');
 const { RIVALS, rivalArt } = await load('src/dex-rivals.js');
 // export されていない表は、書いてある所を切り出して読む。形が変わって読めなければ、黙って飛ばさずに止める
@@ -126,6 +133,19 @@ group('ガチャ', CHARACTERS);
     const l = arts.filter((n) => !ids.has(`${c.id}-${n}`));
     return l.length ? `景品の表に無い：${l.join('、')}` : need(PRIZES.filter((p) => p.id.startsWith(`${c.id}-`)).flatMap((p) => [p.data.url, `assets/gacha/th/${p.id}.jpg`]));
   });
+  // 登場のムービー（変身など）を持つキャラは、その全編を、景品のムービーにもする（条件 need は、キャラの id）
+  row('gacha-entry', '登場のムービーの全編が、景品にある', (c) => (c.entry ? (PRIZES.some((p) => p.type === 'movie' && p.need === c.id) ? '' : 'gacha-prizes.js の media に無い') : null));
+
+  // ムービーと曲（全画面で流せる種類。src/gacha-types.js の play）。曲・動画のファイルは、公開用のフォルダへ写す場所に置く
+  const media = PRIZES.filter((p) => prizeType(p).play), site = text('tools/make-site.mjs');
+  group('ガチャのムービーと曲', media.map((p) => ({ id: p.id, p })));
+  for (const p of media) NAME[p.id] = p.name;
+  const files = ({ p }) => [p.data.video, p.data.audio, p.data.url].filter(Boolean);
+  row('media-file', '動画・曲・絵のファイル', (m) => need(files(m)));
+  row('media-thumb', '一覧の小さい絵（make-gacha-art.py）', (m) => need([`assets/gacha/th/${m.id}.jpg`]));
+  row('media-site', '公開用のフォルダへ写す（make-site.mjs）', (m) => { const l = files(m).filter((f) => !site.includes(`copyDir('${f.split('/').slice(0, 2).join('/')}'`) || path.basename(f).startsWith('_')); return l.length ? `写していない：${l.join('、')}` : ''; });
+  row('media-need', '先に見せない条件（need）', ({ p }) => (p.need && (Object.hasOwn(NEEDS, p.need) || STAGES.some((s) => s.id === p.need)) ? '' : '条件が無い（だれにでも出てよいなら、INTENDED に理由を書く）'));
+  row('media-readme', 'README に、名前が出ている', ({ p }) => (text('README.md').includes(p.name) ? '' : '「クリアのガチャ」の節に無い'));
 }
 
 // ---- 3. 台詞 ----
@@ -149,6 +169,14 @@ group('台詞と文', CHARACTERS);
   }
   row('live', '対バンの掛け合い（erise-live.js）', (c) => (LIVE_TALK[c.id] ? '' : '無い（共通の文になる）'));
   if (EXCHANGES) row('upa-talk', 'うーぱとの掛け合い（upa-talk.js）', (c) => (EXCHANGES[c.id] ? '' : '無い（共通の文になる）'));
+  // 掛け合いの声。前の版のフォルダ（声の名前が無い）では、見ない
+  if (EXCHANGES && dialogue && talkLines('zannenin', 'before')[0].length > 4) row('talk-voice', '掛け合い・対バンの声（うーぱ・残念院さんの行）', (c) => {
+    const lines = ['before', 'after'].flatMap((s) => talkLines(c.id, s).map((l, i) => ({ at: `うーぱ戦の${s === 'before' ? '前' : 'あと'} ${i + 1}行め`, need: l[1] === 'upa' || GURU.includes(c.id), voice: l[4] })));
+    dialogue(c).forEach((rows, n) => rows.forEach((l, k) => lines.push({ at: `対バン ${n + 1}場面めの ${k + 1}行め`, need: GURU.includes(c.id) && l[1] === c.name, voice: l[3] })));
+    const l = lines.filter((x) => x.need && !(MANIFEST.voice?.[x.voice] && here(MANIFEST.voice[x.voice]))).map((x) => `${x.at}（${x.voice || '声の名前が無い'}）`);
+    // 要る行に、声の名前が1つも無い ＝ まだ1本も録っていない（まるごと無い）
+    return l.length && lines.every((x) => !x.need || !x.voice) ? 'まだ1本も録っていない' : half(l.length ? `音声が無い：${l.join('、')}` : '');
+  });
   row('danmaku', '弾幕コメントの差し替え', (c) => (c.danmaku ? '' : '無い'));
   row('danmaku-guru', '弾幕に、教祖あての文が混ざらない', (c) => {
     if (GURU.includes(c.id)) return null;
@@ -296,13 +324,13 @@ NAME.all = '全体';
   row('readme', 'README に、名前が出ている', () => { const l = [...CHARACTERS, ...HIDDEN_CHARS].filter((c) => !rd.includes(c.name)).map((c) => c.name); return l.length ? `無い：${l.join('、')}` : ''; });
   row('notice', 'ことわり書きのあるキャラは、README にも「非公式」とある', () => { const l = CHARACTERS.filter((c) => c.notice && !new RegExp(`${c.name}[^\\n]*非公式|非公式[^\\n]*${c.name}`).test(rd)).map((c) => c.name); return l.length ? `無い：${l.join('、')}` : ''; });
   row('conflict', '取り込みの印（<<<<<<<）が残っていない', () => {
-    const l = ['README.md', 'index.html', 'docs/new-character-art-guide.md', ...['src', 'tools'].flatMap((d) => fs.readdirSync(file(d)).filter((n) => /\.(m?js|json|py|sh)$/.test(n)).map((n) => `${d}/${n}`))].filter((f) => /^(<{7}|>{7}) /m.test(text(f)));
+    const l = ['README.md', 'index.html', 'docs/new-character-art-guide.md', ...['src', 'tools'].flatMap((d) => under(d, /\.(m?js|json|py|sh)$/))].filter((f) => /^(<{7}|>{7}) /m.test(text(f)));
     return l.length ? `残っている：${l.join('、')}` : '';
   });
 
   // 書体：src の字が、原本にはあるのに、絞った woff2 に無い（tools/build-fonts.py の回し忘れ）
   row('font', '画面の字が、書体に入っている（build-fonts.py）', () => {
-    const cs = new Set(); for (const f of [...fs.readdirSync(file('src')).filter((n) => n.endsWith('.js')).map((n) => `src/${n}`), 'index.html']) for (const c of text(f)) if (c.codePointAt(0) > 0x7f) cs.add(c.codePointAt(0));
+    const cs = new Set(); for (const f of [...under('src', /\.js$/), 'index.html']) for (const c of text(f)) if (c.codePointAt(0) > 0x7f) cs.add(c.codePointAt(0));
     const out = [];
     for (const f of fs.readdirSync(file('assets/fonts')).filter((n) => /^(Kaisei|Reggae|ZenKaku).*\.woff2$/.test(n))) {
       const raw = `fonts-src/${f.replace('.woff2', '.ttf')}`; if (!here(raw)) continue;
