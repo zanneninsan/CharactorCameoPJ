@@ -159,7 +159,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   const guru = charById('zannenin');
   // 教祖の声（ほめ言葉・やり直し・待ち・式のおわり）。やり直しと待ちは、何か言っている間は言わない
   const sp = createSpeaker(audio);
-  const aside = (text) => { const v = lessonVoice(text); if (v) { sp.warm([v]); audio.voice(v, { pri: 3, polite: true, gap: 4, group: 'lesson' }); } };
+  const aside = (text) => { const v = lessonVoice(text); if (v) { sp.warm([v]); sp.aside(v, { pri: 3, polite: true, gap: 4, group: 'lesson' }); } };
   const PRAISE_VOICE = ['combo5', 'combo10', 'combo20', 'combo30', 'combo50'];
 
   // ---- 的（決まった技でしか割れない）。敵の一覧（w.enemies）に入れて、攻撃の当たりをそのまま使う ----

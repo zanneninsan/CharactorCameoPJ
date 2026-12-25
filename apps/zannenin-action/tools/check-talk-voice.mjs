@@ -11,7 +11,7 @@ const { talkLines, createUpaTalk } = await import('../src/upa-talk.js');
 const { dialogue } = await import('../src/erise-live.js');
 const { DOCTOR_SETS } = await import('../src/doctor-lines.js');
 const { LESSON_VOICES } = await import('../src/tutorial-lines.js');
-const { TALK_HEAD, createTalk } = await import('../src/talk.js');
+const { TALK_HEAD, createTalk, createSpeaker } = await import('../src/talk.js');
 const { VOICED } = await import('../src/prologue-lines.js');
 const { CHARACTERS } = await import('../src/characters.js');
 const { audio: realAudio } = await import('../src/audio.js');
@@ -76,6 +76,17 @@ function rig() {
   const r = rig(); r.step(1); ok('ボイスの音量が 0 なら、鳴らさない', r.a.log.length === 0 && r.talk.i === 0);
   r.step(1.2); ok('音量 0 なら、書いてある時刻どおりに進む', r.talk.i === 1);
   realAudio.setVolume('voice', v);
+}
+{
+  // 遊びの途中のひとこと（おけいこの やり直し・待ち）も、ポーズで止まって、戻ると言い直す
+  const { a } = rig(), sp = createSpeaker(a), run = (sec) => { for (let k = 0; k < Math.round(sec / DT); k += 1) { a.left -= DT; sp.tick(DT); } };
+  sp.aside('ひとこと', { polite: true }); run(1); sp.pause(true);
+  ok('途中のひとことも、ポーズで止まる', a.log.join() === 'ひとこと,止');
+  sp.pause(false); run(0.1); ok('途中のひとことも、戻ると言い直す', a.log.join() === 'ひとこと,止,ひとこと');
+  run(LEN + 1); a.log.length = 0; a.voice('掛け声'); sp.pause(true); sp.pause(false); run(0.1);
+  ok('言い終えたあとの、ほかの声（技の掛け声など）は、ポーズで言い直しに変わらない', a.log.join() === '掛け声');
+  a.stopVoice(); a.log.length = 0; sp.say('ほめ言葉'); run(0.1); const v = a.voice; a.voice = () => false; sp.aside('ひとこと', { polite: true }); a.voice = v; sp.pause(true); sp.pause(false); run(0.1);
+  ok('ひとことが断られたら、鳴っている台詞のほうを覚えている', a.log.join() === 'ほめ言葉,止,ほめ言葉');
 }
 {
   const a = { bgm() {}, hasBgm: () => true }, talk = createUpaTalk(a, () => null, CHARACTERS[0]);

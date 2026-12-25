@@ -39,7 +39,8 @@ export function drawTalkFoot(g, { box, pointer, ready, hint, n = 0, i = 0 }) {
 
 // 台詞の声。audio：app.audio（ブラウザの外の点検では、声の口が無いこともある）
 export function createSpeaker(audio) {
-  let name = '', want = false, said = false, age = 0, again = false;
+  let name = '', want = false, said = false, age = 0, again = false, until = 0; // until：この台詞を言い終える時（age と同じ数え方）
+  const start = (opt) => { said = audio.voice(name, opt) === true; until = said ? age + audio.voiceLeft() : 0; };
   const quiet = () => { want = said = again = false; audio.stopVoice?.(); };
   return {
     warm(names) { if (voiceOpt.on) audio.warmVoices?.(names.filter(Boolean)); },
@@ -51,13 +52,20 @@ export function createSpeaker(audio) {
       age += dt;
       if (!want) return;
       if (age > LATE || !audio.voiceReady) want = false;
-      else if (audio.voiceReady(name)) { said = audio.voice(name, { pri: 6 }) === true; want = false; }
+      else if (audio.voiceReady(name)) { start({ pri: 6 }); want = false; }
+    },
+    // 遊びの途中のひとこと（おけいこの やり直し など）。ほかの声が鳴っていれば言わない（opt は audio.voice の物）。ポーズの扱いは say と同じ
+    aside(n, opt) {
+      if (want || !n || !voiceOpt.on || !audio.voiceReady?.(n)) return;
+      const was = [name, said, age, until];
+      name = n; age = 0; start(opt);
+      if (!said) [name, said, age, until] = was;
     },
     // まだ言っているか（言い終わってから REST 秒までは true）。放っておいたときに、次へ進むのを待つため
     get busy() { return said && age < LONGEST && audio.voiceLeft() > -REST; },
-    // ポーズ：言いかけの声を止め、戻ったら はじめから言い直す
+    // ポーズ：言いかけの声を止め、戻ったら はじめから言い直す（言い終えたあとに鳴っている、技の掛け声などには さわらない）
     pause(v) {
-      if (v) { const cut = want || (said && audio.voiceLeft() > 0); if (cut) { quiet(); again = true; } } else if (again) { again = false; want = voiceOpt.on; age = 0; }
+      if (v) { const cut = want || (said && age < until && audio.voiceLeft() > 0); if (cut) { quiet(); again = true; } } else if (again) { again = false; want = voiceOpt.on; age = 0; }
     },
   };
 }
