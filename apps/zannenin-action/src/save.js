@@ -164,9 +164,13 @@ function clean(src) {
     // 登場のムービーを見たキャラ（キャラのID → true。src/entry.js）。この欄の無い古い記録は「見ていない」
     const en = obj(src.entry);
     for (const k of Object.keys(en).slice(0, 16)) if (en[k] === true && k !== '__proto__') d.entry[k.slice(0, 32)] = true;
+    // デバッグで書きかえたことのある記録の印（src/debug.js の write が付ける。付いていない記録には、この欄そのものが無い）
+    if (src.debugged === true) d.debugged = true;
   }
   return d;
 }
+// 記録らしき物（JSON から戻した物）を、起動のときと同じ確かめ方で、記録の形にする。何も渡さなければ、まっさらな記録（src/cloud.js が使う）
+export const cleanRecord = (src) => clean(src);
 
 // 記録の引っこし（別のブラウザ・端末へ移す）。書き出した文字は、頭の目印のあとに、記録の JSON を base64 にしたものが続く。
 const PORT_HEAD = 'ZANACT1:';
@@ -192,9 +196,13 @@ export const save = {
   },
   // hold：保存を止める（デバッグの「記録しない回」の間だけ。src/debug.js）
   hold: false,
+  // onStore：保存した中身（文字）を知らせる先（クラウド保存を使うときだけ、src/cloud.js が入れる。ふだんは null）
+  onStore: null,
   store() {
     if (this.hold) return;
-    try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* 保存できない環境では何もしない */ }
+    const text = JSON.stringify(this.data);
+    try { localStorage.setItem(KEY, text); } catch { /* 保存できない環境では何もしない */ }
+    if (this.onStore) this.onStore(text);
   },
   // 記録を、引っこし用の文字にする。
   exportText() { return PORT_HEAD + toB64(JSON.stringify(this.data)); },

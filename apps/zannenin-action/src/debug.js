@@ -116,8 +116,10 @@ export const debug = {
 
   // ---- わざとやる書きかえ（レベル・解放など）。記録しない回の間でも、本当の記録へ書く ----
   // fn は save.data を書きかえる関数。safe：控えを取らない（難しさなど、ふつうの設定）
-  write(fn, safe = false) {
+  // 書きかえた記録には、印（save.data.debugged）を1つ付ける。クラウドにも一緒に保存される（ランキングを作るときに外せるように。仮）
+  write(change, safe = false) {
     if (!safe && !this.backup()) this.saveBackup();
+    const fn = safe ? change : () => { change(); save.data.debugged = true; };
     if (run) {
       const cur = save.data;
       save.data = JSON.parse(run.snap);

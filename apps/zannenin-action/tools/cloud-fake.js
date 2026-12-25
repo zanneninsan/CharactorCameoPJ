@@ -1,0 +1,81 @@
+// クラウド保存の、偽物の雲（src/cloud-firebase.js と同じ形の口）。通信をしない。公開へは写らない。
+//
+// 使い方1（点検）：tools/cloud.test.mjs。createServer() が「クラウド」、server.device() が「1台の端末の口」。
+// 使い方2（画面の確かめ）：確認用サーバーで開いて、コンソールで
+//     const f = await import('/tools/cloud-fake.js'); await f.show(window.__app);
+//   → 設定に「アカウント」の行が出る。クラウドの中身は、このブラウザの localStorage（zanact.fakecloud）に覚える。
+//     f.other({ cleared: { s1: true }, coins: 500 }) で「別の端末が保存した」ことにできる。f.off() で、設定どおり（空なら何も無し）へ戻す。
+const fail = (code) => Object.assign(new Error(code), { code });
+const RULE_KEYS = ['data', 'dbg', 'sum', 'v'];
+
+export function createServer({ docs = {}, users = {}, onChange = () => {} } = {}) {
+  const s = {
+    docs, users, log: [],
+    down: '',        // 空でなければ、読み書きがこのわけで失敗する（'unavailable' など）
+    dropReply: 0,    // 書けたのに、返事が届かない回の数
+    popup: '',       // 空でなければ、小窓がこのわけで失敗する
+    delay: 0,
+    now: () => Date.now(),
+    device(account = 'user-a') {
+      const st = { uid: '', account, fresh: true };
+      const go = async (name, id) => {
+        s.log.push(name);
+        if (s.delay) await new Promise((r) => setTimeout(r, s.delay));
+        if (s.down) throw fail(s.down);
+        if (id !== undefined && (!st.uid || id !== st.uid)) throw fail('permission-denied');
+      };
+      const open = async (name) => { s.log.push(name); if (s.delay) await new Promise((r) => setTimeout(r, s.delay * 2)); if (s.popup) throw fail(`auth/${s.popup}`); };
+      const copy = (d) => ({ data: d.data, rev: d.rev, v: d.v, at: d.at });
+      return Object.assign(st, {
+        connect: async () => { s.log.push('connect'); if (s.down) throw new TypeError('読めない'); return st.api; },
+        api: {
+          ready: async () => {},
+          uid: () => st.uid,
+          login: async () => { await open('login'); st.uid = st.account; st.fresh = true; users[st.uid] = true; onChange(s); return st.uid; },
+          logout: async () => { s.log.push('logout'); st.uid = ''; onChange(s); },
+          read: async (id) => { await go('read', id); return docs[id] ? copy(docs[id]) : null; },
+          write: async (id, body, base) => {
+            await go('write', id);
+            const cur = docs[id];
+            if (!cur && base > 0) return { gone: true };
+            if (cur && cur.rev !== base) return { doc: copy(cur) };
+            if (Object.keys(body).sort().join() !== RULE_KEYS.join() || body.data.length > 200000) throw fail('permission-denied');
+            docs[id] = { ...JSON.parse(JSON.stringify(body)), rev: base + 1, at: s.now() };
+            onChange(s);
+            if (s.dropReply > 0) { s.dropReply -= 1; throw fail('unavailable'); }
+            return { rev: base + 1 };
+          },
+          erase: async (id) => { await go('erase', id); delete docs[id]; onChange(s); },
+          fresh: async () => st.fresh,
+          reauth: async () => { await open('reauth'); if (st.account !== st.uid) throw fail('auth/user-mismatch'); st.fresh = true; },
+          removeUser: async () => { await go('removeUser'); if (!st.fresh) throw fail('auth/requires-recent-login'); delete users[st.uid]; st.uid = ''; onChange(s); },
+        },
+      });
+    },
+  };
+  return s;
+}
+
+// ---- 画面の確かめ用 ----
+const KEY = 'zanact.fakecloud';
+let shown = null;
+export async function show(app, { delay = 400 } = {}) {
+  const { cloud } = await import('/src/cloud.js');
+  let kept = {};
+  try { kept = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* はじめから */ }
+  const server = createServer({ docs: kept.docs || {}, users: kept.users || {}, onChange: (s) => localStorage.setItem(KEY, JSON.stringify({ docs: s.docs, users: s.users, uid: dev.uid })) });
+  const dev = server.device();
+  dev.uid = kept.uid || ''; server.delay = delay;
+  shown = { cloud, server, dev };
+  cloud._use(dev.connect);
+  if (app) app.go('title', { open: 'settings', at: 'アカウント' });
+  return shown;
+}
+// 別の端末が、この中身の記録を保存したことにする（足りない欄は、まっさらな記録のもの）
+export async function other(src, v) {
+  const [{ cleanRecord }, { outline }, { VERSION }] = await Promise.all([import('/src/save.js'), import('/src/cloud.js'), import('/src/version.js')]);
+  const rec = cleanRecord(src), id = shown.dev.account, cur = shown.server.docs[id];
+  shown.server.docs[id] = { data: JSON.stringify(rec), rev: (cur ? cur.rev : 0) + 1, v: v || VERSION, dbg: false, sum: outline(rec), at: Date.now() };
+  return shown.server.docs[id].rev;
+}
+export async function off() { if (shown) shown.cloud._use(null); localStorage.removeItem(KEY); shown = null; }

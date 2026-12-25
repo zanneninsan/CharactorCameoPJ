@@ -129,13 +129,13 @@ function canSheet(d) {
 }
 const canCopy = () => !!(typeof ClipboardItem !== 'undefined' && navigator.clipboard && navigator.clipboard.write);
 // 「人が押した直後」か。分からないブラウザでは true（開いてみて、だめなら例外で分かる）
-const pressedNow = () => !navigator.userActivation || navigator.userActivation.isActive;
+export const pressedNow = () => !navigator.userActivation || navigator.userActivation.isActive;
 // 押しっぱなしのキー・ボタンを忘れさせる（input.js・main.js が blur として受ける）
-const forget = () => window.dispatchEvent(new Event('blur'));
+export const forget = () => window.dispatchEvent(new Event('blur'));
 const coarse = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
 const NO_IMAGE = '画像を作れませんでした';
-const HINT_PRESS = 'キーボードか画面のタッチで、もう一度押してください';
+export const HINT_PRESS = 'キーボードか画面のタッチで、もう一度押してください';
 
 // ほかのページを、別のタブで開く（図鑑の、キャラクターページの札）。決まりは上と同じ：離れるのを待ち、押しっぱなしを忘れさせてから、1つだけ。
 // still：待っている間に画面が変わっていないか。返り値：開けなかったわけ（開けたら ''）

@@ -1,0 +1,56 @@
+// アカウントの画面（src/account-scene.js）の、本物のゲームを通した点検。画面は出さない。雲は偽物（tools/cloud-fake.js）。tools/cloud.test.mjs が呼ぶ。
+// 単独なら：node tools/headless-duel.mjs --run tools/account-play.mjs [--touch]
+import assert from 'node:assert/strict';
+
+export default async function run(errors) {
+  const { cloud } = await import('/src/cloud.js');
+  const { save, cleanRecord } = await import('/src/save.js');
+  const fake = await import('/tools/cloud-fake.js');
+  const app = window.__app, tick = window.__tick;
+  const ok = (name) => console.log(`ok ${name}`);
+  const labels = () => window.__menu.items.map((r) => r.label);
+  const pick = (head) => { const i = labels().findIndex((l) => l.startsWith(head)); assert.ok(i >= 0, `行が無い：${head}（${labels().join(' / ')}）`); assert.ok(!window.__menu.items[i].disabled, `押せない：${head}`); window.__menu.index = i; window.tapk('Enter'); };
+  const until = async (f, what) => { for (let i = 0; i < 300; i += 1) { tick(2); if (f()) return; await new Promise((r) => setTimeout(r, 5)); } assert.fail(`${what}（${app.sceneName}：${labels().join(' / ')}）`); };
+  const row = (head) => labels().some((l) => l.startsWith(head));
+  const settings = () => app.go('title', { open: 'settings' });
+  const sit = (rec) => { save.data = cleanRecord(rec); save.store(); localStorage.removeItem('zanact.cloud.v1'); localStorage.removeItem('zanact.cloud.backup'); };
+
+  // 1. 設定が空のとき：行が無い
+  settings(); assert.ok(!row('アカウント')); const plain = labels().length; ok('設定が空なら、行が無い');
+
+  // 2. ログイン → 保存
+  sit({ cleared: { s1: true }, coins: 40 });
+  const { server, dev } = await fake.show(app, { delay: 1 });
+  assert.equal(labels().length, plain + 1); pick('アカウント'); assert.equal(app.sceneName, 'account');
+  await until(() => window.__menu.items[0].label === 'Google でログイン' && !window.__menu.items[0].disabled, 'つながらない');
+  server.popup = 'popup-closed-by-user'; pick('Google でログイン'); await until(() => row('もう一度 小窓を開く') || row('Google'), '小窓'); await until(() => row('Google でログイン'), 'やめたのに戻らない'); assert.equal(cloud.on, false); server.popup = '';
+  pick('Google でログイン'); await until(() => row('いま保存する'), 'ログインできない'); await until(() => !cloud.waiting, '上がらない');
+  assert.equal(JSON.parse(server.docs['user-a'].data).coins, 40); ok('ログインすると、記録が上がる');
+  save.data.coins = 50; save.store(); pick('いま保存する'); await until(() => row('いま保存する') && !cloud.waiting, '保存できない'); assert.equal(JSON.parse(server.docs['user-a'].data).coins, 50); ok('いま保存する');
+  window.tapk('Escape'); assert.equal(app.sceneName, 'title'); assert.equal(window.__menu.items[window.__menu.index].label, 'アカウント'); ok('もどると、設定のアカウントの行');
+
+  // 3. 別の端末で進んでいた → 題名で選ぶ画面 → あとで → もう一度は出さない → 選ぶ → 控えから戻す
+  await fake.other({ cleared: { s1: true, s2: true }, coins: 500 });
+  save.data.coins = 60; save.store(); await cloud.saveNow(); assert.equal(cloud.due(), 'ask');
+  settings(); tick(60); assert.equal(app.sceneName, 'title', '設定を開いている最中に、画面が移った');
+  app.go('title'); tick(60); assert.equal(app.sceneName, 'account'); tick(2); assert.equal(labels()[0], 'あとで選ぶ'); window.tapk('Escape'); assert.equal(app.sceneName, 'title'); tick(90); assert.equal(app.sceneName, 'title', 'あとで、と言ったのに、また出た');
+  app.go('title'); tick(60); tick(2); pick('クラウドの記録を使う'); await until(() => app.sceneName === 'title', '題名へ戻らない'); assert.equal(save.data.coins, 500); ok('題名で選ぶ');
+  app.go('account'); await until(() => row('選ばなかった記録へ戻す'), '控えの行が無い'); pick('選ばなかった記録へ戻す'); assert.equal(labels()[0], 'やめる'); pick('控えの記録へ戻す'); assert.equal(save.data.coins, 60); await until(() => row('いま保存する'), '戻らない'); ok('控えから戻す');
+
+  // 4. 片方だけ進んでいる → 選ばせずに、続きを使う
+  await cloud.saveNow(); await fake.other({ cleared: { s1: true, s2: true, s3: true }, coins: 700 }); await cloud.saveNow(); app.go('title'); tick(60); await until(() => app.sceneName === 'title' && save.data.coins === 700, '続きにならない'); ok('片方だけなら、続き');
+
+  // 5. ログアウト → 端末の記録は残る。もう一度ログインして、消す（古いログインなら、先に確かめる）
+  app.go('account'); await until(() => row('ログアウト'), 'ログアウトの行'); pick('ログアウト'); await until(() => row('Google でログイン'), 'ログアウトできない'); assert.equal(save.data.coins, 700); ok('ログアウト');
+  pick('Google でログイン'); await until(() => row('アカウントと記録を消す'), '入り直せない'); pick('アカウントと記録を消す'); assert.equal(labels()[0], 'やめる'); assert.equal(window.__menu.index, 0); window.tapk('Enter'); tick(2); assert.ok(row('いま保存する')); assert.ok(server.docs['user-a']);
+  dev.fresh = false; pick('アカウントと記録を消す'); tick(1); pick('アカウントと記録を消す'); await until(() => row('Google でログインし直して消す'), '確かめの画面が出ない'); assert.ok(server.docs['user-a']);
+  pick('Google でログインし直して消す'); await until(() => row('Google でログイン') && !row('Google でログインし直して'), '消し終わらない'); assert.deepEqual(server.docs, {}); assert.equal(save.data.coins, 700); assert.equal(cloud.on, false); ok('消す');
+
+  // 6. つながらないとき：遊べて、もう一度ためせる
+  server.down = 'unavailable'; cloud._use(dev.connect); app.go('account'); await until(() => row('もう一度つなぐ'), 'つながらない案内が出ない'); server.down = ''; pick('もう一度つなぐ'); await until(() => row('Google でログイン') && !window.__menu.items[0].disabled, 'つなぎ直せない'); ok('つながらないとき');
+
+  // 7. 話の最中は、画面が移らない
+  pick('Google でログイン'); await until(() => row('いま保存する'), '入れない'); await cloud.saveNow(); await fake.other({ cleared: { s1: true }, coins: 9 }); save.data.coins += 1; save.store(); await cloud.saveNow(); assert.equal(cloud.due(), 'ask');
+  window.startS('s1', 5); tick(120); assert.equal(app.sceneName, 'play'); ok('遊んでいる最中は、出ない');
+  await fake.off(); settings(); assert.ok(!row('アカウント')); assert.deepEqual(errors, []);
+}
