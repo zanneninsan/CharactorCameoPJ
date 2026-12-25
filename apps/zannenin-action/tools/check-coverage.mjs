@@ -48,7 +48,8 @@ const { PART_TILES = [], PART_ENTS = {} } = await load('src/stage-parts.js');
 const { TRICKS = [] } = await load('src/trick-levels.js');
 const { ENEMY_DEFS } = await load('src/enemies.js');
 const { TALES, TURNS, STORY, panelsOf, turnVoice } = await load('src/prologue-lines.js');
-const { PRIZES } = await load('src/gacha-prizes.js');
+const { PRIZES, NEEDS = {} } = await load('src/gacha-prizes.js');
+const { typeOf: prizeType } = await load('src/gacha-types.js');
 const { MEDALS } = await load('src/records.js');
 const { MODE_POWER } = await load('src/balance.js');
 const { HISTORY } = await load('src/version.js');
@@ -126,6 +127,19 @@ group('ガチャ', CHARACTERS);
     const l = arts.filter((n) => !ids.has(`${c.id}-${n}`));
     return l.length ? `景品の表に無い：${l.join('、')}` : need(PRIZES.filter((p) => p.id.startsWith(`${c.id}-`)).flatMap((p) => [p.data.url, `assets/gacha/th/${p.id}.jpg`]));
   });
+  // 登場のムービー（変身など）を持つキャラは、その全編を、景品のムービーにもする（条件 need は、キャラの id）
+  row('gacha-entry', '登場のムービーの全編が、景品にある', (c) => (c.entry ? (PRIZES.some((p) => p.type === 'movie' && p.need === c.id) ? '' : 'gacha-prizes.js の media に無い') : null));
+
+  // ムービーと曲（全画面で流せる種類。src/gacha-types.js の play）。曲・動画のファイルは、公開用のフォルダへ写す場所に置く
+  const media = PRIZES.filter((p) => prizeType(p).play), site = text('tools/make-site.mjs');
+  group('ガチャのムービーと曲', media.map((p) => ({ id: p.id, p })));
+  for (const p of media) NAME[p.id] = p.name;
+  const files = ({ p }) => [p.data.video, p.data.audio, p.data.url].filter(Boolean);
+  row('media-file', '動画・曲・絵のファイル', (m) => need(files(m)));
+  row('media-thumb', '一覧の小さい絵（make-gacha-art.py）', (m) => need([`assets/gacha/th/${m.id}.jpg`]));
+  row('media-site', '公開用のフォルダへ写す（make-site.mjs）', (m) => { const l = files(m).filter((f) => !site.includes(`copyDir('${f.split('/').slice(0, 2).join('/')}'`) || path.basename(f).startsWith('_')); return l.length ? `写していない：${l.join('、')}` : ''; });
+  row('media-need', '先に見せない条件（need）', ({ p }) => (p.need && (Object.hasOwn(NEEDS, p.need) || STAGES.some((s) => s.id === p.need)) ? '' : '条件が無い（だれにでも出てよいなら、INTENDED に理由を書く）'));
+  row('media-readme', 'README に、名前が出ている', ({ p }) => (text('README.md').includes(p.name) ? '' : '「クリアのガチャ」の節に無い'));
 }
 
 // ---- 3. 台詞 ----

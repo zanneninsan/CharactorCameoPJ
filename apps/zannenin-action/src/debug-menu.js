@@ -22,7 +22,8 @@ import { startStory } from './prologue.js';
 import { TRICKS, trickParams } from './trick-levels.js';
 import { hasTale } from './prologue-lines.js';
 import { openPrizes, ownedPrizes, rollPrize, ownedCount } from './gacha.js';
-import { RARITY } from './gacha-prizes.js';
+import { RARITY, PRIZES, needFill } from './gacha-prizes.js';
+import { typeOf } from './gacha-types.js';
 
 // メニューの置き方（幅が要るので、ふつうの設定より広い）。y と maxRows は呼ぶ側で決める
 export const DEBUG_MENU = { w: 640, lineH: 44, nav: 'side' };
@@ -53,6 +54,7 @@ function setLevel(n) {
   d.exp = keepExp ? Math.min(d.exp, save.expNext() - 1) : 0;
 }
 const rivalLow = () => Math.min(...RIVALS.map((r) => rivalStage(r.id, save.data)));
+const MEDIA = () => PRIZES.filter((p) => typeOf(p).play);
 const each = (list, v) => Object.fromEntries(list.map((x) => [x.id, v]));
 // 「そろえる／消す」を行き来する物。have・all：いまの数と全部の数
 const SETS = [
@@ -69,6 +71,9 @@ const SETS = [
     drop: () => { delete save.data.feats[me().id]; delete save.data.colors[me().id]; } },
   { name: 'ガチャのコレクション', have: () => ownedPrizes(), all: () => openPrizes().length,
     fill: () => { for (const p of openPrizes()) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; } },
+  // ムービーと曲：出る条件（対バンを始めた・変身を見た など）も満たした記録にする。消すのは、持っている印だけ
+  { name: 'ガチャのムービーと曲', have: () => MEDIA().filter((p) => openPrizes().includes(p) && ownedCount(p.id)).length, all: () => MEDIA().length,
+    fill: () => { for (const p of MEDIA()) { needFill(p.need, save.data); save.data.gacha.got[p.id] = ownedCount(p.id) || 1; } }, drop: () => { for (const p of MEDIA()) delete save.data.gacha.got[p.id]; } },
 ];
 const me = () => charById(save.data.char);
 
