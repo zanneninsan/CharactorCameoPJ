@@ -78,6 +78,15 @@ function rig() {
   r.step(1); ok('言い直しが済んだら、次へ進む', r.talk.i === 1);
 }
 {
+  // 前から鳴っている声（ボスの前のひとこと など）を、はじめの台詞がすぐに切らない
+  const open = (voice, left) => { const { a } = rig(), talk = createTalk(a); a.voice('前の声'); a.left = left; talk.begin([{ at: 0, voice }, { at: 3, voice: 'B' }], 6); return { a, talk, run: (sec, press) => { for (let k = 0; k < Math.round(sec / DT); k += 1) { a.left -= DT; talk.update(DT, press); } } }; };
+  let r = open('A', 0.8); r.run(0.6); ok('時刻0の、声のある台詞は、前の声が済むのを待つ', r.talk.i === -1 && r.a.log.join() === '前の声');
+  r.run(0.4); ok('前の声が済んだら、はじまる', r.talk.i === 0 && r.a.log.join() === '前の声,A');
+  r = open('A', 5); r.run(1.4); ok('前の声が長くても、待ちつづけない', r.talk.i === 0 && r.a.log.join() === '前の声,止,A');
+  r = open('', 2); r.run(1); ok('時刻0の、声の無い台詞は、すぐ出て、前の声も切らない', r.talk.i === 0 && r.a.log.join() === '前の声');
+  r.run(DT, { go: true }); ok('そこで送れば、前の声は止まる', r.talk.i === 1 && r.a.log.join() === '前の声,止,B');
+}
+{
   const v = realAudio.getVolume('voice'); realAudio.setVolume('voice', 0);
   const r = rig(); r.step(1); ok('ボイスの音量が 0 なら、鳴らさない', r.a.log.length === 0 && r.talk.i === 0);
   r.step(1.2); ok('音量 0 なら、書いてある時刻どおりに進む', r.talk.i === 1);

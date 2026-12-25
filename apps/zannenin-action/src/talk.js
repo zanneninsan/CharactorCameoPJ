@@ -89,13 +89,18 @@ export function createTalk(audio) {
       if (go || off || held) quiet = 0; else quiet += dt;
       if (ready && off) return finish();
       const next = i + 1 < cues.length ? cues[i + 1].at : end;
-      if (ready && go) t = next;
+      // はじめの台詞：前から鳴っている声（ボスの前のひとこと など）が済むのを、少し待つ。声の無い台詞なら、待たずに出して、前の声も切らない
+      const first = i < 0, sent = ready && go;
+      const lead = first && !sent && !!cues[0]?.voice && (wait += dt) < BEFORE && audio.voiceLeft?.() > 0;
+      if (sent) t = next;
       else {
-        const waits = i < 0 ? (wait += dt) < BEFORE && audio.voiceLeft?.() > 0 : sp.busy;
-        t = waits ? Math.min(t + dt, Math.max(t, next - 1e-3)) : t + dt;
+        t = lead || (!first && sp.busy) ? Math.min(t + dt, Math.max(t, next - 1e-3)) : t + dt;
       }
       if (t >= end) return finish();
-      while (i + 1 < cues.length && t >= cues[i + 1].at) { i += 1; if (i + 1 >= cues.length || t < cues[i + 1].at) sp.say(cues[i].voice); }
+      while (!lead && i + 1 < cues.length && t >= cues[i + 1].at) {
+        i += 1;
+        if ((i + 1 >= cues.length || t < cues[i + 1].at) && (cues[i].voice || !first || sent)) sp.say(cues[i].voice);
+      }
       sp.tick(dt);
       return true;
     },
