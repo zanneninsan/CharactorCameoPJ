@@ -10,6 +10,58 @@ import { SLOPES } from './stage-parts.js';
 const HALF_FOOT = 24; // 幅の広い敵は、足もとの行だけ、この幅で壁を見る
 const REACH = 6;      // 登り・下りの1コマの動きに足す、ゆとり(px)
 
+// ---- 坂のすべり（自機だけ。2026-12-25 追加。数字はすべて仮） ----
+// 「緩い坂」と「きつい坂」の境目も、すべりの強さも、ここ1か所で決める（player.js・stage-bound.js・stage-check.js・手引きは、この表を読む）。
+// 単位は px/秒（速さ）と px/秒²（加速・減速）。
+export const SLIDE = {
+  STEEP: 0.75,                    // 傾き（1マス進んで何マス上下するか）がこれ以上なら「きつい坂」。いまの部品は 1（J・L）と 0.5（12・34）
+  soft: { acc: 520, max: 520 },   // 緩い坂で、しゃがんだとき
+  hard: { acc: 1100, max: 700 },  // きつい坂で、しゃがんだとき
+  slick: { acc: 1600, max: 820 }, // すべる坂（すぐ下が ~）で、しゃがんだとき。立ったままのすべり（player.js の SLIDE_ACC・SLIDE_MAX）より強い
+  UP: 1.6,                        // 坂上へ向かっている間に掛かるブレーキの倍率（谷で、いつまでも行ったり来たりしないように）
+  drift: 60, driftAcc: 240,       // きつい坂で、何も押さずに立っているときの流れ
+  flat: 520,                      // 平らへ出て、しゃがんだままのときの減り方
+  stand: 1800,                    // 立ち上がって、何も押さないときの減り方
+  run: 520,                       // 立ち上がって、同じ向きへ走るときの減り方（走りの速さまで）
+  air: 300, airRun: 160,          // 跳んでいる間の減り方（何も押さない・同じ向き）
+  STOP: 24,                       // これより遅くなったら、いきおいは終わり
+};
+export const slideKind = (grade, slick) => (slick ? SLIDE.slick : Math.abs(grade) >= SLIDE.STEEP ? SLIDE.hard : SLIDE.soft);
+
+// 1コマ分の、横の速さ（p.vx）といきおいの向き（p.slid：-1・0・1）を決める。
+// 返り値：'slide'＝しゃがんですべっている、'keep'＝いきおいが残っている（速さはここで決めた）、'drift'＝きつい坂で流されている、''＝ふつうの歩き・走りに任せる
+// o: { dt, ground, grade（右へ下がるほど＋。平らは0）, slip（足もとが ~）, ax（左右の入力）, duck（下の入力）, run（走りの速さ）, busy（技の最中）, lower(dir)（その向きのすぐ先の床が、いまより低いか） }
+export function slideStep(p, o) {
+  const { dt, grade, ax } = o, down = Math.sign(grade), less = (v, a, to = 0) => Math.sign(v) * Math.max(Math.min(to, Math.abs(v)), Math.abs(v) - a * dt);
+  if (p.slid && (Math.abs(p.vx) < SLIDE.STOP || Math.sign(p.vx) !== p.slid)) p.slid = 0; // 止まった・壁に当たった・はね返された
+  if (!o.ground) {
+    if (!p.slid) return '';
+    if (ax === -p.slid || (ax && Math.abs(p.vx) <= o.run)) { p.slid = 0; return ''; }
+    p.vx = ax ? less(p.vx, SLIDE.airRun, o.run) : less(p.vx, SLIDE.air);
+    return 'keep';
+  }
+  if (o.duck && down && ax !== -down) {
+    const k = slideKind(grade, o.slip), v = p.vx * down;
+    if (!o.lower(down)) p.vx = less(p.vx, SLIDE.flat); // 谷の底・坂の終わり
+    else if (v < 0) p.vx += down * k.acc * SLIDE.UP * dt;
+    else p.vx = down * (v < k.max ? Math.min(k.max, v + k.acc * dt) : Math.max(k.max, v - SLIDE.flat * dt));
+    p.slid = Math.sign(p.vx);
+    return 'slide';
+  }
+  if (o.duck && p.slid && ax !== -p.slid) { p.vx = less(p.vx, SLIDE.flat); return 'slide'; }
+  if (o.slip) { p.slid = down && p.vx * down > SLIDE.STOP ? down : p.slid; return ''; } // すべる坂・すべる床は、立ったままでも player.js の計算ですべる。いきおいだけ覚えておく
+  if (p.slid) {
+    if (ax === -p.slid || (ax && Math.abs(p.vx) <= o.run)) { p.slid = 0; return ''; }
+    p.vx = ax ? less(p.vx, SLIDE.run, o.run) : less(p.vx, SLIDE.stand);
+    return 'keep';
+  }
+  if (!ax && !o.busy && Math.abs(grade) >= SLIDE.STEEP && o.lower(down) && p.vx * down >= 0 && Math.abs(p.vx) <= SLIDE.drift) {
+    p.vx = down * Math.min(SLIDE.drift, Math.abs(p.vx) + SLIDE.driftAcc * dt);
+    return 'drift';
+  }
+  return '';
+}
+
 export function hasSlopes(level) {
   return level.tiles.some((row) => row.some((c) => SLOPES[c]));
 }
@@ -157,6 +209,8 @@ export function createTerrain(env) {
       for (const ty of [Math.floor((b.y - 0.5) / T), Math.floor((b.y + 2) / T)]) if (slope(tx, ty) && Math.abs(surf(tx, ty, b.x) - b.y) < 4) return { tx, ty };
       return null;
     },
+    // その向きのすぐ先（8px）の床が、いまの足もとより低いか（谷の底・坂の終わり・がけの縁では、いいえ）
+    lower(b, dir) { const f = floorAt(b.x + dir * 8, b.y, REACH + 4, 20); return f != null && f > b.y + 1; },
     // 進む向きの先に、歩いて行ける地面があるか（敵が、坂で折り返さないように）
     ahead(b, facing) {
       const d = Math.min(b.w / 2 + 6, 46);

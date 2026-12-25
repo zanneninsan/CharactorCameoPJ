@@ -14,6 +14,7 @@ import { assets, drawFrame } from './assets.js';
 import { TILE } from './level.js';
 import { DISP } from './fonts.js';
 import { debug } from './debug.js';
+import { drawPhoto, drawPress } from './niku-art.js';
 
 export const BUFFS = {
   calm: { name: '満足の境地', color: '#ffd84a' },        // 受ける傷が半分、ひるまない、連撃が切れない
@@ -118,7 +119,7 @@ export function createSpecials(p, world, C, S, K) {
       const n = world.hitEnemies(rect, { dmg: s.dmg, kb: s.kb || [160, -140], stun: s.stun || 0.4, special: true, heavy: !!s.heavy, quiet: !!s.quiet, chip: !!s.chip, dir: Math.sign(s.vx) || p.facing }, s.set);
       if (n > 0) {
         if (s.skin === 'self') { fx.ring(s.x, s.y, { r1: 70, life: 0.2, color: s.color, width: 6 }); fx.windows(s.x, s.y, 2, s.color, Math.sign(s.vx) || 1); }
-        else if (s.skin === 'card') fx.cards(s.x, s.y, 2, s.body || s.color, Math.sign(s.vx) || 1, '#fffaf0'); else fx.gems(s.x, s.y, 4, s.color, Math.sign(s.vx) || 1);
+        else if (s.skin === 'photo') fx.photos(s.x, s.y, 2, Math.sign(s.vx) || 1); else if (s.skin === 'card') fx.cards(s.x, s.y, 2, s.body || s.color, Math.sign(s.vx) || 1, '#fffaf0'); else fx.gems(s.x, s.y, 4, s.color, Math.sign(s.vx) || 1);
         if (!s.pierce) s.dead = true;   // 貫く弾（pierce）は、当たっても消えない（同じ相手には、行きと戻りで1回ずつ）
       }
       world.hitShots(rect);
@@ -200,7 +201,7 @@ export function createSpecials(p, world, C, S, K) {
           const a = (n > 1 ? i / (n - 1) - 0.5 : 0) * (c.spread || 0.95) - 0.06;
           const v = c.speed || 1150;
           shard({ x: p.x + p.facing * 60 * K, y: p.y - 130 * K, vx: p.facing * Math.cos(a) * v, vy: Math.sin(a) * v,
-            life: 3.2, ret: c.ret || 0.5, pierce: true, skin: 'card', spin: 16 * p.facing, dmg: c.dmg || 17, r: 22, size: 50, heavy: true,
+            life: 3.2, ret: c.ret || 0.5, pierce: true, skin: c.skin || 'card', spin: 16 * p.facing, dmg: c.dmg || 17, r: 22, size: 50, heavy: true,
             color: i % 2 ? col2 : col1, body: i % 2 ? '#fffaf0' : (C.fx.cardColor || col1), kb: [260, -160], stun: 0.6,
             onCatch(q) {
               fx.spark(q.x, q.y, '#ffffff', 4, 200);
@@ -291,7 +292,7 @@ export function createSpecials(p, world, C, S, K) {
         buffs.stage = { t: sec, max: sec };
         for (const off of [-0.66, -0.22, 0.22, 0.66]) fx.pillar(stage.x + off * stage.w, gy + 40, { rgb: C.rgb, core: C.core, cross: false, life: 0.8 });
         world.hitEnemies(stageRect(), { dmg: c.burst || 20, kb: [0, -900], stun: 1.0, special: true, heavy: true, launcher: true, dir: p.facing }, null);
-        fx.text(stage.x, gy - 250, `${BUFFS.stage.name}！`, { size: 30, color: BUFFS.stage.color, life: 1.2 });
+        fx.text(stage.x, gy - 250, `${nameOf('stage')}！`, { size: 30, color: BUFFS.stage.color, life: 1.2 });
       }
       return t >= 0.6;
     },
@@ -499,7 +500,7 @@ export function createSpecials(p, world, C, S, K) {
           const set = new Set();
           world.hitEnemies(stageRect(), { dmg: c.dmg || 4, kb: [0, -60], stun: 0.25, special: true, quiet: true, noCombo: true, chip: true, dir: p.facing }, set);
           // 見とれて、動きが鈍る
-          for (const e of set) sp.slow(e, 0.7, '♪');
+          for (const e of set) sp.slow(e, 0.7, c.mark || '♪');
         }
         if (stage.t <= 0) { fx.ring(stage.x, stage.y - 40, { r1: stage.w, life: 0.4, color: BUFFS.stage.color, width: 8 }); stage = null; }
       }
@@ -565,6 +566,7 @@ export function createSpecials(p, world, C, S, K) {
           }
           continue;
         }
+        if (s.skin === 'photo') { drawPhoto(g, s.x, s.y, s.size * 1.25, s.t * (s.spin || 12) * 0.35, 1, s.color === col1 ? 0 : 1); continue; }
         if (s.skin === 'card') {
           // カード：回りながら飛ぶ。後ろへ光の尾
           g.save(); g.translate(s.x, s.y);
@@ -635,6 +637,7 @@ export function createSpecials(p, world, C, S, K) {
   }
 
   function drawStage(g) {
+    if (slot('pillar').look === 'press') { drawPress(g, stage); return; } // 緊急会見（大鹿ニク）
     const s = stage, a = Math.min(1, s.age / 0.25) * Math.min(1, s.t / 0.6);
     const top = s.y - 540;
     const rgb = C.rgb, pink = '255,159,214';

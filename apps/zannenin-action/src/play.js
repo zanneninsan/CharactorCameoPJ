@@ -9,6 +9,7 @@ import { hasSlopes, createTerrain } from './slopes.js';
 import { createGimmicks } from './gimmicks.js';
 import { assets, drawFrame } from './assets.js';
 import { createFx, MINCHO, drawNote, drawGem, drawCard, drawWindow } from './fx.js';
+import { drawPaperBall, drawPlan } from './niku-art.js';
 import { drawDefeatCutin, RESPAWN_DELAY } from './defeat.js';
 import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
@@ -21,7 +22,7 @@ import { parTime, recordClear, recordSurvival } from './records.js';
 import { gachaForClear, goResult } from './gacha.js';
 import { sealSpots, drawSeal, drawSealPip } from './seals.js';
 import { drawAmbient } from './ambient.js';
-import { createMenu, volumeItems, volumeNote, controlItems } from './ui.js';
+import { createMenu, volumeItems, volumeNote, controlItems, btnTop } from './ui.js';
 import { DISP, POP, BODY, NUM, HIT, tracking, outlined, drawWord, wordSize, drawGlow } from './fonts.js';
 import { createDanmaku, danmakuOpt } from './danmaku.js';
 import { currentChar, charText } from './characters.js';
@@ -37,6 +38,7 @@ import { turnLine, turnVoice } from './prologue-lines.js';
 import { isRival, meetRival } from './dex-rivals.js';
 import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
 import { openDebug, DEBUG_MENU } from './debug-menu.js';
+import { createMinimap, minimapItem } from './minimap.js'; // 広域マップ。上下に広いステージだけ（ほかでは w.map が null）
 import { startStory } from './prologue.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
@@ -135,6 +137,17 @@ export function createPlayScene(app) {
       if (c === 'C') { const st = w.crumble.get(ckey(tx, ty)); return !(st && st.gone); }
       if (c === 'G') return !w.gatesOpen;
       return w.gim ? w.gim.solid(c, tx, ty) : false; // 色ブロック・時間の床・鍵の扉（gimmicks.js）
+    };
+    // 門のマスに居る敵を、左右の近い方の、立てる所へずらす（onGate：門に重なっているか）。4マスまでに無ければ、ずらさない
+    w.shiftOffGate = (e, onGate) => {
+      const x0 = e.x, hw = e.w / 2 - 1, tx = Math.floor(e.x / T);
+      const free = () => {
+        const a = Math.floor((e.x - hw) / T), b = Math.floor((e.x + hw) / T);
+        for (let x = a; x <= b; x += 1) { for (let y = Math.floor((e.y - e.h) / T); y <= Math.floor((e.y - 1) / T); y += 1) if (isSolidAt(x, y) || SLOPES[tileAt(level, x, y)]) return false; if (!isSolidAt(x, Math.floor((e.y + 1) / T))) return false; }
+        return a >= 0 && b < level.w && !onGate(e);
+      };
+      for (let k = 1; k <= 4; k += 1) for (const s of [Math.sign(x0 - (tx + 0.5) * T) || 1, -Math.sign(x0 - (tx + 0.5) * T) || -1]) { e.x = (tx + s * k + 0.5) * T; if (free()) return true; }
+      e.x = x0; return false;
     };
     // 坂（slopes.js）。1つも無いステージでは null で、下の moveBody が、いままでの計算のまま動く
     w.terrain = hasSlopes(level) ? createTerrain({ T, tile: (tx, ty) => tileAt(level, tx, ty), solid: isSolidAt, oneway: (tx, ty) => tileAt(level, tx, ty) === '=' }) : null;
@@ -473,6 +486,7 @@ export function createPlayScene(app) {
     w.gim = createGimmicks(w, { T, tile: (tx, ty) => tileAt(level, tx, ty), clear: (tx, ty) => setTile(level, tx, ty, '.'), sfx: (n, o) => app.audio.sfx(n, o), down: () => app.input.down('down') });
     // 縦に長いステージ：下も見えるように、カメラの置き方を変える（updateCamera）
     w.tall = level.h > 20;
+    w.map = createMinimap(w);
     w.player.gauge = 100;
     w.checkpoint = { ...start };
     w.lastSafe = { ...start };
@@ -796,7 +810,8 @@ export function createPlayScene(app) {
         };
         blocked = onGate(p);
         // 地上の敵も、門の中に埋まらないように待つ（飛ぶ敵は地形に当たらないので待たない）
-        if (!blocked) for (const e of w.enemies) if (!e.dead && !e.fly && onGate(e)) { blocked = true; break; }
+        // 画面から遠く離れた敵は待たない（動きを止めたまま門のマスに居続けることがあり、待つと、どの門も橋も閉じなくなる）。門の外へずらす
+        if (!blocked) for (const e of w.enemies) if (!e.dead && !e.fly && onGate(e) && !(Math.abs(e.x - p.x) > VW && w.shiftOffGate(e, onGate))) { blocked = true; break; }
       }
       if (!blocked) w.gatesOpen = w.gateWant;
     }
@@ -1124,6 +1139,10 @@ export function createPlayScene(app) {
         g.fillStyle = `${col}66`; g.beginPath(); g.moveTo(-6, -8); g.lineTo(-62, 0); g.lineTo(-6, 8); g.closePath(); g.fill();
         g.restore();
         drawCard(g, 0, 0, s.kind === 'tarako' ? 34 : 40, s.kind === 'tarako' ? '#fffaf0' : (p.char.fx.cardColor || col), s.rot * 1.7 * Math.sign(s.vx || 1));
+      } else if (skin === 'ball') {
+        drawPaperBall(g, 0, 0, 44, s.rot); // 丸めた紙（大鹿ニク）
+      } else if (skin === 'plan') {
+        drawPlan(g, 0, 0, 44, Math.sin(s.rot * 0.7) * 0.3 + Math.atan2(s.vy, Math.abs(s.vx)) * Math.sign(s.vx || 1)); // 企画書（大鹿ニク）
       } else if (skin === 'window') {
         // お知らせの小窓の弾（AIニケちゃん）。少し揺れながら、ゆっくり飛ぶ。弾2は、ばつ印の窓。
         const two = s.kind === 'tarako', col = two ? p.char.fx.shot2Color : p.char.fx.shot1Color;
@@ -1223,9 +1242,9 @@ export function createPlayScene(app) {
     // ラスボスと戦っている間は、立て札を出さない（「再生している！」などの知らせと重なる。ほかのボスの場所の立て札は、戦いながら読む物なので出す）
     const inFight = w.boss && w.boss.def.lastBoss && w.boss.awake && !w.boss.dead;
     if (!inFight) for (const pr of w.props) if (pr.t === 'sign') { const b = signBubble(g, pr, w); if (b) bubbles.push(b); }
-    const box = w.danmaku.chatBox(chatOpt);
-    if (box) {
-      // 世界の座標の四角（左・上・幅・高さ）が、画面の上でコメント欄に重なるか
+    // 自機・相手（foes）・立て札の吹き出しが、画面の上の四角 box に重なるか
+    const covers = (box, foes) => {
+      // 世界の座標の四角（左・上・幅・高さ）が、画面の上で box に重なるか
       const over = (x, y, bw, bh) => {
         const sx = (x - w.camX) * Z, sy = (y - w.camY) * Z;
         return sx < box.x + box.w && sx + bw * Z > box.x && sy < box.y + box.h && sy + bh * Z > box.y;
@@ -1236,9 +1255,13 @@ export function createPlayScene(app) {
         const bw = Math.max(80, e.w || 0), bh = Math.max(e.h || 150, (e.char && e.char.standH) || (e.def && e.def.th) || 0);
         return over(e.x - bw / 2, e.y - bh, bw, bh);
       };
-      chatOpt.dim = body(p) || body(w.boss) || bubbles.some((b) => over(b.bx, b.by, b.bw, b.bh));
-    }
+      return body(p) || foes.some(body) || bubbles.some((b) => over(b.bx, b.by, b.bw, b.bh));
+    };
+    const box = w.danmaku.chatBox(chatOpt);
+    if (box) chatOpt.dim = covers(box, [w.boss]);
     if (!w.dopa?.flowDrawn) w.danmaku.draw(g, chatOpt); // ドパモードの弾幕は、舞台の奥に描いてある（dopa.js の drawBack）
+    // 広域マップ（小さい版）：コメントより手前・立て札の吹き出しより奥。操作を受けない演出（touchHide と同じ見分け方）とメニューの間は出さない
+    if (w.map) { const mb = w.map.box(); w.map.draw(g, { hide: w.paused || !!w.stallUI || !!touchHide(), dim: !!mb && covers(mb, w.enemies) }); }
     // 立て札の吹き出しは、弾幕コメントより手前に描く（説明がコメントで読めなくならないように）
     g.save(); applyCam();
     for (const b of bubbles) drawSignBubble(g, b);
@@ -1264,9 +1287,17 @@ export function createPlayScene(app) {
       g.font = `800 60px ${DISP}`; g.textAlign = 'center'; tracking(g, 14); outlined(g, 'ひとやすみ', W / 2 + 7, 190, '#ffd84a', 8); tracking(g, 0);
       pauseMenu.draw(g);
       if (pauseMenu.scheme) drawSchemeNotes(g);
+      else if (w.map) drawPauseMap(g, w);
       // タッチ操作では出さない（移動スティックと「決定」「戻る」のボタンの下に重なる）。操作は、「操作のおけいこ」（設定 → 操作の設定）で見られる
       if (!TOUCH_UI) drawControls(g, 170, 580);
     }
+  }
+
+  // 広域マップの大きい版：ポーズのメニュー（と、送りの ▲▼）の右。下は、PC では操作の一覧、タッチでは「決定」「戻る」の手前まで。上は、タッチでは全画面のボタンの下から
+  function drawPauseMap(g, w) {
+    const pl = pauseMenu.place(), x = Math.max(...[{ x: pl.mx, w: pl.mw }, ...pauseMenu.navs(pl).map((n) => n.hit)].map((r) => r.x + r.w)) + 26;
+    const y = TOUCH_UI ? 246 : 214, bw = W - 24 - x;
+    w.map.drawBig(g, { x, y, w: bw, h: Math.min(556, btnTop(app, x, x + bw)) - y });
   }
 
   // ---- 出張布教所（第一話。2026-12-23） ----
@@ -1751,6 +1782,7 @@ export function createPlayScene(app) {
       ...(world.live?.talking || world.talk?.talking ? [{ label: '掛け合いを とばす', onPick: () => { setPaused(false); world.live?.skipTalk(); world.talk?.skipTalk(); } }] : []),
       ...(ctl.length > 1 ? [{ label: '操作の設定', sub: touchOpt.btnsName, onPick: () => buildControls() }] : ctl),
       { label: danmakuOpt.label, onPick: (it) => { danmakuOpt.next(); it.label = danmakuOpt.label; } },
+      ...(world.map ? [minimapItem()] : []), // 広域マップの出るステージだけ
       // 演出（ノーマル／ドパ）。遊びながら見比べられるように、ポーズからも切り替え・内わけの入り切りができる
       { label: dopaOpt.label, onPick: () => { dopaOpt.on = !dopaOpt.on; syncDopa(); buildPause(dopaOpt.label); } },
       ...(dopaOpt.on ? [{ label: 'ドパの内わけ', sub: dopaOpt.count, onPick: () => {
@@ -1808,6 +1840,18 @@ export function createPlayScene(app) {
     exitToCaller();
   }
 
+  // タッチのスティックとボタンを、いま消すか（消し方は src/input.js の setTouchHide）。ポーズと出張布教所のメニューの間は消さない。広域マップも、これで隠れる。
+  function touchHide() {
+    const w = world;
+    if (!w || w.paused || w.stallUI) return '';
+    if (w.entry?.busy) return 'cine';         // 登場のムービー（変身）
+    if (w.live?.busy || w.talk?.busy) return 'cine'; // 対バン・ラスボスの掛け合いとMV：字幕に重なる。送る・とばすのは画面のタップ。ポーズは残す
+    if (w.over || w.cleared) return 'all';    // ゲームオーバーとクリアの演出：操作もポーズも受けない
+    if (w.cutin.active && w.cutin.opt && w.cutin.opt.kind === 'full' && !w.cutin.video) return 'veil'; // 超必殺などの全画面の絵（動画は、飛ばすボタンを見せておく）
+    if (w.player.dead) return 'veil';         // やられたときの絵
+    return '';
+  }
+
   return {
     enter(p) {
       params = p;
@@ -1854,17 +1898,7 @@ export function createPlayScene(app) {
       }
       step(dt, input);
     },
-    // タッチのスティックとボタンを、いま消すか（消し方は src/input.js の setTouchHide）。ポーズと出張布教所のメニューの間は消さない。
-    touchHide() {
-      const w = world;
-      if (!w || w.paused || w.stallUI) return '';
-      if (w.entry?.busy) return 'cine';         // 登場のムービー（変身）
-      if (w.live?.busy || w.talk?.busy) return 'cine'; // 対バン・ラスボスの掛け合いとMV：字幕に重なる。送る・とばすのは画面のタップ。ポーズは残す
-      if (w.over || w.cleared) return 'all';    // ゲームオーバーとクリアの演出：操作もポーズも受けない
-      if (w.cutin.active && w.cutin.opt && w.cutin.opt.kind === 'full' && !w.cutin.video) return 'veil'; // 超必殺などの全画面の絵（動画は、飛ばすボタンを見せておく）
-      if (w.player.dead) return 'veil';         // やられたときの絵
-      return '';
-    },
+    touchHide,
     draw(g) { if (world) draw(g); },
     get world() { return world; },
   };

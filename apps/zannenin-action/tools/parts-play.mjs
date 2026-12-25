@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 export default async function run(errors) {
   const app = window.__app, W = window.W, tick = window.__tick, T = 64;
   const { save, SKILLS } = await import('/src/save.js');
-  const { STAGES, stageLevel } = await import('/src/levels.js');
+  const { STAGES, stageLevel, trainingLevel, rushLevel, survivalLevel } = await import('/src/levels.js');
   const { demoLevel } = await import('/tools/parts-demo.js');
   const { CHARACTERS } = await import('/src/characters.js');
   const { assets } = await import('/src/assets.js');
@@ -22,19 +22,22 @@ export default async function run(errors) {
   };
   const at = (x, y, f = 1) => { const p = W().player; p.x = x * T; p.y = y * T; p.vx = p.vy = 0; p.facing = f; p.onGround = false; p.inv = 0; p.hp = p.maxHp; tick(12); return p; };
 
-  // 1. いまの話は、坂の計算もからくりも使わない（動きが変わらない）
-  for (const s of STAGES) { app.go('play', { level: stageLevel(s.id), from: 'editor', onExit() {} }); assert.equal(W().terrain, null, s.id); assert.equal(W().gim, null, s.id); assert.equal(W().tall, false, s.id); }
-  ok('いまの話では、坂もからくりも動かない');
+  // 1. ものがたりの話は、坂だけを使う（からくりは無い。画面の見え方も変わらない）。坂の無いステージ（修行場など）では、坂の計算は動かない
+  for (const s of STAGES) { app.go('play', { level: stageLevel(s.id), from: 'editor', onExit() {} }); assert.ok(W().terrain, s.id); assert.equal(W().gim, null, s.id); assert.equal(W().tall, false, s.id); }
+  for (const lv of [trainingLevel(), rushLevel(), survivalLevel()]) { app.go('play', { level: lv, from: 'editor', onExit() {} }); assert.equal(W().terrain, null, lv.name); assert.equal(W().gim, null, lv.name); }
+  ok('ものがたりは坂だけ、うでだめし・修行場は坂も無し');
 
-  // 2. 坂：走っても浮かない・止まるとすべらない・跳べる・敵が歩く
+  // 2. 坂：走っても浮かない・止まると、緩い坂では動かず、きつい坂では下へ流れてふもとで止まる・跳べる・敵が歩く
   go(demoLevel());
   W().enemies.length = 0;
   let p = at(27, 22);
   window.kd('ArrowRight');
   for (let i = 0; i < 100; i += 1) { tick(1); assert.ok(p.onGround && !p.hitWall, `x=${p.x / T}`); }
   window.ku('ArrowRight');
-  p = at(28.5, 21.4); const x0 = p.x, y0 = p.y; tick(200);
-  assert.equal(p.x, x0); assert.ok(Math.abs(p.y - y0) < 0.1 && p.onGround);
+  p = at(16.9, 21.4); let x0 = p.x, y0 = p.y; tick(200);
+  assert.equal(p.x, x0, '緩い坂で、立っているのに動く'); assert.ok(Math.abs(p.y - y0) < 0.1 && p.onGround);
+  p = at(28.9, 21); x0 = p.x; tick(200);
+  assert.ok(p.x < x0 - 20 && p.x > 27.5 * T && p.onGround, `きつい坂で、ふもとまで流れて止まらない ${x0 / T} → ${p.x / T}`); y0 = p.y;
   window.tapk('KeyZ', 10); assert.ok(!p.onGround && p.y < y0 - 40, '坂から跳べない'); tick(60); assert.ok(p.onGround);
   go(demoLevel());
   const oct = W().enemies.find((e) => e.type === 'octo');

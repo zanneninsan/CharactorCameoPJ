@@ -235,6 +235,21 @@ test('Firestore のルールと、書く側の欄・上限・場所がそろっ�
   const max = Object.fromEntries([...R.matchAll(/count\(s\.(\w+), (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
   for (const [k, v] of Object.entries(outline(cleanRecord({ coins: 1e15, grow: { zannenin: { lv: 1e9 } } })))) assert.ok(v <= max[k], k);
 });
+test('大鹿ニク（7体目）の成長も、進みとあらましに入る。マップのあり／なしは、記録に入らず、端末ごと', async () => {
+  const { minimapOpt } = await import('../src/minimap.js');
+  const s = createServer(), a = phoneOf(s, NEAR), b = phoneOf(s, { char: 'niku', grow: { niku: { lv: 9, exp: 0, skills: { hpUp: 1 } } } });
+  await a.use(); await login(); await pass(20); assert.equal(inCloud(s).coins, 40);
+  minimapOpt.on = false; await pass(60); assert.equal(cloud.waiting, false); assert.ok(!/map/i.test(s.docs['user-a'].data)); minimapOpt.on = true;
+  await b.use(); await login(); assert.equal(cloud.due(), 'ask'); assert.equal(cloud.sides().local.lv, 9);
+  assert.equal(cloud.pick('local'), true); await pass(60); assert.equal(inCloud(s).grow.niku.lv, 9); assert.equal(inCloud(s).char, 'niku'); assert.equal(s.docs['user-a'].sum.lv, 9);
+});
+test('公開の用意：設定が空なら、プライバシーの下書きを公開へ写さず、更新履歴にも載せない。設定を入れるなら、仕上げて写す', async () => {
+  const { FIREBASE, configured } = await import('../src/cloud-config.js'), { HISTORY } = await import('../src/version.js');
+  const on = configured(FIREBASE), page = src('privacy.html');
+  assert.equal(/^\s*copyFile\('privacy\.html'\)/m.test(src('tools/make-site.mjs')), on);
+  assert.equal(HISTORY.some((h) => h.headline === '続きはどこでも！'), on);
+  if (on) assert.ok(!/下書き|未定|noindex/.test(page), 'privacy.html が下書きのまま');
+});
 test('メールアドレス・名前・アイコンを、読まない・出さない・送らない', () => {
   for (const f of ['cloud', 'cloud-firebase', 'account-scene']) { const t = src(`src/${f}.js`).split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'); assert.ok(!/\bemail\b|displayName|photoURL|providerData/.test(t), f); }
 });

@@ -8,6 +8,7 @@ import { currentChar, charStats, BASE_STAND_H } from './characters.js';
 import { say } from './voice.js';
 import { createSpecials } from './specials.js';
 import { debug } from './debug.js';
+import { slideStep } from './slopes.js';
 
 const RUN = 380, ACC_G = 4200, ACC_A = 2600, ACC_SLIP = 640, GRAV = 2700, JUMP = 930, DJUMP = 820, MAXFALL = 1300;
 // ふわり降下でブレーキが掛かる強さ（落下の加速より強く、すぐ遅くなる）
@@ -90,6 +91,7 @@ const MOVES = {
       if (p.char.fx.heavy) fx.kanji(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, p.char.fx.heavy, { size: 120, life: 0.45 });
       else if (p.char.fx.motif === 'gem') fx.gems(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 7, p.char.fx.shot1Color, p.facing);
       else if (p.char.fx.motif === 'window') fx.windows(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 5, p.char.fx.shot1Color, p.facing);
+      else if (p.char.fx.motif === 'photo') fx.photos(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 5, p.facing);
       else if (p.char.fx.motif === 'card') fx.cards(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 6, p.char.fx.cardColor || p.char.fx.shot1Color, p.facing);
       else fx.notes(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 6, p.char.color, p.facing);
       fx.shake(8, 0.2);
@@ -182,6 +184,8 @@ export function createPlayer(world, x, y) {
     x, y, vx: 0, vy: 0, w: C.body.w, h: C.body.h, facing: 1, onGround: false, dropT: 0,
     // ride: 乗っている動く床（play.js が入れる）。springT: ばねで跳ねた直後（ジャンプを離しても上昇を切らない間）。
     ride: null, springT: 0,
+    // slid: 坂をすべったいきおいの向き（-1・0・1。slopes.js の slideStep が決める）。sliding: しゃがんですべっている最中か。tilt: すべっている間の体の傾き（見た目だけ）
+    slid: 0, sliding: false, tilt: 0,
     // crouch: しゃがんでいるか。地形との当たり（h）は立ちのまま変えず、攻撃を受ける高さだけ crouchH に下げる。
     hurtW: C.body.hurtW ?? C.body.w,
     crouch: false, crouchH: Math.round(C.body.h * crouchRatio),
@@ -300,7 +304,7 @@ export function createPlayer(world, x, y) {
     world.fx.shake(7, 0.2); world.fx.flash('#ff3b3b', 0.18, 0.2);
     world.fx.text(p.x, p.y - 150 * K, `-${Math.round(dmg)}`, { color: '#ff6b6b', size: 28 });
     const dir = fromX != null ? Math.sign(p.x - fromX) || -p.facing : -p.facing;
-    p.vx = dir * 320; p.vy = -420; p.onGround = false;
+    p.vx = dir * 320; p.vy = -420; p.onGround = false; p.slid = 0;
     // 声：やられた／体力が残り少なくなった（1回だけ。回復すると、また言う）／ふつうの被弾
     // （最後の残機でやられたときは、ここでは言わない。ゲームオーバーの見出しの声 over が続くので）
     if (p.hp <= 0) { if (!(world.lastLife && world.lastLife())) say(C, 'down'); }
@@ -442,6 +446,8 @@ export function createPlayer(world, x, y) {
     // しばらく続く効果・必殺技の弾（やられ・必殺技の最中も進む）
     if (p.dead) p.clearEffects(); else sp.update(dt, !!p.flying && !p.locked());
     const wasCrouch = p.crouch;
+    p.sliding = false;
+    if (p.dead || p.state === 'special' || p.state === 'tea' || p.state === 'win' || p.state === 'hurt' || p.state === 'down' || p.state === 'dash') p.tilt = 0;
     p.crouch = false; // しゃがみは、下の「しゃがみ」の段まで進んだコマでだけ立てる（やられ・必殺技・ダッシュの間は立ち扱い）
 
     // --- 操作できない状態 ---
@@ -495,7 +501,7 @@ export function createPlayer(world, x, y) {
     if (input.pressed('dash') && p.dashCd <= 0 && p.state !== 'dash' && (p.onGround || (save.skill('airDash') && !p.airDashUsed))) {
       if (ax) p.facing = ax;
       if (!p.onGround) p.airDashUsed = true;
-      p.move = null; p.moveId = '';
+      p.move = null; p.moveId = ''; p.slid = 0;
       partner?.clear();
       setState('dash'); p.dashT = 0.2; p.dashCd = sp.has('encore') ? 0.26 : 0.42; p.inv = Math.max(p.inv, 0.24);
       p.vx = p.facing * 900; p.vy = 0;
@@ -554,7 +560,18 @@ export function createPlayer(world, x, y) {
     // --- 横移動 ---
     // ぬるぬる床の上では、加速も減速も鈍い（すべる）
     const slip = p.onGround && !!world.slipAt && world.slipAt(p);
-    if (p.move && !p.move.air && p.onGround && !p.move.fire) {
+    // 坂のすべり（坂のあるステージだけ。決まりと数字は slopes.js の SLIDE）。技の最中は、しゃがみ撃ちと空中の技の間だけ続く
+    let slideMode = '';
+    if (p.flying || (p.move && (p.move.fixed || (p.onGround && !p.move.fire)))) p.slid = 0;
+    else if (world.terrain) {
+      const onSlope = p.onGround && !p.ride && world.terrain.cellAt(p);
+      slideMode = slideStep(p, { dt, ground: p.onGround, grade: onSlope ? world.terrain.gradeAt(p) : 0, slip, ax, run: RUN_N, busy: !!p.move,
+        duck: input.down('down') && !input.down('up') && (!p.move || !!p.move.crouch), lower: (d) => world.terrain.lower(p, d) });
+    }
+    p.sliding = slideMode === 'slide' && Math.abs(p.vx) > 0;
+    if (slideMode) {
+      if (p.move || slideMode === 'drift') { /* 向きは変えない */ } else if (p.sliding && Math.abs(p.vx) > 60) p.facing = Math.sign(p.vx); else if (ax) p.facing = ax;
+    } else if (p.move && !p.move.air && p.onGround && !p.move.fire) {
       p.vx *= slip ? 0.985 : (p.move.slide ? 0.955 : 0.86); // 地上の攻撃中は踏み込みの勢いだけ（すべりこみ蹴りは、長くすべる）
     } else if (!(p.move && p.move.fixed)) {
       const acc = p.onGround ? (slip ? ACC_SLIP : ACC_G) : ACC_A;
@@ -564,7 +581,8 @@ export function createPlayer(world, x, y) {
     }
     // すべる坂：下へ引かれる。ゆるい坂は、がんばれば登れる。急な坂は、登れない（勢いか、ジャンプが要る）
     const slide = slip && world.slideAt ? world.slideAt(p) : 0;
-    if (slide) p.vx = Math.max(-SLIDE_MAX, Math.min(SLIDE_MAX, p.vx + slide * SLIDE_ACC * dt + (ax || p.move ? 0 : Math.sign(p.vx) * Math.min(ACC_SLIP * dt, Math.abs(p.vx)))));
+    const slideTop = Math.max(SLIDE_MAX, Math.abs(p.vx) - SLIDE_ACC * dt); // しゃがんで上限より速くなっていた分は、立っても急には落とさない
+    if (slide && !slideMode) p.vx = Math.max(-slideTop, Math.min(slideTop, p.vx + slide * SLIDE_ACC * dt + (ax || p.move ? 0 : Math.sign(p.vx) * Math.min(ACC_SLIP * dt, Math.abs(p.vx)))));
 
     // --- ジャンプ ---
     const canCancel = !p.move || p.moveT >= p.move.cancel || (p.hitConfirm && p.moveId === 'up');
@@ -669,7 +687,17 @@ export function createPlayer(world, x, y) {
     // --- しゃがみ ---
     // 地上で下だけ（左右なし）を入れている間。ななめ下は走る。技の最中は、しゃがみ撃ちの間だけ。
     // ジャンプ・攻撃・ダッシュ・左右のどれかを入れると、そのまま立って動く。
-    p.crouch = p.onGround && (p.move ? !!p.move.crouch : downOnly);
+    // 坂では、坂下（すべっている向き）へ左右を入れたままでも、しゃがんですべる（slopes.js）
+    p.crouch = p.onGround && (p.move ? !!p.move.crouch : downOnly || p.sliding);
+    // すべっている間の見た目：足もとの土ぼこり・すべり出しの音・体の傾き
+    if (p.sliding && p.onGround && Math.abs(p.vx) > 180) {
+      if (!p.slideHot) { p.slideHot = true; audio.sfx('dash', { vol: 0.35 }); }
+      p.slideFx = (p.slideFx || 0) - dt;
+      if (p.slideFx <= 0) { p.slideFx = 0.07; fx.debris(p.x - Math.sign(p.vx) * 26 * K, p.y - 4, '#c9b28a', 1, 150); }
+    } else if (!p.sliding && p.onGround) p.slideHot = false;
+    const lean = p.sliding && p.onGround && world.terrain ? Math.atan(world.terrain.cellAt(p) ? world.terrain.gradeAt(p) : 0) * 0.6 : 0;
+    p.tilt += (lean - p.tilt) * Math.min(1, dt * 16);
+    if (Math.abs(p.tilt) < 0.003 && !lean) p.tilt = 0;
     if (p.crouch && !wasCrouch) p.squash = Math.min(p.squash, 0.93);
     if (p.crouch !== wasCrouch) p.crT = 0;
     // 地上で向きを変えた（技の最中は除く）：しばらく、振り向きのコマ
@@ -696,7 +724,7 @@ export function createPlayer(world, x, y) {
     } else if (p.crouch) {
       p.state = 'crouch'; p.sheet = 'p-move'; p.frame = 4; // 着地と同じ、深くしゃがんだコマ
       if (p.crT < TR.crouch) tf = transFrame(C, 'rise'); // しゃがみはじめは、中腰から
-    } else if (Math.abs(p.vx) > 40) {
+    } else if (Math.abs(p.vx) > 40 && slideMode !== 'drift') {
       // 走りのコマは、時間でなく進んだ距離で送る（速さとコマ送りが合い、足がすべって見えない）。
       // 走り始めは蹴り出しのコマから入る。
       const rs = assets.sheet(`${C.skey}p-run`), rn = rs ? rs.n : 6;
@@ -732,6 +760,14 @@ export function createPlayer(world, x, y) {
     const blink = p.inv > 0 && p.state !== 'special' && p.state !== 'tea' && p.state !== 'dash' && Math.floor(p.inv * 24) % 2 === 0 && !p.dead;
     // 光らせる濃さ：ゲージが1本たまった瞬間（glowT）と、満タンの間のゆっくりした明滅（奥義が出せる合図）
     const glow = p.glowT > 0 ? Math.min(0.85, (p.glowT / (p.glowMax || 0.5)) * 0.9) : p.gauge >= GAUGE_MAX && !p.dead ? 0.16 + 0.14 * Math.sin(world.time * 7) : 0;
+    // 坂をすべっている間は、足もとを中心に、体を坂へ少し傾ける
+    if (p.tilt && !p.leaning) {
+      p.leaning = true;
+      g.save(); g.translate(p.x, p.y); g.rotate(p.tilt); g.translate(-p.x, -p.y);
+      p.draw(g);
+      g.restore(); p.leaning = false;
+      return;
+    }
     if (partner?.draw(g, blink, glow) || blink) return;
     const sc = playerScale(p.sheet, C);
     g.save();
@@ -764,7 +800,7 @@ export function createPlayer(world, x, y) {
   p.setWin = () => { p.move = null; p.moveId = ''; p.spec = null; p.flying = false; p.clearEffects(); setState('win'); p.inv = 99; };
   p.respawn = (x, y) => {
     partner?.clear();
-    p.x = x; p.y = y; p.vx = 0; p.vy = 0; p.hp = p.maxHp; p.dead = false; p.inv = 2; p.move = null; p.moveId = ''; p.spec = null; p.ride = null; p.flying = false; sp.clear();
+    p.x = x; p.y = y; p.vx = 0; p.vy = 0; p.slid = 0; p.sliding = false; p.tilt = 0; p.hp = p.maxHp; p.dead = false; p.inv = 2; p.move = null; p.moveId = ''; p.spec = null; p.ride = null; p.flying = false; sp.clear();
     p.pinchSaid = false;
     setState('idle');
     say(C, 'retry');
