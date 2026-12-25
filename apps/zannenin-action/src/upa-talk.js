@@ -139,8 +139,8 @@ const HEAD = { before: 'ぬるぬるの地下水路', after: '勝負のあと' }
 
 const has = (id) => id !== 'common' && Object.prototype.hasOwnProperty.call(EXCHANGES, id);
 const own = (id) => (has(id) ? EXCHANGES[id] : EXCHANGES.common);
-// うーぱの行の声を、まだ録っていないキャラ（文だけで進む）。6行の声がそろったら、ここから消す（tools/check-talk-voice.mjs が知らせる）
-export const VOICE_LATER = ['oto'];
+// うーぱの行の声を、まだ録っていないキャラの id（文だけで進む）。キャラを足して、声が後になるときに書く。6行の声がそろったら消す（tools/check-talk-voice.mjs が知らせる）
+export const VOICE_LATER = [];
 // 声の名前（声の無い人の行と、既定の文、まだ録っていないキャラは、空）
 const voiceOf = (id, scene, i) => (has(id) && !VOICE_LATER.includes(id) && VOICED.includes(i % 2 ? id : 'upa') ? `${TALK_HEAD}upa_${id}_${scene}_${i + 1}` : '');
 // そのキャラの掛け合い：[開始の秒, 話す人（'upa' か 'me'）, 台詞, うーぱの顔, 声の名前]

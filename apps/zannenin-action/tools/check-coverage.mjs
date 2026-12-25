@@ -39,7 +39,6 @@ const INTENDED = {
 };
 // ---- 決まっていない物。'項目:だれ' → 何を決めるか ----
 const ASK = {
-  'talk-voice:oto': 'うーぱの6行の声は、声の担当が足す（それまでは文だけで進む。src/upa-talk.js の VOICE_LATER）',
 };
 // 教祖ご本人（共通の弾幕の「教祖さま」「満足」などが、そのまま合うキャラ）
 const GURU = ['zannenin', 'mahou'];
