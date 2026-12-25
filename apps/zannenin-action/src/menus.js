@@ -6,6 +6,7 @@ import { MINCHO } from './fx.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
 import { danmakuOpt } from './danmaku.js';
 import { ambientOpt } from './ambient.js';
+import { minimapItem } from './minimap.js';
 import { createMenu, padEdge, padFit, btnTop, btnEdge, HEAD_DODGE, volumeItems, volumeNote, controlItems } from './ui.js';
 import { nextDiff, DIFF_NOTE } from './quickmenu.js';
 import { save, skillsOf, DIFFS } from './save.js';
@@ -65,7 +66,8 @@ export function createTitleScene(app) {
   const diffLabel = () => `難しさ：${save.diff().name}`;
   // 題名のメニューの置き場所。行の高さは、行の数に合わせる（下の端まで使える。2026-12-25 に、下の操作の案内をやめた）
   const MENU = { x: 90, y: 318, w: 430 };
-  const rowH = (n) => Math.max(34, Math.min(54, Math.floor(376 / n)));
+  // いちばん長い一覧（設定の段で「ドパ」と「デバッグ」が両方ある13行）でも、左下の権利の一言（y 692〜712）に掛からない高さにする
+  const rowH = (n) => Math.min(54, Math.floor(376 / n));
   const open = (items, onCancel, opt) => { menu = createMenu(app, items, { ...MENU, lineH: rowH(items.length), onCancel, ...opt }); };
   const at = (label) => { menu.index = Math.max(0, menu.items.findIndex((i) => i.label === label)); };
   // おたのしみ（称号・図鑑・はじまりの話・ステージ工房）。本筋でない遊びを、1つにまとめる（2026-12-25 ユーザー指定）。
@@ -97,6 +99,8 @@ export function createTitleScene(app) {
       { label: danmakuOpt.label, onPick: (it) => { danmakuOpt.next(); it.label = danmakuOpt.label; } },
       // 舞台ごとの飾り（ほこり・雨・かもめ・泡）。遊びには関わらない
       { label: `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { ambientOpt.on = !ambientOpt.on; it.label = `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`; } },
+      // 広域マップ：上下に広いステージだけで出る（src/minimap.js。ポーズの行と同じ物）
+      minimapItem(),
       // 演出：ノーマル／ドパ（src/dopa.js）。ドパのときだけ、演出を1つずつ入り切りする「ドパの内わけ」が出る
       { label: dopaOpt.label, onPick: () => { dopaOpt.on = !dopaOpt.on; buildSettings(); at(dopaOpt.label); } },
       ...(dopaOpt.on ? [{ label: 'ドパの内わけ', sub: dopaOpt.count, onPick: () => buildDopa() }] : []),
