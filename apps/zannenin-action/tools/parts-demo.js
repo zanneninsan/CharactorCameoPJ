@@ -12,6 +12,7 @@ export function demoLevel(theme = 'shimokita') {
   // 色
   fill(54, 17, 54, 21, 'r'); fill(58, 17, 58, 21, 'A'); put(60, 19, 'yyy'); put(64, 18, 'YYY');
   put(68, 19, 'ttt'); put(72, 18, 'TTT'); fill(77, 18, 77, 21, 'K');
+  put(112, 19, 'aaa'); put(116, 18, 'RRR');
   fill(82, 22, 98, 25, '.');
   return {
     version: 2, name: '見本', theme, w: W, h: H, tiles: rows.map((r) => r.join('')),

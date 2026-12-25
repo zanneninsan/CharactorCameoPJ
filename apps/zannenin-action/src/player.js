@@ -89,6 +89,7 @@ const MOVES = {
       // 強い一撃の飾り。字を持つキャラは字、持たないキャラは音符を散らす。
       if (p.char.fx.heavy) fx.kanji(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, p.char.fx.heavy, { size: 120, life: 0.45 });
       else if (p.char.fx.motif === 'gem') fx.gems(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 7, p.char.fx.shot1Color, p.facing);
+      else if (p.char.fx.motif === 'window') fx.windows(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 5, p.char.fx.shot1Color, p.facing);
       else if (p.char.fx.motif === 'card') fx.cards(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 6, p.char.fx.cardColor || p.char.fx.shot1Color, p.facing);
       else fx.notes(p.x + p.facing * 150 * p.fk, p.y - 110 * p.k, 6, p.char.color, p.facing);
       fx.shake(8, 0.2);
@@ -270,6 +271,13 @@ export function createPlayer(world, x, y) {
     if (gd) dmg = Math.max(1, Math.ceil(dmg * gd.mul));
     dmg = debug.take(dmg);
     p.lastDmg = dmg;
+    sp.onHurt();
+    // バックアップがある間は、体力が尽きる一撃を受けても、1回だけその場で復元する
+    if (p.hp - dmg <= 0 && sp.restore()) {
+      p.move = null; p.moveId = ''; world.comboBreak(); world.app.audio.sfx('hurt'); world.fx.shake(7, 0.2);
+      p.vx = -p.facing * 200; p.vy = -420; p.onGround = false; setState('hurt');
+      return true;
+    }
     p.hurtT = 2.4;
     if (gd && gd.armor && p.hp - dmg > 0) {
       p.hp -= dmg; p.inv = 0.6;

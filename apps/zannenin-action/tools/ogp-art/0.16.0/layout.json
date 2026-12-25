@@ -1,0 +1,48 @@
+{
+  "kv": {
+    "zoom": 0.84,
+    "fx": 1,
+    "fy": 0.1
+  },
+  "veil": [
+    24,
+    14,
+    62
+  ],
+  "veilAlpha": 0.8,
+  "edge": 0.36,
+  "ink": [
+    30,
+    17,
+    64
+  ],
+  "accent": [
+    185,
+    166,
+    255
+  ],
+  "logoW": 300,
+  "newsW": 440,
+  "newsX": 12,
+  "newsY": 150,
+  "subW": 440,
+  "tagX": 326,
+  "tagY": 70,
+  "thumbs": [
+    "assets/ui/nike/cutin-pillar.jpg",
+    "assets/ui/nike/cutin-tea.jpg"
+  ],
+  "thumbScale": 1.2,
+  "thumbFocus": [
+    [
+      0.5,
+      0.4
+    ],
+    [
+      0.5,
+      0.4
+    ]
+  ],
+  "foot": "ブラウザでそのまま遊べる ／ AIニケちゃんは非公式ファンメイド",
+  "who": "AIニケちゃん"
+}

@@ -3,13 +3,17 @@
 // 枠の中身（type）と数値は、キャラの special に書く。書かなければ、もとの技（光線・光の柱・回復だけ）で動く。
 //   type：beam（光線）／volley（追いかける結晶の一斉射）／sonic（自分を中心に広がる声の輪）／fan（貫いて戻ってくるカードの扇）
 //         pillar（光の柱）／ascend（打ち上げて、しばらく空を飛ぶ）／stage（その場に照明の舞台を置く）／firework（打ち上げ花火。火の粉が降りつづく）
+//         blast（自分ごと大爆発。体力を self の割合だけ失う）／rain（倒れた自分たちが、空から降ってくる）
+//   learn：{ max, step }。傷を受けるたびに、攻撃が step ずつ上がる（max 回まで。やられても、その話の間は残る）
 //   tea：{ heal 回復する割合, buff 飲んだあとに付く効果, sec 効果の秒数 }。buff を並び（['calm', 'charge']）にすると、その中からどれか1つ（引くまで分からない）
 // 効果の名前は、キャラごとに差し替えられる（characters.js の buffNames）。
 // しばらく続く効果（BUFFS）は、残り時間を画面の左上に出す（play.js の drawHud）。
 // 名前・数値・効果は、すべてゲームの中だけの仮。
-import { drawCard, drawGem, drawNote } from './fx.js';
+import { drawCard, drawGem, drawNote, drawWindow } from './fx.js';
+import { assets, drawFrame } from './assets.js';
 import { TILE } from './level.js';
 import { DISP } from './fonts.js';
+import { debug } from './debug.js';
 
 export const BUFFS = {
   calm: { name: '満足の境地', color: '#ffd84a' },        // 受ける傷が半分、ひるまない、連撃が切れない
@@ -19,10 +23,12 @@ export const BUFFS = {
   encore: { name: 'アンコール', color: '#ff9fd6' },       // 足と技が速い。打撃を当てると音符が追い撃ちする
   stage: { name: 'スターライト・ステージ', color: '#6ff0ea' }, // 置いた舞台。中の敵に当たり続ける
   bloom: { name: 'しだれ花火', color: '#ffb7d5' },        // 開いた花火。下へ火の粉が降りつづける
+  backup: { name: 'バックアップ', color: '#ffc46b' },     // 体力が尽きても、1回だけ、その場で復元する
 };
 // 置いた物の残り時間（自機に付く効果ではない。終わっても「おわり」と出さない）
 const PLACED = new Set(['stage', 'bloom']);
 
+const LEARN_COLOR = '#c9b8ff';
 const TAU = Math.PI * 2;
 
 export function createSpecials(p, world, C, S, K) {
@@ -38,6 +44,10 @@ export function createSpecials(p, world, C, S, K) {
   let shell = null;   // 打ち上げ中の花火玉
   let orbA = 0, orbT = 0, orbK = 0, rainT = 0, moteT = 0;
   const card = C.fx.motif === 'card';
+  // 学習：傷を受けた回数（max まで）。やられても消えない（このステージの間だけ。sp.clear でも残す）
+  let learned = 0;
+  let sootT = 0;      // 爆発のあと、頭から煙が出ている残り秒
+  let logs = null;    // 降ってくる「過去の自分」の、残りの数と間隔
   const nameOf = (id) => (C.buffNames && C.buffNames[id]) || BUFFS[id].name;
   // 技を出している間の一時的な値
   const cs = { ph: 0, n: 0, tick: 0 };
@@ -97,16 +107,18 @@ export function createSpecials(p, world, C, S, K) {
       }
       s.x += s.vx * dt; s.y += s.vy * dt;
       if (s.life <= 0) { s.dead = true; continue; }
-      if (world.shotBlocked(s.x, s.y)) {
+      // 空から降る物（sky）は、天井や足場をすり抜けて、自機の足の高さあたりまで落ちる
+      if ((!s.sky || s.y > p.y - 40) && world.shotBlocked(s.x, s.y)) {
         world.breakTiles({ x: s.x - 6, y: s.y - 6, w: 12, h: 12 });
         // 戻ってくる弾は、行きに壁へ当たると、そこから戻る
         if (s.ret != null) { if (!s.back) { s.back = true; s.set = new Set(); s.vx *= -0.3; s.vy *= -0.3; fx.spark(s.x, s.y, s.color, 4); } }
-        else { s.dead = true; fx.spark(s.x, s.y, s.color, 5); continue; }
+        else { s.dead = true; fx.spark(s.x, s.y, s.color, 5); if (s.skin === 'self') { fx.debris(s.x, s.y, '#8a86a0', 4); audio.sfx('land', { vol: 0.4 }); } continue; }
       }
       const rect = { x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 };
       const n = world.hitEnemies(rect, { dmg: s.dmg, kb: s.kb || [160, -140], stun: s.stun || 0.4, special: true, heavy: !!s.heavy, quiet: !!s.quiet, chip: !!s.chip, dir: Math.sign(s.vx) || p.facing }, s.set);
       if (n > 0) {
-        if (s.skin === 'card') fx.cards(s.x, s.y, 2, s.body || s.color, Math.sign(s.vx) || 1, '#fffaf0'); else fx.gems(s.x, s.y, 4, s.color, Math.sign(s.vx) || 1);
+        if (s.skin === 'self') { fx.ring(s.x, s.y, { r1: 70, life: 0.2, color: s.color, width: 6 }); fx.windows(s.x, s.y, 2, s.color, Math.sign(s.vx) || 1); }
+        else if (s.skin === 'card') fx.cards(s.x, s.y, 2, s.body || s.color, Math.sign(s.vx) || 1, '#fffaf0'); else fx.gems(s.x, s.y, 4, s.color, Math.sign(s.vx) || 1);
         if (!s.pierce) s.dead = true;   // 貫く弾（pierce）は、当たっても消えない（同じ相手には、行きと戻りで1回ずつ）
       }
       world.hitShots(rect);
@@ -125,6 +137,26 @@ export function createSpecials(p, world, C, S, K) {
   }
   const stageRect = () => ({ x: stage.x - stage.w, y: stage.y - 470, w: stage.w * 2, h: 510 });
   const inStage = () => !!stage && Math.abs(p.x - stage.x) < stage.w && p.y > stage.y - 470 && p.y < stage.y + 60;
+
+  // 学習を1つ進める（傷を受けたとき・自分の爆発に巻きこまれたとき）
+  function learn() {
+    const L = cfg.learn;
+    if (!L || learned >= L.max) return;
+    learned += 1;
+    fx.text(p.x, p.y - 236 * K, learned >= L.max ? '学習完了！' : `学習 ${learned}/${L.max}`, { size: 22, color: LEARN_COLOR, life: 1.1 });
+  }
+  // 過去の自分を1体、空から落とす（やられの姿と、倒れた姿を、回しながら）
+  function dropLog() {
+    const c = slot('pillar'), R = c.reach || 460;
+    // 前後の近い相手をねらう。いなければ、まわりへ散らす
+    const near = world.enemies.filter((e) => !e.dead && !e.tut && Math.abs(e.x - p.x) < R + 240 && Math.abs(e.y - p.y) < 520);
+    const tg = near.length && Math.random() < 0.75 ? near[Math.floor(Math.random() * near.length)] : null;
+    const x = tg ? centerOf(tg)[0] + (Math.random() - 0.5) * 130 : p.x + p.facing * 90 + (Math.random() - 0.5) * 2 * R;
+    const y = Math.min(p.y, tg ? centerOf(tg)[1] : p.y) - 560;
+    shard({ x, y, vx: (Math.random() - 0.5) * 120, vy: 420, grav: 1500, life: 1.5, dmg: c.dmg || 12, r: 34, skin: 'self', heavy: true, sky: true,
+      color: Math.random() < 0.5 ? col2 : col1, frame: Math.random() < 0.7 ? 6 : 7, flip: Math.random() < 0.5, rot: Math.random() * TAU, spin: (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 4),
+      kb: [180, -420], stun: 0.6 });
+  }
 
   // ---- 技の中身（出している間、毎コマ呼ばれる。終わったら true を返す）----
   const cast = {
@@ -263,6 +295,55 @@ export function createSpecials(p, world, C, S, K) {
       }
       return t >= 0.6;
     },
+    // とりあえず実行：ためてから、自分を中心に大爆発。敵の弾も消す。自分も巻きこまれて、体力を self の割合だけ失う（これでは倒れない）。
+    blast(dt, t) {
+      const c = slot('beam'), T0 = 0.5;
+      const cy = p.y - 100 * K;
+      if (t < T0) {
+        p.sheet = 'p-special'; p.frame = 2;
+        if (cs.ph === 0) { cs.ph = 1; fx.text(p.x, p.y - 232 * K, '実行しますか？ → はい', { size: 22, color: '#ffffff', life: 0.55 }); }
+        cs.tick -= dt;
+        if (cs.tick <= 0) { cs.tick = 0.05; const a = Math.random() * TAU, r = 90 + t * 200; fx.spark(p.x + Math.cos(a) * r, cy + Math.sin(a) * r * 0.7, col2, 1, 60); }
+        return false;
+      }
+      if (cs.ph === 1) {
+        cs.ph = 2;
+        const R = c.r || 360, dmg = c.dmg || [120, 70];
+        audio.sfx('explode'); audio.sfx('special_hit'); fx.shake(18, 0.6); fx.flash('#fff1d6', 0.7, 0.3);
+        fx.ring(p.x, cy, { r0: 30, r1: R, life: 0.4, color: '#ffb45e', width: 34 });
+        fx.ring(p.x, cy, { r0: 10, r1: R * 0.62, life: 0.32, color: '#ffffff', width: 16 });
+        fx.boom(p.x, cy, R);
+        fx.windows(p.x, cy, 6, col1, 1); fx.windows(p.x, cy, 6, col1, -1);
+        const set = new Set(), outer = { x: p.x - R, y: cy - R, w: R * 2, h: R + 150 };
+        world.hitEnemies({ x: p.x - R * 0.5, y: cy - R * 0.6, w: R, h: R * 0.6 + 150 }, { dmg: dmg[0], kb: [760, -640], stun: 1.1, special: true, heavy: true, launcher: true, radial: p.x, dir: p.facing }, set);
+        world.hitEnemies(outer, { dmg: dmg[1], kb: [560, -420], stun: 0.9, special: true, heavy: true, launcher: true, radial: p.x, dir: p.facing }, set);
+        world.clearEnemyShots(outer);
+        world.breakTiles({ x: p.x - 420, y: cy - 90, w: 840, h: 170 });
+        // 自分も巻きこまれる（体力1は残る）。敵から受けた傷ではないので、結果の「受けた傷」には数えない
+        const lose = debug.invincible ? 0 : Math.min(p.hp - 1, debug.take(p.maxHp * (c.self || 0.08)));
+        if (lose > 0) { p.hp -= lose; p.hurtT = 2.4; fx.text(p.x, p.y - 160 * K, `-${Math.max(1, Math.round(lose))}`, { size: 24, color: '#ff9c8a' }); }
+        learn();
+        sootT = 3.2;
+      }
+      // 吹き飛んで、ばんざいの姿で宙へ → 落ちてくる
+      p.sheet = 'p-move'; p.frame = 6;
+      p.vx = -p.facing * 150; p.vy = -460 + 1500 * (t - T0); p.onGround = false;
+      world.moveBody(p, dt);
+      if (t < T0 + 0.5) return false;
+      p.vx = 0; p.vy = 0;
+      return true;
+    },
+    // 過去ログ大放出：これまで倒れた自分たちが、空から降ってくる。学習が進んでいるほど、数が多い（n ＋ 学習×per）
+    rain(dt, t) {
+      const c = slot('pillar');
+      p.sheet = 'p-special'; p.frame = 4;
+      if (cs.ph === 0 && t >= 0.12) {
+        cs.ph = 1; audio.sfx('special_hit'); fx.shake(8, 0.35); fx.flash('#e9e2ff', 0.35, 0.2);
+        fx.ring(p.x, p.y - 210 * K, { r1: 200, life: 0.35, color: col1, width: 14 });
+        logs = { n: (c.n || 8) + learned * (c.per || 0), tick: 0.1 };
+      }
+      return t >= 0.6;
+    },
   };
 
   const sp = {
@@ -280,6 +361,22 @@ export function createSpecials(p, world, C, S, K) {
     // 弾の強化（無ければ null）
     shotBoost: () => (has('charge') ? { dmg: 1.5, r: 1.3, pierce: 2 } : null),
     shotCdMul: () => (has('charge') ? 0.6 : 1),
+    // 攻撃の倍率（学習）。world.hitEnemies が、敵へ当てるときに掛ける
+    atkMul: () => 1 + learned * ((cfg.learn && cfg.learn.step) || 0),
+    // 傷を受けた（player.js の damage）
+    onHurt: learn,
+    // 体力が尽きる一撃を受けた。バックアップがあれば、消して、その場で復元する（true なら、倒れない）
+    restore() {
+      if (!has('backup')) return false;
+      delete buffs.backup;
+      p.hp = Math.max(1, Math.round(p.maxHp * (slot('tea').revive || 0.3)));
+      p.inv = 2.2; p.pinchSaid = false; p.hurtT = 2.4;
+      audio.sfx('levelup'); audio.sfx('gauge_full', { vol: 0.5 }); fx.flash('#fff1d6', 0.5, 0.3);
+      fx.ring(p.x, p.y - 100 * K, { r0: 220, r1: 20, life: 0.35, color: BUFFS.backup.color, width: 14 });
+      fx.text(p.x, p.y - 236 * K, '復元しました！', { size: 32, color: BUFFS.backup.color, life: 1.6 });
+      fx.text(p.x, p.y - 200 * K, '記憶が ちょっと とびました', { size: 19, color: '#ffffff', life: 1.8 });
+      return true;
+    },
     // 受ける傷の倍率と、ひるまないか
     guard: () => (has('calm') ? { mul: 0.5, armor: true } : null),
     // 打撃が当たったときの追い撃ち（アンコール中）
@@ -295,9 +392,11 @@ export function createSpecials(p, world, C, S, K) {
     list() {
       const out = [];
       for (const id of Object.keys(BUFFS)) if (has(id)) out.push({ id, name: nameOf(id), color: BUFFS[id].color, t: buffs[id].t, max: buffs[id].max });
+      // 学習は、残り時間ではなく数。始まる前（0）は出さない
+      if (learned > 0) out.push({ id: 'learn', name: '学習', color: LEARN_COLOR, t: learned, max: cfg.learn.max, count: `${learned}/${cfg.learn.max}` });
       return out;
     },
-    clear() { for (const id of Object.keys(buffs)) delete buffs[id]; shards = []; stage = null; bloom = null; shell = null; },
+    clear() { for (const id of Object.keys(buffs)) delete buffs[id]; shards = []; stage = null; bloom = null; shell = null; logs = null; sootT = 0; },
 
     // 毎コマ（やられ・必殺技の最中も進む）
     update(dt, flying) {
@@ -346,6 +445,15 @@ export function createSpecials(p, world, C, S, K) {
       if (has('encore') && card) { if (tick && Math.random() < 0.3) fx.add({ kind: 'card', x: p.x + (Math.random() - 0.5) * 80, y: p.y - (60 + Math.random() * 130) * K, vx: 0, vy: -70, life: 0.6, size: 22, color: Math.random() < 0.5 ? col2 : col1, rot: Math.random() * 6, spin: 5 }); }
       else if (has('encore') && tick && Math.random() < 0.35) fx.add({ kind: 'note', x: p.x + (Math.random() - 0.5) * 80, y: p.y - (60 + Math.random() * 130) * K, vx: 0, vy: -70, life: 0.6, size: 26, color: Math.random() < 0.5 ? col2 : col1, variant: Math.floor(Math.random() * 3), rot: (Math.random() - 0.5) * 0.5 });
 
+      if (logs) {
+        logs.tick -= dt;
+        while (logs && logs.tick <= 0) { logs.tick += 0.075; dropLog(); logs.n -= 1; if (logs.n <= 0) logs = null; }
+      }
+      if (sootT > 0) {
+        sootT -= dt;
+        if (tick) fx.smoke(p.x + (Math.random() - 0.5) * 40 * K, p.y - (185 + Math.random() * 25) * K);
+      }
+      if (has('backup') && tick && Math.random() < 0.4) fx.mote(p.x + (Math.random() - 0.5) * 80, p.y - Math.random() * 130 * K, BUFFS.backup.color);
       if (shell) {
         // 花火玉が上がる（放物線ではなく、勢いよく上がって、上で止まる）
         shell.t += dt;
@@ -439,7 +547,24 @@ export function createSpecials(p, world, C, S, K) {
         g.fillStyle = gr; g.beginPath(); g.arc(shell.x, shell.y, 22, 0, TAU); g.fill();
         g.restore();
       }
+      if (has('backup')) {
+        // 頭の横に浮かぶ、焼き芋（復元の1回ぶん）。残りが少なくなると点滅する
+        const b = buffs.backup, a = b.t < 3 && Math.floor(b.t * 6) % 2 ? 0.35 : 0.95;
+        drawImo(g, p.x - p.facing * 62 * K, p.y - 196 * K + Math.sin(world.time * 3) * 5, a);
+      }
       for (const s of shards) {
+        if (s.skin === 'self') {
+          // 過去の自分：回りながら落ちてくる（少し透けた、紫がかった姿）
+          const sh = assets.sheet(`${C.skey}p-move`), b0 = sh && sh.bbox && sh.bbox[0], bb = sh && sh.bbox && sh.bbox[s.frame];
+          if (b0 && bb) {
+            const sc = C.standH / b0.h * 0.82;
+            g.save(); g.translate(s.x, s.y); g.rotate(s.rot + s.t * s.spin);
+            g.globalAlpha *= 0.9 * Math.min(1, s.life / 0.2);
+            drawFrame(g, `${C.skey}p-move`, s.frame, 0, bb.h * sc / 2, sc, s.flip);
+            g.restore();
+          }
+          continue;
+        }
         if (s.skin === 'card') {
           // カード：回りながら飛ぶ。後ろへ光の尾
           g.save(); g.translate(s.x, s.y);
@@ -495,6 +620,18 @@ export function createSpecials(p, world, C, S, K) {
     g.restore();
     const blink = has('orbit') && buffs.orbit.t < 2.5 && Math.floor(buffs.orbit.t * 8) % 2 ? 0.45 : 1;
     drawGem(g, q.x, q.y, 30 * (0.85 + q.z * 0.15), col1, orbA * 0.6, a * blink);
+  }
+
+  // 焼き芋（バックアップの印）
+  function drawImo(g, x, y, a) {
+    g.save(); g.translate(x, y); g.rotate(-0.5); g.globalAlpha *= a;
+    const gr = g.createRadialGradient(0, 0, 2, 0, 0, 30);
+    gr.addColorStop(0, 'rgba(255,196,107,0.55)'); gr.addColorStop(1, 'rgba(255,196,107,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 30, 0, TAU); g.fill();
+    g.fillStyle = '#7a2f4a'; g.strokeStyle = '#2a1016'; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(-17, 0); g.quadraticCurveTo(-8, -11, 4, -9); g.lineTo(8, 8); g.quadraticCurveTo(-8, 11, -17, 0); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#ffd35a'; g.beginPath(); g.ellipse(7, -0.5, 5, 9, -0.22, 0, TAU); g.fill(); g.stroke();
+    g.restore();
   }
 
   function drawStage(g) {
