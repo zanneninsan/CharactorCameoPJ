@@ -71,7 +71,7 @@ const live = (id, type, r, i, who, data) => { const { name, audio, gain } = live
 const media = [
   live('mv-encore', 'movie', 3, 2, 'エリセ・ヴーガのMV', { video: 'assets/erise-live/encore.mp4', frame: 74, img: 'gallery/mv-encore', url: 'assets/gallery/mv-encore.jpg' }),
   { id: 'mv-mahou', type: 'movie', r: 3, w: MEDIA_W, need: 'mahou', name: '変身ムービー 全編', who: '魔法少女 残念院さん', data: { video: 'assets/gallery/mahou-full.mp4', gain: 1.4, frame: 31.2, img: 'gallery/mv-mahou', url: 'assets/gallery/mv-mahou.jpg' } },
-  { id: 'mv-vanilla', type: 'movie', r: 2, w: MEDIA_W, need: 'vanilla', name: '登場ムービー 全編', who: 'バニラ', data: { video: 'assets/entry/vanilla.mp4', gain: 1.4, frame: 20.5, img: 'gallery/mv-vanilla', url: 'assets/gallery/mv-vanilla.jpg' } },
+  { id: 'mv-vanilla', type: 'movie', r: 2, w: MEDIA_W, need: 'vanilla', name: '登場ムービー 全編', who: 'バニラ', data: { video: 'assets/entry/vanilla.mp4', gain: 1.0, frame: 20.5, img: 'gallery/mv-vanilla', url: 'assets/gallery/mv-vanilla.jpg' } },
   live('song-frame', 'song', 2, 0, 'エリセ・ヴーガの曲', { img: 'erise/title-kv', url: 'assets/ui/erise/title-kv.jpg' }),
   live('song-refrain', 'song', 2, 1, 'エリセ・ヴーガの曲', { img: 'erise/cutin-special', url: 'assets/ui/erise/cutin-special.jpg' }),
 ];

@@ -440,7 +440,7 @@ export default [
     core: '255,248,232',
     ghost: 'rgba(255,170,196,0.55)',
     skillNames: { launcher: '打ち上げ便', dive: '急降下便', combo4: '人参フルスイング', tea: '人参ジュース', pillar: 'ミサイル爆撃' },
-    entry: { long: 'vanilla.mp4', short: 'vanilla-short.mp4', stage: 's1', vol: 1.7 },
+    entry: { long: 'vanilla.mp4', short: 'vanilla-short.mp4', stage: 's1', vol: 1.35 },
     cutin: {
       beam: { title: 'ホーミングミサイル', bandY: 0.2 },
       pillar: { title: 'ミサイル爆撃', bandY: 0.18 },
