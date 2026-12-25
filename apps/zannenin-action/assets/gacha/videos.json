@@ -1,6 +1,6 @@
 {
-  "r1": { "file": "gacha-r1.mp4", "at": 1.583 },
-  "r2": { "file": "gacha-r2.mp4", "at": 2.292 },
-  "r3": { "file": "gacha-r3.mp4", "at": 3.375, "hot": [2.375, 3.33] },
-  "r4": { "file": "gacha-r4.mp4", "at": 7.417, "hot": [2.375, 3.33] }
+  "r1": { "file": "gacha-r1.mp4", "at": 2.833, "cues": [[1.042, "gacha_knob"], [1.75, "gacha_drop"], [2.333, "gacha_crack"]] },
+  "r2": { "file": "gacha-r2.mp4", "at": 4.25, "cues": [[2.458, "gacha_knob"], [3.167, "gacha_drop"], [3.75, "gacha_crack"]] },
+  "r3": { "file": "gacha-r3.mp4", "at": 5.083, "hot": [2.375, 3.125], "cues": [[3.292, "gacha_knob"], [4.0, "gacha_drop"], [4.583, "gacha_crack"]] },
+  "r4": { "file": "gacha-r4.mp4", "at": 7.833, "hot": [2.375, 3.33], "cues": [[6.917, "gacha_fly"], [7.333, "gacha_crack"]] }
 }

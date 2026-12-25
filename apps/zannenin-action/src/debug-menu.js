@@ -18,8 +18,8 @@ import { GAUGE_MAX } from './player.js';
 import { nextDiff } from './quickmenu.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { startStory } from './prologue.js';
-import { ownedPrizes, rollPrize, ownedCount } from './gacha.js';
-import { PRIZES, RARITY } from './gacha-prizes.js';
+import { openPrizes, ownedPrizes, rollPrize, ownedCount } from './gacha.js';
+import { RARITY } from './gacha-prizes.js';
 
 // メニューの置き方（幅が要るので、ふつうの設定より広い）。y と maxRows は呼ぶ側で決める
 export const DEBUG_MENU = { w: 640, lineH: 44, nav: 'side' };
@@ -61,8 +61,8 @@ const SETS = [
   { name: 'このキャラの実績（色ちがい）', have: () => featCount(me().id), all: () => FEATS.length,
     fill: () => { save.data.feats[me().id] = { st: each(STAGES, true), kills: 300, combo: 30, boss: 1, s: true, nd: true, hard: true, sp: true }; },
     drop: () => { delete save.data.feats[me().id]; delete save.data.colors[me().id]; } },
-  { name: 'ガチャのコレクション', have: () => ownedPrizes(), all: () => PRIZES.length,
-    fill: () => { for (const p of PRIZES) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; } },
+  { name: 'ガチャのコレクション', have: () => ownedPrizes(), all: () => openPrizes().length,
+    fill: () => { for (const p of openPrizes()) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; } },
 ];
 const me = () => charById(save.data.char);
 
@@ -226,7 +226,7 @@ export function openDebug(host) {
     };
     show([
       back(goto, 99),
-      ...RARITY.map((q, r) => ({ q, list: PRIZES.filter((p) => p.r === r) })).filter((x) => x.list.length)
+      ...RARITY.map((q, r) => ({ q, list: openPrizes().filter((p) => p.r === r) })).filter((x) => x.list.length)
         .map((x) => ({ label: `1回：${x.q.name}`, sub: '記録しない', onPick: () => see([rollPrize(x.list)])() })),
       { label: '10回まとめて', sub: '記録しない', onPick: () => see(Array.from({ length: 10 }, () => rollPrize()))() },
     ], () => goto(99));

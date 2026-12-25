@@ -25,8 +25,7 @@ import { dopaOpt, dopaRows, DOPA_MENU } from './dopa.js';
 import { askText } from './dialog.js';
 import { debug, secretStep } from './debug.js';
 import { openDebug, DEBUG_MENU } from './debug-menu.js';
-import { gachaMode, nextGachaMode, ownedPrizes } from './gacha.js';
-import { PRIZES } from './gacha-prizes.js';
+import { gachaMode, nextGachaMode, openPrizes, ownedPrizes } from './gacha.js';
 import { drawGachaNote, GACHA_NAME } from './gacha-scene.js';
 import { startStory } from './prologue.js';
 import { hasPickEntry, warmEntry } from './entry.js';
@@ -73,7 +72,7 @@ export function createTitleScene(app) {
       { label: '称号', sub: `${medalCount()} / ${MEDALS.length}`, onPick: () => app.go('medals') },
       { label: '図鑑', sub: `${dexCount()} / ${DEX.length}`, onPick: () => app.go('dex') },
       { label: GACHA_NAME, sub: `チケット ${save.data.gacha.tickets}枚`, onPick: () => app.go('gachabox') },
-      { label: 'コレクション', sub: `${ownedPrizes()} / ${PRIZES.length}`, onPick: () => app.go('gachalist') },
+      { label: 'コレクション', sub: `${ownedPrizes()} / ${openPrizes().length}`, onPick: () => app.go('gachalist') },
       // 物語の導入を、いま選んでいるキャラで見返す（src/prologue.js）
       { label: 'はじまりの話', sub: currentChar(assets).name, onPick: () => app.go('prologue', { onExit: () => app.go('title', { open: 'extras', at: 'はじまりの話' }) }) },
       { label: 'ステージをつくる', sub: 'ステージ工房', onPick: () => app.go('editor') },
