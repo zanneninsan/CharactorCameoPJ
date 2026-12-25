@@ -258,6 +258,7 @@ export function createReach(level, opt = {}) {
     const b = { x, y: n.y, vx: 0, vy: init.vy || 0, w: B.w, h: B.h, onGround: !init.air, dropT: 0, ...(init.body || {}) };
     let c = c0, rec = init.rec ? { ...init.rec } : { keys: 0, doors: 0, goal: false, bells: 0 }, f = init.f || 0, was = inWarp(b.x, b.y), left = !!init.air;
     const hits = init.hits || [], seen = init.seen || new Set();
+    let won = rec.goal; // ゴールに触れたことを、もう知らせたか
     // 近くの動く床だけを見る
     const st = [];
     movers.forEach((m, i) => {
@@ -286,6 +287,8 @@ export function createReach(level, opt = {}) {
       (init.tr || c.tr).move(b, DT);
       if (init.log) init.log.push([b.x, b.y]);
       touch(rec, b.x, b.y);
+      // ゴールは、触れた時点でクリア（着地できなくてよい）。ボスだけのステージは、近くに立てる所まで見る
+      if (rec.goal && !won && goals.length) { won = true; out({ end: true, f, rec: { ...rec }, hits }); }
       if (b.vy >= 0 && !(b.dropT > 0)) {
         for (const [i, k, lx, ly, hw] of st) if (py <= ly + 6 && b.y >= ly && Math.abs(b.x - lx) < hw - 4 && !(n.kind === 'm' && n.m === i)) { const a = moverNode(i, k); if (!seen.has(a) && room(c, lx, ly)) { seen.add(a); out({ to: a, f: f + 1, rec: { ...rec }, hits, x: b.x - lx }); } }
         for (const s of springs) if (Math.abs(b.x - s.x) < 32 && b.y > s.y - 44 && b.y <= s.y + 4 && (left || b.y < s.y)) { const a = mk(`p${s.e.x},${s.e.y}`, { kind: 'p', x: s.x, y: s.y - 20 }); out({ to: a, f: f + 1, rec, hits }); return; }
@@ -364,8 +367,9 @@ export function createReach(level, opt = {}) {
     if (list0) return list0;
     const best = new Map();
     const put = (e) => {
-      const k = e.pit ? 'pit' : `${e.to.id}|${e.hits && e.hits.length ? e.hits[0].i : ''}|${e.rec ? e.rec.keys : 0}|${e.rec && e.rec.goal}`;
-      const o = best.get(k), cost = e.f + (e.hits && e.hits.length ? 20 : 0);
+      const h0 = e.hits && e.hits.length ? e.hits[0].i : '', r = e.rec;
+      const k = e.end ? `end|${h0}` : e.pit ? `pit|${h0}|${r.keys}|${r.doors}|${r.bells}` : `${e.to.id}|${h0}|${r ? r.keys : 0}|${r && r.goal}`;
+      const o = best.get(k), cost = e.f + (h0 === '' ? 0 : 20);
       if (!o || cost < o.cost) best.set(k, { ...e, cost });
     };
     const launch = (profs, xs, init) => { for (const x of xs) for (const p of profs) fly(c, n, p, x, (r) => put({ ...r, act: 'fly', prof: p, x0: x }), init); };
@@ -474,21 +478,22 @@ export function createReach(level, opt = {}) {
     for (const e of es) take(l, e);
     for (const h of es.shots) if (n.kind !== 's' || room(flip(c, h.o), n.x, n.y)) push(n, toggled({ ...s, t: spend(s.t, h.f) }, h.o), l, { act: 'shot', shot: h.act, orb: h.o, f: h.f }, h.f + 6);
   }
-  // 穴に落ちた：直前の、ゆるがない地面へ戻る（色・門の状態は、そのまま）。わざと落ちる道は遅いので、かかる時間を大きく見る
+  // 穴に落ちた：直前の、ゆるがない地面へ戻る（落ちるまでに取った鍵・開けた扉・切り替えた玉は、そのまま残る）。わざと落ちる道は遅いので、かかる時間を大きく見る
   const steady = (n) => n.kind === 's' && !`=G${UNSTEADY}`.includes(tileAt(level, Math.floor(n.x / T), Math.floor((n.y + 2) / T)));
-  function fell(l, t, e) {
+  function fell(l, s, e) {
     let a = l;
     while (a && !steady(a.node)) a = a.from;
-    if (a) push(a.node, { ...l.s, t: t.map((v) => Math.max(0, v - 60)) }, l, { act: 'pit', f: 60, via: e }, 900);
+    if (a) push(a.node, { ...s, t: s.t.map((v) => Math.max(0, v - 60)) }, l, { act: 'pit', f: 60, via: e, rec: e.rec }, 900);
   }
   function take(l, e) {
     const s = l.s;
     // 途中で時間が切れる動きは、しない（切れたあとの状態から、別に見る）
     if (s.t.some((v) => v > 0 && v < e.f)) { if (!(e.act === 'walk')) return; }
-    if (e.pit) { fell(l, spend(s.t, e.f), e); return; }
     let n = { ...s, t: spend(s.t, e.f), kg: s.kg | e.rec.keys };
     if (e.hits && e.hits.length) { const o = orbs[e.hits[0].i]; if (o.f > 0 && s.t[o.c] > 0) return; n = toggled(n, o); }
     bellsSeen |= e.rec.bells; keysSeen |= e.rec.keys;
+    if (e.end) { l.goal = true; if (opt.trace) (l.ends ||= []).push(e); if (!goal || l.cost + e.f < goal.cost) goal = { cost: l.cost + e.f, label: l, edge: e }; return; }
+    if (e.pit) { fell(l, n, e); return; }
     const q = push(e.to, n, l, e, e.f);
     if (e.rec.goal) { q.goal = true; if (opt.trace) (l.ends ||= []).push(e); if (!goal || q.cost < goal.cost) goal = { cost: q.cost, label: l, edge: e }; }
   }

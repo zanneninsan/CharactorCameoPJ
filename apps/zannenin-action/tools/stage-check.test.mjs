@@ -66,6 +66,30 @@ test('行ける・行けない・二段跳びなら行ける・詰み', async ()
   assert.ok(has((await see(stage({ tiles: t }))).items, 'error', /ゴールまで行けない/));
 });
 
+// 穴の上に浮いた物：触れたあと穴に落ちても、触れたことは残る（ゲームは、ゴールに触れた時点でクリア。鍵・玉・鐘も、落ちて戻ったあとまで効く）
+test('穴の上のゴール・鍵・玉・鐘は、触れてから落ちても、触れたことになる', async () => {
+  const see = async (raw) => { const r = await checkStage(normalizeLevel(raw), { raw }); return { ...r, text: r.items.map((i) => `${i.lv} ${i.text}`).join(' / ') }; };
+  // 左は床（0〜19列）、右は底なし。ゴールは左の柱の向こう
+  const hall = (ents, wall = 'K') => expandDraw({ version: 2, name: '穴の上', theme: 'harbor', w: 40, h: 12, draw: [['#', 0, 9, 19, 11], [wall, 5, 0, 5, 8]], ents: [{ t: 'start', x: 15, y: 8 }, { t: 'goal', x: 1, y: 8 }, ...ents] });
+  const goal = expandDraw({ version: 2, name: '穴の上のゴール', theme: 'harbor', w: 24, h: 12, draw: [['#', 0, 9, 3, 11]], ents: [{ t: 'start', x: 1, y: 8 }, { t: 'goal', x: 6, y: 9 }] });
+  const key = hall([{ t: 'key', x: 22, y: 8 }]), bell = hall([{ t: 'checkpoint', x: 22, y: 8 }], '.'), orb = hall([{ t: 'orb', x: 22, y: 7, color: 'r', by: 'hit' }], 'r');
+  for (const [name, raw] of Object.entries({ goal, key, bell, orb })) {
+    const r = await see(raw);
+    assert.ok(r.reach.ok, `${name}：${r.text}`); assert.deepEqual(r.reach.traps, [], name); assert.deepEqual(r.reach.missed, { bells: [], keys: [] }, name);
+  }
+  // 届かない所にあれば、いままでどおり「行けない」
+  goal.ents[1].x = 16; assert.ok(!(await see(goal)).reach.ok); goal.ents[1].x = 6;
+  assert.ok(!(await see(hall([{ t: 'key', x: 34, y: 8 }]))).reach.ok);
+  // 本物のゲームでも通れる
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zapit-'));
+  try {
+    await Promise.all(Object.entries({ goal, key, orb }).map(async ([name, raw]) => {
+      const f = path.join(dir, `${name}.json`); fs.writeFileSync(f, JSON.stringify(raw));
+      const r = await node(['tools/headless-duel.mjs', '--run', 'tools/stage-play.mjs', '--file', f, '--sec', '60']); assert.equal(r.code, 0, `${name}：${r.out}`);
+    }));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('「行ける」と言った いちばんきびしい跳び方が、本物のゲームで跳べる', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zastage-'));
   try {
