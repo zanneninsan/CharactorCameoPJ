@@ -72,8 +72,9 @@ const newer = (a, b) => { const x = String(a).split('.').map(Number), y = b.spli
 
 // ---- 端末に覚えておく物 ----
 // on：ログイン済みの印。uid：だれの記録か。rev・all・prog：もとになったクラウドの番号と中身。sent：最後に送ろうとした中身。
-// at：最後に保存した時刻。removing：アカウントを消している途中
-const blankMeta = (uid = '') => ({ on: false, uid, rev: 0, all: '', prog: '', sent: '', at: 0, removing: false });
+// at：最後に保存した時刻。removing：アカウントを消している途中。wiped：ログイン中に、自分で「記録をすべて消す」を選んだ
+//   （印が無いのに端末がまっさらなら、消したつもりは無い＝クラウドの続きを使う。印があれば、クラウドも消す）
+const blankMeta = (uid = '') => ({ on: false, uid, rev: 0, all: '', prog: '', sent: '', at: 0, removing: false, wiped: false });
 function readMeta() {
   const m = blankMeta();
   try {
@@ -110,11 +111,12 @@ let note = '';      // 気になる事：'net'・'denied'・'other'・'newer'・
 let running = null, again = false, timer = 0, looked = 0, wrote = 0, wired = false;
 
 const local = () => weigh(text);
-const dirty = () => { const l = local(); return !!l && l.all !== meta.all && !(meta.rev === 0 && l.prog === BLANK); };
+const lostHere = () => local().prog === BLANK && !meta.wiped; // 端末がまっさらで、ログイン中に自分で消したのでもない
+const dirty = () => { const l = local(); return !!l && l.all !== meta.all && !(lostHere() && (meta.rev === 0 || meta.prog !== BLANK)); };
 const stopped = () => note === 'newer' || note === 'broken' || meta.removing;
 const active = () => enabled && meta.on && !!api && !!uid;
 
-function base(doc, w) { meta.rev = doc.rev; meta.all = w.all; meta.prog = w.prog; meta.at = doc.at || meta.at; meta.sent = ''; remote = null; keepMeta(); }
+function base(doc, w) { meta.rev = doc.rev; meta.all = w.all; meta.prog = w.prog; meta.at = doc.at || meta.at; meta.sent = ''; if (w.prog === local().prog) meta.wiped = false; remote = null; keepMeta(); }
 // 見つけた記録を、どうするか。'' ＝ もう片づいた（同じ、または、この端末の記録を上げればよい）、'take' ＝ クラウドを使う、'ask' ＝ 選んでもらう
 function decide() {
   if (!remote) return '';
@@ -122,8 +124,9 @@ function decide() {
   const synced = meta.rev > 0;
   if (r.all === l.all) { base(remote, r); return ''; }
   if (synced && l.all === meta.all) return 'take'; // この端末は、前に上げたまま（設定も変えていない）
+  if (r.prog !== BLANK && lostHere()) return 'take';
   if (r.prog === l.prog || r.prog === BLANK || (synced && r.prog === meta.prog)) { base(remote, r); return ''; }
-  if (l.prog === BLANK || (synced && l.prog === meta.prog)) return 'take';
+  if (synced && l.prog === meta.prog) return 'take';
   return 'ask';
 }
 function found(doc) {
@@ -133,7 +136,7 @@ function found(doc) {
   if (newer(doc.v, VERSION)) { note = 'newer'; remote = null; return; }
   if (!r) { note = 'broken'; remote = null; return; }
   if (note === 'newer' || note === 'broken') note = '';
-  if (doc.rev === meta.rev) { remote = null; return; }
+  if (doc.rev === meta.rev && !(r.prog !== BLANK && lostHere())) { remote = null; return; }
   // 書けていたのに、返事だけ届かなかったとき：中身が、最後に送った物と同じなら、自分の書いた物
   if (meta.sent && r.all === meta.sent) { base(doc, r); return; }
   remote = doc;
@@ -198,7 +201,7 @@ async function wake() {
 // ---- 控え（選ばなかったほうの記録。1つだけ） ----
 function readKeep() { try { const b = JSON.parse(localStorage.getItem(KEEP) || 'null'); return b && typeof b.text === 'string' && weigh(b.text) ? b : null; } catch { return null; } }
 function writeKeep(from, t) { try { localStorage.setItem(KEEP, JSON.stringify({ from, at: Date.now(), text: t })); return true; } catch { return false; } }
-const put = (rec) => { save.data = plain(rec); save.store(); };
+const put = (rec) => { meta.wiped = false; keepMeta(); save.data = plain(rec); save.store(); };
 
 export const cloud = {
   get enabled() { return enabled; },
@@ -304,7 +307,15 @@ export const cloud = {
     const b = readKeep();
     if (!b || save.hold || !writeKeep('local', text)) return false;
     put(weigh(b.text).rec);
+    if (local().prog === BLANK) this.wiped();
     return true;
+  },
+  // 布教所の「記録をすべて消す」のあとに呼ぶ：クラウドの記録も消す（まっさらな記録で置きかえる）。
+  // 選ぶのを待っていた記録は、もう画面で知らせてあるので、一緒に消える。まだ見つけていない別の端末の進みは、消さずに、選んでもらう
+  wiped() {
+    if (!this.on) return;
+    if (remote) base(remote, weigh(remote.data));
+    meta.wiped = true; keepMeta(); plan(0);
   },
   outline: () => outline(local().rec),
 

@@ -151,6 +151,22 @@ test('ログアウト：先に上げきり、端末の記録は残し、あと�
   a.dev.account = 'user-b'; await login(); await pass(30);
   assert.equal(cloud.due(), 'ask'); assert.equal(inCloud(s, 'user-b').coins, 300); assert.equal(inCloud(s).coins, 88);
 });
+test('記録をすべて消す：ログイン中ならクラウドも消える（選ぶのを待っている間でも、続きが戻ってこない）', async () => {
+  const wipe = () => { save.reset(); cloud.wiped(); };
+  const s = createServer(); await phoneOf(s, NEAR).use(); await login(); await pass(20); wipe(); await pass(30);
+  assert.equal(inCloud(s).coins, 0); assert.equal(cloud.due(), ''); assert.equal(save.data.coins, 0);
+  const t = createServer(); await phoneOf(t, FAR).use(); await login(); await pass(20); const b = phoneOf(t, NEAR); await b.use(); await login(); assert.equal(cloud.due(), 'ask');
+  wipe(); assert.equal(cloud.due(), ''); await b.use(); cloud.visit(); await pass(60); assert.equal(cloud.due(), ''); assert.equal(inCloud(t).coins, 0); assert.equal(save.data.coins, 0);
+  // 消したあとに、まだ見ていない別の端末の進みがあったら、黙って消さずに、選んでもらう
+  const u = createServer(); await phoneOf(u, NEAR).use(); await login(); await pass(20); u.docs['user-a'] = { ...u.docs['user-a'], data: JSON.stringify(cleanRecord(FAR)), rev: 2 };
+  wipe(); await pass(30); assert.equal(inCloud(u).coins, 300); assert.equal(cloud.due(), 'ask'); cloud.pick('local'); await pass(30); assert.equal(inCloud(u).coins, 0); assert.equal(cloud.keep().sum.coins, 300);
+});
+test('ログアウト中に消した・端末の記録が無くなった：ログインし直すと、クラウドの続きが戻る（まっさらで上書きしない）', async () => {
+  const s = createServer(); const a = phoneOf(s, FAR); await a.use(); await login(); await pass(20);
+  await cloud.logout(); save.reset(); cloud.wiped(); await login(); await pass(60);
+  assert.equal(inCloud(s).coins, 300); assert.equal(cloud.due(), 'take'); cloud.take(); assert.equal(save.data.coins, 300);
+  await pass(20); a.m.delete('zanact.save.v1'); save.data = cleanRecord(null); cloud._use(a.dev.connect); cloud.visit(); await pass(60); assert.equal(inCloud(s).coins, 300); assert.equal(cloud.due(), 'take');
+});
 test('ログインが切れていた：印を消して、端末の記録で続ける。もう一度ログインすると続きから', async () => {
   const s = createServer(); const a = phoneOf(s, NEAR); await a.use(); await login(); await pass(20);
   a.dev.uid = ''; await a.use(); cloud.visit(); await settle(); assert.equal(cloud.on, false); assert.equal(cloud.note, 'expired');
