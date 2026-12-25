@@ -2,6 +2,7 @@
 // 使い方: node apps/zannenin-action/tools/check-levels.mjs
 // 見るもの：
 //   ものがたりの全話 …… ゴールまで足場がつながるか、金の印が3つ置かれて、どれも行ける床の上にあるか
+//   坂と高低差（src/relief.js）…… 幅は付ける前の115%まで、高さは20マスまで、第一〜三話は緩い坂だけ、ボスの部屋（ボスから右）は平ら、敵・ボス・からくりの顔ぶれと並びは付ける前と同じか
 //   日替わり・気まぐれの道 …… 種を300個ためして、どれもゴールまでつながるか
 //   ルナティックの増援 …… ものがたりの全話・ボス連戦で、足した敵が壁・トゲ・ほかの配置物に重ならず、スタートの近くにも無いか。
 //                         足したあとも、敵を4割倒せば S に届くか（2026-12-22）
@@ -14,6 +15,7 @@ import { reachable, sealSpots, SEALS_PER_STAGE } from '../src/seals.js';
 import { DEX, DEX_NOTE, dexStagesOf, rankOf, parTime, foeCount } from '../src/records.js';
 import { normalizeLevel, ENT_DEFS, tileAt } from '../src/level.js';
 import { reinforce } from '../src/lunatic.js';
+import { SLOPES } from '../src/stage-parts.js';
 
 const T = 64;
 const bad = [];
@@ -42,6 +44,18 @@ for (const s of STAGES) {
     if (!ok) bad.push(`${s.id}: 金の印（${tx}列）の下に、行ける床が無い`);
   }
 }
+
+// ---- 坂と高低差（src/relief.js）：付ける前（s.flat）と比べる ----
+STAGES.forEach((s, i) => {
+  const a = s.flat(), b = s.make(), list = (lv) => lv.ents.filter((e) => e.t !== 'sign' && e.t !== 'coin').sort((p, q) => p.x - q.x).map((e) => e.t), chars = b.tiles.map((r) => [...r].join('')).join('');
+  if (b.w > a.w * 1.15 + 1e-9) bad.push(`${s.id}: 幅が、もとの ${(b.w / a.w * 100).toFixed(1)}%（115% まで）`);
+  if (b.h > 20) bad.push(`${s.id}: 高さが ${b.h} マス（20 まで）`);
+  if (!/[JL1234]/.test(chars)) bad.push(`${s.id}: 坂が無い`);
+  if (i < 3 && /[JL]/.test(chars)) bad.push(`${s.id}: きつい坂がある（第四話から）`);
+  if (list(a).sort().join() !== list(b).sort().join()) bad.push(`${s.id}: 敵・からくりの顔ぶれが、付ける前とちがう`);
+  // ボスの足もとの左右5マスは平ら（坂の文字が無く、床の高さが同じ）
+  for (const e of b.ents.filter((q) => q.t.startsWith('boss'))) for (let x = Math.max(0, e.x - 5); x <= Math.min(b.w - 1, e.x + 5); x += 1) for (let y = 0; y < b.h; y += 1) if (SLOPES[tileAt(b, x, y)]) bad.push(`${s.id}: ボスの近く（${x}列）に坂がある`);
+});
 
 let widths = 0;
 const N = 300;

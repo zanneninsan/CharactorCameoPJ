@@ -5,7 +5,7 @@
 //
 // 甘くしてある所（どれも、本物でできる事を必ず含む。ここを直すときは、この向きを守る）：
 // - 位置は、横およそ9px・縦8px の点。本物の自機が居られる所は、横はいちばん近い点、縦はすぐ上の点（8px きざみに切り上げ）が、必ず「行けた」に入る
-// - 横は、いつでも、どちらへも、いちばん速い速さで動ける（加速を待たない。横向きの風・すべる坂があるステージは、その分も足す）
+// - 横は、いつでも、どちらへも、いちばん速い速さで動ける（加速を待たない。横向きの風・坂〔しゃがんですべる速さの上限。slopes.js の SLIDE〕があるステージは、その分も足す）
 // - 縦は、いちばん上向きの勢いだけを覚える（それより下向きの勢い・早く落ちる動きは、全部できることにする）
 // - 体は、足もとの真ん中の1列と、いちばん低いキャラの背の高さだけで、壁に当たるかを見る
 // - 坂・崩れる床・壊せるブロック・時間の床は、通り抜けられるし、乗れる。動く床は、通り道のどこにでも居る。トゲは、踏んで跳べる
@@ -13,6 +13,7 @@
 // 数えない物（言い切る文に、その断りを付ける）：ダッシュ・空中ダッシュ・技・必殺技・ふわり降下・敵に当たって飛ばされる勢い
 import { tileAt, ENT_DEFS } from './level.js';
 import { SLOPES, UNSTEADY, COLOR_KEYS, isColorTile, moverAt, moverSec } from './stage-parts.js';
+import { slideKind } from './slopes.js';
 
 const T = 64, SY = 8, FR = 5;           // 縦の点の間（px）、1回に進めるコマ数
 const G5 = 2700 * FR / 60, VMAX = 1300; // 1回で増える落ちる速さ、落ちる速さの上限
@@ -29,7 +30,9 @@ const NONE = 32767;
 export function createBound(level, { seeds, st, door, maxLocks, double = false, all = false }) {
   const W = level.w, ents = level.ents, list = (t) => ents.filter((e) => e.t === t);
   const has = (f) => level.tiles.some((r) => r.some(f)), side = list('wind').some((e) => e.dir !== 'up');
-  const vx = Math.max(VX, has((c) => c === '~') && has((c) => SLOPES[c]) ? 640 : 0) + (side ? 260 : 0);
+  // 坂があれば、すべっていちばん速くなれる速さまで（跳んでも、その速さが乗る）
+  const slick = has((c) => c === '~'), slideTop = Math.max(0, ...[...new Set(level.tiles.flat())].filter((c) => SLOPES[c]).map((c) => slideKind(SLOPES[c][0] - SLOPES[c][1], slick).max));
+  const vx = Math.max(VX, slideTop) + (side ? 260 : 0);
   const D = vx * FR / 60, K = Math.ceil(D / 9), S = D / K, HALF = S / 2;     // S：横の点の間。1回で K 個ぶん動ける
   const footY = (e) => { const s = SLOPES[tileAt(level, e.x, e.y)]; return s ? (e.y + 1) * T - T * (s[0] + s[1]) / 2 : (e.y + 1) * T; };
   const winds = list('wind').map((e) => {

@@ -2,6 +2,7 @@
 // ステージ名・文章はすべて仮。
 import { reachable } from './seals.js';
 import { powerOfIndex, MODE_POWER } from './balance.js';
+import { reliefOf } from './relief.js';
 
 function builder(name, theme, h = 14, baseGround = 12) {
   const cols = [];
@@ -678,7 +679,7 @@ export const STAGES = [
   { id: 's18', make: stage18, tough: 1.6 },
   // par：めやすの時間（秒）を決め打ちする話（書かなければ、横幅とボスの数から決まる。records.js の parTime）
   { id: 's19', make: stage19, tough: 1.6, par: LAST_BOSS_PAR },
-];
+].map((s) => ({ ...s, flat: s.make, make: () => reliefOf(s.id, s.make()) })); // 坂と高低差は、ここで付ける（relief.js）。flat：付ける前の形（見比べ用）
 // その話の敵の強さの倍率。ものがたりの話でなければ 1。
 export function stageTough(id) {
   const s = STAGES.find((x) => x.id === id);

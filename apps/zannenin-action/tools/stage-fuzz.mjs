@@ -1,6 +1,6 @@
 // でたらめなステージで、検査の「行けない」の計算（src/stage-bound.js）が、本物より必ず甘いかを確かめる。
 // 検査の探索（stage-check.js）で行けた所は、全部、stage-bound.js でも行けたことになっていなければならない（1つでも外れたら、「行けない」と言い切ってはいけない所を言い切っている）。
-// 使い方（apps/zannenin-action で）：node tools/stage-fuzz.mjs [種のはじめ] [本数]
+// 使い方（apps/zannenin-action で）：node tools/stage-fuzz.mjs [種のはじめ] [本数] [hill（坂だらけの面で）]
 import { pathToFileURL } from 'node:url';
 import { normalizeLevel } from '../src/level.js';
 import { createReach, MAX_LOCKS, groups } from '../src/stage-check.js';
@@ -37,11 +37,30 @@ export function randomStage(seed) {
   }
   return { version: 2, name: `でたらめ ${seed}`, theme: 'harbor', w, h, tiles: g.map((a) => a.join('')), ents };
 }
+// 坂だらけの面（しゃがんですべった勢いで跳ぶ動きを見る）。穴・段・すべる坂も混ぜる
+export function hillStage(seed) {
+  const r = rng(seed * 131 + 7), int = (a, b) => a + Math.floor(r() * (b - a + 1)), h = 24, cols = [];
+  let y = 12; const col = (c, top) => cols.push(Array.from({ length: h }, (_, q) => (c === ' ' ? '.' : q === top && c !== '#' ? c : q >= top ? (c !== '#' && c !== ' ' && q === top + 1 && slick ? '~' : '#') : '.')));
+  let slick = false;
+  for (let i = 0; i < 4; i += 1) col('#', y);
+  while (cols.length < 44) {
+    const k = ['J', 'L', '12', '34', '#', ' ', 'L', '34'][int(0, 7)], n = k === ' ' ? int(1, 2) : int(1, 5); slick = r() < 0.2;
+    for (let i = 0; i < n; i += 1) {
+      if (k === ' ') { for (let j = 0; j < 3; j += 1) col(' '); if (r() < 0.5) y = Math.max(7, Math.min(20, y + int(-2, 3))); } else if (k === '#') col('#', y); else {
+        const up = k === 'J' || k === '12'; if (up ? y < 8 : y > 19) break;
+        for (const c of k) col(c, up ? y - 1 : y); y += up ? -1 : 1;
+      }
+    }
+    if (k === ' ') for (let i = 0; i < 2; i += 1) col('#', y);
+  }
+  for (let i = 0; i < 5; i += 1) col('#', y);
+  return { version: 2, name: `坂だらけ ${seed}`, theme: 'harbor', w: cols.length, h, tiles: Array.from({ length: h }, (_, q) => cols.map((c) => c[q]).join('')), ents: [{ t: 'start', x: 1, y: 11 }, { t: 'goal', x: cols.length - 2, y: y - 1 }] };
+}
 const fresh = { on: 0, any: 0, gate: 0, doors: 0, keys: false };
 export function startSeed(level) { const s = level.ents.find((e) => e.t === 'start'); return [(s.x + 0.5) * 64, (s.y + 1) * 64]; }
 // 外れた所の一覧を返す
-export function compare(seed, double) {
-  const level = normalizeLevel(randomStage(seed)), a = createReach(level, { double, maxLabels: 20000 });
+export function compare(seed, double, make = randomStage) {
+  const level = normalizeLevel(make(seed)), a = createReach(level, { double, maxLabels: 20000 });
   while (!a.step(1000));
   const b = createBound(level, { seeds: [startSeed(level)], st: fresh, door: groups(level), maxLocks: MAX_LOCKS, double, all: true });
   while (!b.step(1000));
@@ -53,7 +72,7 @@ export function compare(seed, double) {
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const from = Number(process.argv[2] || 1), n = Number(process.argv[3] || 300); let bad = 0, goal = 0, sure = 0, maybe = 0;
   for (let s = from; s < from + n; s += 1) for (const double of [false, true]) {
-    const r = compare(s, double);
+    const r = compare(s, double, process.argv[4] === 'hill' ? hillStage : randomStage);
     if (r.goal) goal += 1; else if (r.may) maybe += 1; else sure += 1;
     if (r.bad) { bad += 1; if (bad <= 8) console.log(`✖ 種 ${s}${double ? '・二段跳び' : ''}：探索では行けるのに、行けないことになっている所 ${r.miss.length}　${r.miss.slice(0, 4).join(' ')}${r.goal && !r.may ? '　ゴールも' : ''}`); }
   }

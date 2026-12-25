@@ -138,6 +138,17 @@ export function createPlayScene(app) {
       if (c === 'G') return !w.gatesOpen;
       return w.gim ? w.gim.solid(c, tx, ty) : false; // 色ブロック・時間の床・鍵の扉（gimmicks.js）
     };
+    // 門のマスに居る敵を、左右の近い方の、立てる所へずらす（onGate：門に重なっているか）。4マスまでに無ければ、ずらさない
+    w.shiftOffGate = (e, onGate) => {
+      const x0 = e.x, hw = e.w / 2 - 1, tx = Math.floor(e.x / T);
+      const free = () => {
+        const a = Math.floor((e.x - hw) / T), b = Math.floor((e.x + hw) / T);
+        for (let x = a; x <= b; x += 1) { for (let y = Math.floor((e.y - e.h) / T); y <= Math.floor((e.y - 1) / T); y += 1) if (isSolidAt(x, y) || SLOPES[tileAt(level, x, y)]) return false; if (!isSolidAt(x, Math.floor((e.y + 1) / T))) return false; }
+        return a >= 0 && b < level.w && !onGate(e);
+      };
+      for (let k = 1; k <= 4; k += 1) for (const s of [Math.sign(x0 - (tx + 0.5) * T) || 1, -Math.sign(x0 - (tx + 0.5) * T) || -1]) { e.x = (tx + s * k + 0.5) * T; if (free()) return true; }
+      e.x = x0; return false;
+    };
     // 坂（slopes.js）。1つも無いステージでは null で、下の moveBody が、いままでの計算のまま動く
     w.terrain = hasSlopes(level) ? createTerrain({ T, tile: (tx, ty) => tileAt(level, tx, ty), solid: isSolidAt, oneway: (tx, ty) => tileAt(level, tx, ty) === '=' }) : null;
     const isSlope = (tx, ty) => !!SLOPES[tileAt(level, tx, ty)];
@@ -799,7 +810,8 @@ export function createPlayScene(app) {
         };
         blocked = onGate(p);
         // 地上の敵も、門の中に埋まらないように待つ（飛ぶ敵は地形に当たらないので待たない）
-        if (!blocked) for (const e of w.enemies) if (!e.dead && !e.fly && onGate(e)) { blocked = true; break; }
+        // 画面から遠く離れた敵は待たない（動きを止めたまま門のマスに居続けることがあり、待つと、どの門も橋も閉じなくなる）。門の外へずらす
+        if (!blocked) for (const e of w.enemies) if (!e.dead && !e.fly && onGate(e) && !(Math.abs(e.x - p.x) > VW && w.shiftOffGate(e, onGate))) { blocked = true; break; }
       }
       if (!blocked) w.gatesOpen = w.gateWant;
     }

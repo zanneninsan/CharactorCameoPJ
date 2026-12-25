@@ -1,6 +1,7 @@
 // かくし収集物「金の印」（名前は仮）。ものがたりの話ごとに3つ。
 // 置き場所は、ステージの形から決める（同じステージなら毎回同じ場所）。話を足しても、自動で付く。
 import { TILE } from './level.js';
+import { SLOPES } from './stage-parts.js';
 
 const T = TILE;
 const FLOOR = '#=~BC'; // 立てる床
@@ -14,7 +15,8 @@ export function reachable(level) {
   const { w, h, tiles, ents } = level;
   const at = (x, y) => (tiles[y] && tiles[y][x]) || '.';
   const key = (x, y) => y * w + x;
-  const open = (x, y) => at(x, y) === '.' || at(x, y) === 'G';
+  // 坂のマスは、体が通れて、その下の地面が足場（印は、坂の上には置かない）
+  const open = (x, y) => at(x, y) === '.' || at(x, y) === 'G' || !!SLOPES[at(x, y)];
   const stand = new Set();
   for (let x = 0; x < w; x += 1) {
     for (let y = 3; y < h; y += 1) {
