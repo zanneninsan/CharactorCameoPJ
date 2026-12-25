@@ -235,6 +235,16 @@ test('Firestore のルールと、書く側の欄・上限・場所がそろっ�
   const max = Object.fromEntries([...R.matchAll(/count\(s\.(\w+), (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
   for (const [k, v] of Object.entries(outline(cleanRecord({ coins: 1e15, grow: { zannenin: { lv: 1e9 } } })))) assert.ok(v <= max[k], k);
 });
+test('別の端末で「記録をすべて消す」をしていた：設定を変えただけなら、消したほうを受け取る。こちらも進んでいたら、聞く', async () => {
+  const s = createServer(), a = phoneOf(s, NEAR), b = phoneOf(s);
+  const reset = async () => { await b.use(); await login(); if (cloud.due() === 'take') cloud.take(); await pass(20); play((d) => Object.assign(d, cleanRecord(null))); cloud.wiped(); await pass(30); assert.deepEqual(inCloud(s).cleared, {}); };
+  await a.use(); await login(); await pass(20); await reset();
+  await a.use(); play((d) => { d.diff = 'hard'; }); await cloud.saveNow(); await pass(60);
+  assert.deepEqual(inCloud(s).cleared, {}, '消した記録が戻った'); assert.equal(cloud.due(), 'take'); assert.equal(cloud.take(), true); assert.equal(a.saved().coins, 0);
+  play((d) => { d.coins = 70; }); await pass(60); assert.equal(inCloud(s).coins, 70); await reset();
+  await a.use(); play((d) => { d.coins = 80; }); await cloud.saveNow(); await pass(60); assert.equal(inCloud(s).coins, 0); assert.equal(cloud.due(), 'ask');
+  assert.equal(cloud.pick('local'), true); await pass(60); assert.equal(inCloud(s).coins, 80);
+});
 test('大鹿ニク（7体目）の成長も、進みとあらましに入る。マップのあり／なしは、記録に入らず、端末ごと', async () => {
   const { minimapOpt } = await import('../src/minimap.js');
   const s = createServer(), a = phoneOf(s, NEAR), b = phoneOf(s, { char: 'niku', grow: { niku: { lv: 9, exp: 0, skills: { hpUp: 1 } } } });

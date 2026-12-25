@@ -125,7 +125,8 @@ function decide() {
   if (r.all === l.all) { base(remote, r); return ''; }
   if (synced && l.all === meta.all) return 'take'; // この端末は、前に上げたまま（設定も変えていない）
   if (r.prog !== BLANK && lostHere()) return 'take';
-  if (r.prog === l.prog || r.prog === BLANK || (synced && r.prog === meta.prog)) { base(remote, r); return ''; }
+  // まっさらなクラウドに上げてよいのは、はじめて合わせるときだけ。合わせたあとでまっさらなら、別の端末で「記録をすべて消す」をしている（下で、受け取るか、聞く）
+  if (r.prog === l.prog || r.prog === (synced ? meta.prog : BLANK)) { base(remote, r); return ''; }
   if (synced && l.prog === meta.prog) return 'take';
   return 'ask';
 }
