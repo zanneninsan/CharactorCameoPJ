@@ -767,10 +767,15 @@ export function createPlayScene(app) {
         const ox = p.x; p.x += l.dx;
         const tx = Math.floor((p.x + Math.sign(l.dx) * p.w / 2) / T);
         for (let ty = Math.floor((l.y - p.h) / T); ty <= Math.floor((l.y - 1) / T); ty += 1) if (w.solid(tx, ty)) { p.x = ox; break; }
+        const tr = w.terrain, y0 = l.y - l.dy;
+        if (tr && tr.sideHit(p, ox, l.y)) p.x = ox;
         // 上へ動いて頭が天井に当たるなら、運ばずに床をすり抜けさせる（天井へ押し込まない）
         let head = false;
         if (l.dy < 0) { const hy = Math.floor((l.y - p.h) / T); for (let hx = Math.floor((p.x - p.w / 2) / T); hx <= Math.floor((p.x + p.w / 2 - 0.01) / T); hx += 1) if (w.solid(hx, hy)) { head = true; break; } }
-        if (head) { p.ride = null; p.dropT = Math.max(p.dropT || 0, 0.25); } else p.y = l.y;
+        if (l.dy < 0 && tr && tr.headHit(p, y0, l.y)) head = true;
+        // 運ばれる途中で、坂や地面の面を越えるなら、そこへ降ろす（速い床に乗ったまま、地面を抜けない）
+        const land = tr ? tr.floorAt(p.x, l.y, Math.abs(p.x - ox) + Math.max(0, l.dy) + 1, 0, { noPlat: true }) : null;
+        if (land != null && land < l.y) { p.ride = null; p.y = land; } else if (head) { p.ride = null; p.dropT = Math.max(p.dropT || 0, 0.25); } else p.y = l.y;
       }
     }
     w.gim?.before(dt);

@@ -93,6 +93,19 @@ export default async function run(errors) {
   go(flat([], [{ t: 'mover', x: 20, y: 8, dx: 6, dy: 0, sec: 3, link: 'R' }])); w = W(); let lx = w.lifts[0].x; tick(60); assert.equal(w.lifts[0].x, lx); w.gim.tog.r = true; tick(60); assert.ok(w.lifts[0].x > lx + 20);
   ok('動く床');
 
+  // 坂も、固いマスと同じに、運ばれる体を通さない（上へ・横へ・速い床で下へ）。頭の高さに浮いた坂へは、歩いて入れない
+  const board = (put, m) => { go(flat(put, [{ t: 'mover', sec: 3, mode: 'ride', wid: 3, ...m }], 24)); const q = W().player, l = W().lifts[0]; q.x = l.x; q.y = l.y - 2; q.vx = q.vy = 0; for (let i = 0; i < 60 && q.ride !== l; i += 1) tick(1); assert.equal(q.ride, l); return q; };
+  for (const c of '#JL1234') {
+    let v = 1e9; p = board([[8, 10, c.repeat(5)]], { x: 9, y: 16, dx: 0, dy: 10 }); for (let i = 0; i < 240; i += 1) { tick(1); v = Math.min(v, p.y - p.h); } assert.ok(v >= 11 * T - 1, `${c} の裏を、上へ抜けた ${v / T}`);
+    for (const d of [1, -1]) {
+      const past = () => (d > 0 ? p.x > 20 * T : p.x < 21 * T);
+      p = board([[20, 12, c]], { x: d > 0 ? 14 : 25, y: 14, dx: 10 * d, dy: 0 }); for (let i = 0; i < 200 && p.y < 14.2 * T; i += 1) { tick(1); assert.ok(!past(), `${c} の横を、運ばれて抜けた`); }
+      go(flat([[20, 20, c]], [], 24)); p = at(d > 0 ? 17 : 24, 22); window.kd(d > 0 ? 'ArrowRight' : 'ArrowLeft'); tick(60); window.ku(d > 0 ? 'ArrowRight' : 'ArrowLeft'); assert.ok(!past(), `${c} が頭の高さにあるのに、歩いて入った`);
+    }
+    v = 0; p = board([[5, 14, c.repeat(12)], [30, 21, 'J']], { x: 9, y: 8, dx: 0, dy: -11, sec: 1 }); for (let i = 0; i < 100; i += 1) { tick(1); v = Math.max(v, p.y); } assert.ok(v <= 15 * T + 1, `${c} の面を、速い床で下へ抜けた ${v / T}`);
+  }
+  ok('運ばれても、坂を抜けない');
+
   // 7. 風：上へ持ち上がる。追い風で、跳べる幅がのびる
   go(flat([], [{ t: 'wind', x: 10, y: 17, dir: 'up', len: 10, wid: 2 }], 20)); p = at(11, 18); let top = 1e9; for (let i = 0; i < 180; i += 1) { tick(1); top = Math.min(top, p.y / T); } assert.ok(top < 9, `上がらない ${top}`);
   const jump = (ents) => { go(flat([], ents)); p = at(6, 12); window.kd('ArrowRight'); tick(30); const s = p.x; window.kd('KeyZ'); tick(2); while (!p.onGround) tick(1); window.ku('KeyZ'); window.ku('ArrowRight'); return (p.x - s) / T; };
