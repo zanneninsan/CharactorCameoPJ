@@ -6,6 +6,7 @@
 //   ボスと大型（big〜）は増やさない。スタートの近くにも足さない（始まった瞬間に囲まれないように）。
 // 同じステージなら、いつも同じ場所に足す（乱数を使わない）。
 import { ENT_DEFS, tileAt } from './level.js';
+import { hasSlopes } from './slopes.js';
 
 const SOLID = new Set(['#', 'B', '~', 'C', 'G']);
 // もとの敵から、何マスずらして探すか（近い順）
@@ -24,26 +25,28 @@ export function reinforce(level) {
   const box = (e) => { const d = ENT_DEFS[e.t] || { w: 1, h: 1 }; return { x0: e.x, x1: e.x + d.w - 1, y0: e.y - d.h + 1, y1: e.y }; };
   const hit = (a, b) => a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y1 && a.y1 >= b.y0;
   const added = [];
+  const steps = hasSlopes(level) ? [0, -1, 1, -2, 2] : [0]; // 坂のあるステージでは、床に立つ敵は、となりの高さの違う平らな床（2段まで）にも足す
   const targets = ents.filter((e) => ENT_DEFS[e.t] && ENT_DEFS[e.t].group === 'enemy' && !e.t.startsWith('boss') && !e.t.startsWith('big'));
   targets.forEach((e, i) => {
     if (i % 2 !== 0) return;
     const d = ENT_DEFS[e.t];
     const onFloor = cols(e.x, d.w, (x) => support(x, e.y + 1));
     const onCeil = !onFloor && cols(e.x, d.w, (x) => solid(x, e.y - d.h));
-    for (const off of OFFSETS) {
-      const x = e.x + off;
-      if (x < 1 || x + d.w > level.w - 1 || e.y - d.h + 1 < 0) continue;
+    let put = false;
+    for (const off of OFFSETS) for (const dy0 of onFloor ? steps : [0]) {
+      const x = e.x + off, y = e.y + dy0;
+      if (put || x < 1 || x + d.w > level.w - 1 || y - d.h + 1 < 0) continue;
       if (start && Math.abs(x - start.x) < START_CLEAR) continue;
       // 体の入るマスが、すべて空いている
       let free = true;
-      for (let dx = 0; dx < d.w && free; dx += 1) for (let dy = 0; dy < d.h; dy += 1) if (tileAt(level, x + dx, e.y - dy) !== '.') { free = false; break; }
+      for (let dx = 0; dx < d.w && free; dx += 1) for (let dy = 0; dy < d.h; dy += 1) if (tileAt(level, x + dx, y - dy) !== '.') { free = false; break; }
       if (!free) continue;
-      if (onFloor && !cols(x, d.w, (c) => support(c, e.y + 1))) continue;
-      if (onCeil && !cols(x, d.w, (c) => solid(c, e.y - d.h))) continue;
-      const nb = box({ t: e.t, x, y: e.y });
+      if (onFloor && !cols(x, d.w, (c) => support(c, y + 1))) continue;
+      if (onCeil && !cols(x, d.w, (c) => solid(c, y - d.h))) continue;
+      const nb = box({ t: e.t, x, y });
       if (ents.some((o) => hit(nb, box(o))) || added.some((o) => hit(nb, box(o)))) continue;
-      added.push({ t: e.t, x, y: e.y });
-      break;
+      added.push({ t: e.t, x, y });
+      put = true;
     }
   });
   ents.push(...added);

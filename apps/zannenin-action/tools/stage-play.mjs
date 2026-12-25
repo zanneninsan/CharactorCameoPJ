@@ -15,6 +15,9 @@ import { planStage, createStageBot } from './stage-bot.js';
 
 const opt = (k) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? undefined : (process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true); };
 
+// 墨の関所（第一話）：飛んで来る墨を3つ消す所は、手前まで来たら消したことにする（自動操作は、弾をねらって消せない）
+const ink = (w) => { for (const q of w.props) if (q.t === 'inkpost' && !q.done && w.player.onGround && w.player.x > q.x - 420 && w.player.x < q.x) for (let i = 0; i < q.need; i += 1) w.inkCleared(q); };
+
 export default async function run(errors) {
   const app = window.__app, tick = window.__tick, T = 64;
   const { save, SKILLS } = await import('/src/save.js');
@@ -48,7 +51,7 @@ export default async function run(errors) {
       for (let i = 0; i < 400 && (w.introT > 0 || !w.player.onGround); i += 1) tick(1);
       const bot = createStageBot(plan, () => w, { down: window.kd, up: window.ku }, { log: opt('trace') ? console.log : null, used });
       const it = bot.play(), max = Number(opt('sec') || 900) * 60; let prev = w.player.y; n = 0; fail = ''; falls = 0;
-      try { while (!w.cleared && n < max && app.sceneName === 'play') { it.next(); tick(1); n += 1; if (prev > (w.level.h + 1) * T && w.player.y < w.level.h * T) falls += 1; prev = w.player.y; } } catch (e) { fail = e.message; }
+      try { while (!w.cleared && n < max && app.sceneName === 'play') { ink(w); it.next(); tick(1); n += 1; if (prev > (w.level.h + 1) * T && w.player.y < w.level.h * T) falls += 1; prev = w.player.y; } } catch (e) { fail = e.message; }
       bot.free();
       if (!w.cleared && !fail) fail = `時間切れ (${(w.player.x / T).toFixed(1)}, ${(w.player.y / T).toFixed(1)})`;
       if (!fail) break;
