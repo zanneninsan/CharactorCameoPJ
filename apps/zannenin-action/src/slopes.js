@@ -38,10 +38,13 @@ export function createTerrain(env) {
     if (dir) for (let ty = Math.floor((footY - b.h) / T); ty <= Math.floor((footY - 1) / T); ty += 1) if (slope(tx, ty) && slopeSide(tx, ty, x0 + dir * b.w / 2, dir, footY, Math.abs(b.x - x0) + b.w / 2)) return true;
     return false;
   }
-  // 上へ運ばれる体の頭が、坂の裏に当たるか。下から来たときだけ。y0：動く前の足もと、y：動いた後
-  function headHit(b, y0, y) {
-    for (let ty = Math.floor((y - b.h) / T); (ty + 1) * T <= y0 - b.h + 1; ty += 1) for (let tx = Math.floor((b.x - b.w / 2) / T); tx <= Math.floor((b.x + b.w / 2 - 0.01) / T); tx += 1) if (slope(tx, ty)) return true;
-    return false;
+  // 足もとが y0 から y へ上がるとき、頭が当たる天井（固いマス・坂の裏）の下の面。無ければ null。下から来たときだけ当たる（坂に重なっている足もとのマスを、天井と見まちがえない）。
+  // 頭の判定は、跳ぶ・登る・運ばれるのどれも、ここだけを使う。坂は、幅の広い敵が自分の登っている坂に当たらないように、細い幅で見る
+  function ceiling(b, y0, y) {
+    const n = Math.min(b.w / 2, HALF_FOOT), cols = (h) => [Math.floor((b.x - h) / T), Math.floor((b.x + h - 0.01) / T)], [a, z] = cols(b.w / 2), [sa, sz] = cols(n);
+    let r = null;
+    for (let ty = Math.floor((y - b.h) / T); (ty + 1) * T <= y0 - b.h + 1; ty += 1) for (let tx = a; tx <= z; tx += 1) if (solid(tx, ty) || (tx >= sa && tx <= sz && slope(tx, ty))) { r = (ty + 1) * T; break; }
+    return r;
   }
 
   // x の真下で、y のあたり（up 上まで・down 下まで）にある面のうち、いちばん高い物。無ければ null
@@ -60,7 +63,7 @@ export function createTerrain(env) {
   // 体を動かす。lifts：乗れる動く床（自機だけ）。b.ride に乗っている床を入れる
   function move(b, dt, lifts = null) {
     const wasGround = !!b.onGround && b.vy >= 0;
-    const x0 = b.x, y0 = b.y;
+    const x0 = b.x, y0 = b.y, vy0 = b.vy, drop0 = b.dropT;
     b.hitWall = 0;
     // ---- 横 ----
     b.x += b.vx * dt;
@@ -78,6 +81,13 @@ export function createTerrain(env) {
         if (solid(tx, ty)) stop = !(joined(tx, ty, -dir) && b.y - ty * T <= T + REACH);
         else if (slope(tx, ty)) stop = slopeSide(tx, ty, x0 + dir * half, dir, b.y, Math.abs(b.x - x0) + half);
         if (stop) { b.x = (dir > 0 ? tx * T : (tx + 1) * T) - dir * (half + 0.01); b.vx = 0; b.hitWall = dir; break; }
+      }
+      // 足もとの真ん中が、坂の面より下から、坂の列へ入ろうとしている（坂の高い端から落ちながら戻ったときなど。体の端はもう坂に重なっているので、上の判定では壁にならない）
+      const c1 = Math.floor(b.x / T);
+      if (c1 !== Math.floor(x0 / T)) for (let ty = rowT; ty <= rowB; ty += 1) {
+        const ex = dir > 0 ? c1 * T : (c1 + 1) * T;
+        if (!slope(c1, ty) || b.y <= surf(c1, ty, ex) + Math.abs(ex - x0) + REACH) continue; // 続いている坂なら、入口までに上がる分だけ低くてよい
+        b.x = ex - dir * 0.01; b.vx = 0; b.hitWall = dir; break;
       }
       // 細い幅で見た行の壁に当たって戻した所が、もとより進んでいたら（めり込んでいた体）、もとの場所にとどめる
       if (b.hitWall && (b.x - x0) * dir < 0 && Math.abs(b.x - x0) > T) b.x = x0;
@@ -117,26 +127,22 @@ export function createTerrain(env) {
       }
       if (best != null) { b.y = best; b.vy = 0; b.onGround = true; if (lifts) b.ride = ride; }
     } else {
-      // 頭。下から来たときだけ当たる（坂に重なっている足もとのマスを、天井と見まちがえない）
-      const ty = Math.floor((b.y - b.h) / T);
-      if (prevBottom - b.h >= (ty + 1) * T - 1) {
-        for (let tx = tx0; tx <= tx1; tx += 1) if (solid(tx, ty) || slope(tx, ty)) { b.y = (ty + 1) * T + b.h; b.vy = 0; break; }
-      }
+      const c = ceiling(b, y0, b.y);
+      if (c != null) { b.y = c + b.h; b.vy = 0; }
       // 上がりながら坂へ入った：面の上へ押し出す（勢いはそのまま）
       const s = floorAt(b.x, b.y, climb, 0, { noPlat: true });
       if (s != null && s < b.y) b.y = s;
     }
-    // 登った先に頭がつかえるなら、進まなかったことにする（天井へ押し込まない）
-    if (b.y < prevBottom - 0.01 && b.vy >= 0 && go > 0) {
-      const ty = Math.floor((b.y - b.h) / T);
-      if ((ty + 1) * T <= y0 - b.h + 1) {
-        for (let tx = tx0; tx <= tx1; tx += 1) if (solid(tx, ty)) { b.x = x0; b.y = y0; b.vx = 0; b.hitWall = dir; b.onGround = wasGround; b.vy = 0; break; }
-      }
+    // 登った先・押し上げられた先に頭がつかえるなら、横へは進まなかったことにして、縦だけ動かし直す（天井へ押し込まない）
+    if (go > 0 && b.y < y0 - 0.01 && ceiling(b, y0, b.y) != null) {
+      b.x = x0; b.y = y0; b.vx = 0; b.vy = vy0; b.dropT = drop0; b.onGround = wasGround;
+      move(b, dt, lifts);
+      b.hitWall = dir;
     }
   }
 
   return {
-    slope, surf, floorAt, move, sideHit, headHit,
+    slope, surf, floorAt, move, sideHit, ceiling,
     // その点が、坂の中か（弾の当たり）
     inside: (x, y) => { const tx = Math.floor(x / T), ty = Math.floor(y / T); return !!slope(tx, ty) && y > surf(tx, ty, x); },
     // 立っている坂の傾き（右へ下がるほど＋。平地は0）

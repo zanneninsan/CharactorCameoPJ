@@ -117,6 +117,53 @@ test('登った先の天井が低いと、手前で止まる（めり込まな�
   assert.ok(b.onGround);
 });
 
+test('登った先の天井が坂でも、手前で止まる（めり込まない）', () => {
+  for (const c of ['#', 'J', 'L', '1', '2', '3', '4']) {
+    const tr = terrain(['##########', '#..'.padEnd(9, c) + '#', '..........', '..........', '....J#####', '##########']);
+    const b = body(1, 5);
+    for (let i = 0; i < 200; i += 1) { b.vx = 380; fall(tr, b); }
+    assert.ok(b.y - b.h >= 2 * T - 0.01, `天井 ${c}：頭 ${(b.y - b.h) / T}`); assert.ok(b.onGround, c);
+  }
+});
+
+test('坂の高い端から落ちながら、坂のほうへ戻っても、坂の中へ入らない・地面を抜けない', () => {
+  for (const [rows, top] of [[['..........', '..........', '..........', '....J.....', '##########', '##########'], 5], [['..........', '..........', '.....J....', '....J#....', '##########', '##########'], 6]]) {
+    for (let wait = 0; wait < 30; wait += 1) for (const v of [200, 380, 900]) {
+      const tr = terrain(rows), b = body(3, 4, { h: 100 }); let off = -1;
+      for (let i = 0; i < 300; i += 1) {
+        if (off < 0 && b.x > top * T) off = i;
+        b.vx = off >= 0 && i > off + wait ? -v : 200; fall(tr, b);
+        assert.ok(b.y <= 4 * T + 0.01 && !tr.inside(b.x, b.y - 1.5), `${wait}コマ後に速さ${v}で戻る：${(b.x / T).toFixed(2)},${(b.y / T).toFixed(2)}`);
+      }
+    }
+  }
+});
+
+// でたらめな地形（床にも天井にも坂がある）を、走る・跳ぶ・落ちるで動き回っても、体が天井・壁・坂に埋まらない
+test('でたらめな地形でも、頭と体が、固いマスにも坂にも埋まらない', () => {
+  for (let k = 0; k < 600; k += 1) {
+    let seed = k * 7919 + 13; const rnd = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; }, pick = (a) => a[Math.floor(rnd() * a.length)];
+    const W = 24, H = 14, g = Array.from({ length: H }, (_, y) => Array.from({ length: W }, () => (y < 1 || y > 11 ? '#' : '.')));
+    for (let i = 0; i < 26; i += 1) g[1 + Math.floor(rnd() * 11)][Math.floor(rnd() * W)] = pick([...'JJLL1234##=']);
+    for (let i = 0; i < 6; i += 1) { const y = 2 + Math.floor(rnd() * 6), x = Math.floor(rnd() * 18), c = pick([...'JL1234#']); for (let n = 0; n < 5; n += 1) g[y][x + n] = c; } // 坂の天井
+    const rows = g.map((r) => r.join('')), tr = terrain(rows), at = (x, y) => (x < 0 || x >= W ? '#' : (rows[y] || '')[x] || '.');
+    const { w, h } = pick([{ w: 46, h: 168 }, { w: 46, h: 100 }, { w: 60, h: 50 }]);
+    // 埋まってはいけないマス：固いマスは体の幅で、坂は足もとの真ん中の列で見る（坂の高い端から落ちるとき、体の端は坂に重なってよい）。足もとの坂・つなぎ目の角は除く
+    const stuck = (b) => { for (let ty = Math.floor((b.y - b.h + 1.5) / T); (ty + 1) * T < b.y - 40; ty += 1) for (let tx = Math.floor((b.x - 21) / T); tx <= Math.floor((b.x + 21) / T); tx += 1) if (at(tx, ty) === '#' || ('JL1234'.includes(at(tx, ty)) && tx === Math.floor(b.x / T))) return `${at(tx, ty)}(${tx},${ty})`; return b.y > 12 * T + 1 ? '地面の下' : tr.inside(b.x, b.y - 1.5) ? '坂の中' : ''; };
+    let b = null;
+    for (let i = 0; i < 200 && !b; i += 1) { const q = body(1 + rnd() * 22, 4 + rnd() * 7.9, { w, h, onGround: false }); let ok = true; for (let ty = Math.floor((q.y - h) / T); ty <= Math.floor(q.y / T); ty += 1) for (let tx = Math.floor((q.x - 30) / T); tx <= Math.floor((q.x + 30) / T); tx += 1) if (at(tx, ty) !== '.') ok = false; if (ok) b = q; }
+    if (!b) continue;
+    let vx = 0;
+    for (let i = 0; i < 400; i += 1) {
+      if (rnd() < 0.05) vx = pick([-900, -380, 0, 380, 900]);
+      if (b.onGround && rnd() < 0.08) { b.vy = -930 * (0.3 + 0.7 * rnd()); b.onGround = false; }
+      const was = [(b.x / T).toFixed(2), (b.y / T).toFixed(2), b.vy.toFixed(0)];
+      b.vx = vx; fall(tr, b);
+      const e = stuck(b); assert.equal(e, '', `k=${k} i=${i} w${w} h${h} vx=${vx} ${was} → ${(b.x / T).toFixed(2)},${(b.y / T).toFixed(2)}\n${rows.join('\n')}`);
+    }
+  }
+});
+
 test('敵が坂で折り返さない（先に地面があると分かる）。崖では止まる', () => {
   const tr = terrain(['............', '............', '..J##L......', '########....', '............']);
   assert.equal(tr.ahead(body(1.9, 3), 1), true);

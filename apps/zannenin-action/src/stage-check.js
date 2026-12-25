@@ -566,21 +566,23 @@ export function createReach(level, opt = {}) {
 
 // 検査ひととおり。raw：受け取ったままのデータ（形の間違いも見る。省ける）。
 // yieldMs：この長さごとに、ほかの処理へゆずる（画面を止めない）。limitMs：全体の上限
-export async function checkStage(level, { raw = null, yieldMs = 0, limitMs = 60000, double = false, reach = true, still = null } = {}) {
+export async function checkStage(level, { raw = null, yieldMs = 0, limitMs = 60000, double = false, reach = true, still = null, maxLabels = undefined } = {}) {
   const items = [...(raw ? lintRaw(raw) : []), ...lintLevel(level)];
   const res = { items, reach: null, notes: REACH_NOTES };
   const hasEnd = level.ents.some((e) => e.t === 'goal' || e.t.startsWith('boss'));
   if (!reach || !level.ents.some((e) => e.t === 'start') || !hasEnd) return res;
   const locks = Math.max(level.ents.filter((e) => e.t === 'key').length, groups(level).n);
   if (locks > MAX_LOCKS) { items.push({ lv: 'warn', text: `鍵か扉が ${locks} あって多すぎるので、ゴールまで行けるかは調べられない（${MAX_LOCKS} まで）` }); return res; }
+  // 途中で打ち切ったら、まだ見ていない所を「行き着けない」「詰み」と言わない
+  const part = (R) => (R.timeout || R.cut ? { ...R, traps: [], missed: { bells: [], keys: [] } } : R);
   const run = async (opt) => {
-    const r = createReach(level, opt), t0 = performance.now();
+    const r = createReach(level, { ...opt, maxLabels }), t0 = performance.now();
     while (!r.step(yieldMs || 1000)) {
       if (still && !still()) return null;
-      if (performance.now() - t0 > limitMs) return { ...r.report(), timeout: true };
+      if (performance.now() - t0 > limitMs) return part({ ...r.report(), timeout: true });
       if (yieldMs) await new Promise((f) => setTimeout(f, 0));
     }
-    return r.report();
+    return part(r.report());
   };
   res.reach = await run({ double });
   if (!res.reach) return res;
@@ -589,8 +591,11 @@ export async function checkStage(level, { raw = null, yieldMs = 0, limitMs = 600
   else if (R.timeout || R.cut) says('warn', `途中で打ち切った（広すぎるか、しかけの組み合わせが多い）。ゴールにいちばん近づけたのは、しるしの所`, ...(R.near || []));
   else {
     const two = double ? null : await run({ double: true });
-    if (two && two.ok) { res.reachDouble = two; says('warn', '二段跳びを覚えていないと、ゴールまで行けない'); } else says('error', 'ゴールまで行けない。ゴールにいちばん近づけたのは、しるしの所', ...(R.near || []));
+    if (!double && !two) return res; // 途中でやめた
+    if (two && !two.ok && (two.timeout || two.cut)) says('warn', '二段跳びなしでは、ゴールまで行けない。二段跳びありで行けるかは、途中で打ち切ったので分からない', ...(two.near || []));
+    else if (two && two.ok) { res.reachDouble = two; says('warn', '二段跳びを覚えていないと、ゴールまで行けない'); } else says('error', 'ゴールまで行けない。ゴールにいちばん近づけたのは、しるしの所', ...(R.near || []));
   }
+  if (R.ok && (R.timeout || R.cut)) says('warn', '途中で打ち切ったので、詰みと、行き着けない鐘・鍵があるかは調べきれていない');
   for (const t of R.traps) says('error', `ここまで来ると、もうゴールへ行けないことがある（詰み）${t.on ? `。色：${COLOR_KEYS.filter((_, i) => t.on & (1 << i)).map((c) => COLORS[c].name).join('・')}が入` : ''}${t.gate ? '。門が開いているとき' : ''}`, t.x, t.y);
   if (R.ok) { for (const [x, y] of R.missed.bells) says('warn', '行き着けない中間の鐘', x, y); for (const [x, y] of R.missed.keys) says('warn', '行き着けない鍵', x, y); }
   return res;

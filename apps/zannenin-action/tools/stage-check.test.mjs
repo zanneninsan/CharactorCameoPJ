@@ -90,6 +90,20 @@ test('穴の上のゴール・鍵・玉・鐘は、触れてから落ちても�
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('途中で打ち切ったら、行けない・詰みと言い切らない', async () => {
+  // はじめに二段跳びの要る穴があり、その先が長い
+  const raw = expandDraw({ version: 2, name: '長い廊下', theme: 'harbor', w: 160, h: 12, draw: [['#', 0, 9, 4, 11], ['#', 11, 9, 159, 11]], ents: [{ t: 'start', x: 1, y: 8 }, { t: 'checkpoint', x: 130, y: 8 }, { t: 'goal', x: 157, y: 8 }] }), lv = normalizeLevel(raw);
+  const all = await checkStage(lv, { raw }); assert.ok(has(all.items, 'warn', /二段跳びを覚えていないと/));
+  const cut = await checkStage(lv, { raw, maxLabels: all.reach.states + 5 }); assert.ok(has(cut.items, 'warn', /二段跳びありで行けるかは.*分からない/), JSON.stringify(cut.items)); assert.ok(!cut.items.some((i) => i.lv === 'error'));
+  // 途中でやめたら、何も言わない
+  let n = 0; const stop = await checkStage(lv, { raw, yieldMs: 1, still: () => (n += 1) < 2 }); assert.ok(!stop.items.some((i) => /行けない/.test(i.text)));
+  // ゴールは見つけたが、調べきれていない
+  const near = stage({ w: 160, tiles: rows(160, 12), ents: [{ t: 'start', x: 20, y: 9 }, { t: 'goal', x: 24, y: 9 }, { t: 'checkpoint', x: 150, y: 9 }] });
+  const half = await checkStage(normalizeLevel(near), { raw: near, maxLabels: 60 }); assert.ok(half.reach.ok && half.reach.cut); assert.ok(has(half.items, 'warn', /調べきれていない/)); assert.ok(!half.items.some((i) => /行き着けない中間|（詰み）/.test(i.text)));
+  assert.ok(!half.items.some((i) => i.lv === 'error'));
+  const slow = await checkStage(normalizeLevel(near), { raw: near, yieldMs: 0.01, limitMs: 3 }); if (slow.reach.timeout) assert.deepEqual(slow.reach.traps, []);
+});
+
 test('「行ける」と言った いちばんきびしい跳び方が、本物のゲームで跳べる', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zastage-'));
   try {
