@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// 残念院さんアクション：クラウド保存のルール（README「アカウントとクラウド保存」）。
+// 決まり：自分の文書だけ読み書きできる。欄は6つだけで、大きさと形に上限がある。ここに書いていない場所は、だれも読み書きできない。
+// 書く側は src/cloud.js（大きさの上限 DATA_MAX・あらまし outline）と src/cloud-firebase.js（場所の名前・rev の進め方）。
+// 食いちがいは node --test tools/cloud.test.mjs が見る。変えたら、Firebase のコンソールへ、もう一度反映する。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /saves/{uid} {
+      function mine() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function count(v, max) {
+        return v is int && v >= 0 && v <= max;
+      }
+      function sumOk(s) {
+        return s is map
+          && s.keys().hasOnly(['stages', 'lv', 'coins', 'seals', 'medals', 'prizes'])
+          && s.keys().hasAll(['stages', 'lv', 'coins', 'seals', 'medals', 'prizes'])
+          && count(s.stages, 1000) && count(s.lv, 1000) && count(s.coins, 1000000000)
+          && count(s.seals, 10000) && count(s.medals, 10000) && count(s.prizes, 10000);
+      }
+      function shapeOk(d) {
+        return d.keys().hasOnly(['data', 'rev', 'at', 'v', 'dbg', 'sum'])
+          && d.keys().hasAll(['data', 'rev', 'at', 'v', 'dbg', 'sum'])
+          && d.data is string && d.data.size() > 1 && d.data.size() <= 200000
+          && d.rev is int
+          && d.at == request.time
+          && d.v is string && d.v.matches('[0-9]{1,4}[.][0-9]{1,4}[.][0-9]{1,4}')
+          && d.dbg is bool
+          && sumOk(d.sum);
+      }
+
+      allow get, delete: if mine();
+      allow create: if mine() && shapeOk(request.resource.data) && request.resource.data.rev == 1;
+      allow update: if mine() && shapeOk(request.resource.data) && request.resource.data.rev == resource.data.rev + 1;
+    }
+  }
+}

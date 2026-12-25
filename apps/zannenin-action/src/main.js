@@ -9,6 +9,8 @@ import { createPlayScene } from './play.js';
 import { createKeysScene, createPadScene } from './keyconfig.js';
 import { createFeatsScene } from './featscene.js';
 import { createHistoryScene } from './historyscene.js';
+import { createAccountScene } from './account-scene.js';
+import { cloud } from './cloud.js'; // クラウド保存。設定（cloud-config.js）が空なら、何もしない
 import { createEndingScene } from './ending.js';
 import { createPrologueScene } from './prologue.js';
 import { VOICE_HEAD } from './prologue-lines.js';
@@ -37,7 +39,7 @@ const g = canvas.getContext('2d');
 
 // 絵が全部そろう前でも開ける画面（題名と、そこから開く設定の画面。動きの絵・敵・舞台の絵を使わない）。
 // ここに無い画面は、絵がそろうまで待ちの画面（scenes.wait）をはさむ。絵を使わない画面を足したら、ここへ足してよい。
-const LIGHT = new Set(['title', 'keys', 'pad', 'history']);
+const LIGHT = new Set(['title', 'keys', 'pad', 'history', 'account']);
 
 // 横持ちのタッチ端末では、移動スティックがゲーム画面の左下に重なる。その範囲を、ゲーム画面の座標の円で測る。
 // r：見えている部分の半径。PAD_VIS は、スティックの箱（200×200）の中で見えている半径（css/game.css の .stick・.dp・.arms と合わせる）。
@@ -228,6 +230,7 @@ function stepIdle(dt) {
 save.load();
 debug.fromUrl(location.search);
 debug.init(canvas, input);
+cloud.init();
 app.update = initUpdate(app);
 // キャラごとの「持っていれば読む絵」を、絵の読み込みへ知らせる
 for (const c of [...CHARACTERS, ...HIDDEN_CHARS]) { assets.charExtra[c.key] = c.stills || []; assets.charSheets[c.key] = c.sheets || []; assets.charOpt[c.key] = c.optSheets || []; assets.charLacks[c.key] = c.lacks || []; }
@@ -237,6 +240,7 @@ app.scenes.select = createSelectScene(app);
 app.scenes.chars = createCharsScene(app);
 app.scenes.feats = createFeatsScene(app);
 app.scenes.history = createHistoryScene(app);
+app.scenes.account = createAccountScene(app);
 app.scenes.ending = createEndingScene(app);
 app.scenes.prologue = createPrologueScene(app);
 app.scenes.entry = createEntryScene(app);

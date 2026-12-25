@@ -57,6 +57,7 @@ export function buildActionSite(outDir) {
   }
 
   copyFile('index.html');
+  copyFile('privacy.html'); // プライバシーポリシー（アカウントの画面から開く）
   copyFile('docs/stage-authoring-for-agents.md'); // 工房の「共有」から、AIに渡す手引きとして取れる
   copyDir('css');
   copyDir('src');

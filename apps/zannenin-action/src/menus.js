@@ -24,6 +24,7 @@ import { tutorialParams } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { dopaOpt, dopaRows, DOPA_MENU } from './dopa.js';
 import { askText } from './dialog.js';
+import { cloud } from './cloud.js';
 import { debug, secretStep } from './debug.js';
 import { openDebug, DEBUG_MENU } from './debug-menu.js';
 import { gachaMode, nextGachaMode, openPrizes, ownedPrizes } from './gacha.js';
@@ -61,7 +62,7 @@ export function heading(g, text, sub) {
 }
 
 export function createTitleScene(app) {
-  let menu = null, t = 0, comp = null, goal = String(), live = false, settings = null;   // live：この場面が出ている間だけ true（待っている入力の窓を、出たあとに開かないため）
+  let menu = null, t = 0, comp = null, goal = String(), live = false, settings = null, root = null, later = false;   // live：この場面が出ている間だけ true（待っている入力の窓を、出たあとに開かないため）
   const diffLabel = () => `難しさ：${save.diff().name}`;
   // 題名のメニューの置き場所。行の高さは、行の数に合わせる（下の端まで使える。2026-12-25 に、下の操作の案内をやめた）
   const MENU = { x: 90, y: 318, w: 430 };
@@ -86,7 +87,7 @@ export function createTitleScene(app) {
   // 設定（音量・難しさ・演出・操作）。タイトルの中で、メニューの中身だけを入れ替える。
   function buildSettings() {
     const back = () => { build(); at('設定'); };
-    open([
+    const items = [
       // 音量（全体・BGM・効果音・ボイス）は、中で分ける
       { label: '音量', sub: volumeNote(app), onPick: () => buildVolume() },
       // 難しさ：敵から受ける傷・敵の体力・残機が変わる。ルナティックは、敵の増援と撃ち返しも付く（save.js の DIFFS）
@@ -103,11 +104,15 @@ export function createTitleScene(app) {
       // 操作の設定（キーの割り当て、マウス、タッチのボタン）は、行が多いので中で分ける
       { label: '操作の設定', sub: TOUCH_CAPABLE ? 'ボタン・キー' : 'キー・マウス', onPick: () => buildControls() },
       { label: '記録の引っこし', sub: '書き出す・読み込む', onPick: () => buildPort() },
+      // アカウント（src/account-scene.js）。クラウド保存の設定（src/cloud-config.js）が空のあいだは、行を出さない
+      ...(cloud.enabled ? [{ label: 'アカウント', sub: cloud.on ? 'ログイン中' : '記録をクラウドに保存', onPick: () => app.go('account') }] : []),
       // 更新履歴（src/historyscene.js。中身は src/version.js の HISTORY）
       { label: '更新履歴', sub: `いまの版 ${VERSION}`, onPick: () => app.go('history') },
       ...(debug.shown ? [{ label: 'デバッグ', sub: debug.on ? `${debug.marks().length}つ` : '確認用', onPick: () => buildDebug() }] : []),
       { label: 'もどる', onPick: back },
-    ], back);
+    ];
+    // アカウントの行が入って12行をこえるときは、下にはみ出すので、送って見せる
+    open(items, back, cloud.enabled && items.length > 11 ? { lineH: 44, maxRows: 8, nav: 'side' } : undefined);
     settings = menu; // デバッグの隠し操作は、この段の間だけ見る
   }
   // デバッグ（ふだんは出ない。src/debug-menu.js）
@@ -200,6 +205,7 @@ export function createTitleScene(app) {
       { label: '設定', sub: '音量・難しさ・操作 ほか', onPick: () => buildSettings() },
     ];
     open(items, undefined, { subSel: true });
+    root = menu;
   }
   return {
     // p.open === 'controls'：キーの割り当ての画面から戻ったとき。操作の設定を開いた形で始める
@@ -207,13 +213,18 @@ export function createTitleScene(app) {
     // p.open === 'extras'：称号・図鑑・ステージ工房の画面から戻ったとき。おたのしみを開いて、p.at の行にカーソルを置く
     enter(p) {
       live = true; t = 0; build();
+      later = !!(p && p.later); cloud.visit(); // later：「どちらの記録を使うか」を、あとで選ぶ、と言われて戻った
       if (p && p.open === 'controls') buildControls(p.at || 'キーの割り当て');
       if (p && p.open === 'settings') { buildSettings(); at(p.at); }
       if (p && p.open === 'extras') { buildExtras(); at(p.at); }
       comp = completion(); goal = nextGoal(); app.audio.bgm('title');
     },
     exit() { live = false; },
-    update(dt) { t += dt; if (menu === settings && secretStep(app)) { buildSettings(); at('デバッグ'); } menu.update(app.input); },
+    update(dt) { t += dt; if (menu === settings && secretStep(app)) { buildSettings(); at('デバッグ'); }
+      // 別の端末で進んだ記録があるとき（src/cloud.js）。題名のいちばん上の段にいる間だけ、アカウントの画面へ移る
+      if (menu === root && !later && t > 0.5 && cloud.due()) { app.go('account', { auto: true }); return; }
+      menu.update(app.input);
+    },
     draw(g) {
       g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
       // 後ろの絵は、いま選んでいるキャラのもの（assets/ui/<key>title-kv.jpg。characters.js の stills に 'title-kv' を書いたキャラだけ。無ければ残念院さんの絵）
@@ -392,7 +403,7 @@ export function createShopScene(app) {
     asking = true; note = '記録を消すと、元には戻せない。';
     menu = createMenu(app, [
       { label: 'やめる', sub: '記録を残す', sk: { name: '記録を消しますか？', desc: 'いまの記録を、このまま残す。' }, onPick: () => done('やめた。記録はそのまま。') },
-      { label: '記録をすべて消す', sub: '元に戻せない', sk: { name: '記録を消しますか？', desc: '全キャラのレベル・技と、金貨・記録を消す。\n使うキャラと難しさは残る。' }, onPick: () => { save.reset(); done('記録を消した。'); } },
+      { label: '記録をすべて消す', sub: '元に戻せない', sk: { name: '記録を消しますか？', desc: `全キャラのレベル・技と、金貨・記録を消す。\n使うキャラと難しさは残る。${cloud.on ? '\nログイン中なので、クラウドの記録も消える。' : ''}` }, onPick: () => { save.reset(); done('記録を消した。'); } },
     ], { x: 90, y: 118, w: 640, lineH: 45, onCancel: () => done('やめた。記録はそのまま。') });
   }
   return {
