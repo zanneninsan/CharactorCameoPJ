@@ -2,7 +2,7 @@
 // 使い方（apps/zannenin-action で）:
 //   node tools/headless-duel.mjs --run tools/stage-play.mjs --stage t1[,t2] [--char erise] [--double] [--foes] [--sec 900] [--trace]
 //   node tools/headless-duel.mjs --run tools/stage-play.mjs --file <ステージ.json>
-//   node tools/headless-duel.mjs --run tools/stage-play.mjs --fuzz <種のはじめ>,<本数>　でたらめなステージのうち、検査が「行ける」と言う物を、本物でも通せるか（言いすぎが無いか）
+//   node tools/headless-duel.mjs --run tools/stage-play.mjs --fuzz <種のはじめ>,<本数>　でたらめなステージのうち、検査が「行ける」と言う物を、本物でも通せるか（言いすぎが無いか）。--hill を足すと、坂だらけの面で
 // 道は src/stage-check.js が見つけた物を使う。技は無し（--double なら二段跳びだけ）。
 // 敵の攻撃は、無敵（ゲームの中のデバッグ）で受け流す。だから分かるのは「地形としかけを、本物の動きで通れるか」まで。敵の強さ・手ごたえは分からない。
 // --foes：無敵にしない。--trace：1手ごとに書き出す。
@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import { normalizeLevel } from '../src/level.js';
 import { decodeShare } from '../src/userlevels.js';
 import { findStage } from './stage-list.mjs';
-import { randomStage } from './stage-fuzz.mjs';
+import { randomStage, hillStage } from './stage-fuzz.mjs';
 import { planStage, createStageBot } from './stage-bot.js';
 
 const opt = (k) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? undefined : (process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true); };
@@ -23,7 +23,7 @@ export default async function run(errors) {
   const { charById } = await import('/src/characters.js');
   for (let i = 0; i < 600 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
   const ids = [...String(opt('stage') || '').split(',').filter(Boolean).map((id) => [id, () => findStage(id)]), ...(opt('file') ? [[opt('file'), () => decodeShare(fs.readFileSync(opt('file'), 'utf8'))]] : [])];
-  const [fz, fzN = 1] = String(opt('fuzz') || '').split(',').map(Number); if (opt('fuzz')) for (let k = fz; k < fz + fzN; k += 1) ids.push([`種${k}`, () => randomStage(k)]);
+  const [fz, fzN = 1] = String(opt('fuzz') || '').split(',').map(Number); if (opt('fuzz')) for (let k = fz; k < fz + fzN; k += 1) ids.push([`種${k}`, () => (opt('hill') ? hillStage : randomStage)(k)]);
   const chars = String(opt('char') ?? '').split(',');
   let bad = 0, good = 0;
   for (const [id, load] of ids) {

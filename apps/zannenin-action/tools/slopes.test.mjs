@@ -1,7 +1,7 @@
 // 坂の当たりの検査：node --test tools/slopes.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTerrain } from '../src/slopes.js';
+import { createTerrain, slideStep, SLIDE, slideKind } from '../src/slopes.js';
 
 const T = 64, DT = 1 / 60;
 function terrain(rows) {
@@ -170,4 +170,23 @@ test('敵が坂で折り返さない（先に地面があると分かる）。�
   assert.equal(tr.ahead(body(2.9, 2.1), 1), true);
   assert.equal(tr.ahead(body(5.2, 2.2), 1), true);
   assert.equal(tr.ahead(body(7.8, 3), 1), false);
+});
+
+// ---- すべり（slideStep：横の速さだけ） ----
+const step = (o, n = 1, p = { vx: 0, slid: 0 }) => { let r = ''; for (let i = 0; i < n; i += 1) r = slideStep(p, { dt: DT, ground: true, grade: 0, slip: false, ax: 0, duck: false, run: 380, busy: false, lower: () => true, ...o }); return { ...p, r }; };
+test('緩い坂は、立っていると動かない。きつい坂は、うっすら流れる', () => {
+  assert.equal(step({ grade: 0.5 }, 60).vx, 0);
+  assert.equal(step({ grade: 1 }, 60).vx, SLIDE.drift); assert.equal(step({ grade: -1 }, 60).vx, -SLIDE.drift);
+  assert.equal(step({ grade: 1, ax: -1 }, 60).vx, 0); assert.equal(step({ grade: 1, lower: () => false }, 60).vx, 0); assert.equal(step({ grade: 1, busy: true }, 60).vx, 0);
+});
+test('しゃがむと坂下へ、だんだん速く、上限まで。きつい坂のほうが強い', () => {
+  for (const [g, slip] of [[0.5, false], [1, false], [1, true]]) { const k = slideKind(g, slip); assert.ok(step({ grade: g, slip, duck: true }, 6).vx < k.max * 0.5); assert.equal(step({ grade: g, slip, duck: true }, 120).vx, k.max); assert.equal(step({ grade: -g, slip, duck: true }, 120).vx, -k.max); }
+  assert.ok(SLIDE.soft.max < SLIDE.hard.max && SLIDE.hard.max < SLIDE.slick.max);
+  assert.equal(step({ grade: 1, duck: true, ax: -1 }, 30).r, ''); assert.equal(step({ grade: 1, duck: true, ax: 1 }, 30).r, 'slide');
+});
+test('いきおいは、平らで だんだん止まる。跳ぶと残る。逆の向きで消える', () => {
+  const go = () => ({ vx: 700, slid: 1 });
+  const duck = step({ duck: true }, 30, go()), up = step({}, 30, go()), air = step({ ground: false }, 30, go()), run = step({ ax: 1 }, 60, go());
+  assert.ok(duck.vx > up.vx && up.vx >= 0 && air.vx > duck.vx && duck.vx > 300); assert.equal(run.vx, 380); assert.equal(run.slid, 0);
+  assert.equal(step({ ax: -1 }, 1, go()).slid, 0); assert.ok(step({ duck: true }, 600, go()).vx < SLIDE.STOP); assert.equal(step({ ground: false }, 1, { vx: -300, slid: 1 }).slid, 0);
 });

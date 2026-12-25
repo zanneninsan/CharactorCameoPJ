@@ -13,7 +13,7 @@
 // 自機の数字は player.js と同じ値を、ここにも書いてある（tools/stage-check.test.mjs が、本物のゲームの跳び方と比べて、ずれを見る）。
 import { TILE_DEFS, ENT_DEFS, LEVEL_LIMITS, tileAt } from './level.js';
 import { SLOPES, UNSTEADY, COLORS, COLOR_KEYS, isColorTile, moverAt, moverSec, BEAT } from './stage-parts.js';
-import { createTerrain } from './slopes.js';
+import { createTerrain, SLIDE } from './slopes.js';
 import { createBound } from './stage-bound.js';
 
 const T = 64, DT = 1 / 60;
@@ -23,7 +23,7 @@ const M = MOVE;
 
 export const REACH_NOTES = {
   seen: ['走る・跳ぶ（途中で離す、空中で向きを変える、も）・落ちる・坂・すり抜け床を降りる', '動く床・風・ばね・ワープの輪・鍵と扉・色玉・ふみ板・スイッチと門・時間の床（弾は8方向、跳びながらは真横。打撃は、立ったまま・跳びながら）', 'どのキャラでも行けるか（体は、いちばん大きいキャラに合わせる。二段跳びの無い場合が基準）', '進めなくなる所（詰み）が無いか'],
-  unseen: ['敵・ボス・噴き出し口の強さ、よけられるか', '崩れる床の上で待つ間に、床が落ちるか（わざと崩して下へ降りる道は見る。急がないと渡れない所は、分からない）', '動く床どうしの間（ま）が合うか。玉で止める動く床を、ちょうどよい所で止められるか', '箱（B）をこわせるか（こわして通れるものとして見る）', 'ダッシュ・空中ダッシュ・技を使う道', '楽しいか、分かりやすいか'],
+  unseen: ['敵・ボス・噴き出し口の強さ、よけられるか', '崩れる床の上で待つ間に、床が落ちるか（わざと崩して下へ降りる道は見る。急がないと渡れない所は、分からない）', '動く床どうしの間（ま）が合うか。玉で止める動く床を、ちょうどよい所で止められるか', '箱（B）をこわせるか（こわして通れるものとして見る）', '坂をしゃがんですべった勢いで、遠くへ跳ぶ道（それが無くても渡れるようにする）', 'ダッシュ・空中ダッシュ・技を使う道', '楽しいか、分かりやすいか'],
   sure: ['「ゴールまで行けない」「詰み」「行き着けない」は、走りとジャンプでは どうやっても届かないと確かめられたときだけ出す（ダッシュ・技・ふわり降下・敵に当たって飛ばされる勢いは、数えない）', '「見つけられなかった」は、道が見つからなかっただけ。行けるかもしれないので、遊んで確かめるか、間に床を足して分かりやすい道にする'],
 };
 
@@ -223,6 +223,7 @@ export function createReach(level, opt = {}) {
   const deep = (q, b) => { let { x, y, vy } = b; for (let i = 0; i < 9; i += 1) { if (Math.abs(x - q.x) < 26 && y > q.y - 102 && y < q.y + 4) return true; x += b.vx * DT; if (!b.onGround) { vy += M.GRAV * DT; y += vy * DT; } } return false; };
   const through = (c, q, b) => (b.onGround ? [0] : [-12, 0, 12]).every((e) => clear(c, q.to.x, q.to.y + Math.min(0, b.y - q.y + e))); // 出口が、入る高さが少しちがっても空いているか
   const slips = (x, y) => steepSlip(x, y, 1) || steepSlip(x, y, -1); // すべる急な坂の上（着いた所より上へは、登れない）
+  const drifts = (x, y) => { const s = [1, 2].map((d) => SLOPES[tileAt(level, Math.floor(x / T), Math.floor((y + d * 2 - 3) / T))]).find(Boolean); return !!s && Math.abs(s[1] - s[0]) >= SLIDE.STEEP; }; // きつい坂の上（何も押さずに立っていると、少しずつ流される）
   const steepSlip = (x, y, d) => { // 急なすべる坂は、歩いて登れない
     const tx = Math.floor(x / T), ty = Math.floor((y - 1) / T), s = SLOPES[tileAt(level, tx, ty)];
     return s && Math.abs(s[1] - s[0]) === 1 && Math.sign(s[1] - s[0]) === d && tileAt(level, tx, ty + 1) === '~';
@@ -596,8 +597,8 @@ export function createReach(level, opt = {}) {
       for (const p of [{ ax: [[999, 0]] }, { ax: [[999, 1]] }, { ax: [[999, -1]] }]) fly(c, n, p, n.x, (r) => take(l, { ...r, act: 'fall', prof: p, x0: n.x }, null), { air: true, when });
       return;
     }
-    // 時間で戻るのを待つ（ばねの上・止まった風の中・すべる急な坂では、待てない）
-    const hang = n.kind === 'p' || (n.kind === 's' && slips(n.x, n.y)) || (n.kind === 'a' && !c.linked(winds[n.w].link));
+    // 時間で戻るのを待つ（ばねの上・止まった風の中・きつい坂では、待てない）
+    const hang = n.kind === 'p' || (n.kind === 's' && (slips(n.x, n.y) || drifts(n.x, n.y))) || (n.kind === 'a' && !c.linked(winds[n.w].link));
     const live = s.t.filter((v) => v > 0), patience = n.kind === 's' && crumbled(c, n) ? 20 : Infinity; // 崩れる床の上では、長くは待てない（0.55秒で落ちる）
     const under = plates.filter((p) => n.kind === 's' && Math.abs(n.x - p.x) < B.w / 2 + 16 && Math.abs(n.y - p.y) < 6), onPlate = under.length > 0; // 乗り続けられる所は、端すれすれを除く
     const still = onPlate ? { ...s, t: s.t.map((v, i) => (under.some((p) => 3 + p.c === i) ? Infinity : v)) } : s; // ふみ板の上に立っている間は、その色は切れない

@@ -11,6 +11,7 @@ globalThis.window ??= globalThis; globalThis.location ??= { search: '', href: 'h
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 
 const { TILE_DEFS, ENT_DEFS, LEVEL_LIMITS, THEMES, LEVEL_VERSION, ZOOM, normalizeLevel } = await import('../src/level.js');
+const { SLIDE } = await import('../src/slopes.js');
 const { BEAT, UNSTEADY } = await import('../src/stage-parts.js');
 const { MOVE, REACH_NOTES, checkStage, BODY } = await import('../src/stage-check.js');
 const { TRICKS } = await import('../src/trick-levels.js');
@@ -37,7 +38,7 @@ const springUp = (MOVE.SPRING ** 2) / (2 * MOVE.GRAV) / T;
 const NOTE = {
   '.': '空き', '#': '固い地面。下・横・上から当たる', '=': '下から跳びぬけて上に乗れる、うすい床。下を押しながらジャンプで、下へ降りられる',
   '^': `ふれると ${N.spike} の傷を受けて、はね上がる。中は通りぬけられる。固い床のすぐ上のマスに置く`, B: '打撃か弾で壊れる固いブロック。壊れたら戻らない',
-  '~': 'すべる地面。止まりにくい。坂のすぐ下に敷くと、いきおいよく すべる坂になる',
+  '~': 'すべる地面。止まりにくい。坂のすぐ下に敷くと、立っていても いきおいよく すべる坂になる',
   C: `乗って ${N.shake} 秒で落ちて消え、${N.back} 秒で戻る。1マスずつ別に崩れる。走りぬければ落ちない。ここへは、やられた後に戻らない`,
   G: '門。スイッチ（switch）をたたくと、ステージの全部の門が、いっせいに開く・閉まる',
 };
@@ -100,6 +101,11 @@ const BLOCKS = {
   },
   跳ぶ表: () => `${table(['渡った先の高さ', '1回のジャンプで跳べる幅', '二段跳び（覚えた人だけ）'], jt.map((r) => [r.rise > 0 ? `${r.rise}マス上` : r.rise < 0 ? `${-r.rise}マス下` : '同じ高さ', cell(r.one), cell(r.two)]))}\n\n頭の上の空きが少ないと、跳べる幅がへる（同じ高さへ渡るとき）：${[3, 4, 5].map((h) => `空き${h}マスなら ${cell(widest(0, { head: h })) === '0（となりへ上がるだけ）' ? '跳べない' : cell(widest(0, { head: h }))}`).join('、')}。**跳ばせる所の上は、5マス以上あける**。`,
   時間: () => table(['事', '秒'], [['崩れる床が、乗ってから消えるまで', N.shake], ['崩れる床が、消えてから戻るまで', N.back], ['出たり消えたりする床（t と T が入れかわる間）', BEAT], ['1マス走る', (T / MOVE.RUN).toFixed(2)], ['10マス走る', f1((T * 10) / MOVE.RUN)]]),
+  すべり: () => table(['坂', '何も押さない', 'しゃがむ（いちばん速いとき。走りは1秒に ' + f1(MOVE.RUN / T) + ' マス）'], [
+    ['ゆるい坂（`12` `34`）', '動かない', `1秒に ${f1(SLIDE.soft.max / T)} マス`],
+    ['急な坂（`J` `L`）', `1秒に ${f1(SLIDE.drift / T)} マスずつ流される（左右を入れれば、止まれる・登れる）`, `1秒に ${f1(SLIDE.hard.max / T)} マス`],
+    ['すべる坂（すぐ下が `~`）', `すべる（1秒に ${f1(pick(read('player.js'), /SLIDE_MAX = (\d+)/, 'すべる坂の速さ') / T)} マスまで）。急なら登れない`, `1秒に ${f1(SLIDE.slick.max / T)} マス`],
+  ]),
   戻らない床: () => `やられた後・落ちた後に戻る場所にならない床：\`${[...UNSTEADY].join('` `')}\` と、動く床・すり抜け床（\`=\`）。`,
   検査: () => `見ている物：\n${REACH_NOTES.seen.map((s) => `- ${s}`).join('\n')}\n\n見ていない物（人が遊んで確かめる）：\n${REACH_NOTES.unseen.map((s) => `- ${s}`).join('\n')}\n\n言い切るとき・言い切らないとき：\n${REACH_NOTES.sure.map((s) => `- ${s}`).join('\n')}`,
   見本: () => `\`\`\`json\n${pretty(SAMPLE)}\n\`\`\``,
