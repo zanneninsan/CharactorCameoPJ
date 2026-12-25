@@ -55,7 +55,8 @@ const { MODE_POWER } = await load('src/balance.js');
 const { HISTORY } = await load('src/version.js');
 const { SPECIAL } = await load('src/debug-menu.js');
 const { save } = await load('src/save.js');
-const { EXCHANGES } = await load('src/upa-talk.js');
+const { EXCHANGES, talkLines } = await load('src/upa-talk.js');
+const { dialogue } = await load('src/erise-live.js');
 const { shareData, drawCard } = await load('src/share.js');
 const { RIVALS, rivalArt } = await load('src/dex-rivals.js');
 // export されていない表は、書いてある所を切り出して読む。形が変わって読めなければ、黙って飛ばさずに止める
@@ -163,6 +164,13 @@ group('台詞と文', CHARACTERS);
   }
   row('live', '対バンの掛け合い（erise-live.js）', (c) => (LIVE_TALK[c.id] ? '' : '無い（共通の文になる）'));
   if (EXCHANGES) row('upa-talk', 'うーぱとの掛け合い（upa-talk.js）', (c) => (EXCHANGES[c.id] ? '' : '無い（共通の文になる）'));
+  // 掛け合いの声。前の版のフォルダ（声の名前が無い）では、見ない
+  if (EXCHANGES && dialogue && talkLines('zannenin', 'before')[0].length > 4) row('talk-voice', '掛け合い・対バンの声（うーぱ・残念院さんの行）', (c) => {
+    const lines = ['before', 'after'].flatMap((s) => talkLines(c.id, s).map((l, i) => ({ at: `うーぱ戦の${s === 'before' ? '前' : 'あと'} ${i + 1}行め`, need: l[1] === 'upa' || GURU.includes(c.id), voice: l[4] })));
+    dialogue(c).forEach((rows, n) => rows.forEach((l, k) => lines.push({ at: `対バン ${n + 1}場面めの ${k + 1}行め`, need: GURU.includes(c.id) && l[1] === c.name, voice: l[3] })));
+    const l = lines.filter((x) => x.need && !(MANIFEST.voice?.[x.voice] && here(MANIFEST.voice[x.voice]))).map((x) => `${x.at}（${x.voice || '声の名前が無い'}）`);
+    return half(l.length ? `音声が無い：${l.join('、')}` : '');
+  });
   row('danmaku', '弾幕コメントの差し替え', (c) => (c.danmaku ? '' : '無い'));
   row('danmaku-guru', '弾幕に、教祖あての文が混ざらない', (c) => {
     if (GURU.includes(c.id)) return null;

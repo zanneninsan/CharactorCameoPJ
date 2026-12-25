@@ -1,5 +1,6 @@
 // プレイ画面。ステージの読み込み、当たり判定、アイテム、カメラ、HUD。
 import { createEriseLive } from './erise-live.js';
+import { readPress } from './talk.js';
 import { createEntry } from './entry.js'; // 登場のムービー（変身）。持たないキャラでは null で、呼び出し口（w.entry?.…）は何もしない
 import { createUpaTalk } from './upa-talk.js';
 import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawSlopeAt, drawBackground } from './level.js';
@@ -1728,7 +1729,7 @@ export function createPlayScene(app) {
   }
   function setPaused(v) {
     world.paused = v;
-    world.live?.pause(v);
+    world.live?.pause(v); world.talk?.pause(v);
     world.entry?.pause(v);
     syncMouse();
     // チュートリアル：ポーズの間は、手引きの札を隠す。開いて閉じたら、「ひとやすみ」の段が済む。
@@ -1742,6 +1743,8 @@ export function createPlayScene(app) {
     const ctl = controlItems(); // 操作の形（設定と同じ行）。PC は1行なので、じかに出す。タッチは2行あるので、中で分ける
     const items = [
       { label: 'つづける', onPick: () => setPaused(false) },
+      // 掛け合いの間：まるごと飛ばす（画面の右下の「とばす」と同じ。キーボード・パッドは、ここから）
+      ...(world.live?.talking || world.talk?.talking ? [{ label: '掛け合いを とばす', onPick: () => { setPaused(false); world.live?.skipTalk(); world.talk?.skipTalk(); } }] : []),
       ...(ctl.length > 1 ? [{ label: '操作の設定', sub: touchOpt.btnsName, onPick: () => buildControls() }] : ctl),
       { label: danmakuOpt.label, onPick: (it) => { danmakuOpt.next(); it.label = danmakuOpt.label; } },
       // 演出（ノーマル／ドパ）。遊びながら見比べられるように、ポーズからも切り替え・内わけの入り切りができる
@@ -1813,7 +1816,7 @@ export function createPlayScene(app) {
       app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
-    exit() { debug.end(); world?.live?.destroy(); world?.entry?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
+    exit() { debug.end(); world?.live?.destroy(); world?.talk?.destroy(); world?.entry?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
     update(dt) {
       const input = app.input;
       if (!world) return;
@@ -1837,12 +1840,12 @@ export function createPlayScene(app) {
       if (input.pressed('pause') && (world.live?.busy || world.talk?.busy || (!world.cleared && !world.cutin.active))) { setPaused(true); return; }
       if (world.entry?.update(dt)) return; // 変身が終わるまで、時間も敵も進めない
       if (world.live) {
-        const hold = world.live.update(dt, input.confirm || input.pressed('attack') || app.pointer.clicked);
+        const hold = world.live.update(dt, readPress(app));
         if (hold || world.live.busy) return; // busy：画面が隠れて掛け合いが止まっている間も、先へ進めない
         if (world.afterLiveResult) { goResult(app, world.afterLiveResult); return; }
       }
       if (world.talk) {
-        if (world.talk.update(dt, input.confirm || input.pressed('attack') || app.pointer.clicked)) return;
+        if (world.talk.update(dt, readPress(app))) return;
         if (world.afterLiveResult) { goResult(app, world.afterLiveResult); return; }
       }
       step(dt, input);
@@ -1852,7 +1855,7 @@ export function createPlayScene(app) {
       const w = world;
       if (!w || w.paused || w.stallUI) return '';
       if (w.entry?.busy) return 'cine';         // 登場のムービー（変身）
-      if (w.live?.busy || w.talk?.busy) return 'cine'; // 対バン・ラスボスの掛け合いとMV：字幕に重なる。飛ばすのは画面のタップ。ポーズは残す
+      if (w.live?.busy || w.talk?.busy) return 'cine'; // 対バン・ラスボスの掛け合いとMV：字幕に重なる。送る・とばすのは画面のタップ。ポーズは残す
       if (w.over || w.cleared) return 'all';    // ゲームオーバーとクリアの演出：操作もポーズも受けない
       if (w.cutin.active && w.cutin.opt && w.cutin.opt.kind === 'full' && !w.cutin.video) return 'veil'; // 超必殺などの全画面の絵（動画は、飛ばすボタンを見せておく）
       if (w.player.dead) return 'veil';         // やられたときの絵

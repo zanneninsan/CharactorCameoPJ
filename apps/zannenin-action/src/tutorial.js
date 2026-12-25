@@ -19,7 +19,8 @@ import { K, MK } from './ctltext.js';
 import { GAUGE_MAX } from './player.js';
 import { say as voiceSay } from './voice.js';
 import { charById } from './characters.js';
-import { NOTE, PRAISE, WORDS, CLAP, MISS, WAIT, CHAT, SEALS } from './tutorial-lines.js';
+import { NOTE, PRAISE, WORDS, CLAP, MISS, WAIT, CHAT, SEALS, FIN, LESSON_VOICES, praiseVoice, lessonVoice } from './tutorial-lines.js';
+import { createSpeaker } from './talk.js';
 
 const T = TILE;
 // 部屋の大きさ（マス）。両はしは壁、穴は無い。
@@ -148,7 +149,7 @@ export function createTutorial(w, app, opt = {}) {
     missMsg: '', missT: 0, missLife: 0, missTone: 'miss', // 画面の札：やり直しの わけ（miss）と、進まないときの教祖のひとこと（wait）
     // 修了証に書く数（かかった秒数、ほめられた回数、割った的、跳んだ回数、やり直した回数）
     stat: { time: 0, praise: 0, steps: 0, targets: 0, jumps: 0, retries: 0 },
-    waitT: 0, waitI: 0, chatT: 4, air: false, doneN: 0, finT: 0, gradT: 0,
+    waitT: 0, waitI: 0, chatT: 4, air: false, doneN: 0, finT: 0, gradT: 0, praise: '', praiseT: 0,
   };
   const TOAST = 2.7; // ほめ言葉を出している秒数（そのあと、次の課へ）。大げさに ほめるぶん、長め
   const SEAL_AT = 0.5; // 大きな字が出てから、はんこを押すまでの秒数
@@ -158,6 +159,9 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   const chat = (list, n = 2, spread = 1.2) => { if (list && w.danmaku && w.danmaku.say) w.danmaku.say(list, n, spread); };
   // 語り手は教祖。ほめ言葉の声は、残念院さんの声（遊んでいるキャラが だれでも）
   const guru = charById('zannenin');
+  // 教祖の声（ほめ言葉・やり直し・待ち・式のおわり）。やり直しと待ちは、何か言っている間は言わない
+  const sp = createSpeaker(audio);
+  const aside = (text) => { const v = lessonVoice(text); if (v) { sp.warm([v]); sp.aside(v, { pri: 3, polite: true, gap: 4, group: 'lesson' }); } };
   const PRAISE_VOICE = ['combo5', 'combo10', 'combo20', 'combo30', 'combo50'];
 
   // ---- 的（決まった技でしか割れない）。敵の一覧（w.enemies）に入れて、攻撃の当たりをそのまま使う ----
@@ -271,7 +275,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     st.count = 0; st.stat.retries += 1;
     chat(chatList || CHAT.miss, 2, 0.8);
     // やり直しの わけは、画面の札で出す（drawScreen。頭の上の字だと、流れる弾幕コメントに隠れて読めない）
-    st.missMsg = msg; st.missT = st.missLife = MISS_SEC; st.missTone = 'miss';
+    st.missMsg = msg; st.missT = st.missLife = MISS_SEC; st.missTone = 'miss'; aside(msg);
     audio.sfx('ui_cancel');
     renderPips();
   }
@@ -287,7 +291,10 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     st.phase = 'done'; st.doneT = TOAST; st.toast = TOAST; st.missT = 0; st.toastText = pr[0]; st.toastSub = pr[1]; st.toastMore = pr[2] || '';
     // はんこ（修了証に並ぶ印と同じ字）を、大きな字の横へ押す
     st.toastSeal = SEALS[LESSONS.slice(0, st.i + 1).filter((l) => !l.pick && !l.free).length - 1] || ''; st.sealHit = false;
-    voiceSay(guru, PRAISE_VOICE[st.doneN % PRAISE_VOICE.length]); st.doneN += 1;
+    // まだ読めていなければ、いつもの短いほめ言葉
+    const pv = praiseVoice(st.L.id);
+    if (pv && audio.voiceReady?.(pv)) { st.praise = pv; st.praiseT = 0; } else voiceSay(guru, PRAISE_VOICE[st.doneN % PRAISE_VOICE.length]);
+    st.doneN += 1;
     clap(stand ? CLAP.stand : CLAP.done);
     chat(st.L.id === 'stand2' ? CHAT.doneStand2 : (stand ? CHAT.doneStand : CHAT.done), stand ? 14 : 9, 2.0);
     audio.sfx('checkpoint'); audio.sfx('cheer', { vol: 0.75 }); fx.flash('#fff3c4', 0.34, 0.4); fx.shake(5, 0.25);
@@ -574,12 +581,17 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
 
   function start(i) {
     cleanup();
+    st.praise = ''; sp.cut(); // 前の課の声を、持ち越さない（はじめの声など、ほかの声は切らない）
     st.i = i; st.L = LESSONS[i]; st.count = 0; st.need = st.L.need || 0; st.t = 0;
     st.phase = st.L.pick ? 'pick' : (st.L.free ? 'free' : 'run');
     st.waitT = 0; st.waitI = 0; st.missT = 0;
     if (i === 0) { st.stat = { time: 0, praise: 0, steps: 0, targets: 0, jumps: 0, retries: 0 }; st.doneN = 0; }
     if (root) root.classList.remove('ok', 'grad', 'fin');
     chat(CHAT.start[st.L.id], 3, 2.2);
+    // 声は、使う少し前に読む：この課と次の課のほめ言葉。やり直し・待ちの ひとことは、はじめに。式のおわりは、最後の課で
+    sp.warm([st.L, LESSONS[i + 1]].filter(Boolean).map((l) => praiseVoice(l.id)));
+    if (i === 0) sp.warm(LESSON_VOICES.map((v) => v[1]).filter((v) => /_(miss|wait)_/.test(v)));
+    if (i >= LESSONS.length - 2) sp.warm([lessonVoice(FIN.thanks + (opt.first ? FIN.first : FIN.again))]);
     // 先に札を置く（的を出す高さを、札の下端から決めるため）
     render(); layout();
     if (p.clearEffects) p.clearEffects(); // 必殺技のあとに続く効果は、段が替わったら消す（次の段の的を、勝手に割らないように）
@@ -685,13 +697,13 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   }
   function openFin() {
     st.phase = 'fin'; st.finT = FIN_SEC;
-    audio.sfx('ui_ok'); voiceSay(guru, 'result');
+    audio.sfx('ui_ok'); sp.say(lessonVoice(FIN.thanks + (opt.first ? FIN.first : FIN.again)));
     root.querySelector('.tut-fin').innerHTML = `
       <div>
         <p class="tf-1">操作のおけいこ</p>
         <p class="tf-2">完</p>
-        <p class="tf-3">ご受講、ありがとうございました</p>
-        <p class="tf-4">${opt.first ? '……と 思わせて、ここからが 本編ですわ。' : '……本編は、あちらですわ。おけいこは、何度でも どうぞ。'}</p>
+        <p class="tf-3">${FIN.thanks}</p>
+        <p class="tf-4">${opt.first ? FIN.first : FIN.again}</p>
       </div>`;
     root.classList.remove('grad'); root.classList.add('fin');
   }
@@ -1033,10 +1045,15 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
 
   function update(dt, input) {
     st.t += dt;
+    // ほめ言葉を言っている間は、大きな字を残して、次の課へ進むのを待つ
+    const praising = st.phase === 'done' && (!!st.praise || sp.busy);
     if (st.toast > 0) {
-      st.toast -= dt;
+      st.toast = praising ? Math.max(st.toast - dt, Math.min(st.toast, 0.3)) : st.toast - dt;
       if (!st.sealHit && st.toastSeal && TOAST - st.toast >= SEAL_AT) { st.sealHit = true; audio.sfx('over_stamp', { vol: 0.7 }); fx.shake(4, 0.14); }
     }
+    // ほめ言葉の声：技の名前などを言っている途中なら、言い終わるのを少し待つ
+    if (st.praise && ((st.praiseT += dt) > 1.2 || audio.voiceLeft() <= 0)) { sp.say(st.praise); st.praise = ''; }
+    sp.tick(dt);
     if (st.clapT > 0) st.clapT -= dt;
     if (st.missT > 0) st.missT -= dt;
     if (st.skipArm > 0) { st.skipArm -= dt; if (st.skipArm <= 0) renderHead(); }
@@ -1050,7 +1067,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     st.layT -= dt; if (st.layT <= 0) { st.layT = 0.5; layoutSoon(); }
     // 修了式：修了証は、押すまで待つ。「完」は、時間で先へ進む
     if (st.phase === 'grad') { st.gradT -= dt; return; }
-    if (st.phase === 'fin') { st.finT -= dt; if (st.finT <= 0) st.leave = 'clear'; return; }
+    if (st.phase === 'fin') { st.finT -= dt; if (st.finT <= 0 && !sp.busy) st.leave = 'clear'; return; }
     // 修了証に書く数
     if (st.phase !== 'pick') st.stat.time += dt;
     const airNow = !p.onGround;
@@ -1063,14 +1080,14 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     if (st.phase === 'run') {
       st.waitT += dt;
       const wv = WAIT[st.waitI];
-      if (wv && st.waitT >= wv[0]) { st.waitI += 1; st.missMsg = wv[1]; st.missT = st.missLife = MISS_SEC + 1.2; st.missTone = 'wait'; chat(CHAT.wait, 2, 1); }
+      if (wv && st.waitT >= wv[0]) { st.waitI += 1; st.missMsg = wv[1]; st.missT = st.missLife = MISS_SEC + 1.2; st.missTone = 'wait'; aside(wv[1]); chat(CHAT.wait, 2, 1); }
     }
     const s = st.s;
     if (s.timers) { for (const tm of s.timers) { tm.t -= dt; if (tm.t <= 0 && !tm.done) { tm.done = true; if (st.phase !== 'done') tm.fn(); } } s.timers = s.timers.filter((tm) => !tm.done); }
     if (st.phase === 'done') {
       st.doneT -= dt;
       firework(dt);
-      if (st.doneT <= 0) start(Math.min(LESSONS.length - 1, st.i + 1));
+      if (st.doneT <= 0 && !praising) start(Math.min(LESSONS.length - 1, st.i + 1));
       return;
     }
     if (st.L && st.L.update) st.L.update.call(st.L, dt, input);
@@ -1086,7 +1103,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     get state() { return st; },
     // ポーズ中は、札を隠す（ポーズのメニューに重ならないように）。戻るときは描き直す（ポーズで操作の形を替えると、押す物の名前と、光らせるボタンが変わる）
     setPaused(v) {
-      st.paused = !!v; if (root) root.hidden = !!v;
+      st.paused = !!v; sp.pause(!!v); if (root) root.hidden = !!v;
       if (v) return;
       if (st.phase !== 'grad' && st.phase !== 'fin') render();
       layoutSoon();
@@ -1096,6 +1113,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     // 札をいますぐ置き直す（確かめ用。ふだんは、次の描画の前に置き直す）
     layout() { layout(); },
     destroy() {
+      sp.stop(); sp.drop(LESSON_VOICES.map((v) => v[1]));
       window.removeEventListener('resize', layoutSoon);
       if (layRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(layRaf);
       const tEl = document.getElementById('touch');

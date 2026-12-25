@@ -18,24 +18,17 @@ import { warmEntryFor } from './entry.js';
 import { charById, currentChar, hiddenChar } from './characters.js';
 import { playerScale, idleFrame, runFrame } from './player.js';
 import { panelsOf, panelTime, hasTale, TALES, SHOP } from './prologue-lines.js';
-import { voiceOpt } from './voice.js';
+import { QUIET, COARSE, inside, skipBox, drawTalkFoot, createSpeaker } from './talk.js';
 import { save } from './save.js';
 import { doctorDue, warmDoctor } from './dopa-doctor.js';
 
-const QUIET = 0.5;
-const COARSE = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 const HINT = COARSE ? '決定・タップで つぎへ　／　戻るで とばす' : '決定・クリックで つぎへ　／　Escで とばす';
 const FADE = 0.35;            // コマの替わり目（秒）
-const LATE = 2.5;             // 声の読み込みを待つ秒数（コマが出てから、これより遅れたら、そのコマは文だけ）
-const REST = 0.5;             // 言い終わってから、次のコマへ進むまで（放っておいたとき）
-const HOLD = 9;               // 声を待つ上限（音が止まっている端末で、先へ進まなくならないように）
 const BOX_Y = 520;            // 字を置く所の上の端（ここから下を暗くする）
-const SKIP = { y: H - 52, w: 132, h: 36 };
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const ease = (v) => 1 - (1 - clamp01(v)) ** 3;
-const inside = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
 // 右下の「とばす」。スマホでは、「決定」「戻る」の左へ寄せる
-const skipBox = (app) => ({ ...SKIP, x: Math.min(W - 24, Math.round(btnEdge(app, SKIP.y, SKIP.y + SKIP.h))) - SKIP.w });
+const boxOf = (app) => { const b = skipBox(); return skipBox(btnEdge(app, b.y, b.y + b.h)); };
 
 // 小話の場所。背景の絵（1536×1024）の x・y から、幅 w を画面いっぱいに切り出す。数は、背景の絵の中の位置
 //   feet：立つ高さ。pin：張り紙を小さく張っておく所（無ければ張らない）。sign：店の看板（無地）のまん中と幅
@@ -162,11 +155,11 @@ function shadowOf(name, frame, color) {
 
 export function createPrologueScene(app) {
   let me = null, tale = null, spot = null, panels = [], i = 0, t = 0, all = 0, quiet = 0, onExit = null, done = false, prev = null;
-  let want = '', said = false; // want：このコマで、まだ言っていない声。said：言いはじめた
+  const sp = createSpeaker(app.audio); // 声（鳴らし方・止め方は talk.js）
 
   const charOf = (p) => (p.by ? hiddenChar(p.by) : p.as ? charById(p.as) : me);
   const selfOf = (p) => (p.as ? charById(p.as) : me); // 相づちのコマで、いっしょに映る自機（魔法少女の第一話は、まだ変身する前の姿）
-  const speak = () => { app.audio.stopVoice(); said = false; want = panels[i].voice && voiceOpt.on ? panels[i].voice : ''; };
+  const speak = () => sp.say(panels[i].voice);
   const voices = () => panels.map((p) => p.voice).filter(Boolean);
   const leave = () => {
     if (done) return;
@@ -305,22 +298,7 @@ export function createPrologueScene(app) {
     });
   }
 
-  function drawFoot(g) {
-    const box = skipBox(app), on = inside(app.pointer, box), cy = box.y + box.h / 2;
-    // 左下：いま何コマめか
-    panels.forEach((_, n) => { g.fillStyle = n === i ? '#ffd84a' : n < i ? 'rgba(212,167,44,0.8)' : 'rgba(255,243,196,0.28)'; g.save(); g.translate(100 + n * 24, cy); g.rotate(Math.PI / 4); g.fillRect(-5, -5, 10, 10); g.restore(); });
-    g.save();
-    g.textBaseline = 'middle';
-    // 押しても受けない間は、薄く出す
-    g.globalAlpha = quiet >= QUIET ? 0.92 : 0.4;
-    g.font = `700 16px ${BODY}`; g.textAlign = 'right';
-    outlined(g, HINT, box.x - 20, cy + 1, '#fff3c4', 4, 'rgba(14,10,20,0.9)');
-    g.fillStyle = on ? 'rgba(74,58,30,0.92)' : 'rgba(21,18,23,0.82)'; g.beginPath(); g.roundRect(box.x, box.y, box.w, box.h, 6); g.fill();
-    g.strokeStyle = '#d4a72c'; g.lineWidth = 1.5; g.stroke();
-    g.fillStyle = '#fff3c4'; g.font = `800 17px ${DISP}`; g.textAlign = 'left'; tracking(g, 2); g.fillText('とばす', box.x + 20, cy + 1); tracking(g, 0);
-    for (const dx of [0, 14]) { const x = box.x + 88 + dx; g.beginPath(); g.moveTo(x, cy - 7); g.lineTo(x + 11, cy); g.lineTo(x, cy + 7); g.closePath(); g.fill(); }
-    g.restore();
-  }
+  const drawFoot = (g) => drawTalkFoot(g, { box: boxOf(app), pointer: app.pointer, ready: quiet >= QUIET, hint: HINT, n: panels.length, i });
 
   return {
     // p.stageId：どの話の小話か（無ければ、第一話の「はじまりの話」）。p.onExit：終わったあと（とばしたときも）に行く所。その話か、おたのしみ
@@ -330,7 +308,7 @@ export function createPrologueScene(app) {
       onExit = p.onExit || (() => app.go('title'));
       i = 0; t = 0; all = 0; quiet = 0; done = false; prev = null;
       // その話の声と、うーぱの絵（ふだんは読んでいない物だけ）を、ここから読む
-      app.audio.warmVoices(voiceOpt.on ? voices() : []); speak();
+      sp.warm(voices()); speak();
       for (const q of panels) {
         if (!q.by || q.by === 'zannenin') continue;
         const key = charOf(q).key;
@@ -339,7 +317,7 @@ export function createPrologueScene(app) {
       }
       app.audio.bgm(THEMES[spot.theme].bgm); // その話の曲（そのまま、話へつながる）
     },
-    exit() { want = ''; app.audio.stopVoice(); app.audio.dropVoices(voices()); },
+    exit() { sp.stop(); sp.drop(voices()); },
     // スティックは使わない。「決定」「戻る」は残す（'cine' にすると、メニューの扱いの画面では、その2つも消える）
     touchHide: () => 'pad',
     update(dt) {
@@ -347,18 +325,17 @@ export function createPrologueScene(app) {
       const input = app.input, p = app.pointer;
       t += dt; all += dt;
       if (prev) prev.t += dt;
-      if (want) { if (t > LATE) want = ''; else if (app.audio.voiceReady(want)) { said = app.audio.voice(want, { pri: 6 }); want = ''; } }
+      sp.tick(dt);
       // 攻撃と「戻る」が同じキー・ボタンのとき（はじめの割り当ての X など）は、1コマ送るほうにする（まちがって全部とばさないように）
       const back = input.pressed('cancel') && !input.pressed('attack');
-      const tap = p.clicked, skip = back || (tap && inside(p, skipBox(app)));
+      const tap = p.clicked, skip = back || (tap && inside(p, boxOf(app)));
       const go = tap || input.pressed('ok') || input.pressed('attack');
       const armed = quiet >= QUIET;
       if (skip || go || p.down || input.down('ok') || input.down('attack') || input.down('cancel')) quiet = 0; else quiet += dt;
       if (tap) p.clicked = false;
       if (armed && skip) { app.audio.sfx('ui_ok'); leave(); return; }
       if (armed && go) { app.audio.sfx('ui_ok'); next(); return; }
-      const len = panelTime(panels[i]);
-      if (t >= len && !(said && t < len + HOLD && app.audio.voiceLeft() > -REST)) next();
+      if (t >= panelTime(panels[i]) && !sp.busy) next();
     },
     draw(g) {
       if (!me) return;
