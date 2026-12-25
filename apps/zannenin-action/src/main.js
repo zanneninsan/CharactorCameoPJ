@@ -11,6 +11,7 @@ import { createFeatsScene } from './featscene.js';
 import { createHistoryScene } from './historyscene.js';
 import { createEndingScene } from './ending.js';
 import { createPrologueScene } from './prologue.js';
+import { VOICE_HEAD } from './prologue-lines.js';
 import { createEntryScene } from './entry.js';
 import { createDoctorScene } from './dopa-doctor.js';
 import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene, createDexScene } from './menus.js';
@@ -262,8 +263,8 @@ async function loadAudioFiles() {
     if (!r.ok) return;
     const m = await r.json();
     for (const kind of ['sfx', 'bgm', 'voice']) for (const [name, url] of Object.entries(m[kind] || {})) {
-      // まだ選べないキャラ（うーぱ）の声は、出てくる話に入ってから読む（boss-upa.js の loadVoices）
-      audio.registerFile(kind, name, url, { lazy: kind === 'voice' && HIDDEN_CHARS.some((c) => name.startsWith(`${c.id}_`)) });
+      // まだ選べないキャラ（うーぱ）の声は、出てくる話に入ってから読む（boss-upa.js の loadVoices）。小話の声も、その小話に入ってから（prologue.js）
+      audio.registerFile(kind, name, url, { lazy: kind === 'voice' && (name.startsWith(VOICE_HEAD) || HIDDEN_CHARS.some((c) => name.startsWith(`${c.id}_`))) });
     }
   } catch { /* 無ければ合成音だけで鳴らす */ }
 }

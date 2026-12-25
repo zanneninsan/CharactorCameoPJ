@@ -20,6 +20,7 @@ import { nextDiff } from './quickmenu.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { startStory } from './prologue.js';
 import { TRICKS, trickParams } from './trick-levels.js';
+import { hasTale } from './prologue-lines.js';
 import { openPrizes, ownedPrizes, rollPrize, ownedCount } from './gacha.js';
 import { RARITY } from './gacha-prizes.js';
 
@@ -191,6 +192,13 @@ export function openDebug(host) {
     show(rows, up('記録と解放'), cur);
   }
 
+  // 話の前の小話だけを見る（いま選んでいるキャラで。終わったら題名へ）
+  function tales() {
+    const home = () => app.go('title', { open: 'settings', at: 'デバッグ' });
+    const out = () => goto('小話だけ');
+    show([{ label: 'もどる', onPick: out }, ...STAGES.filter((s) => hasTale(s.id)).map((s) => ({ label: stageLevel(s.id).name, sub: '小話', onPick: () => app.go('prologue', { stageId: s.id, onExit: home }) }))], out, 0);
+  }
+
   // 行き先。ここから始めた回は、記録しない（params.debug）
   function goto(cur = 0) {
     const home = () => app.go('title', { open: 'settings', at: 'デバッグ' });
@@ -206,7 +214,7 @@ export function openDebug(host) {
     };
     const special = (k) => () => meet(SPECIAL[k].guest, () => play(SPECIAL[k].params(home)));
     const d = new Date();
-    show([
+    const rows = [
       back(root, '行き先'),
       { label: `難しさ：${save.diff().name}`, onPick: (r) => { debug.write(nextDiff, true); r.label = `難しさ：${save.diff().name}`; } },
       { label: `始める所：${FROM[from]}`, sub: '無い話は、はじめから', onPick: (r) => { const k = Object.keys(FROM); from = k[(k.indexOf(from) + 1) % k.length]; r.label = `始める所：${FROM[from]}`; } },
@@ -219,11 +227,12 @@ export function openDebug(host) {
       { label: `スペシャル　${SPECIAL[2].name}`, onPick: special(2) },
       ...TRICKS.map((t) => ({ label: `からくり　${t.name}`, onPick: () => { const p = trickParams(t, home); play(p, p.level); } })),
       { label: '修行場', onPick: () => play({ level: trainingLevel(), from: 'training', onExit: home }) },
-      { label: 'はじまりの話', sub: '画面', onPick: () => app.go('prologue', { onExit: home }) },
+      { label: '小話だけ見る', sub: '画面', onPick: () => tales() },
       { label: 'ザンネーン博士', sub: '画面', onPick: () => app.go('doctor', { keep: false, onExit: home }) },
       { label: 'エンディング', sub: '画面', onPick: () => app.go('ending', { back: 'title', keep: false }) },
       { label: 'ガチャの演出', sub: 'レア度を選ぶ', onPick: () => gacha() },
-    ], up('行き先'), cur);
+    ];
+    show(rows, up('行き先'), typeof cur === 'string' ? rows.findIndex((r) => r.label.startsWith(cur)) : cur);
   }
 
   // ガチャの演出だけを見る。チケットは減らず、出た物も記録しない（99：行き先の、いちばん下の行へ戻る）
