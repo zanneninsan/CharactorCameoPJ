@@ -26,13 +26,13 @@ import { createDanmaku, danmakuOpt } from './danmaku.js';
 import { currentChar, charText } from './characters.js';
 import { mouseOpt, MOUSE_CAPABLE, touchOpt } from './input.js';
 import { keyOpt } from './keys.js';
-import { say } from './voice.js';
+import { say, voiceOpt } from './voice.js';
 import { uiIdle } from './idle.js';
 import { K, pair, MOUSE_DEF, MK } from './ctltext.js';
 import { createTutorial } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { createDopa, dopaOpt, dopaRows, DOPA_MENU } from './dopa.js'; // ドパモード（演出を大きく盛る設定）。w.dopa はノーマルでは null で、呼び出し口（w.dopa?.…）は何もしない
-import { turnLine } from './prologue-lines.js';
+import { turnLine, turnVoice } from './prologue-lines.js';
 import { isRival, meetRival } from './dex-rivals.js';
 import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
 import { openDebug, DEBUG_MENU } from './debug-menu.js';
@@ -106,7 +106,7 @@ export function createPlayScene(app) {
       enemies: [], shots: [], eshots: [], items: [], props: [], seals: [],
       time: 0, hitstop: 0, camX: 0, camY: 0, combo: 0, comboT: 0, maxCombo: 0, kills: 0, coinsGot: 0, deaths: 0, dmgTaken: 0,
       foes: 0, foeKills: 0, // 置かれた敵の数と、そのうち倒した数（ランクの「戦い」に使う。あとから出る手下は数えない）
-      atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, clearCoins: 0, clearCoinsShown: false, introT: 2.4, turn: p.from === 'story' ? turnLine(currentChar(assets).id, p.stageId) : '', turnT: 0, deadT: 0, paused: false,
+      atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, clearCoins: 0, clearCoinsShown: false, introT: 2.4, turn: p.from === 'story' ? turnLine(currentChar(assets).id, p.stageId) : '', turnT: 0, turnSay: p.from === 'story' ? turnVoice(currentChar(assets).id, p.stageId) : '', deadT: 0, paused: false,
       checkpoint: null, lastSafe: null, safeT: 0, bossBanner: 0, msg: null, carry: {},
       viewW: VW, viewH: VH, lvToast: 0, danmaku: createDanmaku(W, currentChar(assets).danmaku),
       tough: stageTough(p.stageId), // 話ごとの強さの倍率（levels.js の STAGES）。敵の体力は enemies.js、受ける傷（敵・トゲ・穴）と稼ぎはこのファイルで掛ける
@@ -500,6 +500,11 @@ export function createPlayScene(app) {
     w.time += dt;
     if (w.introT > 0) w.introT -= dt;
     if (w.turn && w.turnT < TURN_AT + TURN_LEN) w.turnT += dt;
+    // ひとことの声（うーぱ・残念院さんだけ）。話の始まりの声などが済むのを、少しの間だけ待つ
+    if (w.turnSay && w.turnT > TURN_AT) {
+      const A = w.app.audio;
+      if (!voiceOpt.on || w.turnT > TURN_AT + 1.6 || (A.voiceReady(w.turnSay) && A.voice(w.turnSay, { pri: 3, polite: true }))) w.turnSay = '';
+    }
     if (w.bossBanner > 0) w.bossBanner -= dt;
     if (w.comboT > 0) { w.comboT -= dt; if (w.comboT <= 0) w.combo = 0; }
 
@@ -1777,6 +1782,7 @@ export function createPlayScene(app) {
       world = build(p);
       if (p.stageId === 'special1') world.live = createEriseLive(app.audio, key => assets.img(key), world.player.char);
       if (p.stageId === 's19') world.talk = createUpaTalk(app.audio, key => assets.img(key), world.player.char);
+      if (world.turnSay) app.audio.warmVoices([world.turnSay]);
       pauseMenu = null;
       const th = THEMES[world.level.theme];
       app.audio.bgm(p.bgm || th.bgm);

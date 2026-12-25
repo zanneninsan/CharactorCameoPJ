@@ -152,6 +152,13 @@ export default async function run(errors) {
   assert.ok(until(() => { if (app.sceneName === 'prologue') { tick(40); window.tapk('Escape'); } return app.sceneName === 'play'; }, 60), app.sceneName);
   tick(5); assert.ok(W().dbg);
   app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士・変身：流す'); app.go('title', { open: 'settings', at: 'デバッグ' });
+  // 小話だけ見る：声だけ・影・姿のコマまで送って、題名へ戻る。音声が無くても、放っておけば最後まで進む
+  for (const id of ['s1', 's16', 's19']) {
+    pick('デバッグ'); pick('行き先'); pick('小話だけ見る'); pick(stageLevel(id).name); assert.equal(app.sceneName, 'prologue');
+    let n = 0; while (app.sceneName === 'prologue' && n < 60 * 60) { tick(1); n += 1; }
+    assert.equal(app.sceneName, 'title', `${id} の小話が終わらない`); assert.ok(n > 60 * 12, `${id} の小話が短すぎる`);
+    app.go('title', { open: 'settings', at: 'デバッグ' });
+  }
   // 博士：第三話を「流す」で始めると出る。行き先からは、会った印を残さない。印は「記録と解放」で行き来できる
   const skip = (name, to) => until(() => { if (app.sceneName === name) { tick(40); window.tapk('Escape'); } return app.sceneName === to; }, 60);
   pick('デバッグ'); pick('行き先'); pick(stageLevel('s3').name); assert.equal(app.sceneName, 'play', '飛ばすのに博士が出た');
