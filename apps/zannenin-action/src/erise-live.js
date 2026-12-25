@@ -1,5 +1,8 @@
 // 対バン専用。演出中はプレイ時間・当たり判定を進めない。
+import { W } from './level.js';
 import { POP, BODY } from './fonts.js';
+import { VOICED } from './prologue-lines.js';
+import { TALK_HEAD, TALK_HINT, QUIET, createTalk, skipBox, drawTalkFoot } from './talk.js';
 
 const songs = ['FRAME011', '薄明Refrain', 'ワガママナアンコール'];
 const tint = ['#6bfff2', '#d6afff', '#ffb5d4'];
@@ -16,6 +19,8 @@ const gain = [2.8, 0.66, 1.1];
 const plain = [1, 0.7, 0.75];
 // 掛け合いの台詞。キャラの id ごとに4場面（開演・2曲目の前・アンコールの前・勝ったあと）で、エリセの返事も変わる。色ちがいも同じ。
 // 話す順と字幕の出る時刻は共通（下の dialogue）なので、長さを大きく変えない。無いキャラは common を使う。
+// 送り方・声の鳴らし方は talk.js（一押しで次の台詞へ、「とばす」でまるごと。MV は台詞ではないので、前からの一押しで飛ぶ）。
+// 声があるのは、残念院さん（魔法少女も同じ人）の行だけ。名前は talk_live_<キャラ>_<何場面めか>_<何行めか>。文を変えたら、声も直す（tools/check-talk-voice.mjs）。
 // どの台詞も、ゲームの中だけの仮（公式設定ではない）。
 const exchanges = {
   common: [
@@ -116,26 +121,31 @@ const exchanges = {
   ],
 };
 
-function dialogue(player) {
+const has = (id) => id !== 'common' && Object.prototype.hasOwnProperty.call(exchanges, id);
+// 場面ごとの [出る時刻, 話す人, 台詞, 声の名前（声の無い人の行は、空）]
+export function dialogue(player) {
   const me = player.id === 'erise' ? 'エリセ（あなた）' : player.name;
-  const [open, awake, encore, after] = exchanges[player.id] ?? exchanges.common;
-  return [
+  const [open, awake, encore, after] = has(player.id) ? exchanges[player.id] : exchanges.common;
+  const scenes = [
     [[0, 'エリセ', open[0]], [3.4, me, open[1]], [7, 'エリセ', open[2]]],
     [[0, me, awake[0]], [3, 'エリセ', awake[1]], [6.4, me, awake[2]]],
     [[0.7, 'エリセ', encore[0]], [4.2, me, encore[1]], [6.3, '客席', 'アンコール！　アンコール！'],
      [9.1, 'エリセ', encore[2]], [12.4, 'エリセ', encore[3]]],
     [[0, 'エリセ', after[0]], [3.5, me, after[1]], [6.8, 'エリセ', after[2]], [10.4, me, after[3]]],
   ];
+  const voiced = has(player.id) && VOICED.includes(player.id);
+  return scenes.map((rows, n) => rows.map((r, k) => [...r, voiced && r[1] === me ? `${TALK_HEAD}live_${player.id}_${n + 1}_${k + 1}` : '']));
 }
 
-// 飛ばす操作を受けるまでに、何も押さずにいる秒数（連打の途中で体力の境を越えても、掛け合いが消えないように）
-const QUIET = 0.5;
 // ブラウザの外（tools/headless-duel.mjs）では、音と動画の代わりに、何もしない物を使う
 const dummy = () => ({ play: () => Promise.resolve(), pause() {}, load() {}, removeAttribute() {}, currentTime: 0, readyState: 0, paused: true, volume: 1 });
 
 export function createEriseLive(audio, img, player) {
   const lines = dialogue(player);
   const duration = [10.5, 9.6, 15.7, 14.5];
+  const talk = createTalk(audio), voices = (n) => (lines[n - 1] || []).map((l) => l[3]);
+  talk.speaker.warm(voices(1));
+  let pointer = null;
   const real = typeof Audio === 'function' && typeof HTMLMediaElement === 'function';
   const video = real ? document.createElement('video') : dummy();
   video.muted = true; video.playsInline = true; video.loop = true;
@@ -174,6 +184,7 @@ export function createEriseLive(audio, img, player) {
   document.addEventListener('visibilitychange', sync);
   track.onerror = () => { if (phase && !ended) useFallback(); };
   function stop() {
+    if (talk.busy) talk.stop();
     active = false; track.pause(); video.pause();
   }
   function begin(n) {
@@ -182,6 +193,8 @@ export function createEriseLive(audio, img, player) {
     if (n !== 4) audio.stopBgm(0.35);
     phase = n; t = elapsed = waiting = quiet = 0; mode = 'talk';
     fallback = blocked = false;
+    talk.speaker.warm([...voices(n), ...voices(n + 1)]); // 次の場面の分も、戦っている間に読んでおく
+    talk.begin(lines[n - 1].map((l) => ({ at: l[0], voice: l[3] })), duration[n - 1]);
     if (n === 4) return; // 勝ったあと：クリアの短い曲を鳴らし終えてから、結果画面の曲へつなぐ（update）
     track.src = 'assets/erise-live/' + files[n-1] + '.mp3';
     track.preload = 'auto';
@@ -193,13 +206,16 @@ export function createEriseLive(audio, img, player) {
     if (fallback) audio.bgm(audio.hasBgm('rival') ? 'rival' : 'boss');
     play();
   }
-  function update(dt, skip = false) {
+  // press：押されている物（talk.js の readPress）。act は、MV を飛ばす操作
+  function update(dt, press) {
     if (ended || !phase || stopped()) return false;
     t += dt;
-    // 飛ばす：しばらく何も押していない所からの一押しだけを受ける
-    const armed = quiet >= QUIET;
-    if (skip) quiet = 0; else quiet += dt;
-    skip = skip && armed;
+    if (press && press.pointer) pointer = press.pointer;
+    // MV を飛ばす：しばらく何も押していない所からの一押しだけを受ける
+    const act = !!(press && press.act), skip = act && quiet >= QUIET;
+    if (act) quiet = 0; else quiet += dt;
+    const talking = mode === 'talk' && talk.update(dt, press);
+    if (mode === 'talk') t = talk.t;
     setVolume();
     if (active) {
       if (fallback || blocked) elapsed += dt;
@@ -211,9 +227,10 @@ export function createEriseLive(audio, img, player) {
           Math.abs(video.currentTime - elapsed) > 0.22) video.currentTime = elapsed;
     }
     // クリアの曲は3秒で終わるので、会話が無音にならないよう、結果画面の曲を先に流す（結果画面へ移っても、頭から鳴り直さない）
-    if (phase === 4 && !afterBgm && t > 0.8) { afterBgm = true; audio.bgm(audio.hasBgm('result') ? 'result' : 'title'); }
+    if (phase === 4 && !afterBgm && (t > 0.8 || !talking)) { afterBgm = true; audio.bgm(audio.hasBgm('result') ? 'result' : 'title'); }
     if (mode === 'talk') {
-      if (skip || t >= duration[phase-1]) {
+      if (!talking) {
+        talk.speaker.drop(voices(phase));
         if (phase === 4) { mode = ''; return false; }
         startSong();
       }
@@ -265,7 +282,7 @@ export function createEriseLive(audio, img, player) {
     g.save(); g.textBaseline = 'alphabetic';
     if (mode === 'talk') {
       const last = phase === 3;
-      const line = lines[phase-1].filter(a => t >= a[0]).at(-1);
+      const line = lines[phase-1][talk.i];
       g.fillStyle = '#070815'; g.fillRect(0,0,1280,720);
       const pic = phase === 4 ? 'cutin-defeat' : last ? (t<9.1?'cutin-defeat':'cutin-ultimate') : phase===2?'cutin-special':'title-kv';
       g.globalAlpha = last && t>3 && t<9.1 ? Math.max(.09,1-(t-3)) : .92;
@@ -299,7 +316,8 @@ export function createEriseLive(audio, img, player) {
         text(g,who,x,549,26,color);
         text(g,words,x,613,37,'white','left',1200-x);
       }
-      g.globalAlpha=1; g.fillStyle=color; g.fillRect(0,716,1280*clamp(t/duration[phase-1]),4);
+      g.globalAlpha=1;
+      drawTalkFoot(g, { box: skipBox(W), pointer, ready: talk.ready, hint: TALK_HINT, n: talk.n, i: Math.max(0, talk.i) });
     } else if (mode === 'movie') {
       g.fillStyle='#070815'; g.fillRect(0,0,1280,720);
       if (video.readyState>=2) cover(g,video);
@@ -311,7 +329,7 @@ export function createEriseLive(audio, img, player) {
         text(g,blocked?'タップで楽曲を再生':fallback?'音源を読み込めませんでした':'♪  '+songs[phase-1],46,221,23,color,'left',360);
       }
     }
-    if (mode) {
+    if (mode === 'movie') {
       // 飛ばせるようになるまで（押す手を止めてから QUIET 秒）は、薄く出す
       // 置き場所は右下（右上は、スマホのポーズと全画面のボタンが重なる）
       g.globalAlpha=quiet >= QUIET ? .9 : .35; g.fillStyle='#080816cf'; g.fillRect(1018,664,239,39);
@@ -320,13 +338,16 @@ export function createEriseLive(audio, img, player) {
     g.restore();
   }
   function destroy() {
-    ended=true; stop(); document.removeEventListener('visibilitychange',sync);
+    ended=true; stop(); for (const n of [1, 2, 3, 4]) talk.speaker.drop(voices(n)); document.removeEventListener('visibilitychange',sync);
     for (const ev of UNLOCK) window.removeEventListener(ev,unlock);
     for (const m of [track,video]) { m.removeAttribute('src'); m.load(); }
     if (line) { line.close(); line = null; }
   }
   return { begin,update,draw,backdrop,destroy,stop,
-    pause(v) { paused=v; sync(); },
+    pause(v) { paused=v; talk.pause(v); sync(); },
+    // 掛け合い（MV は含まない）を、まるごと飛ばす（ポーズのメニュー）
+    skipTalk() { talk.stop(); },
+    get talking() { return talk.busy; },
     get phase(){return phase;}, get busy(){return !!mode;},
     ratio(r){return clamp(phase===3?r*4:phase===2?(r-.25)*4:(r-.5)*2);}
   };

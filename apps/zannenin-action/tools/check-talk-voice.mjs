@@ -1,0 +1,90 @@
+// 台詞が順に出る場面（うーぱ戦の前後・対バン・ザンネーン博士・操作のおけいこ）の、声と送り方の点検（ブラウザなしで動く）。
+// 使い方：node tools/check-talk-voice.mjs
+// 見る所：画面の文と、録った台詞（tools/voice-lines.mjs）が同じか、音声があるか、余った声が無いか、声の無い人の行に声が付いていないか。
+//         一押しで次の台詞へ進むか、押しっぱなし・連打で流れないか、送ると前の声が止まるか、言い終わるまで待つか、ポーズで止まって言い直すか、
+//         「とばす」で終わるか、ボイスの音量 0 で鳴らないか。小話は check-prologue.mjs が見る。
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+const { talkLines, createUpaTalk } = await import('../src/upa-talk.js');
+const { dialogue } = await import('../src/erise-live.js');
+const { DOCTOR_SETS } = await import('../src/doctor-lines.js');
+const { LESSON_VOICES } = await import('../src/tutorial-lines.js');
+const { TALK_HEAD, createTalk } = await import('../src/talk.js');
+const { VOICED } = await import('../src/prologue-lines.js');
+const { CHARACTERS } = await import('../src/characters.js');
+const { audio: realAudio } = await import('../src/audio.js');
+const { VOICE_LINES } = await import('./voice-lines.mjs');
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const files = JSON.parse(readFileSync(`${root}/assets/audio/manifest.json`, 'utf8')).voice, used = new Set();
+const bad = []; let count = 0;
+const ok = (name, cond) => { count += 1; if (!cond) bad.push(name); };
+// want：声が要る行か
+const voiced = (at, want, name, text) => {
+  ok(`${at}：${want ? '声の名前がある' : '声の無い人の行に、声が付いていない'}`, !!name === want);
+  if (!name) return;
+  ok(`${at}：声の名前 ${name} が、ほかの行と重ならない`, !used.has(name)); used.add(name);
+  const l = VOICE_LINES.find((x) => x.id === name);
+  ok(`${at}：声 ${name} の台詞が、画面の文「${text}」と同じ（声「${l ? l.line : '無い'}」）`, !!l && l.line === text);
+  ok(`${at}：声 ${name} の音声がある`, !!files[name] && existsSync(`${root}/${files[name]}`));
+};
+for (const c of [...CHARACTERS, { id: 'だれでもない', name: '？' }]) {
+  const known = CHARACTERS.includes(c), mine = known && VOICED.includes(c.id);
+  for (const scene of ['before', 'after']) talkLines(c.id, scene).forEach((l, i) => voiced(`うーぱ戦 ${c.id} ${scene} ${i + 1}行め`, l[1] === 'upa' ? known : mine, l[4], l[2]));
+  dialogue(c).forEach((rows, n) => rows.forEach((l, k) => voiced(`対バン ${c.id} ${n + 1}場面めの ${k + 1}行め`, mine && l[1] === c.name, l[3], l[2])));
+}
+for (const [key, list] of Object.entries(DOCTOR_SETS)) list.forEach((p, i) => voiced(`博士 ${key} ${i + 1}`, true, p.voice, p.text.join('')));
+for (const [text, name] of LESSON_VOICES) voiced(`おけいこ「${text}」`, true, name, text);
+for (const l of VOICE_LINES) if (l.id.startsWith(TALK_HEAD)) ok(`声 ${l.id} が、どこかで使われている`, used.has(l.id));
+
+// 送り方と、声の止め方。声は、1本4秒の作り物
+const DT = 1 / 60, LEN = 4;
+function rig() {
+  const a = { log: [], left: -99, voiceReady: () => true, voice(n) { a.log.push(n); a.left = LEN; return true; }, stopVoice() { if (a.left > 0) a.log.push('止'); a.left = -99; }, voiceLeft: () => a.left };
+  const talk = createTalk(a);
+  talk.begin([{ at: 0.4, voice: 'A' }, { at: 2, voice: 'B' }, { at: 4, voice: '' }], 6);
+  let going = true;
+  const step = (sec, press) => { for (let k = 0; k < Math.round(sec / DT) && going; k += 1) { a.left -= DT; going = talk.update(DT, press); } return going; };
+  return { a, talk, step, tap: () => { a.left -= DT; going = talk.update(DT, { go: true }); return going; } };
+}
+{
+  const r = rig(); r.step(1);
+  ok('台詞が出たら、声が鳴る', r.a.log.join() === 'A' && r.talk.i === 0);
+  r.tap(); ok('一押しで、次の台詞へ進む（まるごと飛ばない）', r.talk.busy && r.talk.i === 1);
+  ok('送ると、前の声が止まって、次の声が鳴る', r.a.log.join() === 'A,止,B');
+  r.tap(); ok('続けて押しても、流れない', r.talk.i === 1);
+  for (let k = 0; k < 6; k += 1) { r.step(0.2); r.tap(); } ok('連打の間は、進まない', r.talk.i === 1);
+  r.step(1, { held: true }); r.tap(); ok('押しっぱなしのあとの一押しでは、進まない', r.talk.i === 1);
+  r.step(0.6); r.tap(); ok('手を止めてからの一押しで、進む', r.talk.i === 2);
+  r.step(0.6); ok('最後の台詞での一押しで、終わる', r.tap() === false && !r.talk.busy);
+}
+{
+  const r = rig(); r.step(3.5); ok('言い終わるまでは、次の台詞へ進まない', r.talk.i === 0);
+  r.step(1.8); ok('言い終わったら、次の台詞へ進む', r.talk.i === 1);
+  let n = 0; while (r.step(DT) && n < 60 * 40) n += 1; ok('放っておいても、終わる', !r.talk.busy);
+}
+{
+  const r = rig(); r.step(1); r.a.log.length = 0;
+  r.talk.pause(true); ok('ポーズで、声が止まる', r.a.log.join() === '止');
+  r.talk.pause(false); r.step(0.1); ok('ポーズから戻ると、その台詞を言い直す', r.a.log.join() === '止,A');
+  r.step(0.6); r.talk.update(DT, { off: true }); ok('「とばす」で、まるごと終わって、声も止まる', !r.talk.busy && r.a.log.join() === '止,A,止');
+}
+{
+  const v = realAudio.getVolume('voice'); realAudio.setVolume('voice', 0);
+  const r = rig(); r.step(1); ok('ボイスの音量が 0 なら、鳴らさない', r.a.log.length === 0 && r.talk.i === 0);
+  r.step(1.2); ok('音量 0 なら、書いてある時刻どおりに進む', r.talk.i === 1);
+  realAudio.setVolume('voice', v);
+}
+{
+  const a = { bgm() {}, hasBgm: () => true }, talk = createUpaTalk(a, () => null, CHARACTERS[0]);
+  talk.begin('before'); talk.update(DT); talk.skipTalk(); ok('ポーズのメニューの「掛け合いを とばす」で、終わる', talk.update(DT) === false && !talk.busy);
+}
+
+if (bad.length) {
+  console.error(`台詞の声と送り方：${count} 項目のうち ${bad.length} 項目が合わない`);
+  for (const b of bad) console.error(`  ✗ ${b}`);
+  process.exit(1);
+}
+console.log(`台詞の声と送り方：${count} 項目、すべて合う（声 ${used.size}本）`);

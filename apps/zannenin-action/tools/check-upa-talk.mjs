@@ -1,7 +1,7 @@
 // 第一章のラスボス「うーぱ」の掛け合い（src/upa-talk.js）と、かくしキャラとしての登録の点検（ブラウザなしで動く）。
 // 使い方：node tools/check-upa-talk.mjs
 // 見る所：前5行・あと5行、1行の字数、うーぱの語尾（ユーザー指定の「うぱ」）、自機の全員ぶんがあるか、読む時間、絵のファイルがあるか、
-//         飛ばし方（連打では飛ばず、手を止めてからの一押しで飛ぶ）、うーぱが自機として選べないこと。
+//         送り方（連打では流れず、手を止めてからの一押しで次の台詞へ。声と細かい決まりは check-talk-voice.mjs）、うーぱが自機として選べないこと。
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -55,20 +55,23 @@ for (const n of ['hud-face', 'cutin-special', 'cutin-pillar', 'cutin-tea', 'cuti
   for (const m of boss.matchAll(/voice\('(\w+)'\)/g)) ok(`boss-upa.js の声の場面 ${m[1]} が、voice にある`, !!C.voice[`foe_${m[1]}`]);
 }
 
-// 飛ばし方
+// 送り方
 {
   const talk = createUpaTalk({ bgm() {}, hasBgm: () => true }, () => null, CHARACTERS[0]);
   talk.begin('before');
   let busy = true;
-  for (let i = 0; i < 120 && busy; i += 1) busy = talk.update(1 / 60, i % 9 === 0);
+  for (let i = 0; i < 120 && busy; i += 1) busy = talk.update(1 / 60, { go: i % 9 === 0 });
   ok('連打の間は、飛ばない', busy && talk.busy);
-  for (let i = 0; i < 40; i += 1) talk.update(1 / 60, false);
-  ok('手を止めてからの一押しで飛ぶ', talk.update(1 / 60, true) === false && !talk.busy);
+  for (let i = 0; i < 40; i += 1) talk.update(1 / 60);
+  ok('手を止めてからの一押しでは、まるごと飛ばない', talk.update(1 / 60, { go: true }) === true && talk.busy);
+  let taps = 1;
+  while (talk.busy && taps < 20) { for (let i = 0; i < 40; i += 1) talk.update(1 / 60); talk.update(1 / 60, { go: true }); taps += 1; }
+  ok(`一押しごとに進んで、終わる（いま ${taps}回）`, !talk.busy && taps >= 4 && taps <= 6);
   talk.begin('before');
   ok('同じ場面は、二度始まらない', !talk.busy);
   talk.begin('after');
   let n = 0;
-  while (talk.update(1 / 60, false) && n < 60 * 40) n += 1;
+  while (talk.update(1 / 60) && n < 60 * 40) n += 1;
   ok('放っておいても終わる', !talk.busy && Math.abs(n / 60 - TALK_LEN) < 0.2);
 }
 
