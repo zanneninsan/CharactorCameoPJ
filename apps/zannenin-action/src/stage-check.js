@@ -18,7 +18,7 @@ import { createBound } from './stage-bound.js';
 
 const T = 64, DT = 1 / 60;
 export const BODY = { w: 46, h: 168 };  // いちばん不利な体（幅・高さは、いま居るキャラの中で最大。走り・跳びは最小の1倍）
-export const MOVE = { RUN: 380, ACC_G: 4200, ACC_A: 2600, GRAV: 2700, JUMP: 930, DJUMP: 820, MAXFALL: 1300, SPRING: 1420, WIND_UP: -430, WIND_SIDE: 260, SHOT_H: [124, 166], SHOT_LOW: [54, 62], TALL: 1.15, SHOT_R: 13, SHOT_RANGE: 600, SHOT_V: [10, 18.7] };
+export const MOVE = { RUN: 380, ACC_G: 4200, ACC_A: 2600, GRAV: 2700, JUMP: 930, DJUMP: 820, MAXFALL: 1300, SPRING: 1420, WIND_UP: -430, WIND_SIDE: 260, SHOT_H: [123, 168], SHOT_LOW: [41, 62], SHORT: 0.77, TALL: 1.16, SHOT_R: 13, SHOT_RANGE: 600, SHOT_V: [10, 18.7] };
 const M = MOVE;
 
 export const REACH_NOTES = {
@@ -271,7 +271,7 @@ export function createReach(level, opt = {}) {
 
   // 弾：その向きへ、最初に当たる玉。無ければ null。弾の出る高さはキャラでちがうので、いちばん低いキャラと高いキャラの両方で当たる物だけ
   function shot(c, x, y, face, dx, dy, low) {
-    const a = ray(c, x, y, face, dx, dy, low ? M.SHOT_LOW[0] : M.SHOT_H[0], 1);
+    const a = ray(c, x, y, face, dx, dy, low ? M.SHOT_LOW[0] : M.SHOT_H[0], M.SHORT);
     if (!a) return null;
     const b = ray(c, x, y, face, dx, dy, low ? M.SHOT_LOW[1] : M.SHOT_H[1], M.TALL);
     return b && b.o === a.o ? a : null;

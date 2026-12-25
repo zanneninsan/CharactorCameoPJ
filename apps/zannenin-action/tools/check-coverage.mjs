@@ -39,6 +39,7 @@ const INTENDED = {
 };
 // ---- 決まっていない物。'項目:だれ' → 何を決めるか ----
 const ASK = {
+  'talk-voice:oto': 'うーぱの6行の声は、声の担当が足す（それまでは文だけで進む。src/upa-talk.js の VOICE_LATER）',
 };
 // 教祖ご本人（共通の弾幕の「教祖さま」「満足」などが、そのまま合うキャラ）
 const GURU = ['zannenin', 'mahou'];
@@ -173,7 +174,8 @@ group('台詞と文', CHARACTERS);
     const lines = ['before', 'after'].flatMap((s) => talkLines(c.id, s).map((l, i) => ({ at: `うーぱ戦の${s === 'before' ? '前' : 'あと'} ${i + 1}行め`, need: l[1] === 'upa' || GURU.includes(c.id), voice: l[4] })));
     dialogue(c).forEach((rows, n) => rows.forEach((l, k) => lines.push({ at: `対バン ${n + 1}場面めの ${k + 1}行め`, need: GURU.includes(c.id) && l[1] === c.name, voice: l[3] })));
     const l = lines.filter((x) => x.need && !(MANIFEST.voice?.[x.voice] && here(MANIFEST.voice[x.voice]))).map((x) => `${x.at}（${x.voice || '声の名前が無い'}）`);
-    return half(l.length ? `音声が無い：${l.join('、')}` : '');
+    // 要る行に、声の名前が1つも無い ＝ まだ1本も録っていない（まるごと無い）
+    return l.length && lines.every((x) => !x.need || !x.voice) ? 'まだ1本も録っていない' : half(l.length ? `音声が無い：${l.join('、')}` : '');
   });
   row('danmaku', '弾幕コメントの差し替え', (c) => (c.danmaku ? '' : '無い'));
   row('danmaku-guru', '弾幕に、教祖あての文が混ざらない', (c) => {
