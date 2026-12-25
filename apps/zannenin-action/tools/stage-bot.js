@@ -126,7 +126,7 @@ export function createStageBot(plan, w, keys, { log = null } = {}) {
     note(`${e.act} → ${e.to ? e.to.key : e.pit ? '穴' : 'ゴール'}（${e.f}コマ）`);
     const spring = n.kind === 'p', lastP = P().x;
     for (let i = 0; i < 30 && prof.jump && P().move && P().moveT < P().move.cancel; i += 1) { ax(0); yield; } // 弾をうった直後は、すぐには跳べない
-    for (let f = 0; f < 420; f += 1) {
+    for (let f = 0; f < Math.max(420, path.length + 120); f += 1) {
       const p = P();
       if (f > 3 && (p.onGround || p.ride || p.dead)) { if (!(prof.walk && f < 40 && Math.abs(p.y - n.y) < 6 && !(e.to && e.to.kind === 'm' && p.ride))) break; }
       if (f > 3 && !(spring && f < 20) && p.vy < -1200) break;

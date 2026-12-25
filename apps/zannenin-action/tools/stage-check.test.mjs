@@ -90,6 +90,16 @@ test('穴の上のゴール・鍵・玉・鐘は、触れてから落ちても�
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('背の高いステージの、長い落下も見る。本物のゲームでも通れる', async () => {
+  const raw = expandDraw({ version: 2, name: '長い落下', theme: 'harbor', w: 24, h: 154, draw: [['#', 0, 5, 4, 5], ['#', 0, 150, 23, 153]], ents: [{ t: 'start', x: 2, y: 4 }, { t: 'goal', x: 18, y: 149 }] });
+  const r = await checkStage(normalizeLevel(raw), { raw }); assert.ok(r.reach.ok, JSON.stringify(r.items)); assert.deepEqual(r.reach.traps, []);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zafall-'));
+  try {
+    const f = path.join(dir, 'fall.json'); fs.writeFileSync(f, JSON.stringify(raw));
+    const p = await node(['tools/headless-duel.mjs', '--run', 'tools/stage-play.mjs', '--file', f, '--sec', '60']); assert.equal(p.code, 0, p.out);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('途中で打ち切ったら、行けない・詰みと言い切らない', async () => {
   // はじめに二段跳びの要る穴があり、その先が長い
   const raw = expandDraw({ version: 2, name: '長い廊下', theme: 'harbor', w: 160, h: 12, draw: [['#', 0, 9, 4, 11], ['#', 11, 9, 159, 11]], ents: [{ t: 'start', x: 1, y: 8 }, { t: 'checkpoint', x: 130, y: 8 }, { t: 'goal', x: 157, y: 8 }] }), lv = normalizeLevel(raw);

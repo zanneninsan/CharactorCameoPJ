@@ -142,6 +142,8 @@ const bit = (n) => { let c = 0; while (n) { n &= n - 1; c += 1; } return c; };
 
 export function createReach(level, opt = {}) {
   const B = opt.body || BODY, dbl = !!opt.double, maxLabels = opt.maxLabels || 260000;
+  // 1回の動きで見るコマ数。ふつうは300。いちばん上から底まで落ちる長さが要るなら、落ちている間だけ、そこまで見る
+  const fallSec = level.h * T / M.MAXFALL + 1.8, LONG = Math.max(300, Math.ceil((fallSec + 160 / M.MAXFALL) * 60)), SIDE = Math.max(900, fallSec * M.RUN);
   const footY = (e) => { const s = SLOPES[tileAt(level, e.x, e.y)]; return s ? (e.y + 1) * T - T * (s[0] + s[1]) / 2 : (e.y + 1) * T; };
   const pt = (e) => ({ e, x: (e.x + 0.5) * T, y: footY(e) }), list = (t) => level.ents.filter((e) => e.t === t).map(pt);
   const start = list('start')[0], goals = list('goal');
@@ -264,11 +266,12 @@ export function createReach(level, opt = {}) {
     movers.forEach((m, i) => {
       const live = c0.linked(m.o.link), all = live && m.o.mode !== 'ride';
       const stuck = !live && !ctxOf(startOn, 0, 0).linked(m.o.link);
-      (all ? m.at.map((_, k) => k) : m.o.mode === 'ride' ? [0] : stuck ? [m.f0] : m.at.map((_, k) => k)).forEach((k) => { const [lx, ly] = m.at[k]; if (Math.abs(lx - x) < 900 && ly > n.y - 760) st.push([i, k, lx, ly, m.w / 2]); });
+      (all ? m.at.map((_, k) => k) : m.o.mode === 'ride' ? [0] : stuck ? [m.f0] : m.at.map((_, k) => k)).forEach((k) => { const [lx, ly] = m.at[k]; if (Math.abs(lx - x) < SIDE && ly > n.y - 760) st.push([i, k, lx, ly, m.w / 2]); });
     });
     const wd = winds.filter((q) => c.linked(q.link));
     if (prof.drop) b.dropT = 0.22;
-    for (; f < 300; f += 1) {
+    for (; f < LONG; f += 1) {
+      if (f >= 300 && b.vy <= 0) return;
       let ax = prof.walk && !left ? prof.walk : axOf(prof, f);
       let up = false;
       for (const q of wd) {
@@ -346,7 +349,7 @@ export function createReach(level, opt = {}) {
   }
 
   // その場所からの1手に関わりうる、色・門・扉（横に D マスより遠い物は、関わらない）
-  const D = Math.ceil((Math.min(level.h, 60) * T / M.MAXFALL + 1.8) * (M.RUN + (winds.length ? M.WIND_SIDE : 0)) / T) + 12, colMask = new Array(level.w).fill(0), edgeStore = [];
+  const D = Math.ceil(fallSec * (M.RUN + (winds.length ? M.WIND_SIDE : 0)) / T) + 12, colMask = new Array(level.w).fill(0), edgeStore = [];
   const markAt = (x, m) => { for (let i = Math.max(0, Math.floor(x)); i <= Math.min(level.w - 1, Math.floor(x)); i += 1) colMask[i] |= m; };
   const linkBit = (l) => (l ? 1 << COLOR_KEYS.indexOf(l.toLowerCase()) : 0);
   for (let y = 0; y < level.h; y += 1) for (let x = 0; x < level.w; x += 1) { const ch = tileAt(level, x, y); if (isColorTile(ch)) markAt(x, linkBit(ch)); else if (ch === 'G') markAt(x, 8); else if (ch === 'K') markAt(x, 1 << (4 + Math.min(MAX_LOCKS - 1, door.id.get(x + y * level.w)))); }
