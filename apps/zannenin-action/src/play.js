@@ -772,10 +772,11 @@ export function createPlayScene(app) {
         // 上へ動いて頭が天井に当たるなら、運ばずに床をすり抜けさせる（天井へ押し込まない）
         let head = false;
         if (l.dy < 0) { const hy = Math.floor((l.y - p.h) / T); for (let hx = Math.floor((p.x - p.w / 2) / T); hx <= Math.floor((p.x + p.w / 2 - 0.01) / T); hx += 1) if (w.solid(hx, hy)) { head = true; break; } }
-        if (l.dy < 0 && tr && tr.headHit(p, y0, l.y)) head = true;
         // 運ばれる途中で、坂や地面の面を越えるなら、そこへ降ろす（速い床に乗ったまま、地面を抜けない）
         const land = tr ? tr.floorAt(p.x, l.y, Math.abs(p.x - ox) + Math.max(0, l.dy) + 1, 0, { noPlat: true }) : null;
-        if (land != null && land < l.y) { p.ride = null; p.y = land; } else if (head) { p.ride = null; p.dropT = Math.max(p.dropT || 0, 0.25); } else p.y = l.y;
+        const to = land != null && land < l.y ? land : l.y;
+        if (tr && to < y0 - 0.01 && tr.ceiling(p, y0, to) != null) { head = true; p.x = ox; }
+        if (to < l.y && !head) { p.ride = null; p.y = to; } else if (head) { p.ride = null; p.dropT = Math.max(p.dropT || 0, 0.25); } else p.y = l.y;
       }
     }
     w.gim?.before(dt);
