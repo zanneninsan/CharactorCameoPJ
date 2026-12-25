@@ -14,6 +14,6 @@ s p-attack2-b p-attack2 4 2
 s p-attack3-b p-attack3 4 2
 s p-special-a p-special 4 2
 s p-idle-a p-idle 4 2
-s p-trans-a p-trans 4 2
+s p-trans-b p-trans 4 2
 s p-launch-a p-launch 4 1
 wait
