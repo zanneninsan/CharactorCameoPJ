@@ -53,6 +53,7 @@ const { SPECIAL } = await load('src/debug-menu.js');
 const { save } = await load('src/save.js');
 const { EXCHANGES } = await load('src/upa-talk.js');
 const { shareData, drawCard } = await load('src/share.js');
+const { RIVALS, rivalArt } = await load('src/dex-rivals.js');
 // export されていない表は、書いてある所を切り出して読む。形が変わって読めなければ、黙って飛ばさずに止める
 const literal = (f, name) => {
   const src = text(f), i = src.search(new RegExp(`^(export )?const ${name} = \\{`, 'm')), j = src.indexOf('\n};', i);
@@ -175,6 +176,8 @@ group('台詞と文', CHARACTERS);
   row('foe-danmaku', '弾幕：登場・本気・勝ったとき', (f) => { const n = f.v.slice(4), l = [`boss${n}`, `awake${n}`, `bosskill${n}`].filter((k) => !LINES[k]); return l.length ? `無い：${l.join('、')}` : ''; });
   row('foe-medal', '勝つともらえる称号', (f) => (MEDALS.some((m) => m.desc.includes(f.name)) ? '' : '無い'));
   row('foe-debug', 'デバッグの行き先（入る前に絵を読む）', (f) => (!SPECIAL ? null : new RegExp(`['"]${f.key}['"]`).test(text('src/debug-menu.js')) ? '' : 'debug-menu.js に、絵の接頭辞が無い'));
+  // 図鑑の「相手役」の段（文の長さ・段階・記録は check-dex.mjs が見る）
+  if (RIVALS) row('foe-dex', '図鑑の相手役（表・絵）', (f) => { const r = RIVALS.find((x) => x.id === f.v); return r ? need([rivalArt(r).url]) : 'dex-rivals.js の RIVALS に無い'; });
   row('gacha-hidden', 'カットインが景品にある', (f) => (PRIZES.some((p) => p.data?.url?.startsWith(`assets/ui/${f.key}cutin`)) ? '' : '無い'));
 }
 
@@ -206,7 +209,7 @@ group('台詞と文', CHARACTERS);
   if (SPECIAL) {
     const src = text('src/debug-menu.js') + text('src/debug.js'), top = new Set(Object.keys(save.data));
     group('記録の欄とデバッグ', [...top].map((id) => ({ id })));
-    row('debug-save', 'デバッグで書きかえられる', (k) => (new RegExp(`(save\\.data|\\bd)\\.${k.id}\\b`).test(src) || (k.id === 'skills' && /save\.learn/.test(src)) ? '' : 'debug-menu.js に出てこない'));
+    row('debug-save', 'デバッグで書きかえられる', (k) => (new RegExp(`(save\\.data|\\bd)\\.${k.id}\\b`).test(src) || (k.id === 'skills' && /save\.learn/.test(src)) || (k.id === 'met' && /setRivals\(/.test(src)) ? '' : 'debug-menu.js に出てこない'));
   }
 }
 
@@ -227,6 +230,7 @@ NAME.all = '全体';
   row('audio', '音の一覧（manifest.json）のファイルが、全部ある', () => need(['bgm', 'sfx', 'voice'].flatMap((k) => Object.values(MANIFEST[k] || {}))));
   row('orphan', '絵のフォルダに、持ち主がいる', () => {
     const keys = new Set([...CHARACTERS, ...HIDDEN_CHARS].flatMap((c) => [c.key, ...(c.colors || []).map((k) => k.key)]).map((k) => k.replace(/\/$/, '')));
+    for (const x of RIVALS || []) keys.add(rivalArt(x).url.split('/').at(-2)); // 図鑑の相手役の絵（assets/ui/dex）。使っていない絵は check-dex.mjs が見る
     const l = ['assets/sprites', 'assets/ui'].flatMap((d) => fs.readdirSync(file(d), { withFileTypes: true }).filter((e) => e.isDirectory() && !keys.has(e.name)).map((e) => `${d}/${e.name}`));
     return l.length ? `どのキャラの物でもない：${l.join('、')}` : '';
   });

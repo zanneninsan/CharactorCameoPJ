@@ -27,6 +27,7 @@ export default async function run(errors) {
   // クリアから結果まで。間のガチャは、押して送る（手を止めてから押さないと送れないので、間をあける）
   const toResult = () => until(() => { if (app.sceneName === 'gacha') { tick(60); if (app.sceneName === 'gacha') window.tapk('Enter'); } return app.sceneName === 'result'; });
 
+  const { RIVALS, rivalStage, setRivals } = await import('/src/dex-rivals.js');
   // 1. 出し方：ふだんは行が出ない。隠し操作（左左右右左右）で出る
   app.go('title', { open: 'settings' });
   assert.ok(!labels().includes('デバッグ'));
@@ -57,6 +58,8 @@ export default async function run(errors) {
     pick(name); assert.ok(labels().find((l) => l.startsWith(name)).endsWith('そろえる'), `${name} が消えない`);
   }
   pick('ガチャチケ ＋10'); pick('ガチャチケ ＋10'); assert.equal(disk().gacha.tickets, 20); pick('ガチャチケを 0'); assert.equal(disk().gacha.tickets, 0);
+  // 図鑑の相手役：まだ → 会った → 勝った → まだ
+  for (const want of ['1', '2', '0']) { pick('図鑑の相手役'); assert.equal(RIVALS.map((r) => rivalStage(r.id, disk())).join(''), want.repeat(RIVALS.length)); }
   pick('もどる'); pick('もどる');
   ok('解放と取り消し');
 
@@ -187,7 +190,7 @@ export default async function run(errors) {
   pick(stageLevel('s18').name); assert.equal(app.sceneName, 'play'); tick(5); assert.ok(W().turn, '第十八話のひとことが無い');
   let n19 = 0;
   // 掛け合いを攻撃のキーで飛ばす（Enter はポーズも兼ねるので、終わりぎわに押すとポーズが開く）
-  const skipTalk = (w) => { if (w.talk.busy) { tick(40); if (w.talk.busy) window.tapk('KeyJ'); } };
+  const skipTalk = (w) => { if (w.talk?.busy || w.live?.busy) { tick(40); if (w.talk?.busy || w.live?.busy) window.tapk('KeyJ'); } };
   for (const how of ['ボスの体力を 残り1に', 'クリアにする']) {
     app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('始める所：はじめから'); pick(last);
     assert.equal(app.sceneName, 'play'); tick(5); const w = W();
@@ -219,6 +222,29 @@ export default async function run(errors) {
   app.go('ending', { back: 'select' }); assert.equal(disk().ending, true, 'ふつうに見たのに、印が付かない'); save.data.ending = false; save.store();
   app.go('title', { open: 'settings', at: 'デバッグ' });
   ok('第十八・十九話と、うーぱ戦');
+  // 図鑑の相手役：戦いが始まると「会った」、勝つと「勝った数」。始まる前は載らない。画面は、キーで全部のますへ行けて、会った相手にだけ札が出る
+  const setR = (v) => { setRivals(v, save.data); save.store(); };
+  setR(0);
+  for (const which of [1, 2, 3]) {
+    await window.startSpecial(false, 0, which); const w = W(), b = w.boss, id = b.variant; tick(5);
+    assert.equal(rivalStage(id, save.data), 0, `${id}：会う前に載る`);
+    window.warp(Math.floor(b.x / 64) - 6, Math.round(b.y / 64));
+    assert.ok(until(() => { skipTalk(w); return b.awake; })); tick(2); assert.equal(rivalStage(id, disk()), 1, `${id}：会ったのに、記録に無い`);
+    b.hpFloor = 0; w.onEnemyKilled(b); assert.equal(rivalStage(id, save.data), 2); assert.equal(save.data.dex[id], 1);
+    app.go('title');
+  }
+  setR(0); const opened = []; const openWas = window.open; window.open = (u) => { opened.push(u); return {}; };
+  const settle = async () => { for (let i = 0; i < 30; i += 1) { await new Promise((r) => setTimeout(r, 5)); tick(1); } };
+  for (const v of [0, 1, 2]) {
+    setR(v); app.go('dex'); tick(2);
+    for (let i = 0; i < 3; i += 1) window.tapk('ArrowUp'); for (let i = 0; i < 8; i += 1) window.tapk('ArrowLeft');
+    for (let i = 0; i < 3; i += 1) window.tapk('ArrowDown'); // 左の列を下りて、相手役の左端へ
+    opened.length = 0;
+    for (const r of RIVALS) { const n = opened.length; window.tapk('Enter'); await settle(); assert.equal(opened[n], v && r.link ? r.link : undefined, `${r.name}（段階${v}）の札`); assert.equal(app.sceneName, 'dex'); window.tapk('ArrowRight'); }
+    window.tapk('ArrowDown'); window.tapk('ArrowDown'); window.tapk('Enter'); assert.equal(app.sceneName, 'title', '相手役の段から、メニューへ下りられない');
+  }
+  window.open = openWas; setR(0);
+  ok('図鑑の相手役');
   // 対バン・対戦の相手も、登場の前は（必殺技でも）傷が入らない。登場して構えたら、入る
   for (const which of [1, 2]) {
     await window.startSpecial(false, 0, which); // 0：1コマも進んでいないうちから
