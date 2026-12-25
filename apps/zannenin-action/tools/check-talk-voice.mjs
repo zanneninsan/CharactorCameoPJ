@@ -72,6 +72,12 @@ function rig() {
   r.step(0.6); r.talk.update(DT, { off: true }); ok('「とばす」で、まるごと終わって、声も止まる', !r.talk.busy && r.a.log.join() === '止,A,止');
 }
 {
+  const r = rig(); r.step(3); r.a.log.length = 0; // 次の台詞の時刻は過ぎて、言い終わるのを待っているところ
+  r.talk.pause(true); r.talk.pause(false); r.step(LEN - 0.2);
+  ok('言い終わりを待つ間のポーズから戻っても、次へ進まず、言い直す', r.talk.i === 0 && r.a.log.join() === '止,A');
+  r.step(1); ok('言い直しが済んだら、次へ進む', r.talk.i === 1);
+}
+{
   const v = realAudio.getVolume('voice'); realAudio.setVolume('voice', 0);
   const r = rig(); r.step(1); ok('ボイスの音量が 0 なら、鳴らさない', r.a.log.length === 0 && r.talk.i === 0);
   r.step(1.2); ok('音量 0 なら、書いてある時刻どおりに進む', r.talk.i === 1);

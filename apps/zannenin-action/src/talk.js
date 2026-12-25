@@ -61,8 +61,8 @@ export function createSpeaker(audio) {
       name = n; age = 0; start(opt);
       if (!said) [name, said, age, until] = was;
     },
-    // まだ言っているか（言い終わってから REST 秒までは true）。放っておいたときに、次へ進むのを待つため
-    get busy() { return said && age < LONGEST && audio.voiceLeft() > -REST; },
+    // まだ言っているか（言い終わってから REST 秒までは true。これから言う・ポーズから戻って言い直すところも true）。放っておいたときに、次へ進むのを待つため
+    get busy() { return want || said && age < LONGEST && audio.voiceLeft() > -REST; },
     // ポーズ：言いかけの声を止め、戻ったら はじめから言い直す（言い終えたあとに鳴っている、技の掛け声などには さわらない）
     pause(v) {
       if (v) { const cut = want || (said && age < until && audio.voiceLeft() > 0); if (cut) { quiet(); again = true; } } else if (again) { again = false; want = voiceOpt.on; age = 0; }
