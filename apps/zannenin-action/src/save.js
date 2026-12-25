@@ -24,6 +24,9 @@ export const SKILLS = [
   { id: 'gaugeUp', name: 'ゲージのたまり＋25%', desc: '', price: 45, max: 3 },
 ];
 
+// そのキャラが布教所で授かれる物：共通の技と、キャラだけの強化（定義の extraSkills。形は SKILLS と同じ）
+export const skillsOf = (c) => SKILLS.concat((c && c.extraSkills) || []);
+
 // 難しさ。数字はすべて仮。
 //   dmg：敵から受ける傷の倍率。
 //   floor：1発の重さの下限。標準の一撃（balance.js の STD_HIT）が、体力の上限のこの割合を下回らない。

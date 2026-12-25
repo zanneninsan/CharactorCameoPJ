@@ -64,11 +64,12 @@ export const oto = {
     adup: { hits: [{ box: [2, -160, 105, 128] }] },
     air: { hits: [{ box: [0, -151, 109, 127] }] },
   },
+  // like：共通の技でいうと、どれに当たるか（対戦相手の見きわめと、おけいこの判定に使う）
   extendMoves(moves) {
-    moves.through = { ...moves.dup, fx: null, hits: [{ ...moves.dup.hits[0], box: [0, -111, 97, 109], launcher: false }] };
-    moves.rush = { ...moves.a1, lunge: 0, fx: null };
-    moves.airUp = { ...moves.up, air: true, cancel: .16 };
-    moves.airThrough = { ...moves.through, air: true };
+    moves.through = { ...moves.dup, like: 'a1', fx: null, hits: [{ ...moves.dup.hits[0], box: [0, -111, 97, 109], launcher: false }] };
+    moves.rush = { ...moves.a1, like: 'a1', lunge: 0, fx: null };
+    moves.airUp = { ...moves.up, like: 'up', air: true, cancel: .16 };
+    moves.airThrough = { ...moves.through, like: 'akick', air: true };
   },
   createPartner,
 };

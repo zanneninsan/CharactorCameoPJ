@@ -728,23 +728,21 @@ export function createPlayer(world, x, y) {
   };
 
   p.draw = (g) => {
-    if (partner?.draw(g)) return;
-    if (p.inv > 0 && p.state !== 'special' && p.state !== 'tea' && p.state !== 'dash' && Math.floor(p.inv * 24) % 2 === 0 && !p.dead) return;
+    // 無敵の間の点滅（消えているコマ）
+    const blink = p.inv > 0 && p.state !== 'special' && p.state !== 'tea' && p.state !== 'dash' && Math.floor(p.inv * 24) % 2 === 0 && !p.dead;
+    // 光らせる濃さ：ゲージが1本たまった瞬間（glowT）と、満タンの間のゆっくりした明滅（奥義が出せる合図）
+    const glow = p.glowT > 0 ? Math.min(0.85, (p.glowT / (p.glowMax || 0.5)) * 0.9) : p.gauge >= GAUGE_MAX && !p.dead ? 0.16 + 0.14 * Math.sin(world.time * 7) : 0;
+    if (partner?.draw(g, blink, glow) || blink) return;
     const sc = playerScale(p.sheet, C);
     g.save();
     g.translate(p.x, p.y); g.scale(1 / p.squash, p.squash); g.translate(-p.x, -p.y);
     // 振り向きのコマは「右向きから左向きへ回る途中」の絵なので、向いた先と逆に反転して描く
     const flip = (p.facing < 0) !== !!p.flipInv;
     const ok = drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, flip);
-    // ゲージが1本たまった瞬間：絵を明るく重ねて、自機を光らせる
-    if (ok && p.glowT > 0) {
+    // 絵を明るく重ねて、自機を光らせる
+    if (ok && glow > 0) {
       g.globalCompositeOperation = 'lighter';
-      drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, flip, Math.min(0.85, (p.glowT / (p.glowMax || 0.5)) * 0.9));
-      g.globalCompositeOperation = 'source-over';
-    } else if (ok && p.gauge >= GAUGE_MAX && !p.dead) {
-      // ゲージ満タンの間：絵が、ゆっくり明滅する（奥義が出せる合図）
-      g.globalCompositeOperation = 'lighter';
-      drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, flip, 0.16 + 0.14 * Math.sin(world.time * 7));
+      drawFrame(g, C.skey + p.sheet, p.frame, p.x, p.y + 2, sc, flip, glow);
       g.globalCompositeOperation = 'source-over';
     }
     g.restore();

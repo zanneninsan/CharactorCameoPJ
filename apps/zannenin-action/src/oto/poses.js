@@ -38,7 +38,8 @@ function togetherFrame(p, carry) {
   return -1;
 }
 
-export function drawPair(g, p, shots, carry) {
+// blink：無敵の点滅で消えているコマ、glow：ゲージの光の濃さ（どちらも player.js が決める）。相棒は、点滅しない。
+export function drawPair(g, p, shots, carry, blink = false, glow = 0) {
   if (p.dead || p.state === 'hurt' || p.state === 'win') return false;
   if (p.spec === 'ultimate' && p.specT > .2 && p.specT < 1.34 &&
       assets.img(p.partner.ride.rare ? 'oto/bus' : 'oto/w2') && assets.img('oto/r0') && assets.img('oto/r1')) return true;
@@ -47,27 +48,37 @@ export function drawPair(g, p, shots, carry) {
   const sweep = p.moveId === 'csweep', slide = p.moveId === 'dslide';
   const sit = p.crouch && !sweep && !slide;
   const img = (i >= 0 || sit) && assets.img('oto/together');
+  // このコマの自機を、ここで描くか（描かなければ、いつもの絵を player.js が描く）
+  const mine = !!img || sweep || slide;
   g.save(); g.translate(p.x, p.y); g.scale(p.facing, 1);
+  if (!shots[0] && !p.spec && !(img && i >= 0)) {
+    g.save(); g.translate(91, (p.crouch ? -125 : -164) + Math.sin(p.animT * 4) * 6);
+    sprite(g, 'p-oto-swim', 0, 107); g.restore();
+  }
+  if (mine && !blink) {
+    body(g, p, img, i, sit, sweep);
+    if (glow > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha *= glow; body(g, p, img, i, false, sweep); }
+  }
+  g.restore();
+  return mine;
+}
+
+function body(g, p, img, i, shade, sweep) {
+  g.save();
   if (img && i >= 0) {
     g.scale(.84, .84);
     g.drawImage(img, i % 5 * 372, Math.floor(i / 5) * 338, 372, 338, -104, -279, 372, 338);
+  } else if (img) {
+    // 立ち絵、着地の踏ん張りとは別に、座ったぬいの資料から抜いたコマを使う。
+    const recoil = p.move?.fire && p.fired ? Math.max(0, 1-(p.moveT-.05)*9) : 0;
+    if (shade) { g.fillStyle = '#080b1c77'; g.beginPath(); g.ellipse(0, 0, 40, 5, 0, 0, Math.PI*2); g.fill(); }
+    g.translate(-5*recoil, 4);
+    g.scale(.72, .72);
+    g.drawImage(img, 3*372, 3*338, 372, 338, -104, -279, 372, 338);
   } else {
-    if (!shots[0] && !p.spec) {
-      g.save(); g.translate(91, (p.crouch ? -125 : -164) + Math.sin(p.animT * 4) * 6);
-      sprite(g, 'p-oto-swim', 0, 107); g.restore();
-    }
-    if (sit && img) {
-      // 立ち絵、着地の踏ん張りとは別に、座ったぬいの資料から抜いたコマを使う。
-      const recoil = p.move?.fire && p.fired ? Math.max(0, 1-(p.moveT-.05)*9) : 0;
-      g.fillStyle = '#080b1c77'; g.beginPath(); g.ellipse(0, 0, 40, 5, 0, 0, Math.PI*2); g.fill();
-      g.translate(-5*recoil, 4);
-      g.scale(.72, .72);
-      g.drawImage(img, 3*372, 3*338, 372, 338, -104, -279, 372, 338);
-    } else if (sweep || slide) {
-      g.translate(sweep ? -59 : 36, -54); g.rotate(sweep ? -1.4 : 1.5);
-      sprite(g, 'p-move', 2, 151);
-    }
+    // 足払いとすべりこみは、立ち絵を寝かせて代える（専用の絵は、まだ無い）
+    g.translate(sweep ? -59 : 36, -54); g.rotate(sweep ? -1.4 : 1.5);
+    sprite(g, 'p-move', 2, 151);
   }
   g.restore();
-  return !!img || sweep || slide;
 }

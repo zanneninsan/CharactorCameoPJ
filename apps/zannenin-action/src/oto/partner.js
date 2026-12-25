@@ -35,8 +35,10 @@ function moveShot(q) {
       dx = 21 + (q.id === 'a3' ? 155 : 114) * clamp((f - 1) / 8);
       dy = q.id === 'a2' ? -85 - 90 * clamp(f / 11) : -100;
   }
-  q.x = q.ox + q.dir * dx; q.y = q.oy + dy;
+  return [q.ox + q.dir * dx, q.oy + dy];
 }
+// 壁と坂を抜けるのは、ななめの技だけ。ほかの技の二人は、壁・坂・閉じた扉の手前で止まる（弾と同じ見かた。play.js の shotBlocked）
+const PIERCE = new Set(['dup', 'adup', 'through', 'airThrough']);
 
 export function createPartner(p, world, save) {
   const duo = !!save.skill('combo4');
@@ -58,7 +60,8 @@ export function createPartner(p, world, save) {
   function queue(input) {
     x = input.axisX();
     y = input.down('up') ? -1 : input.down('down') ? 1 : 0;
-    if (!y && input.byMouse('attack') && input.mouseAim) ({ x, y } = input.mouseAim);
+    // マウスで出す攻撃は、カーソルのある側（左右）を向くだけ。技は、カーソルの高さでは変えない（README「マウス操作」）
+    if (!y && input.byMouse('attack') && input.mouseAim) x = input.mouseAim.side || x;
   }
 
   // 入力１回につき startMove を１回だけ呼ぶ。キャンセル可能になるまでは本体の入力予約を残す。
@@ -107,7 +110,7 @@ export function createPartner(p, world, save) {
     }
     // 交換する子だけ新しい命中履歴へ。手元の打撃と同じ Set で二重ヒットを防ぐ。
     shots[who] = { id, who, serial: ++serial, ox: p.x, oy: p.y, x: p.x, y: p.y - 90,
-      dir: p.facing, age: 0, hit: m.hits[0], seen: p.hitSets[0] };
+      dir: p.facing, age: 0, stuck: false, like: m.like || id, hit: m.hits[0], seen: p.hitSets[0] };
     if (id === 'through' || id === 'csweep' || id === 'rush') p.vx = 0;
   }
 
@@ -116,7 +119,11 @@ export function createPartner(p, world, save) {
       if (!q) continue;
       q.age += dt;
       if (q.age >= .44) { shots[q.who] = null; continue; }
-      moveShot(q);
+      if (!q.stuck) {
+        const [nx, ny] = moveShot(q);
+        if (!PIERCE.has(q.id) && world.shotBlocked?.(nx, ny)) q.stuck = true;
+        else { q.x = nx; q.y = ny; }
+      }
       const close = combo.includes(q.id) || q.id === 'csweep';
       if (q.age < q.hit.t0 || q.age > (close ? .26 : .4)) continue;
       const rising = q.id === 'airUp' || q.id === 'up';
@@ -124,7 +131,7 @@ export function createPartner(p, world, save) {
       const rect = { x: q.x - w / 2, y: q.y - h / 2, w, h };
       p.atkRects.push(rect);
       const first = !q.seen.size;
-      if (world.hitEnemies(rect, { ...q.hit, dir: q.dir, shot: true, enemiesOnly: true }, q.seen) && p.hitSets[0] === q.seen) {
+      if (world.hitEnemies(rect, { ...q.hit, dir: q.dir, shot: true, partner: q.like, enemiesOnly: true }, q.seen) && p.hitSets[0] === q.seen) {
         p.hitConfirm = true;
         if (first && q.hit.hop && !p.onGround) p.vy = Math.min(-260, p.vy);
       }
@@ -143,6 +150,6 @@ export function createPartner(p, world, save) {
     land() { carry = false; count = 0; },
     bounce() { carry = true; p.inv = Math.max(.4, p.inv); },
     special(kind) { clear(); effects.begin(kind); if (kind === 'ultimate') ride.begin(); },
-    draw(g) { return effects.draw(g) || drawPair(g, p, shots, carry); },
+    draw(g, blink, glow) { return effects.draw(g) || drawPair(g, p, shots, carry, blink, glow); },
   };
 }

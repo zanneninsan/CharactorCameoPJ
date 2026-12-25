@@ -7,7 +7,7 @@
 //     resume  … ポーズを解く　　clear … クリアの演出を始める（どちらもポーズのときだけ）
 //     refresh … 記録が変わった（題名の達成率などを数え直す）
 import { debug, DEBUG_ITEMS, warpTo, bossSpot, goalSpot, spotBefore } from './debug.js';
-import { save, SKILLS, LV_MAX } from './save.js';
+import { save, skillsOf, LV_MAX } from './save.js';
 import { assets } from './assets.js';
 import { TILE, normalizeLevel } from './level.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
@@ -38,7 +38,7 @@ export const SPECIAL = {
 
 // ---- 書きかえ（どれも save.data を書きかえるだけ。保存は debug.write がする） ----
 // いま選んでいるキャラに、技と強化をぜんぶ授ける
-export function learnAll() { for (const s of SKILLS) save.learn(s.id, s.max); }
+export function learnAll() { for (const s of mySkills()) save.learn(s.id, s.max); }
 // 技の数を決める。全キャラ共通の技（二段跳び）を外すときは、全キャラから外す（1人でも持っていると、全員が使えるため）
 function setSkill(sk, n) {
   if (n > 0) { save.learn(sk.id, n); return; }
@@ -68,6 +68,7 @@ const SETS = [
     fill: () => { for (const p of openPrizes()) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; } },
 ];
 const me = () => charById(save.data.char);
+const mySkills = () => skillsOf(me()); // いまのキャラの技と強化（キャラだけの強化も）
 
 let from = 'start'; // 行き先で、どこから始めるか
 let opening = false; // 行き先から話を始めるとき、話の頭に出る物（小話・博士など。prologue.js の OPENERS と、変身のムービー）を流すか
@@ -140,9 +141,9 @@ export function openDebug(host) {
     row(`レベルを 最大（${LV_MAX}）へ`, `いま ${save.data.lv}`, set(LV_MAX));
     row(`レベルを変えたら経験値は：${keepExp ? 'そのまま' : '0へ'}`, '', () => { keepExp = !keepExp; growth(pos); });
     row('経験値を つぎのレベルの直前に', `いま ${save.data.exp} / ${save.expNext()}`, () => write(() => { save.data.exp = save.expNext() - 1; }, growth, pos));
-    const got = SKILLS.filter((s) => save.skill(s.id) >= s.max).length;
-    row('技と強化を ぜんぶ授ける', `${got} / ${SKILLS.length}`, () => write(learnAll, growth, pos));
-    row('技と強化を ぜんぶ外す', '二段跳びは全キャラから', () => write(() => { for (const s of SKILLS) setSkill(s, 0); }, growth, pos));
+    const all = mySkills(), got = all.filter((s) => save.skill(s.id) >= s.max).length;
+    row('技と強化を ぜんぶ授ける', `${got} / ${all.length}`, () => write(learnAll, growth, pos));
+    row('技と強化を ぜんぶ外す', '二段跳びは全キャラから', () => write(() => { for (const s of all) setSkill(s, 0); }, growth, pos));
     row('技と強化を 1つずつ', '', () => skills());
     show(rows, up('レベルと技'), cur);
   }
@@ -151,7 +152,7 @@ export function openDebug(host) {
     show([back(growth, 4), ...list.map((n) => ({ label: `レベル ${n}`, onPick: () => write(() => setLevel(n), growth, 4) }))], () => growth(4));
   }
   function skills(cur = 0) {
-    show([back(growth, 10), ...SKILLS.map((s, n) => ({
+    show([back(growth, 10), ...mySkills().map((s, n) => ({
       label: `${s.name}：${s.max > 1 ? `${save.skill(s.id)} / ${s.max}` : (save.skill(s.id) ? 'あり' : 'なし')}`, sub: s.shared ? '全キャラ共通' : '',
       onPick: () => write(() => setSkill(s, (save.skill(s.id) + 1) % (s.max + 1)), skills, n + 1),
     }))], () => growth(10), cur);

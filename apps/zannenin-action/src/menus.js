@@ -7,7 +7,7 @@ import { danmakuOpt } from './danmaku.js';
 import { ambientOpt } from './ambient.js';
 import { createMenu, padEdge, padFit, btnTop, btnEdge, HEAD_DODGE, volumeItems, volumeNote } from './ui.js';
 import { nextDiff, DIFF_NOTE } from './quickmenu.js';
-import { save, SKILLS, DIFFS } from './save.js';
+import { save, skillsOf, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
 import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, nextGoal } from './records.js';
@@ -361,7 +361,7 @@ export function createShopScene(app) {
     if (got.length) { save.store(); note += `　称号「${got.map((m) => m.name).join('」「')}」`; app.audio.sfx('medal'); }
   }
   function build(keep) {
-    const skills = SKILLS.concat(currentChar(assets).extraSkills || []);
+    const skills = skillsOf(currentChar(assets));
     const items = skills.map((sk) => {
       const have = save.skill(sk.id);
       const full = have >= sk.max;
@@ -386,7 +386,7 @@ export function createShopScene(app) {
     } });
     items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: '全キャラのレベル・技と、金貨・記録を消す。\n選ぶと、確認の画面が出る。' }, onPick: () => askReset(menu.index) });
     items.push({ label: 'もどる', onPick: () => app.go(back) });
-    menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: Math.min(45, Math.floor(584 / items.length)), onCancel: () => app.go(back) });
+    menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: Math.min(45, Math.floor(585 / items.length)), onCancel: () => app.go(back) });
     if (keep != null) menu.index = keep;
   }
   // 記録を消す前の確認。ブラウザのダイアログ（window.confirm）は使わない：全画面が解け、スマホでは、押している途中で

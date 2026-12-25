@@ -5,7 +5,7 @@ import { assets } from '../src/assets.js';
 import { charStats, CHARACTERS } from '../src/characters.js';
 import { readFileSync } from 'node:fs';
 import { buildMoves, createPlayer } from '../src/player.js';
-import { save } from '../src/save.js';
+import { save, skillsOf } from '../src/save.js';
 import { oto } from '../src/oto/character.js';
 import { BUS_RATES, busRate } from '../src/oto/ride.js';
 
@@ -226,4 +226,45 @@ test('潮の柱は実際の柱に寄せ、左向きでもぬいの足を動か�
     assert.equal(dolphin[5], (158-88)*.85+69);
     assert.equal(p.x, 50);
   }
+});
+
+test('マウスでは、カーソルの左右だけを見る。高さでは技を変えない', t => {
+  const { a, p } = setup(t);
+  const moves = buildMoves(oto, charStats(oto));
+  for (const [side, sy] of [[1, -1], [1, 1], [-1, -1], [-1, 1]]) {
+    a.clear(); p.move = null; p.moveId = ''; p.airAtk = 0; p.facing = -side;
+    a.queue({ axisX: () => 0, down: () => false, byMouse: k => k === 'attack', mouseAim: { side, dx: side * 100, dy: sy * 200, x: side * 100, y: sy * 200 } });
+    let id = '';
+    a.attack(3, k => { id = k; p.moveId = k; p.move = moves[k]; });
+    assert.equal(id, 'a1');
+    assert.equal(p.facing, side);
+  }
+});
+
+test('横と上の追撃は壁の手前で止まり、ななめの追撃だけが抜ける', t => {
+  const wall = (x) => x >= 200 && x < 264;
+  for (const [dir, through] of [[[0, 0], false], [[1, -1], true], [[1, 1], true]]) {
+    const { a, world, press, tick } = setup(t);
+    world.shotBlocked = wall;
+    press(); tick(12); press(); tick(12); // ３段目（いちばん遠くへ届く）の手前まで進めておく
+    press(...dir);
+    const q = a.shots.find(s => s && s.serial === 3);
+    tick(24);
+    assert.equal(q.x > 264, through, `${dir}`);
+    if (!through) assert.ok(q.x < 200);
+  }
+});
+
+test('追加技は、もとの技の代わりだと名乗る（おけいこ・対戦相手が見る）。追撃は弾に数えない印を持つ', t => {
+  const { press, tick, contacts } = setup(t);
+  const moves = buildMoves(oto, charStats(oto));
+  assert.deepEqual(['rush', 'through', 'airUp', 'airThrough'].map(k => moves[k].like), ['a1', 'a1', 'up', 'akick']);
+  press(0, -1); tick(12);
+  assert.ok(contacts.length && contacts.every(c => c.spec.partner === 'up'));
+});
+
+test('おとだけの強化は、布教所とデバッグが見る一覧に、おとのときだけ足される', () => {
+  assert.equal(skillsOf(oto).at(-1).id, 'otoBus');
+  assert.equal(skillsOf(CHARACTERS[0]).some(s => s.id === 'otoBus'), false);
+  assert.equal(skillsOf(null).length, skillsOf(CHARACTERS[0]).length);
 });
