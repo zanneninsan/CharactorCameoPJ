@@ -240,7 +240,7 @@ group('台詞と文', CHARACTERS);
       const d = shareData({ from: 'story', stageId: 's1', stats: { name: '点検', time: 1, kills: 1, maxCombo: 1, diff: 'normal' }, rec: { rank: 'S', score: 1 } }, c.name, undefined, c.fanwork);
       const drawn = []; // カードを描かせて、出た字を集める（measureText・グラデーションのほかは、何もしない）
       drawCard(new Proxy({}, { get: (_, k) => (k === 'fillText' ? (t) => drawn.push(String(t)) : k === 'measureText' ? () => ({ width: 1 }) : () => ({ addColorStop() {} })), set: () => true }), d, null, null);
-      return [!drawn.includes(c.fanwork) && 'カードに出ない', !d.text.includes(c.fanwork) && '投稿の文に入らない', !/shareData\([^\n]*\.fanwork\)/.test(text('src/share.js')) && '結果の画面が、渡していない'].filter(Boolean).join('、');
+      return [!drawn.includes(c.fanwork) && 'カードに出ない', !d.text.includes(c.fanwork) && '投稿の文に入らない', !/shareData\([^\n]*\.fanwork[,)]/.test(text('src/share.js')) && '結果の画面が、渡していない'].filter(Boolean).join('、');
     }));
     row('notice-page', 'ことわり書き：題名とホームの画面、公開ページ（fanwork）', marked((c) => (!c.fanwork ? 'fanwork が無い'
       : [!/\.filter\(\(c\) => c\.fanwork\)/.test(text('src/menus.js')) && '題名の画面（menus.js）に出ない', !/fillText\([^\n]*\.fanwork|outlined\([^\n]*\.fanwork/.test(text('src/home.js')) && 'ホームの画面（home.js）に出ない', !text('index.html').includes(c.fanwork) && 'index.html に無い'].filter(Boolean).join('、'))));

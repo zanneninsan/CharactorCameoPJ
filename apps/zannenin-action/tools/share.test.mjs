@@ -46,6 +46,7 @@ test('権利の一言：明記の要るゲストだけ、カードと文に入�
   assert.equal(d.fanwork, nike.fanwork); assert.equal(d.text, '「第一話 下北沢の夕暮れ」を S ランクでクリア！（AIニケちゃんの非公式ファンメイド作品） #残念院さんACT');
   assert.match(shareData(P({ from: 'survival' }, { name: '生き残り戦', wave: 7 }), 'x', undefined, nike.fanwork).text, /（AIニケちゃんの非公式ファンメイド作品） #/);
   assert.equal(shareData(P(), 'x').fanwork, '');
+  assert.equal(shareData(P(), 'x').id, ''); const n = shareData(P(), 'x', undefined, '', '000012'); assert.equal(n.id, '000012'); assert.ok(!n.text.includes('000012'));
   assert.ok(readFileSync(new URL('../index.html', import.meta.url), 'utf8').includes(nike.fanwork));
 });
 test('カードの題：「第一話」と題に分ける。自作は分けない', () => {

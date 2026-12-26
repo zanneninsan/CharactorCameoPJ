@@ -380,6 +380,8 @@ export function createHomeScene(app) {
     };
     chip(852, 116, save.data.coins, (x, y) => { if (assets.sheet('items')) pic(g, 'items', 4, x, y + 15, 30); else { g.fillStyle = GOLD; g.beginPath(); g.arc(x, y, 12, 0, 7); g.fill(); } });
     chip(974, 90, info.tickets, (x, y) => icon(g, 'ticket', x, y, false, 0.72));
+    // アカウントID（ログイン中だけ。src/cloud.js）
+    if (cloud.id) { g.font = `700 17px ${BODY}`; outlined(g, `ID ${cloud.id}`, 1060, 90, PALE, 4); }
     g.restore();
   }
   // 右の列のまん中：達成率と、つぎの目標

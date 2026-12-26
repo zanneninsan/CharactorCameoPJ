@@ -16,6 +16,7 @@ import { VERSION } from './version.js';
 import { currentChar } from './characters.js';
 import { createMenu, btnEdge } from './ui.js';
 import { whenReleased } from './dialog.js';
+import { cloud } from './cloud.js';
 
 export const SHARE_URL = 'https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/';
 export const SHARE_TAG = '#残念院さんACT'; // ユーザー決定（2026-12-27）。ACT は半角の大文字
@@ -28,7 +29,8 @@ const time = (s) => { const n = Math.max(0, Math.floor(s || 0)); return `${Math.
 
 // カードと投稿の文に使う物を、結果の画面へ渡された物（params）から作る。画面にも出している物だけ（個人の情報は入れない）
 // fanwork：権利の一言（キャラの定義の fanwork。公式の決まりで明記が要るゲストだけ）。カードと文の両方に入る
-export function shareData(p, charName, version = VERSION, fanwork = '') {
+// id：アカウントID（ログイン中だけ。登録した順の番号で、人に見せる物。カードにだけ入れる）
+export function shareData(p, charName, version = VERSION, fanwork = '', id = '') {
   const s = p.stats || {}, rec = p.rec || null, wave = s.wave != null;
   const full = String(s.name || '').trim(), cut = full.indexOf('　');
   const own = OWN.includes(p.from);
@@ -45,7 +47,7 @@ export function shareData(p, charName, version = VERSION, fanwork = '') {
   const text = wave ? `「${name}」で 第${s.wave}波まで進んだ！${rank ? `（${rank}ランク）` : ''}${by} ${SHARE_TAG}`
     : `「${name}」を${rank ? ` ${rank} ランクで` : ''}クリア！${by} ${SHARE_TAG}`;
   return {
-    head, title, rank, rows, text, char: charName, version, fanwork,
+    head, title, rank, rows, text, char: charName, version, fanwork, id,
     point: rec ? rec.label || (rec.score != null ? `${rec.score} 点` : '') : '',
     diff: diff && diff.id !== 'normal' ? diff.name : '',
     file: `zannenin-action-${String(p.stageId || (wave ? 'survival' : 'stage')).replace(/[^\w-]/g, '')}${rank ? `-${rank}` : ''}.png`,
@@ -109,12 +111,14 @@ export function drawCard(g, d, pic, logo, top = true) {
   // キャラの名前と、難しさ（ふつうのときは出さない）
   g.textAlign = 'left'; g.font = `800 28px ${DISP}`; tracking(g, 1);
   outlined(g, d.char, 48, 606, '#fff3c4', 6);
-  const nw = g.measureText(d.char).width; tracking(g, 0);
+  let nx = 48 + g.measureText(d.char).width + 20; tracking(g, 0);
   if (d.diff) {
-    g.font = `800 20px ${DISP}`; const w = g.measureText(d.diff).width + 28, x = 48 + nw + 20;
+    g.font = `800 20px ${DISP}`; const w = g.measureText(d.diff).width + 28, x = nx;
     g.fillStyle = 'rgba(21,18,23,0.85)'; g.beginPath(); g.roundRect(x, 580, w, 34, 6); g.fill(); g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
-    g.fillStyle = '#ffd84a'; g.fillText(d.diff, x + 14, 604);
+    g.fillStyle = '#ffd84a'; g.fillText(d.diff, x + 14, 604); nx += w + 20;
   }
+  // アカウントID（ログイン中だけ。下の帯に置くと、権利の一言と重なる）
+  if (d.id) { g.font = `700 24px ${BODY}`; outlined(g, `ID ${d.id}`, nx, 605, '#ffd84a', 5); }
   // 下の帯：公開先と、版の番号（と、明記の要るゲストの権利の一言）
   g.fillStyle = 'rgba(21,18,23,0.88)'; g.fillRect(0, 627, cw, 48);
   g.fillStyle = '#d4a72c'; g.fillRect(0, 627, cw, 2);
@@ -239,7 +243,7 @@ export function createShare(app) {
     prepare(p) {
       this.reset();
       const C = currentChar(assets);
-      d = shareData(p, C.name, VERSION, C.fanwork);
+      d = shareData(p, C.name, VERSION, C.fanwork, cloud.id);
       try { making = make().catch((e) => console.warn('シェアの画像を作れません:', e)); } catch (e) { cv = null; making = null; console.warn('シェアの画像を作れません:', e); }
     },
     reset() { close(); d = null; cv = null; file = null; making = null; copied = false; noCopy = false; },

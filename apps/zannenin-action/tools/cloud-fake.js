@@ -10,9 +10,9 @@ const RULE_KEYS = ['data', 'dbg', 'sum', 'v'];
 const bodyOk = (b) => Object.keys(b).sort().join() === RULE_KEYS.join() && b.data.length <= 200000;
 const stagesOk = (b) => { const l = Object.values(b.stages); return Object.keys(b).sort().join() === 'stages,v' && l.length <= 10 && l.every((t) => typeof t === 'string' && t.length <= 90000); };
 
-export function createServer({ docs = {}, stages = {}, users = {}, onChange = () => {}, gap = 5000 } = {}) {
+export function createServer({ docs = {}, stages = {}, members = {}, last = 0, users = {}, onChange = () => {}, gap = 5000 } = {}) {
   const s = {
-    docs, stages, users, log: [],
+    docs, stages, members, last, users, log: [], // members：アカウントID。last：最後に配った番号
     down: '',        // 空でなければ、読み書きがこのわけで失敗する（'unavailable' など）
     dropReply: 0,    // 書けたのに、返事が届かない回の数
     popup: '',       // 空でなければ、小窓がこのわけで失敗する
@@ -51,7 +51,8 @@ export function createServer({ docs = {}, stages = {}, users = {}, onChange = ()
           logout: async () => { s.log.push('logout'); st.uid = ''; onChange(s); },
           read: read('read', docs), write: write('write', docs, bodyOk),
           readStages: read('readStages', stages), writeStages: write('writeStages', stages, stagesOk),
-          erase: async (id) => { await go('erase', id); delete docs[id]; delete stages[id]; onChange(s); },
+          erase: async (id) => { await go('erase', id); delete docs[id]; delete stages[id]; delete members[id]; onChange(s); },
+          member: async (id) => { await go('member', id); if (!members[id]) { s.last += 1; members[id] = { no: s.last }; onChange(s); } return members[id].no; },
           fresh: async () => st.fresh,
           reauth: async () => { await open('reauth'); if (st.account !== st.uid) throw fail('auth/user-mismatch'); st.fresh = true; },
           removeUser: async () => { await go('removeUser'); if (!st.fresh) throw fail('auth/requires-recent-login'); delete users[st.uid]; st.uid = ''; onChange(s); },
@@ -69,7 +70,7 @@ export async function show(app, { delay = 400, gap = 5000 } = {}) {
   const { cloud } = await import('/src/cloud.js');
   let kept = {};
   try { kept = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* はじめから */ }
-  const server = createServer({ docs: kept.docs || {}, stages: kept.stages || {}, users: kept.users || {}, gap, onChange: (s) => localStorage.setItem(KEY, JSON.stringify({ docs: s.docs, stages: s.stages, users: s.users, uid: dev.uid })) });
+  const server = createServer({ docs: kept.docs || {}, stages: kept.stages || {}, members: kept.members || {}, last: kept.last || 0, users: kept.users || {}, gap, onChange: (s) => localStorage.setItem(KEY, JSON.stringify({ docs: s.docs, stages: s.stages, members: s.members, last: s.last, users: s.users, uid: dev.uid })) });
   const dev = server.device();
   dev.uid = kept.uid || ''; server.delay = delay;
   shown = { cloud, server, dev };

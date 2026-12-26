@@ -212,11 +212,11 @@ export function createAccountScene(app) {
     else if (mode === 'keep') {
       const k = cloud.keep();
       if (k) list.push([`${when(k.at)} の控えへ戻す`, '#ffd84a', 24], [`控え：${k.sum.stages}話・レベル ${k.sum.lv}・金貨 ${k.sum.coins}`], [`いま：${cloud.outline().stages}話・レベル ${cloud.outline().lv}・金貨 ${cloud.outline().coins}`], [`いまの記録が、かわりに控えになる${cloud.on ? '。クラウドにも、戻した記録を保存する' : ''}`, DIM, 18]);
-    } else if (mode === 'erase') list.push(['アカウントと、クラウドの記録・ステージを消しますか？', RED, 22], ['消すと、元には戻せない。ほかの端末では、つづきを受け取れなくなる'], ['この端末の記録とステージは残る', DIM, 18]);
+    } else if (mode === 'erase') list.push(['アカウントと、クラウドの記録・ステージを消しますか？', RED, 22], [`消すと、元には戻せない。${cloud.id ? `ID ${cloud.id} も無くなり、登録し直すと新しい番号になる` : 'ほかの端末では、つづきを受け取れなくなる'}`], ['この端末の記録とステージは残る', DIM, 18]);
     else if (mode === 'relogin') list.push(['もう一度ログインが要る', '#ffd84a', 24], ['消す前に、本人かどうかを確かめる。まだ、何も消していない'], ['配信中は注意：小窓に、メールアドレスが出ることがある', DIM, 18]);
     else if (cloud.on) {
       const o = cloud.outline(), s = cloud.stages;
-      list.push(['● ログイン中', GREEN, 24], [cloud.at ? `最後に保存した時刻：${when(cloud.at)}` : 'ゲームの記録は、まだ保存していない'], [`いまの記録：${o.stages}話・レベル ${o.lv}・金貨 ${o.coins}`], [`作ったステージ：${s.kept} / ${STAGE_MAX}本を保存${s.mine > s.kept ? `（この端末だけの物 ${s.mine - s.kept}本）` : ''}`]);
+      list.push([cloud.id ? `● ログイン中　ID ${cloud.id}` : '● ログイン中', GREEN, 24], [cloud.at ? `最後に保存した時刻：${when(cloud.at)}` : 'ゲームの記録は、まだ保存していない'], [`いまの記録：${o.stages}話・レベル ${o.lv}・金貨 ${o.coins}`], [`作ったステージ：${s.kept} / ${STAGE_MAX}本を保存${s.mine > s.kept ? `（この端末だけの物 ${s.mine - s.kept}本）` : ''}`]);
       if (cloud.removing) list.push(['消している途中で止まっている。「アカウントと記録を消す」を、もう一度押してください', RED, 18]);
       else if (NOTE[cloud.note]) list.push([NOTE[cloud.note], RED, 18]);
       else if (cloud.due() === 'ask') list.push(['別の端末で進んだ記録がある。どちらを使うか選ぶまで、保存を止めている', RED, 18]);

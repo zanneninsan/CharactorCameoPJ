@@ -67,9 +67,9 @@ export const newer = (a, b) => { const x = String(a).split('.').map(Number), y =
 
 // ---- 端末に覚えておく物 ----
 // on：ログイン済みの印。uid：だれの記録か。rev・all・prog：もとになったクラウドの番号と中身。sent：最後に送ろうとした中身。
-// at：最後に保存した時刻。removing：アカウントを消している途中。wiped：ログイン中に、自分で「記録をすべて消す」を選んだ
+// no：アカウントID（登録した順の番号。まだ分からなければ 0）。at：最後に保存した時刻。removing：アカウントを消している途中。wiped：ログイン中に、自分で「記録をすべて消す」を選んだ
 //   （印が無いのに端末がまっさらなら、消したつもりは無い＝クラウドの続きを使う。印があれば、クラウドも消す）
-const blankMeta = (uid = '') => ({ on: false, uid, rev: 0, all: '', prog: '', sent: '', at: 0, removing: false, wiped: false });
+const blankMeta = (uid = '') => ({ on: false, uid, rev: 0, all: '', prog: '', sent: '', at: 0, no: 0, removing: false, wiped: false });
 function readMeta() {
   const m = blankMeta();
   try {
@@ -186,8 +186,21 @@ function sync(look = false) {
   });
   return running;
 }
+// アカウントID：はじめてログインしたときに、つぎの番号をもらう。もらえなければ、つぎに見に行くときに、もう一度
+let naming = null;
+function number() {
+  if (meta.no || meta.removing) return Promise.resolve();
+  naming ||= (async () => {
+    try {
+      if (!(await wake()) || !active()) return;
+      const id = uid, no = await limit(api.member(id));
+      if (active() && uid === id && Number.isInteger(no) && no > 0) { meta.no = no; keepMeta(); }
+    } catch (e) { console.warn('アカウントID:', (e && e.code) || e); }
+  })().finally(() => { naming = null; });
+  return naming;
+}
 // 記録とステージを、どちらも見に行く
-const both = async () => { if (enabled && meta.on) await Promise.all([sync(true), stages.sync(true)]); };
+const both = async () => { if (enabled && meta.on) await Promise.all([sync(true), stages.sync(true), number()]); };
 // SDK を読む（1回だけ。読めなければ、つぎに要るときに、もう一度）
 function load() {
   if (api) return Promise.resolve(api);
@@ -214,6 +227,8 @@ export const cloud = {
   get on() { return enabled && meta.on; },
   get ready() { return !!api; },
   get at() { return meta.at; },
+  // アカウントID（6桁。登録した順の番号で、人に見せてよい物）。ログインしていない・まだ分からないときは、空
+  get id() { return this.on && meta.no ? String(meta.no).padStart(6, '0') : ''; },
   get note() { return note; },
   get busy() { return !!running; },
   get removing() { return meta.removing; },
@@ -262,6 +277,7 @@ export const cloud = {
     if (active() && !remote && dirty()) await sync();
     if (running) await running;
     await stages.flush(); stages.stop();
+    if (naming) await naming;
     clearTimeout(timer); timer = 0;
     meta.on = false; remote = null; note = ''; uid = ''; keepMeta();
     if (api) await api.logout().catch(() => {});
@@ -270,6 +286,7 @@ export const cloud = {
   async remove() {
     if (running) await running;
     await stages.stop();
+    if (naming) await naming;
     try {
       if (!(await wake())) return 'expired';
       if (!(await limit(api.fresh()))) return 'again';
@@ -334,7 +351,7 @@ export const cloud = {
     clearTimeout(timer);
     enabled = fake ? true : configured(config);
     connect = async () => (fake ? fake() : (await import('./cloud-firebase.js')).connect(config));
-    api = null; loading = null; uid = ''; remote = null; note = ''; running = null; again = false; timer = 0; looked = 0; wrote = 0; save.onStore = null; stages.stop(); userStages.owner = ''; userStages.onChange = null;
+    api = null; loading = null; uid = ''; remote = null; note = ''; running = null; naming = null; again = false; timer = 0; looked = 0; wrote = 0; save.onStore = null; stages.stop(); userStages.owner = ''; userStages.onChange = null;
     this.init();
   },
 };

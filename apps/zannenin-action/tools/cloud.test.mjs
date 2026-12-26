@@ -239,7 +239,7 @@ test('アプリの中のブラウザの見分け', () => {
 // ルールそのものは、ここでは動かせない（エミュレーターに JDK が要る）。書く側と、欄・上限・場所の名前がそろっているかだけを見る
 test('Firestore のルールと、書く側の欄・上限・場所がそろっている', async () => {
   const R = src('firebase/firestore.rules').replace(/\/\/.*/g, ''), F = src('src/cloud-firebase.js').replace(/\/\/.*/g, '');
-  for (const n of ['COLLECTION', 'STAGES']) assert.ok(R.includes(`match /${new RegExp(`${n} = '(\\w+)'`).exec(F)[1]}/{uid}`), n); assert.match(R, /function me\(uid\) \{\s*return request\.auth != null && request\.auth\.uid == uid;\s*\}/); assert.ok(R.includes(`d.data.size() <= ${DATA_MAX}`));
+  for (const n of ['COLLECTION', 'STAGES', 'MEMBERS']) assert.ok(R.includes(`match /${new RegExp(`${n} = '(\\w+)'`).exec(F)[1]}/{uid}`), n); assert.match(R, /function me\(uid\) \{\s*return request\.auth != null && request\.auth\.uid == uid;\s*\}/); assert.ok(R.includes(`d.data.size() <= ${DATA_MAX}`));
   assert.ok(R.includes(`request.resource.data.rev == resource.data.rev + 1`)); assert.ok(R.includes(`request.time.toMillis() - resource.data.at.toMillis() >= ${/WRITE_GAP = (\d+)/.exec(F)[1]};`));
   assert.equal((R.match(/allow update: if me\(uid\) && shapeOk\(request\.resource\.data\) && nextOk\(\);/g) || []).length, 2); assert.equal((R.match(/allow create: if me\(uid\) && shapeOk\(request\.resource\.data\) && request\.resource\.data\.rev == 1;/g) || []).length, 2);
   // 自作ステージ：本数・1本の大きさ。10本ぶん、1つも抜けずに見ている
@@ -248,10 +248,14 @@ test('Firestore のルールと、書く側の欄・上限・場所がそろっ�
   const lists = [...R.matchAll(/\[('[a-z]+'(?:, '[a-z]+')*)\]/g)].map((m) => m[1].replace(/'/g, '').split(', ').sort().join());
   const s = createServer(); await phoneOf(s, FAR).use(); await login(); await pass(20);
   const sum = Object.keys(outline(save.data)).sort().join(), body = Object.keys(s.docs['user-a']).sort().join();
-  assert.deepEqual(lists, [sum, sum, body, body, 'at,rev,stages,v', 'at,rev,stages,v']);
+  assert.deepEqual(lists, [sum, sum, body, body, 'at,rev,stages,v', 'at,rev,stages,v', 'at,no', 'at,no', 'n']);
+  // アカウントID：番号と「最後に配った番号」を、かならず一緒に、1つずつ。書きかえは無し
+  const M = /match \/members\/\{uid\} \{[\s\S]*?\n    \}/.exec(R)[0], C = /match \/counters\/members \{[\s\S]*?\n    \}/.exec(R)[0];
+  assert.ok(M.includes('/counters/members).data.n + 1') && /getAfter\([^;]*counters\/members\)\.data\.n == d\.no;/.test(M)); assert.ok(!/allow[^;]*(update|write)/.test(M));
+  assert.ok(C.includes('!exists(/databases/$(database)/documents/members/$(request.auth.uid))') && C.includes('.data.no == d.n;') && C.includes('request.resource.data.n == resource.data.n + 1') && C.includes('request.resource.data.n == 1')); assert.ok(!/allow[^;]*delete/.test(C));
   assert.match(VERSION, /^[0-9]{1,4}[.][0-9]{1,4}[.][0-9]{1,4}$/);
   // だれでも通る決まり・一覧の読み取りが無い
-  assert.ok(!/if true/.test(R)); assert.ok(!/allow[^;]*\b(list|read|write)\b/.test(R)); assert.equal((R.match(/allow /g) || []).length, 6); for (const l of R.match(/allow [^;]*;/g)) assert.ok(l.includes('if me(uid)'), l);
+  assert.ok(!/if true/.test(R)); assert.ok(!/allow[^;]*\b(list|read|write)\b/.test(R)); assert.equal((R.match(/allow /g) || []).length, 11); for (const l of R.match(/allow [^;]*;/g)) assert.ok(l.includes(C.includes(l) ? 'if request.auth != null' : 'if me(uid)'), l);
   // はみ出す数は、上限で切って送る
   const max = Object.fromEntries([...R.matchAll(/count\(s\.(\w+), (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
   for (const [k, v] of Object.entries(outline(cleanRecord({ coins: 1e15, grow: { zannenin: { lv: 1e9 } } })))) assert.ok(v <= max[k], k);
@@ -280,6 +284,22 @@ test('公開の用意：設定が空なら、プライバシーポリシーを�
   assert.equal(/^\s*copyFile\('privacy\.html'\)/m.test(src('tools/make-site.mjs')), on);
   assert.equal(HISTORY.some((h) => h.headline === '続きはどこでも！'), on);
   if (on) assert.ok(!/下書き|未定|noindex/.test(page), 'privacy.html が下書きのまま');
+});
+test('アカウントID：登録した順に1番から。どの端末でも同じで、ログアウトしても変わらない。消した番号は、配り直さない', async () => {
+  const s = createServer(), a = phoneOf(s, NEAR, 'user-a'), b = phoneOf(s, {}, 'user-b');
+  const wait = async (p) => { await pass(8); return p; }, swap = async (who) => { await wait(cloud.logout()); assert.equal(cloud.id, ''); a.dev.account = who; await cloud.prepare(); await wait(cloud.login()); }; // 時計を止めてあるので、待ちの分だけ進める
+  await a.use(); assert.equal(cloud.id, ''); await login(); assert.equal(cloud.id, '000001');
+  await b.use(); await login(); assert.equal(cloud.id, '000002');
+  await phoneOf(s, {}, 'user-a').use(); await login(); assert.equal(cloud.id, '000001');
+  const n = s.log.length; await a.use(); assert.equal(cloud.id, '000001', '開いてすぐ出ない'); assert.equal(s.log.length, n); await swap('user-a'); assert.equal(cloud.id, '000001');
+  await swap('user-b'); assert.equal(cloud.id, '000002', '前の人の番号のまま'); await swap('user-a');
+  assert.equal(await wait(cloud.remove()), ''); assert.equal(cloud.id, ''); assert.deepEqual(Object.keys(s.members), ['user-b']); assert.equal(s.last, 2);
+  a.dev.account = 'user-c'; await login(); assert.equal(cloud.id, '000003');
+});
+test('アカウントID：もらえなくても、記録の保存は止まらない。つぎに見に行くと、もらえる', async () => {
+  const s = createServer(), a = phoneOf(s, NEAR); await a.use(); const real = a.dev.api.member; a.dev.api.member = async () => { throw Object.assign(new Error('x'), { code: 'permission-denied' }); };
+  await login(); await pass(20); assert.equal(cloud.id, ''); assert.equal(cloud.note, ''); assert.equal(inCloud(s).coins, 40);
+  a.dev.api.member = real; const p = cloud.saveNow(); await pass(8); await p; assert.equal(cloud.id, '000001');
 });
 test('メールアドレス・名前・アイコンを、読まない・出さない・送らない', () => {
   for (const f of ['cloud', 'cloud-firebase', 'cloud-stages', 'account-scene']) { const t = src(`src/${f}.js`).split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'); assert.ok(!/\bemail\b|displayName|photoURL|providerData/.test(t), f); }
