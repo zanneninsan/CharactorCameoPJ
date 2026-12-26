@@ -169,6 +169,7 @@ test('坂を登る途中で、頭が天井の角につかえる所は、「行�
 
 test('「行けない」の計算は、どのキャラよりも甘い', async () => {
   for (const c of CHARACTERS) { const s = { ...BASE_STATS, ...c.stats }; assert.ok(s.run <= LOOSE.run && s.jump <= LOOSE.jump, `${c.name}：stage-bound.js の LOOSE より、速いか高く跳ぶ`); assert.ok(c.body.w >= LOOSE.bodyW && c.body.w <= LOOSE.footW && c.body.h >= LOOSE.bodyH, `${c.name}：体の大きさが、LOOSE の外`); for (const k of ['nen', 'tarako']) { const n = { ...BASE_STATS[k], ...s[k] }; assert.ok(n.speed * n.life + 100 <= LOOSE.shot, `${c.name}：弾が LOOSE.shot より遠くへ届く`); } }
+  for (const c of CHARACTERS) assert.ok(c.body.h <= 64 * 3, `${c.name}：背が3マスより高い（stage-bound.js の safe は、戻った体が、足もとの上3マスに収まるものとして数える）`);
   // 探索で行けた所は、全部「行けるかもしれない」に入る
   for (let s = 1; s <= 24; s += 1) { const r = compare(s, s % 2 === 0); assert.ok(!r.bad, `種 ${s}：${r.miss.join(' ')}`); }
   // 本物のゲームで、でたらめに動いて居た所も、全部入る

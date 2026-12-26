@@ -133,6 +133,36 @@ export default async function run(errors) {
     if (arrow) window.kd(arrow); window.tapk(kind === 'ultimate' ? 'KeyB' : 'KeyV', 3); if (arrow) window.ku(arrow);
     assert.equal(q.spec, kind, `${q.char.id} ${kind} が出ない`); tick(60); for (let i = 0; i < 1200 && !(q.onGround && !q.spec); i += 1) tick(1); // 技が終わって、降りてくるまで
   };
+  // 9b. 穴に落ちて・やられて戻る所：あとから固いマスが現れる所のすぐ下（床の上に、出たり消えたりする床が重なる）でも、埋まらず・抜けずに立てる。坂のある面と無い面で、当たりの計算が違うので、両方見る
+  const lidded = (ch, slope, rest = '.') => { // 列3〜5・16〜18：床の上に ch、列6〜15：穴、列19から：rest が '#' なら、ふつうの地面
+    const rows = Array.from({ length: 14 }, (_, y) => Array.from({ length: 40 }, (_, x) => (y >= 12 && (x < 6 || (x > 15 && (x < 19 || rest === '#'))) ? '#' : (y === 11 || y === 10) && ((x > 2 && x < 6) || (x > 15 && x < 19)) ? ch : '.')));
+    if (slope) { rows[4][30] = 'J'; rows[5][30] = '#'; } // 使わない坂。1つでもあると、坂の計算になる
+    if (rest !== '#') for (const y of [10, 11]) for (let x = 0; x < 3; x += 1) rows[y][x] = ch;
+    return { version: 2, name: 't', theme: 'cathedral', w: 40, h: 14, tiles: rows.map((r) => r.join('')), ents: [{ t: 'start', x: 4, y: 11 }, { t: 'goal', x: 38, y: 11 }] };
+  };
+  const stands = (what) => {
+    const q = W().player; assert.ok(!q.dead, what);
+    for (let i = 0; i < 260; i += 1) { // 時間の床が、2回入れかわる間
+      for (let y = Math.floor((q.y - q.h + 1) / T); y <= Math.floor((q.y - 1) / T); y += 1) assert.ok(!W().solid(Math.floor(q.x / T), y), `${what}：固いマスに埋まった（${(q.x / T).toFixed(1)}, ${(q.y / T).toFixed(1)}）${i} コマ目`);
+      tick(1); assert.ok(q.onGround && q.y <= 12 * T + 1, `${what}：立てていない（${(q.x / T).toFixed(1)}, ${(q.y / T).toFixed(1)}）${i} コマ目`);
+    }
+  };
+  const loadAs = async (id) => { const c = CHARACTERS.find((v) => v.id === id); if (c.key) await assets.loadChar(c.key); save.data.char = id === 'zannenin' ? '' : id; };
+  for (const id of ['zannenin', CHARACTERS.reduce((a, c) => (c.body.h < a.body.h ? c : a)).id, CHARACTERS.reduce((a, c) => (c.body.h > a.body.h ? c : a)).id]) {
+    await loadAs(id);
+    for (const slope of [false, true]) for (const ch of ['T', 't']) for (const out of [true, false]) {
+      const what = (s2) => `${id}・坂${slope ? 'あり' : 'なし'}・${ch}・床が${out ? '出て' : '消えて'}いる：${s2}`;
+      const begin = (rest) => { go(lidded(ch, slope, rest)); const q = W().player; for (let i = 0; i < 260 && W().solid(17, 11) !== out; i += 1) { q.x = 25.5 * T; q.y = 3 * T; q.vy = 0; tick(1); } assert.equal(W().solid(17, 11), out); q.hp = q.maxHp; q.inv = 0; return q; };
+      const fall = (x) => { const q = W().player; W().lastSafe = { x: x * T, y: 12 * T }; q.x = 10.5 * T; q.y = 14 * T + 200; q.vy = 0; tick(1); };
+      begin('#'); fall(16.5); stands(what('穴に落ちた'));
+      begin('#'); fall(15.8); if (!out) assert.ok(W().player.x > 19 * T || W().player.x < 3 * T, what('ほかの地面があるのに、出たり消えたりする床の下へ戻した')); stands(what('床の端から落ちた'));
+      if (!out) { begin('.'); fall(15.8); stands(what('ほかに地面が無い')); } // ほかに無ければ、いま空いている所へ
+      begin('#'); W().player.hp = 1; W().player.damage(999, null); assert.ok(W().player.dead); for (let i = 0; i < 400 && W().player.dead; i += 1) tick(1); stands(what('やられて、スタートへ'));
+    }
+  }
+  save.data.char = '';
+  ok('穴に落ちて・やられて戻る所で、埋まらない');
+
   // 10. どのキャラでも：坂を走る・玉に弾と打撃が届く・ふみ板・動く床に乗る・鍵・輪。必殺技を、坂の上と動く床の上で使っても、地面を抜けない
   for (const c of CHARACTERS) {
     if (c.key) await assets.loadChar(c.key);
