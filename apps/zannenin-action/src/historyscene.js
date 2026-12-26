@@ -1,4 +1,4 @@
-// 更新履歴の画面。ホームの「お知らせ」と、設定の「更新履歴」から開く。2026-12-24 追加（ユーザー指定：
+// 更新履歴の画面。ホームの右上と、設定の「更新履歴」から開く。2026-12-24 追加（ユーザー指定：
 // 「押すと、更新履歴がバージョン番号付きで見られる。どのような更新があったか。上ほど新しく、下ほど古い」）。
 // 中身は src/version.js の HISTORY をそのまま出す（新しい順に並んでいるので、上が新しい）。見た目・文言は仮。
 // 送り方：上下で送る、左右でページ送り、マウスのホイール、指やマウスでなぞる、右の ▲▼。
@@ -59,7 +59,7 @@ export function createHistoryScene(app) {
   const quiet = { pressed: (a) => a !== 'up' && a !== 'down' && app.input.pressed(a) };
 
   return {
-    // p.back：ホームへ戻るときに渡す物。開いたら、お知らせの印を消す（src/news.js）
+    // p.back：ホームへ戻るときに渡す物。開いたら、ホームの「更新履歴」の印を消す（src/news.js）
     enter(p) {
       from = (p && p.back) || null; news.see();
       layout = null; scroll = 0; target = 0; drag = null;

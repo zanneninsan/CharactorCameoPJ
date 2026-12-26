@@ -31,6 +31,7 @@ export default async function run(errors) {
   assert.deepEqual(labels(), ['キャラクター', 'エリセ・ヴーガ', 'AIニケちゃん', '静見おと（ぬい＆いるか）', 'もどる']);
   assert.equal(window.__menu.items[window.__menu.index].label, 'エリセ・ヴーガ', '見出しの行に止まる');
   assert.ok(has('AIニケちゃんの非公式ファンメイド作品'));
+  assert.equal(look().filter((x) => x.s === '外部サイト').length, 2, '外のページを開く行（エリセ・おと）に、印が無い');
   assert.equal(app.scene.touchHide(), 'pad');
   window.tapk('Enter'); await settle(); assert.deepEqual(opened, ['https://zanneninsan.github.io/CharactorCameoPJ/erise-vooga/']);
   to('AIニケちゃん'); window.tapk('Enter'); await settle(); assert.equal(opened.length, 1, 'ニケちゃんの行で、ページが開く');
@@ -44,6 +45,7 @@ export default async function run(errors) {
     await visit(c.id); const t = look();
     assert.equal(t.some((x) => /を開く$/.test(x.s)), c.id === 'oto', c.name); assert.ok(!t.some((x) => /^制作：/.test(x.s)), c.name);
     assert.equal(t.some((x) => x.s === c.notice), !!c.notice);
+    assert.equal(t.some((x) => x.s === '外部サイト'), c.id === 'oto', `${c.name}：外部サイトの印`);
   }
   await visit('oto'); const b = look().find((x) => x.s === 'キャラページを開く'); opened.length = 0;
   click(b.x, b.y - 6); await settle(); assert.deepEqual(opened, ['https://zanneninsan.github.io/CharactorCameoPJ/shizumi-oto/']);
@@ -59,7 +61,8 @@ export default async function run(errors) {
     await visit(id); const t = look(), c = CHARACTERS.find((x) => x.id === id);
     assert.ok(t.some((x) => x.s === '制作：みほんの人'), c.name); if (c.notice) assert.ok(t.some((x) => x.s === c.notice), 'ことわり書きが消えた');
     const row = t.filter((x) => ['X', '公式サイト', 'ほか', 'キャラページ'].includes(x.s)); assert.equal(row.length, 3, c.name);
-    const bottom = t.find((x) => /^実績 /.test(x.s)); assert.ok(row.every((x) => x.y <= bottom.y - 24 && x.x < 650), `${c.name}：行が重なる`);
+    const feats = t.find((x) => x.s === '実績'); assert.ok(row.every((x) => x.y >= feats.y + 24 && x.x < 650), `${c.name}：行が重なる`);
+    assert.ok(t.some((x) => x.s === '外部サイトが、別のタブで開きます'), `${c.name}：せまい札の、ことわり`);
     opened.length = 0; const x = row.find((q) => q.s === 'X'); click(x.x, x.y - 6); await settle(); assert.deepEqual(opened, ['https://x.com/sample0'], c.name);
   }
   // 「ほか」→ クレジットの画面の、そのキャラの行 → 戻ると、キャラ選びの同じキャラ

@@ -39,10 +39,10 @@ export function btnTop(app, x0, x1) {
   }
   return top;
 }
-// 見出しの帯（題の右、右上の数の左）の、メニューの移し先。一覧の画面（称号・図鑑・実績・更新履歴）の右下のメニューが使う。
+// 見出しの帯（題の右、右上の数の左）の、メニューの移し先。一覧の画面（称号・図鑑・更新履歴）の右下のメニューが使う。
 export const HEAD_DODGE = { right: 892, y: 30, w: 240, lineH: 50, gap: 12 };
 
-// 一覧の画面（称号・図鑑・実績・更新履歴）は、左の端まで使っていて行を寄せる先が無いので、見出しより下の全体を少し縮める：
+// 一覧の画面（称号・図鑑・更新履歴）は、左の端まで使っていて行を寄せる先が無いので、見出しより下の全体を少し縮める：
 // 右上（W, top）を止めて縮め、左下に移動スティックの場所を空ける。left は、その画面の中身の左端。重ならないときは、何もしない。
 //   apply(g)：描く前に掛ける（g.save / g.restore は呼ぶ側）
 //   map(p)：画面の上の位置 → 縮める前の配置での位置（指・マウスを、縮める前の配置で当てる）
@@ -68,15 +68,40 @@ export function padFit(app, top, left) {
   };
 }
 
-// items: [{ label, sub?, disabled?, onPick, slider?, head? }]
+// 外のページを開く札・行に付ける印（2026-12-27、0.22.8。ユーザー指定：「外部ページなのはちゃんと画面に表示しておきたい」）。
+// 右上へ出る矢印つきの四角（線で描く）と「外部サイト」、幅があれば行き先（zanneninsan.github.io など）。外のページを開く所は、どこでもこれを使う。
+//   (x, y)：左端（align:'right' なら右端）と、縦のまん中。url を渡すと、room に入るときだけ行き先も出す。word:false なら四角だけ（すぐ近くに EXT_NOTE を出す）
+//   draw:false なら、描かずに幅だけを測る。返り値は幅
+export const EXT_NOTE = '外部サイトが、別のタブで開きます';
+const hostOf = (url) => { try { return new URL(url).hostname; } catch { return ''; } };
+export function extMark(g, x, y, { url = '', align = 'left', size = 14, color = '#fff3c4', word = true, room = Infinity, draw = true } = {}) {
+  g.save();
+  g.font = `700 ${size}px ${BODY}`; tracking(g, 0); g.textBaseline = 'middle'; g.textAlign = 'left';
+  const text = word ? '外部サイト' : '', host = hostOf(url), tw = text ? g.measureText(text).width + 5 : 0, hw = host ? g.measureText(host).width + 8 : 0;
+  const far = hw > 0 && size + tw + hw <= room, w = size + tw + (far ? hw : 0);
+  if (draw) {
+    const x0 = align === 'right' ? x - w : x, s = size, top = y - s / 2;
+    g.strokeStyle = color; g.fillStyle = color; g.lineWidth = Math.max(1.5, s * 0.12); g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(x0 + s * 0.42, top + s * 0.16); g.lineTo(x0 + s * 0.06, top + s * 0.16); g.lineTo(x0 + s * 0.06, top + s * 0.94); g.lineTo(x0 + s * 0.84, top + s * 0.94); g.lineTo(x0 + s * 0.84, top + s * 0.58); g.stroke();
+    g.beginPath(); g.moveTo(x0 + s * 0.42, top + s * 0.58); g.lineTo(x0 + s * 0.96, top + s * 0.04); g.moveTo(x0 + s * 0.62, top + s * 0.04); g.lineTo(x0 + s * 0.96, top + s * 0.04); g.lineTo(x0 + s * 0.96, top + s * 0.38); g.stroke();
+    if (text) g.fillText(text, x0 + s + 5, y + 1);
+    if (far) g.fillText(host, x0 + s + tw + 8, y + 1);
+  }
+  g.restore();
+  return w;
+}
+
+// items: [{ label, sub?, ext?, disabled?, onPick, slider?, head? }]
+//   ext：その行が開く、外のページの URL。右の小さい字の下に、外のページの印（extMark）を付ける
 //   head：一覧の中の見出しの行（選べない。disabled も付ける）。すぐ下の行を選んでいる間は、見出しも見えるように送る。
 //   slider：{ get, set, step=0.1, toggle, on }。0〜1 の値を、行の中の棒で決める（音量）。左右で step ずつ、棒を押す・なぞるとその位置へ（0.05 きざみ）。
 //           決定（と、行の見出しを押す）は step ずつ上げ、いちばん上の次は 0 に戻る。見出し（label）は短く（3字まで）。
 //           toggle：決定で「消す／戻す」（0 と、消す前の値を行き来する。消す前の値が無ければ on。音量の行はこちら）。
-// opt: { x, y, w, lineH=58, onCancel, cancelTo, font, slide, fit, dodge, maxRows, nav }
+// opt: { x, y, w, lineH=58, onCancel, cancelTo, font, slide, fit, dodge, maxRows, nav, navMove }
 //   maxRows：いちどに見せる行の数。入りきらないときは、送りの ▲▼ が出る（押すと1行ずつ）。
 //   nav：送りの ▲▼ の形。'bands'＝行の上と下に、行と同じ幅の大きな帯（上下に NAV+6 ずつ空けて置く）。'side'＝行の右に、縦に2つ（幅 NAV+10 を空けて置く）。
 //        どちらも、押せる範囲は NAV 以上（スマホの横持ち 640×360 で、実寸 44px 以上）。書かなければ、行のすぐ上下の小さな印（隙間の無い画面用）。
+//   navMove：▲▼ を、送る代わりに、選んでいる行を1つ動かす物にする（上下のキーと同じ。端では止まる）。スティックを消す画面で、指だけで選べるように。
 //   onCancel：「戻る」を押したときにすること。
 //   cancelTo：「戻る」を押すと、まずその行（ラベルで指す）へカーソルを移し、もう一度押すと、その行を選ぶ
 //            （結果・ゲームオーバーのように、押しまちがいで抜けたくない画面用）。
@@ -120,11 +145,14 @@ export function createMenu(app, items, opt = {}) {
       const mx = this.x + dx, mw = this.w - squeeze;
       return { alt: false, dx, lineH: this.lineH, mx, mw, rect: (i) => ({ x: mx, y: this.y + i * this.lineH, w: mw, h: this.lineH - 8 }) };
     },
+    // その向きの、つぎに選べる行の番号（無ければ -1。端で回りこまない）
+    step(d) { for (let i = this.index + d; i >= 0 && i < this.items.length; i += d) if (!this.items[i].disabled) return i; return -1; },
     // 送りの ▲▼。hit：押せる範囲、seen：見えている枠（小さな印のときは null）、on：その向きに、まだ行があるか。行が入りきるときは空
     navs(pl) {
       const n = this.items.length;
       if (pl.alt || n <= this.maxRows) return [];
-      const top = this.y, bot = this.y + this.maxRows * this.lineH - 8, up = this.scroll > 0, down = this.scroll + this.maxRows < n;
+      const top = this.y, bot = this.y + this.maxRows * this.lineH - 8;
+      const up = opt.navMove ? this.step(-1) >= 0 : this.scroll > 0, down = opt.navMove ? this.step(1) >= 0 : this.scroll + this.maxRows < n;
       if (opt.nav === 'side') {
         const x = pl.mx + pl.mw + 10, h = (bot - top - 8) / 2, a = { x, y: top, w: NAV, h }, b = { x, y: bot - h, w: NAV, h };
         return [{ d: -1, hit: a, seen: a, on: up }, { d: 1, hit: b, seen: b, on: down }];
@@ -173,6 +201,12 @@ export function createMenu(app, items, opt = {}) {
         const v = this.navs(pl).find(({ hit: r, on }) => on && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
         if (v) {
           p.clicked = false;
+          if (opt.navMove) {
+            this.index = this.step(v.d);
+            this.scroll = Math.max(this.index - this.maxRows + 1, Math.min(this.scroll, this.index));
+            app.audio.sfx('ui_move');
+            return true;
+          }
           this.scroll += v.d;
           this.index = Math.max(this.scroll, Math.min(this.scroll + this.maxRows - 1, this.index));
           if (this.items[this.index].head) this.index += this.index === this.scroll ? 1 : -1; // 見出しには止まらない
@@ -277,6 +311,15 @@ export function createMenu(app, items, opt = {}) {
         const lx = mx + (sel ? 40 : 24), cy = y + h / 2 + 1;
         // 幅を詰めた行・横に並べた行では、見出しと右の小さい字が重ならないようにする：見出しを横に少し縮め、2割より縮むなら小さい字を出さない
         let sub = it.sub, fit;
+        // 外のページの印：行き先は、見出しに掛からないときだけ。高い行では、右の小さい字の下に。低い行では、小さい字の代わりに
+        const two = it.ext && h >= 44, ink = sel ? '#151217' : '#fff3c4';
+        let extW = 0, extRoom = 0;
+        if (it.ext) {
+          if (!two) sub = '';
+          const lw = g.measureText(it.label).width, full = mw - (lx - mx) - 18;
+          extRoom = full - lw - 16; extW = extMark(g, 0, 0, { url: it.ext, room: extRoom, draw: false });
+          if (lw > full - extW - 16) fit = Math.max(40, full - extW - 16);
+        }
         if (dx > 0 || pl.alt) {
           const lw = g.measureText(it.label).width, full = mw - (lx - mx) - 18;
           let room = full;
@@ -286,6 +329,7 @@ export function createMenu(app, items, opt = {}) {
             g.font = lf; tracking(g, 1.5);
             if (room < lw * 0.8) { sub = ''; room = full; }
           }
+          if (it.ext) room = Math.min(room, full - extW - 16);
           if (lw > room) fit = Math.max(40, room);
         }
         // 棒の行：見出しが棒の左端に掛からないようにする
@@ -312,8 +356,9 @@ export function createMenu(app, items, opt = {}) {
           g.fillText(`${Math.round(v * 100)}%`, mx + mw - 14, cy);
         } else if (sub) {
           g.font = `700 15px ${BODY}`; g.textAlign = 'right';
-          g.fillText(sub, mx + mw - 18, cy);
+          g.fillText(sub, mx + mw - 18, two ? cy - 10 : cy);
         }
+        if (it.ext) extMark(g, mx + mw - 18, two && sub ? cy + 11 : cy - 1, { url: it.ext, align: 'right', room: extRoom, color: ink });
       }
       // 送りの ▲▼。端では、その向きを薄くする（小さな印のときは、いままでどおり出さない）
       for (const { d, hit, seen, on } of this.navs(pl)) {

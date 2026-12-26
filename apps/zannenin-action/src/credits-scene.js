@@ -1,6 +1,7 @@
 // クレジットの画面。ホームの左上と、設定の「クレジット」から開く（ほかの画面からは app.go('credits', { back: { scene, params }, at: キャラなどの id })）。2026-12-26 追加。
 // 出す物は src/credits-list.js の creditSections('credits')＝制作者が、ここへ出してよいと返事をした項目だけ。見た目・文言は仮。
 // 行：作品の名前（右に、活動名・公式の決まりで要る明記・開けるページ）。リンクが2つ以上か、活動名もあるときは、リンクごとに行を分ける。
+// 外のページを開く行には、印が付く（ext。src/ui.js の extMark）。
 import { W } from './level.js';
 import { assets, drawFrame } from './assets.js';
 import { BODY } from './fonts.js';
@@ -22,11 +23,11 @@ const secret = (r) => r.role === 'character' && HIDDEN_CHARS.some((c) => c.id ==
 export function creditRows(r, open) {
   const by = r.names.length ? `${r.kind === 'キャラクター' ? '制作' : r.kind}：${r.names.join('・')}` : '', links = r.links;
   const say = (l) => `${l.label}を開く`, go = (l) => (l ? () => open(l.url) : undefined);
-  if (!by && links.length === 1 && !r.note) return [{ label: r.work, sub: say(links[0]), r, onPick: go(links[0]) }];
+  if (!by && links.length === 1 && !r.note) return [{ label: r.work, sub: say(links[0]), ext: links[0].url, r, onPick: go(links[0]) }];
   return [
-    { label: r.work, sub: by || r.note, r, onPick: go(links[0]) },
+    { label: r.work, sub: by || r.note, ext: links[0] && links[0].url, r, onPick: go(links[0]) },
     ...(by && r.note ? [{ label: `　${r.note}`, r }] : []),
-    ...links.map((l) => ({ label: `　${say(l)}`, r, onPick: go(l) })),
+    ...links.map((l) => ({ label: `　${say(l)}`, ext: l.url, r, onPick: go(l) })),
   ];
 }
 

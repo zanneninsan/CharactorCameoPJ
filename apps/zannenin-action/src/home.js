@@ -29,7 +29,7 @@ export const FEET = { x: 322, y: 584 };         // キャラの足もと
 export const HOME_ZOOM = 2;
 // 小さなボタンの字
 const NAME = { chars: 'キャラクター', gacha: 'ガチャ', list: 'コレクション', dex: '図鑑', medals: '称号', prologue: 'はじまりの話', editor: 'ステージ工房', user: '自作ステージ' };
-const CORNER = { back: '題名へ', credits: 'クレジット', news: 'お知らせ', settings: '設定' };
+const CORNER = { back: '題名へ', credits: 'クレジット', news: '更新履歴', settings: '設定' };
 const GOLD = '#d4a72c', PALE = '#fff3c4', INK = '#151217';
 
 // 選んでいるキャラの、待機の絵の接頭辞（色ちがいを選んでいて、その絵があれば色ちがい）。
@@ -363,7 +363,7 @@ export function createHomeScene(app) {
     edge(g, b, on);
     if (r.key === 'gacha' && info.tickets > 0) badge(g, b.x + b.w + 2, b.y - 10, info.tickets > 99 ? '99+' : String(info.tickets));
   }
-  // 上の角のボタン（題名へ・クレジット・お知らせ・設定）
+  // 上の角のボタン（題名へ・クレジット・更新履歴・設定）
   function drawCorner(g, r, on) {
     const b = { x: r.x + 2, y: r.y + 4, w: r.w - 4, h: r.h - 14 };
     plate(g, b, on); icon(g, r.key, b.x + b.w / 2, b.y + 28, on);
