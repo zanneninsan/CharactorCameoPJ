@@ -470,7 +470,7 @@ export function setupRival(e, world) {
     // 残像（覚醒中の速い動き）
     if (R.phase === 2 && Math.abs(e.vx) > 300 && R.act !== 'dash') {
       R.ghostT -= dt;
-      if (R.ghostT <= 0) { R.ghostT = 0.07; fx.ghost(C.key + R.sheet, R.frame, e.x, e.y, playerScale(R.sheet, C), e.facing < 0, C.ghost); }
+      if (R.ghostT <= 0) { R.ghostT = 0.07; fx.ghost(C.key + R.sheet, R.frame, e.x, e.y, playerScale(R.sheet, C, R.frame), e.facing < 0, C.ghost); }
     }
   };
 
@@ -646,7 +646,7 @@ export function setupRival(e, world) {
         if ((R.o.dir < 0 && e.x < L) || (R.o.dir > 0 && e.x > RB)) e.vx = 0;
         R.sheet = 'p-move'; R.frame = 5; e.facing = R.o.dir;
         R.ghostT -= dt;
-        if (R.ghostT <= 0) { R.ghostT = 0.035; fx.ghost(`${C.key}p-move`, 5, e.x, e.y, playerScale('p-move', C), e.facing < 0, C.ghost); }
+        if (R.ghostT <= 0) { R.ghostT = 0.035; fx.ghost(`${C.key}p-move`, 5, e.x, e.y, playerScale('p-move', C, 5), e.facing < 0, C.ghost); }
         if (R.t > R.o.dur || e.hitWall) {
           R.nograv = false; e.state = 'idle'; e.vx = R.o.dir * RUN_C * 0.5;
           const then = R.o.then;
@@ -834,7 +834,7 @@ export function setupRival(e, world) {
 
   // 描く
   e.drawSelf = (g) => {
-    const sc = playerScale(R.sheet, C);
+    const sc = playerScale(R.sheet, C, R.frame);
     const two = R.phase === 2 && !e.dead;
     // 光の柱の予告
     for (const m of R.marks) {

@@ -83,6 +83,15 @@ export default async function run(errors) {
   }
   save.data.char = ''; ok('ひとこと');
 
+  // キャラの大きさ：コマの間の比は、ゲームの中（playerScale）と同じ。全体の大きさの差は2%まで。コマごとの倍率（frameRel）を足しても同じ
+  const { homeScale } = await import('/src/home.js'), { playerScale } = await import('/src/player.js');
+  for (const c0 of CHARACTERS) for (const more of [{}, { frameRel: { 'p-idle': { 0: 0.9, 2: 1.1 } } }]) {
+    const c = { ...c0, skey: c0.key, ...more }, sh = assets.sheet(`${c.key}p-idle`), near = (a, b, d, what) => assert.ok(Math.abs(a / b - 1) < d, `${c.id}：${what}（${a} と ${b}）`);
+    for (let f = 0; f < sh.n; f += 1) near(homeScale(c, sh, 500, f) / homeScale(c, sh, 500), playerScale('p-idle', c, f) / playerScale('p-idle', c), 1e-9, `${f}コマ目の比`);
+    if (!more.frameRel) near(homeScale(c, sh, c.standH), playerScale('p-idle', c), 0.02, '全体の大きさ');
+  }
+  ok('キャラの大きさ');
+
   // 6. サブメニュー：札（押せる範囲は、見た目より広い）と、必殺技のキー。開いている間は、ホームが動かない
   app.go('home'); tick(5); assert.equal(itemAt(home.items, { x: 640, y: 14 }), null); tap(640, 14); assert.equal(window.__menu.items[0].label, 'キャラクター'); const at = home.cur;
   window.tapk('ArrowDown'); assert.equal(home.cur, at); window.tapk('Escape'); assert.equal(app.sceneName, 'home'); ok('サブメニュー');

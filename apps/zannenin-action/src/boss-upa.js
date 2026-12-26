@@ -680,7 +680,7 @@ export function setupUpaBoss(e, world) {
     g.restore();
   }
   e.drawSelf = (g) => {
-    const sc = playerScale(R.sheet, C);
+    const sc = playerScale(R.sheet, C, R.frame);
     // 床のぬるぬるの予告
     for (const z of R.slicks) {
       const left = z.on ? z.tell + SLICK.sec - z.t : 0;

@@ -103,7 +103,7 @@ export function createFeatsScene(app) {
         shown.forEach((key, i) => {
           const x = shown.length > 1 ? 1010 + i * 150 : 1090;
           g.fillStyle = 'rgba(21,18,23,0.6)'; g.beginPath(); g.ellipse(x, fy + 4, 70, 9, 0, 0, Math.PI * 2); g.fill();
-          drawFrame(g, key + fr.sheet, fr.frame, x, fy, playerScale(fr.sheet, c) * zoom);
+          drawFrame(g, key + fr.sheet, fr.frame, x, fy, playerScale(fr.sheet, c, fr.frame) * zoom);
           // いま選んでいる色に、小さな印
           if ((cur ? cur.key : c.key) === key && shown.length > 1) { g.fillStyle = '#ffd84a'; g.beginPath(); g.moveTo(x - 8, fy + 20); g.lineTo(x + 8, fy + 20); g.lineTo(x, fy + 10); g.fill(); }
         });

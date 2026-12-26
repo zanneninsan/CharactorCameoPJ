@@ -1,0 +1,24 @@
+{
+  "project": "zannenin-action",
+  "store": "{mainRoot}/.local-tools/session-handoff",
+  "files": "{mainRoot}/outputs/zannenin-action-sessions",
+  "repo": "zanneninsan/CharactorCameoPJ",
+  "mainRef": "origin/main",
+  "lists": { "dir": "apps/zannenin-action/docs/handoff", "public": true },
+  "exclude": ["/dist/", "apps/zannenin-action/_site/", ".claude/launch.json"],
+  "secret": ["tts-config.json"],
+  "checks": [
+    { "type": "pr-merged", "label": "PR のマージ" },
+    { "type": "remote-branch-gone", "label": "リモートの枝" },
+    { "type": "rule-bulletin", "label": "ルールの発行", "file": "{mainRoot}/docs/rule-bulletins.md" },
+    {
+      "type": "same-value",
+      "label": "版（main・公開・正本）",
+      "sources": [
+        { "label": "main", "git": "origin/main:apps/zannenin-action/src/version.js", "regex": "v: '([0-9.]+)'" },
+        { "label": "公開版", "url": "https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/version.json", "json": "v" },
+        { "label": "正本", "file": "{mainRoot}/apps/zannenin-action/src/version.js", "regex": "v: '([0-9.]+)'" }
+      ]
+    }
+  ]
+}

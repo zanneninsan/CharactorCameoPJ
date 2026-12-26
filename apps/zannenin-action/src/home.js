@@ -10,7 +10,7 @@ import { save, skillsOf } from './save.js';
 import { MEDALS, medalCount, DEX, dexCount, completion, nextGoal } from './records.js';
 import { STAGES, stageLevel, dailySeed } from './levels.js';
 import { CHARACTERS, charById, colorOf } from './characters.js';
-import { animFrame } from './player.js';
+import { animFrame, sheetScale } from './player.js';
 import { talkName } from './talk.js';
 import { openPrizes, ownedPrizes } from './gacha.js';
 import { startStory } from './prologue.js';
@@ -39,6 +39,10 @@ export const homeBg = () => THEMES[stageLevel((nextStage() || STAGES[0]).id).the
 
 let cur = 'story';  // カーソル（ホームを離れても覚えている）
 const turns = {};   // キャラごとの、いま言ったひとことの番号（ホームへ戻るたびに、つぎの文になる）
+
+// ホームでの、待機の絵の倍率。はじめのコマを背丈 size に合わせ、ほかのコマは、ゲームの中と同じ倍率の比（player.js の sheetScale）にする。
+// 立ち姿（p-move）から決める playerScale は使わない：そのシートがまだ届いていないことがあり、届いたときに大きさが変わるため
+export const homeScale = (c, sh, size, frame = 0) => (size / sh.bbox[0].h) * (sheetScale('p-idle', c, frame) / sheetScale('p-idle', c, 0));
 
 export function createHomeScene(app) {
   let t = 0, items = [], info = null, later = false, line = null, lineT = 0, hop = 9, seenAt = 0, bgCv = null, bgName = '';
@@ -205,7 +209,7 @@ export function createHomeScene(app) {
     }
     const f = animFrame({ skey: name.slice(0, -6) }, c.anim && c.anim.idle, t) || { frame: 0 };
     const jump = hop < 0.62 ? Math.abs(Math.sin((hop / 0.31) * Math.PI)) * (hop < 0.31 ? 34 : 13) : 0;
-    const sc = (size / sh.bbox[0].h) * (1 + 0.004 * Math.sin(t * 1.9));
+    const sc = homeScale(c, sh, size, f.frame) * (1 + 0.004 * Math.sin(t * 1.9));
     g.save(); g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 16; g.shadowOffsetX = 6;
     drawFrame(g, name, f.frame, FEET.x, FEET.y - jump, sc);
     g.restore();
