@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""キャラの絵の仕上げ（粒・塗りムラを取り、主線を締める）を、キャラの名前でまとめてかける。
+
+本体はリポジトリのルートの tools/art-cleanup（方式・強さ・数字の見方は、そこの README）。この道具は、
+動きのシートの切り出しの .json を見て1コマずつかけ、絵の大きさとコマの位置を1画素も動かさない。
+ふつうに走らせたときは、ゲームの絵を変えない（imagegen/cleanup/<キャラ>/ に、仕上げた写しと比べ絵を出すだけ）。
+
+使い方（apps/zannenin-action で）:
+  python tools/clean-character-art.py hanabi                     全部の動きのシートに、既定（色面だけ・中）でかける
+  python tools/clean-character-art.py hanabi hanabi-2p --sheets p-move,p-run --mode line --strength weak
+  python tools/clean-character-art.py zannenin --apply           出してある写しを、ゲームの絵と入れ替える（採用が決まってから）
+
+キャラの名前は assets/sprites/ のフォルダの名前（残念院さんは zannenin）。
+対象外のキャラ（静見おと・バニラ・大鹿ニク）では、理由を出して止まる。表は art-cleanup.config.json。
+
+--apply は、次のときだけ入れ替える：写しが、いまのゲームの絵から作った物である／いまの絵が Git に入っていて、直しかけでない
+（あとで元へ戻せる）／大きさとアルファが同じ。頭の印（tools/proportion-heads.json）の絵の要約も、合わせて書き替える。
+カットイン・顔・一枚絵（JPEG）は、縮めて圧縮したあとの絵でなく、生成の原本 PNG に tools/art-cleanup/cleanup.py をかけてから、
+tools/pack-ui.py で作る。
+"""
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+REPO = ROOT.parent.parent
+SPRITES = ROOT / 'assets' / 'sprites'
+HEADS = ROOT / 'tools' / 'proportion-heads.json'
+sys.path.insert(0, str(REPO / 'tools' / 'art-cleanup'))
+from artcleanup import core, files  # noqa: E402
+
+
+def folder(char):
+    return SPRITES if char == 'zannenin' else SPRITES / char
+
+
+def sheets_of(char, want=()):
+    d = folder(char)
+    if not re.fullmatch(r'[a-z0-9-]+', char) or not d.is_dir():
+        sys.exit(f'{char}：assets/sprites/ にフォルダが無い')
+    got = {f.stem: f for f in sorted(d.glob('p-*.png'))}
+    if not got:
+        sys.exit(f'{char}：動きの絵（p-*.png）が無い')
+    lost = [n for n in want if n not in got]
+    if lost:
+        sys.exit(f'{char}：その名前の動きの絵が無い：{"、".join(lost)}')
+    return [got[n] for n in (want or got)]
+
+
+def guard(jobs, include, replacing):
+    ng, notes = {}, {}
+    for char, f in jobs:
+        try:
+            notes.update(dict.fromkeys(files.guard(f, include, replacing)))
+        except files.Refused as e:
+            ng.setdefault(f'{char}：{e}')
+    if ng:
+        sys.exit('対象外の絵がある。何も書かずに止める\n  ' + '\n  '.join(ng))
+    for n in notes:
+        print(f'注意：{n}', file=sys.stderr)
+
+
+def make(jobs, a):
+    label = f'{files.MODE_JP[a.mode]}・{files.STRENGTH_JP[a.strength]}'
+    rows = {}
+    for char, f in jobs:
+        out = a.out / char
+        meta = files.sheet_meta(f)
+        if not meta:
+            sys.exit(f'{char}/{f.stem}：切り出しの .json が無い（コマの位置が分からない）')
+        try:
+            src, dst, cells, extra = files.process(f, a.mode, a.strength, None, meta)
+        except files.Refused as e:
+            sys.exit(f'{char}/{f.stem}：{e}')
+        files.save(out / f.name, dst, a.mode, a.strength, extra['icc'])
+        num = files.measure(src, dst, cells)
+        rec = files.record(f, out / f.name, a.mode, a.strength, None, cells, num)
+        (out / f'{f.stem}.cleanup.json').write_text(json.dumps(rec, ensure_ascii=False, indent=1) + '\n', 'utf-8', newline='\n')
+        if not a.no_compare:
+            (out / 'compare').mkdir(exist_ok=True)
+            files.compare_image(src, dst, label).save(out / 'compare' / f'{f.stem}.png')
+            files.strip_image(src, dst, cells, label).save(out / 'compare' / f'{f.stem}-strip.png')
+        rows.setdefault(char, []).append((f.stem, num))
+        b, c = num['before'], num['after']
+        print(f'{char}/{f.stem}\t粒 {b["grain"]} → {c["grain"]}\tムラ {b["mottle"]} → {c["mottle"]}\tアルファの変化 {num["change"]["alpha_px"]}', flush=True)
+    for char, r in rows.items():
+        p = a.out / char / 'report.md'
+        p.write_text(f'# {char} の仕上げの数字（{label}、版 {core.VERSION}）\n\n{files.table(r)}\n', 'utf-8', newline='\n')
+        print(f'比べ絵と表：{p.parent}')
+
+
+def clean_in_git(f):
+    """Git に入っていて、直しかけでない。"""
+    r = subprocess.run(['git', 'ls-files', '--error-unmatch', str(f)], cwd=ROOT, capture_output=True)
+    s = subprocess.run(['git', 'status', '--porcelain', '--', str(f)], cwd=ROOT, capture_output=True)
+    return r.returncode == 0 and s.returncode == 0 and not s.stdout.strip()
+
+
+def swap_sum(text, char, sheet, old, new):
+    """頭の印の、そのキャラ・そのシートの sum だけを書き替える（ほかの書式は変えない）。印が無いか、前から古いときは、そのまま。"""
+    data = json.loads(text)
+    if ((data.get(char) or {}).get(sheet) or {}).get('sum') != old:
+        return text, False
+    hits = [m.start(1) for m in re.finditer(r'"sum"\s*:\s*"(' + re.escape(old) + r')"', text)]
+    for at in hits:      # 同じ要約が2か所にあっても、書き替えたあとの中身で確かめて選ぶ
+        t = text[:at] + new + text[at + len(old):]
+        d = json.loads(t)
+        if d[char][sheet]['sum'] == new:
+            return t, True
+    return text, False
+
+
+def apply(jobs, a):
+    plan = []
+    for char, f in jobs:
+        new, rec = a.out / char / f.name, a.out / char / f'{f.stem}.cleanup.json'
+        if not new.is_file() or not rec.is_file():
+            sys.exit(f'{char}/{f.stem}：仕上げた写しが無い。先に --apply なしで作り、比べ絵を見る')
+        r = json.loads(rec.read_text('utf-8'))
+        if r['source_sha256'] != files.sha(f):
+            sys.exit(f'{char}/{f.stem}：写しを作ったあとに、ゲームの絵が変わっている。作り直す')
+        if r['output_sha256'] != files.sha(new):
+            sys.exit(f'{char}/{f.stem}：写しが、記録と違う（手を入れた？）。作り直す')
+        if not clean_in_git(f):
+            sys.exit(f'{char}/{f.stem}：いまの絵が Git に入っていない（か、直しかけ）。元へ戻せないので、入れ替えない')
+        x, y = files.load(f)[0], files.load(new)[0]
+        if x.shape != y.shape or not np.array_equal(x[..., 3], y[..., 3]):
+            sys.exit(f'{char}/{f.stem}：大きさか切り抜き（アルファ）が違う。入れ替えない')
+        plan.append((char, f, new.read_bytes()))
+    heads = HEADS.read_text('utf-8') if HEADS.exists() else ''
+    for char, f, raw in plan:
+        old = hashlib.sha1(f.read_bytes()).hexdigest()[:10]
+        f.write_bytes(raw)
+        moved = False
+        if heads:
+            heads, moved = swap_sum(heads, char, f.stem, old, hashlib.sha1(raw).hexdigest()[:10])
+        print(f'{char}/{f.stem}：入れ替えた' + ('（頭の印の要約も）' if moved else ''))
+    if heads:
+        HEADS.write_text(heads, 'utf-8', newline='\n')
+    print('\n次にやる事：\n'
+          '  1. WebP で配っているキャラ（src/webp-sheets.js）は python tools/make-webp.py <キャラ>\n'
+          '  2. src/assets.js の ASSET_VER を変える\n'
+          '  3. python tools/check-character-art.py <キャラ>\n'
+          '  4. 画面で動きを見る。原本から切り出し直すと仕上げは消えるので、そのときは、かけ直す')
+
+
+def main():
+    for s in (sys.stdout, sys.stderr):
+        s.reconfigure(encoding='utf-8')
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('chars', nargs='+')
+    ap.add_argument('--sheets', default='', help='このシートだけ（コンマ区切り。例 p-move,p-run）')
+    ap.add_argument('--mode', choices=core.MODES, default='smooth')
+    ap.add_argument('--strength', choices=list(core.STRENGTH), default='mid')
+    ap.add_argument('--out', type=Path, default=ROOT / 'imagegen' / 'cleanup')
+    ap.add_argument('--no-compare', action='store_true', help='比べ絵を出さない（速い）')
+    ap.add_argument('--include', action='append', default=[], metavar='名前', help='表で外してある絵にもかける（oto・vanilla は、これでもかけられない）')
+    ap.add_argument('--apply', action='store_true', help='出してある写しを、ゲームの絵と入れ替える')
+    a = ap.parse_args()
+    if a.out.resolve() == SPRITES or SPRITES in a.out.resolve().parents:
+        sys.exit('--out を、ゲームの絵のフォルダの外にする')
+    want = [s for s in a.sheets.split(',') if s]
+    jobs = [(c, f) for c in dict.fromkeys(a.chars) for f in sheets_of(c, want)]
+    guard(jobs, a.include, a.apply)
+    (apply if a.apply else make)(jobs, a)
+
+
+if __name__ == '__main__':
+    main()

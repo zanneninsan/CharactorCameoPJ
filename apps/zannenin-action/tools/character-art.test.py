@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""python tools/character-art.test.py（apps/zannenin-action で。十数秒）
+
+キャラの絵の仕上げ（clean-character-art.py）とまとめた検査（check-character-art.py）を、作り物の小さなリポジトリで通す。
+ゲームの絵は読むだけで、変えない。
+"""
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+APP = Path(__file__).resolve().parent.parent
+REPO = APP.parent.parent
+
+
+def art(seed):
+    """粒を乗せた、2コマのシート。"""
+    rng = np.random.default_rng(seed)
+    im = np.zeros((120, 200, 4), np.uint8)
+    for x in (10, 110):
+        im[10:110, x:x + 80, :3] = np.clip(np.rint(200 + rng.normal(0, 1, (100, 80, 3))), 0, 255)
+        im[10:110, x:x + 80, 3] = 255
+        im[10:110, x, 3] = 120
+    return im
+
+
+META = {'cw': 100, 'ch': 120, 'cols': 2, 'n': 2, 'ax': 50, 'ay': 110, 'bbox': [{'x': 10, 'y': 10, 'w': 80, 'h': 100}] * 2}
+
+
+def sha1(p):
+    return hashlib.sha1(p.read_bytes()).hexdigest()[:10]
+
+
+class CleanCharacterArt(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        repo = Path(self.tmp.name)
+        self.app = repo / 'apps' / 'zannenin-action'
+        (self.app / 'tools').mkdir(parents=True)
+        shutil.copytree(REPO / 'tools' / 'art-cleanup' / 'artcleanup', repo / 'tools' / 'art-cleanup' / 'artcleanup',
+                        ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copy(APP / 'tools' / 'clean-character-art.py', self.app / 'tools')
+        shutil.copy(APP / 'art-cleanup.config.json', self.app)
+        (repo / '.gitignore').write_text('imagegen/\n__pycache__/\n', 'utf-8')
+        for i, c in enumerate(('zannenin', 'hanabi', 'erise', 'niku', 'oto', 'vanilla')):
+            d = self.folder(c)
+            d.mkdir(parents=True, exist_ok=True)
+            Image.fromarray(art(i)).save(d / 'p-move.png')
+            (d / 'p-move.json').write_text(json.dumps(META), 'utf-8')
+        self.heads = self.app / 'tools' / 'proportion-heads.json'
+        self.heads.write_text('{\n "hanabi": {\n  "p-move": {"sum":"%s","head":[[1,2,3,4],null]}\n }\n}\n' % sha1(self.folder('hanabi') / 'p-move.png'), 'utf-8')
+        self.git('init', '-q')
+        self.git('add', '-A')
+        self.git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'x')
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp.name, ignore_errors=True)
+        self.tmp.cleanup()
+
+    def folder(self, c):
+        d = self.app / 'assets' / 'sprites'
+        return d if c == 'zannenin' else d / c
+
+    def git(self, *a):
+        subprocess.run(['git', *a], cwd=self.tmp.name, check=True, capture_output=True)
+
+    def run_tool(self, *a):
+        return subprocess.run([sys.executable, str(self.app / 'tools' / 'clean-character-art.py'), *a], cwd=self.app, capture_output=True, encoding='utf-8')
+
+    def test_make_does_not_touch_the_game(self):
+        f = self.folder('hanabi') / 'p-move.png'
+        raw = f.read_bytes()
+        r = self.run_tool('hanabi', 'zannenin')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(f.read_bytes(), raw)
+        a, b = np.asarray(Image.open(f)), np.asarray(Image.open(self.app / 'imagegen/cleanup/hanabi/p-move.png'))
+        self.assertEqual(a.shape, b.shape)
+        self.assertTrue(np.array_equal(a[..., 3], b[..., 3]))
+        self.assertFalse(np.array_equal(a, b))
+        self.assertTrue((self.app / 'imagegen/cleanup/hanabi/report.md').is_file())
+
+    def test_apply_swaps_and_keeps_marks_fresh(self):
+        f = self.folder('hanabi') / 'p-move.png'
+        self.assertNotEqual(self.run_tool('hanabi', '--apply').returncode, 0)       # 写しを作る前
+        self.assertEqual(self.run_tool('hanabi', '--no-compare').returncode, 0)
+        meta = f.with_suffix('.json').read_bytes()
+        r = self.run_tool('hanabi', '--apply')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(f.read_bytes(), (self.app / 'imagegen/cleanup/hanabi/p-move.png').read_bytes())
+        self.assertEqual(f.with_suffix('.json').read_bytes(), meta)
+        self.assertEqual(json.loads(self.heads.read_text('utf-8'))['hanabi']['p-move'], {'sum': sha1(f), 'head': [[1, 2, 3, 4], None]})
+        r = self.run_tool('hanabi', '--apply')                                        # もう替わっている
+        self.assertNotEqual(r.returncode, 0)
+        r = self.run_tool('hanabi')                                                   # 仕上げた絵への重ねがけ
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('もう仕上げてある', r.stderr)
+
+    def test_apply_refuses_unsaved_work(self):
+        f = self.folder('zannenin') / 'p-move.png'
+        Image.fromarray(art(9)).save(f)
+        raw = f.read_bytes()
+        self.assertEqual(self.run_tool('zannenin', '--no-compare').returncode, 0)
+        r = self.run_tool('zannenin', '--apply')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('Git', r.stderr)
+        self.assertEqual(f.read_bytes(), raw)
+
+    def test_listed_characters_stop(self):
+        for args in (['oto'], ['vanilla'], ['niku'], ['oto', '--include', 'oto'], ['vanilla', '--include', 'vanilla'], ['hanabi', 'vanilla']):
+            r = self.run_tool(*args)
+            self.assertNotEqual(r.returncode, 0, args)
+            self.assertIn('対象外', r.stderr)
+        self.assertFalse((self.app / 'imagegen').exists())
+        self.assertEqual(self.run_tool('niku', '--include', 'niku', '--no-compare').returncode, 0)
+        r = self.run_tool('erise', '--no-compare')
+        self.assertEqual(r.returncode, 0)
+        self.assertIn('作者から受け取った', r.stderr)
+        self.assertNotEqual(self.run_tool('erise', '--apply').returncode, 0)
+
+    def test_stays_out_of_the_sprites_folder(self):
+        self.assertNotEqual(self.run_tool('hanabi', '--out', str(self.folder('hanabi'))).returncode, 0)
+        self.assertNotEqual(self.run_tool('../sprites').returncode, 0)
+
+
+class RealTable(unittest.TestCase):
+    def test_real_config_covers_real_folders(self):
+        sys.path.insert(0, str(REPO / 'tools' / 'art-cleanup'))
+        from artcleanup import files
+        for c in ('oto', 'vanilla', 'niku'):
+            for f in [*(APP / 'assets/sprites' / c).glob('p-*.png'), *(APP / 'assets/ui' / c).glob('*.jpg')]:
+                with self.assertRaises(files.Refused, msg=str(f)):
+                    files.guard(f)
+        self.assertEqual(files.guard(APP / 'assets/sprites/p-move.png'), [])
+
+    def test_check_tool_rejects_unknown(self):
+        r = subprocess.run([sys.executable, str(APP / 'tools/check-character-art.py'), 'dareka'], capture_output=True, encoding='utf-8')
+        self.assertNotEqual(r.returncode, 0)
+
+
+if __name__ == '__main__':
+    unittest.main()
