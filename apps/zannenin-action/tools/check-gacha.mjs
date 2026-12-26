@@ -6,15 +6,16 @@
 //   レア度 ………… 確率の合計が100か、どの段にも景品があるか、上の段ほど出にくく、かぶりの金貨が多いか
 //   引いた結果 …… 確率どおりに出るか（乱数を決めて数える）、条件（need）つきの景品が、満たす前に出ない・数に入らないか、かぶり→金貨、チケット、引けるステージ・引けないステージ、
 //                  くり返しもらう種類、知らない種類・知らない id でも落ちないか
+//   コレクションのジャンル …… どの種類にも genre があるか、数え方（条件つきの物を数えない・どれか1つにだけ入る・未所持の残り）、YouTube の欄（data.youtube）の形
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
-const { PRIZES, RARITY, NEEDS, needMet, needFill, prizeById } = await import('../src/gacha-prizes.js');
-const { TYPES, typeOf } = await import('../src/gacha-types.js');
-const { MODES, gachaMode, nextGachaMode, setGachaRng, rollPrize, gachaForClear, goResult, useTickets, openPrizes, ownedPrizes } = await import('../src/gacha.js');
+const { PRIZES, RARITY, NEEDS, needMet, needFill, prizeById, youtubeOf } = await import('../src/gacha-prizes.js');
+const { TYPES, GENRES, typeOf } = await import('../src/gacha-types.js');
+const { MODES, gachaMode, nextGachaMode, setGachaRng, rollPrize, gachaForClear, goResult, useTickets, openPrizes, ownedPrizes, genrePrizes, genreCount } = await import('../src/gacha.js');
 const { save } = await import('../src/save.js');
 const { STAGES } = await import('../src/levels.js');
 
@@ -38,6 +39,7 @@ for (const p of PRIZES) {
   ok(p.w == null || (Number.isFinite(p.w) && p.w > 0), `${p.id}: 出やすさ w が違う: ${p.w}`);
   ok(p.need === undefined || Object.hasOwn(NEEDS, p.need) || STAGES.some((x) => x.id === p.need), `${p.id}: need の話・条件が無い: ${p.need}`);
   ok(!!p.name && !!p.who, `${p.id}: 名前か、添え字が無い`);
+  ok(p.data.youtube === undefined || !!youtubeOf(p), `${p.id}: YouTube の欄は、https の youtube.com か youtu.be だけ: ${p.data.youtube}`);
   // ムービーと曲：流すファイルがそろっていて、公開用のフォルダへ写す場所にあるか
   if (typeOf(p).play) {
     const d = p.data;
@@ -59,6 +61,12 @@ const used = new Set(PRIZES.flatMap((p) => [p.data.url, p.data.video, p.data.aud
 for (const f of fs.readdirSync(path.join(root, 'assets/gallery'))) ok(used.has(`assets/gallery/${f}`), `assets/gallery/${f}: 景品の表に無いファイルが残っている`);
 ok(here('assets/gacha/machine.webp'), 'assets/gacha/machine.webp（ガチャ機の絵）が無い');
 
+// ジャンル（コレクションの札）
+const KINDS = GENRES.map((q) => q.id).filter((k) => k !== 'all' && k !== 'rest');
+ok(GENRES.length === 5 && new Set(GENRES.map((q) => q.id)).size === 5 && KINDS.length === 3, 'ジャンルの並び（src/gacha-types.js の GENRES）が違う');
+for (const [k, ty] of Object.entries(TYPES)) ok(KINDS.includes(ty.genre), `種類「${k}」に、ジャンル genre が無い（src/gacha-types.js。${KINDS.join('・')} のどれか）`);
+for (const k of KINDS) ok(Object.values(TYPES).some((ty) => ty.genre === k), `ジャンル「${k}」に入る種類が無い`);
+
 // レア度
 const sum = RARITY.reduce((a, q) => a + q.rate, 0);
 ok(Math.abs(sum - 100) < 1e-9, `確率の合計が100でない: ${sum}`);
@@ -77,6 +85,10 @@ for (const done of [false, true]) {
   const open = openPrizes();
   ok(open.length === PRIZES.length - (done ? 0 : SECRET.length), `出す景品の数が違う（${done ? '終えたあと' : '終える前'}）: ${open.length}`);
   ok(ownedPrizes() === 0, 'まだ見せない景品が、持っている数に入っている');
+  // ジャンル：まだ見せない物は、どの札の数にも一覧にも入らない。見せる物は、どれか1つのジャンルにだけ入る
+  ok(GENRES.every((q) => genrePrizes(q.id).every((p) => open.includes(p))) && genrePrizes('all').length === open.length && genrePrizes('rest').length === open.length && KINDS.reduce((n, k) => n + genrePrizes(k).length, 0) === open.length, `ジャンルの数え方が違う（${done ? '終えたあと' : '終える前'}）`);
+  ok(genreCount('all') === `0 / ${open.length}` && genreCount('rest') === `残り ${open.length}`, `札の数が違う: ${genreCount('all')}・${genreCount('rest')}`);
+  { const p = open[0], keep = p.type; save.data.gacha.got[p.id] = 2; ok(genreCount('all') === `1 / ${open.length}` && genreCount('rest') === `残り ${open.length - 1}` && !genrePrizes('rest').includes(p), '1つ持ったときの、札の数が違う'); delete save.data.gacha.got[p.id]; p.type = 'nashi'; ok(GENRES.filter((q) => genrePrizes(q.id).includes(p)).map((q) => q.id).join() === 'all,rest', '知らない種類は、「全部」と「未所持」にだけ出す'); p.type = keep; }
   let s = 12345; setGachaRng(() => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return (s >>> 8) / 0x1000000; });
   const N = 200000, hit = RARITY.map(() => 0), each = new Map();
   for (let i = 0; i < N; i += 1) { const p = rollPrize(); hit[p.r] += 1; each.set(p.id, (each.get(p.id) || 0) + 1); }

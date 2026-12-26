@@ -1,6 +1,7 @@
 // ガチャの景品の、種類ごとの受け持ち。景品の表（src/gacha-prizes.js）の type と、名前で結びつく。
 // 種類を足すとき（動画・金貨・技など）は、TYPES に1つ書く。書くもの：
 //   label            …… 種類の名前（「出るもの」に出る）
+//   genre            …… コレクションの、どのジャンルに入るか（下の GENRES の id）。書き忘れは tools/check-gacha.mjs が止める
 //   grant(prize, save) … もらったときにすること（はじめての1回だけ。持っている印は gacha.js が付けるので、無ければ書かなくてよい）。
 //                        金貨なら save.data.coins += prize.data.n、技なら save.learn(prize.data.skill)。保存は呼ぶ側がする
 //   repeat           …… true なら、2回め以降も grant する（かぶりの金貨に替えない。金貨のような、何度もらってもよい種類）
@@ -12,7 +13,7 @@
 //   thumb(g, prize, box, known) …… 小さく見せる（一覧・結果の画面・10回まとめて）。known=false は、影だけ
 //   play             …… true なら、コレクションで選ぶと全画面で流れる（src/gallery-movie.js。中身は prize.data）
 //   note             …… 引いたときに、名前の右に添えるひとこと（省いてよい）
-// TYPES に無い種類（新しい版の記録が残っていたときなど）は、UNKNOWN が受け持つ（落とさず「？」で出す）。
+// TYPES に無い種類（新しい版の記録が残っていたときなど）は、UNKNOWN が受け持つ（落とさず「？」で出す。ジャンルは無く、「全部」と「未所持」にだけ出る）。
 import { assets } from './assets.js';
 import { DISP, BODY } from './fonts.js';
 
@@ -41,10 +42,21 @@ function loadThumb(p) {
   return assets.loadLazy(n, `assets/gacha/th/${p.id}.jpg`);
 }
 
+// コレクションのジャンル（2026-12-27 ユーザー指定：イラスト・映像・音楽・全部・未所持）。並びは、札の左から。
+// all（全部）と rest（未所持）は、種類によらない。ほかは、TYPES の genre が同じ種類が入る
+export const GENRES = [
+  { id: 'all', name: '全部' },
+  { id: 'art', name: 'イラスト' },
+  { id: 'movie', name: '映像' },
+  { id: 'music', name: '音楽' },
+  { id: 'rest', name: '未所持' },
+];
+
 export const TYPES = {
   // 一枚絵。小さい絵は assets/gacha/th/<id>.jpg（tools/make-gacha-art.py が作る）
   still: {
     label: '一枚絵',
+    genre: 'art',
     load: (p) => assets.loadLazy(p.data.img, p.data.url),
     ready: (p) => !!assets.img(p.data.img),
     size: (p) => { const im = assets.img(p.data.img); return im ? { w: im.width, h: im.height } : { w: 3, h: 2 }; },
@@ -69,12 +81,12 @@ function mark(g, b, text, r) {
   if (text === '▶') { g.beginPath(); g.moveTo(x - r * 0.32, y - r * 0.48); g.lineTo(x + r * 0.54, y); g.lineTo(x - r * 0.32, y + r * 0.48); g.closePath(); g.fill(); } else { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${Math.round(r * 1.3)}px ${BODY}`; g.fillText(text, x, y + r * 0.05); }
   g.restore();
 }
-const playable = (label, sign) => ({
-  ...TYPES.still, label, play: true, note: 'コレクションで、いつでも流せる',
+const playable = (label, genre, sign) => ({
+  ...TYPES.still, label, genre, play: true, note: 'コレクションで、いつでも流せる',
   draw(g, p, box, t) { TYPES.still.draw(g, p, box, t); mark(g, box, sign, 46); },
   thumb(g, p, box, known) { TYPES.still.thumb(g, p, box, known); if (known) mark(g, box, sign, Math.min(24, box.h * 0.22)); },
 });
-TYPES.movie = playable('ムービー', '▶');
-TYPES.song = playable('曲', '♪');
+TYPES.movie = playable('ムービー', 'movie', '▶');
+TYPES.song = playable('曲', 'music', '♪');
 const UNKNOWN = { label: '？', load: () => Promise.resolve(true), ready: () => true, size: () => ({ w: 3, h: 2 }), draw: (g, p, box) => blank(g, box, '？'), loadThumb: () => Promise.resolve(true), thumbReady: () => true, thumb: (g, p, box) => blank(g, box, '？') };
 export const typeOf = (p) => (p && Object.prototype.hasOwnProperty.call(TYPES, p.type) && TYPES[p.type]) || UNKNOWN;

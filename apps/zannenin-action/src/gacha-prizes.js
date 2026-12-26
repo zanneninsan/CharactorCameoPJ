@@ -11,6 +11,7 @@
 //             先に見せたくない絵に使う。画面に出す表は、PRIZES でなく openPrizes()（src/gacha.js）を使う
 //   data …… 種類ごとの中身。still：{ img: assets の名前, url }。movie・song：それに { video, audio, gain, frame }（src/gallery-movie.js）。
 //             url は一覧と結果に出す絵。frame（秒）を書くと、動画のその時刻から、tools/make-gacha-art.py が作る
+//             youtube（どの種類でも、書かなくてよい）…… YouTube で見られる物の URL。書いてある物にだけ「YouTubeで見る」が出る（下の youtubeOf）
 import { CHARACTERS, hiddenChar } from './characters.js';
 import { THEMES } from './level.js';
 import { HISTORY } from './version.js';
@@ -87,6 +88,12 @@ export const NEEDS = {
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export const needMet = (need, d) => !need || (own(NEEDS, need) ? NEEDS[need].ok(d) : own(d.cleared, need) && !!d.cleared[need]);
 export const needFill = (need, d) => { if (own(NEEDS, need)) NEEDS[need].fill(d); else if (need) d.cleared[need] = true; };
+
+// 「YouTubeで見る」の行き先。https の youtube.com か youtu.be だけを受ける。ほかの物・書いていない物は ''（何も出さない）
+const TUBE = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be']);
+export function youtubeOf(p) {
+  try { const u = new URL(p.data.youtube); return u.protocol === 'https:' && TUBE.has(u.host) && !u.username && !u.password ? u.href : ''; } catch { return ''; }
+}
 
 export const PRIZES = [...chars, ...secret, ...places, ...news, ...media];
 const BY_ID = new Map(PRIZES.map((p) => [p.id, p]));
