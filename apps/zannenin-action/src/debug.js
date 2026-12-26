@@ -10,7 +10,7 @@
 //   ランク・称号・実績は、play.js が recordClear へ話のID を渡さない事で、数えない。
 // - レベル・金貨・解放は、押した人がわざとやる書きかえなので、debug.write で本当の記録へ書く。
 //   はじめて書くときに、書きかえる前の記録を zanact.debug.backup へ控える（「デバッグ前へ戻す」で戻る）。
-import { save } from './save.js';
+import { save, cleanRecord } from './save.js';
 import { W, H, TILE, tileAt } from './level.js';
 import { BODY } from './fonts.js';
 
@@ -138,7 +138,7 @@ export const debug = {
   restore() {
     const b = this.backup();
     if (!b || run) return false;
-    save.data = b.data; save.store();
+    save.swap(cleanRecord(b.data)); // 前の版で置いた控えには、いまの版の欄が無いことがある
     try { localStorage.removeItem(BACKUP); } catch { /* 残っても困らない */ }
     return true;
   },

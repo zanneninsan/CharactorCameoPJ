@@ -345,12 +345,13 @@ export const save = {
       // 記録らしい形（レベルの数字がある）だけ受ける
       if (!src || typeof src !== 'object' || Array.isArray(src) || !Number.isFinite(Number(src.lv)) || Number(src.lv) < 1) return false;
       const next = clean(src);
-      if (this.data.profile.hide) next.profile.hide = true; // ランキングに「載らない」は、記録を入れかえても残す
       try { localStorage.setItem(BACKUP_KEY, JSON.stringify(this.data)); } catch { /* 控えを置けなくても読み込む */ }
-      this.data = next; this.store();
+      this.swap(next);
       return true;
     } catch { return false; }
   },
+  // 端末の記録を、別の記録（読み込んだ物・控え）と入れかえて保存する。ランキングに「載らない」は、入れかえても残す（知らないうちに、また載らないように）
+  swap(next) { if (this.data.profile.hide) next.profile.hide = true; this.data = next; this.store(); },
   hasBackup() { try { return localStorage.getItem(BACKUP_KEY) != null; } catch { return false; } },
   // 読み込む前の記録へ戻す（控えと、いまの記録を入れかえる。もう一度選ぶと、読み込んだ記録へ戻る）。
   restoreBackup() {
@@ -359,7 +360,7 @@ export const save = {
       if (!raw) return false;
       const prev = clean(JSON.parse(raw));
       localStorage.setItem(BACKUP_KEY, JSON.stringify(this.data));
-      this.data = prev; this.store();
+      this.swap(prev);
       return true;
     } catch { return false; }
   },
@@ -369,7 +370,7 @@ export const save = {
     const b = readJson(BEFORE_KEY);
     if (!isObj(b)) return false;
     try { localStorage.setItem(BACKUP_KEY, JSON.stringify(this.data)); } catch { return false; }
-    this.data = clean(b); this.store();
+    this.swap(clean(b));
     return true;
   },
   // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）と、プロフィールは残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
