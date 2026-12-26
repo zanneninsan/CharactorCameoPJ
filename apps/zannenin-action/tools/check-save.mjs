@@ -627,18 +627,25 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
     // 古い版のタブで「記録を消す」をして、少し遊んでから、いまの版で読む。タブが、いまの版より前から開いていても（early）、あとに開いても、消した印は戻らない。
     // 消していないタブなら、そのあいだに、いまの版で取った印は残る
     { const gaps = []; let seen = 0;
-      for (const v of ['0.23.3', '0.23.5']) for (const [name, make] of [['3人', deal], ['成績なし', () => { const s = deal(); for (const r of Object.values(s.by)) { r.best = {}; r.cleared = {}; } return s; }], ['まっさら', () => ({ ...SAMPLES.blank(), total: {}, seals: {}, prologue: {}, by: {} })]]) for (const early of [true, false]) for (const wipedOut of [true, false]) for (const far of [0, 1, 2]) {
+      for (const v of ['0.23.3', '0.23.5']) for (const [name, make] of [['3人', deal], ['成績なし', () => { const s = deal(); for (const r of Object.values(s.by)) { r.best = {}; r.cleared = {}; } s.total = { kills: 812, coins: 90, clears: 0, daily: 0 }; s.dex = { slime: 40 }; return s; }], ['延びる時間', () => { const s = deal(); s.dex = { slime: 40 }; s.by.hanabi.best.survival = { time: 50, maxCombo: 1, rank: 'C', wave: 2 }; s.by.hanabi.best.daily = { time: 60, maxCombo: 1, rank: 'C', seed: 1 }; return s; }], ['まっさら', () => ({ ...SAMPLES.blank(), total: {}, seals: {}, prologue: {}, by: {} })]]) for (const early of [true, false]) for (const wipedOut of [true, false]) for (const far of wipedOut ? (name === '延びる時間' ? [0, 1, 2, 4, 5, 6] : name === '成績なし' ? [0, 1, 2, 4, 7] : [0, 1, 2]) : [0, 1, 2, 3]) {
         const s = make(), where = [v, name, early ? '前から' : 'あとから', wipedOut ? '消す' : '消さない', far].join('・'); seen += 1; wipe(); store.set(KEY, J(s)); let tab = early ? V[v].read() : null;
         save.load(); save.data.moved = ''; save.store(); if (!early) tab = V[v].read();
         save.data.seals.s9 = 7; save.data.total.kills += 10; for (const r of Object.values(save.data.by)) for (const id of Object.keys(r.best)) r.best[id].time -= 0.5; save.store(); reload(); save.store(); const mine = all(); // いまの版で、時間もぜんぶ縮めた
         if (wipedOut) tab = { ...SAMPLES.blank(), char: tab.char, seals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, told: '', prologue: {}, by: {}, ...(v === '0.23.5' ? { trail: '' } : {}) };
         const me = tab.char || 'zannenin', r = tab.by[me] ||= { coins: 0, cleared: {}, best: {}, ending: false }; tab.total = { ...tab.total };
         if (far) { r.coins += 5; tab.total.kills += 3; } if (far === 2) { r.cleared = { ...r.cleared, s1: true }; r.best = { ...r.best, s1: { time: 41.234, maxCombo: 7, rank: 'B' } }; tab.seals = { ...tab.seals, s1: (tab.seals.s1 || 0) | 2 }; }
+        if (far === 3) for (const x of Object.values(tab.by)) x.best = Object.fromEntries(Object.entries(x.best).map(([k, b]) => [k, { ...b, time: b.time + (b.wave || b.seed ? 30 : -0.25) }])); // 消さずに、時間をぜんぶ縮めた（日替わりの道と生き残り戦だけは、延びる事がある）
+        if (far === 7) tab.dex = { slime: 99999 }; // 消したあとに、敵ごとの数だけ、前の記録を追いこした
+        // 合計だけ（4）、敵ごとの数も（5）、終えた話も（6。時間は遅い）、前の記録を追いこした
+        if (far > 3 && far < 7) { tab.total = { kills: 99999, coins: 99999, clears: 9999, daily: 999 }; if (far > 4) tab.dex = { slime: 99999 }; if (far > 5) for (const [k, x] of Object.entries(s.by)) { const y = tab.by[k] ||= { coins: 0, cleared: {}, best: {}, ending: false }; y.best = Object.fromEntries(Object.entries(x.best).map(([id, b]) => [id, { ...b, time: b.time + 0.125 }])); } }
         const coins = V[v].sum(tab), mineToo = J(Object.fromEntries(Object.entries({ ...JSON.parse(mine), ...(far === 2 ? { s1: (JSON.parse(mine).s1 || 0) | 2 } : {}) }).sort())), want = wipedOut || (name === 'まっさら' && early) ? J(far === 2 ? { s1: 2 } : {}) : mineToo; // まっさらのまま開いていたタブは、消したあとと見分けられない（話も金貨も、そのタブの物になる）
         V[v].write(tab); save.load();
         for (let i = 0; i < 2; i += 1) { if (all() !== want || save.data.coins !== coins) gaps.push(`${where}：印 ${all()}（はずは ${want}）・金貨 ${save.data.coins}（はずは ${coins}）`); if (wipedOut && (save.heir() || save.data.told || save.data.moved)) gaps.push(`${where}：引きつぎ先か知らせが出る`); reload(); }
       }
       ok(`古い版のタブで記録を消してから遊んでも、消した金の印は戻らず、消していなければ残る（${seen}通り）${gaps.length ? `　${gaps.length}件 ${gaps.slice(0, 3).join('／')}` : ''}`, !gaps.length); }
+    // 古い版のタブを2つ開いていて、進んでいないほうが書き戻した：数は減っているが、同じ時間を持っているので、同じ遊びの続き
+    { const s = { ...deal(), total: { kills: 812, coins: 90, clears: 9, daily: 0 } }; wipe(); store.set(KEY, J(s)); const tab = V['0.23.5'].read(); s.total = { ...s.total, kills: 900 }; store.set(KEY, J(s)); save.load(); save.data.seals.s9 = 7; save.store(); const mine = all(); V['0.23.5'].write(tab); save.load();
+      ok('古い版のタブを2つ開いていて、進んでいないほうが書き戻しても、いまの版で取った印が残る', all() === mine); }
     // 0.23.5 のタブで引きつぎ先を入れかえた：金の印も一緒に動く
     boot({ ...deal(), told: 'hanabi' }); save.data.told = ''; save.store(); { const o = V['0.23.3'].read(); [o.by.hanabi, o.by.erise] = [o.by.erise, o.by.hanabi]; o.prologue = { ...cut(o.prologue, (k) => !k.startsWith('heir:')), 'heir:erise#1': true }; V['0.23.3'].write(o); store.set(HEIR, J({ n: 1, path: ['hanabi', 'erise'] })); save.load(); }
     ok('0.23.5 で引きつぎ先を入れかえても、金の印が、引きつぎ先と一緒に動く', save.heir() === 'erise' && only('erise', S7) && save.data.coins === 282);
