@@ -122,7 +122,7 @@ export function createSettings(app, { close, changed }) {
       if (assets.charReady(key) && (!col || assets.charReady(col.key))) { buildPort(m, label); return; }
       open([{ label: 'キャラクターの絵を読み込んでいる…', disabled: true }]);
       const wait = menu;
-      // 読めなかったとき（回線が切れたなど）は、起動のときと同じく残念院さんで遊べる。キャラクターの画面を開くと、もう一度読みにいく。
+      // 読めなかったとき（回線が切れたなど）は、ホームより先へ進むときに、待ちの画面がもう一度読む。それでもだめなら、かえて進むかを聞く（main.js）。
       Promise.all([assets.loadChar(key), col ? assets.loadSkin(col.key, key) : true]).then(([ok]) => { if (menu === wait) buildPort(ok ? m : '絵は読めず', label); });
     };
     // 控えを置けない・保存できないとき（保存の場所がいっぱい、など）は、何も変えていない。理由と、手元へ控える道を出す（文は仮）

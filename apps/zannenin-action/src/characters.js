@@ -306,7 +306,8 @@ function skinned(c, col) {
   if (!skins.has(k)) skins.set(k, { ...c, skey: col.key, colorId: col.id });
   return skins.get(k);
 }
-// いま選ばれているキャラ。絵がまだ読めていないときは、残念院さんで進める（落ちないように）。
+// いま選ばれているキャラ。絵がまだ読めていないときは、残念院さんを返す（落ちないための、さいごの守り。遊ぶ前に、待ちの画面が絵を確かめる＝main.js の heavyReady。
+// 遊びの中でここへ来ると、動かす人と記録の付く人がちがってしまう。src/player.js の createPlayer が、コンソールにエラーを出す）。
 // 色ちがいを選んでいて、その絵が読めていれば、色ちがいのキャラを返す（読めていなければ、元の色）。
 export function currentChar(assets) {
   const c = charById(save.data.char);
