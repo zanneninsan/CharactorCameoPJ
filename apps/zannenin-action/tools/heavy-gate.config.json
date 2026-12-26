@@ -1,0 +1,74 @@
+{
+  "_comment": "重い作業の前の確認（この PC のユーザーのスキル heavy-load-gate）に足す、このゲームの道具の型。数字は仮（2026-12-26）。書き方は、スキルの SKILL.md。",
+  "light": [
+    "(^|/)tools/slice-sheet\\.py$"
+  ],
+  "rules": [
+    {
+      "name": "char-pv-shoot",
+      "label": "キャラ紹介PVの撮影",
+      "program": "^node$",
+      "script": "(^|/)char-pv/shoot\\.mjs$",
+      "unless": "(^| )--sound( |$)",
+      "jobs": 3,
+      "usesTemp": true,
+      "lighter": "`--jobs 1` を付けて1本ずつ撮る（書かないと3本になる）"
+    },
+    {
+      "name": "char-pv-finish",
+      "label": "キャラ紹介PVの仕上げ",
+      "program": "^bash$",
+      "script": "(^|/)char-pv/finish\\.sh$",
+      "lighter": "撮影が終わってから1本ずつ"
+    },
+    {
+      "name": "trailer-receiver",
+      "label": "紹介動画の撮影の受け口",
+      "program": "^node$",
+      "script": "(^|/)tools/(frame-receiver\\.mjs|trailer\\.js)$",
+      "lighter": "ほかの書き出しが終わってから撮る"
+    },
+    {
+      "name": "gacha-video",
+      "label": "ガチャの演出の動画作り",
+      "program": "^(python[\\d.]*|py)$",
+      "script": "(^|/)make-gacha-video\\.py$",
+      "lighter": "`--only r1` のように1本ずつ"
+    },
+    {
+      "name": "movie-encode",
+      "label": "変身のムービーの書き出し",
+      "program": "^bash$",
+      "script": "(^|/)make-(entry|gallery)-video\\.sh$",
+      "lighter": "ほかの書き出しが終わってから1本ずつ"
+    },
+    {
+      "name": "auto-play-many",
+      "label": "自動プレイの大きな回",
+      "program": "^node$",
+      "script": "(^|/)headless-duel\\.mjs$",
+      "when": [
+        { "arg": "--fuzz", "atLeast": 100 },
+        { "arg": "--n", "atLeast": 100 },
+        { "arg": "--runs", "atLeast": 20 }
+      ],
+      "lighter": "回数を分けて、1本ずつ流す"
+    },
+    {
+      "name": "stage-fuzz-many",
+      "label": "でたらめなステージの大きな検査",
+      "program": "^node$",
+      "script": "(^|/)stage-fuzz\\.mjs$",
+      "when": [{ "positional": 2, "atLeast": 300 }],
+      "lighter": "回数を分けて、1本ずつ流す"
+    },
+    {
+      "name": "audio-eval",
+      "label": "声の評価",
+      "program": "^(python[\\d.]*|py)$",
+      "script": "(^|/)audio_eval\\.py$",
+      "args": "(^| )--emotion( |$)",
+      "lighter": "`--emotion` を外す、または1本ずつ"
+    }
+  ]
+}
