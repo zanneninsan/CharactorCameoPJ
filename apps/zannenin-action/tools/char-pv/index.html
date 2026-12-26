@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>キャラ紹介PVの撮影台</title>
+<!-- 1920×1080 の組み画面。ゲームを iframe で動かし、engine.js が1コマずつ写して、字と切り替えの効果を重ねる。
+     撮るのは tools/char-pv/shoot.mjs。中身（台本）は ?char=<ID> の <ID>.js。使い方は README「キャラ紹介PV」。 -->
+<style>
+/* 字は、絞っていない元の書体から出す（ゲーム用の woff2 に無い字があっても、端末の書体に化けない） */
+@font-face { font-family: "PV Disp"; src: url("/fonts-src/KaiseiTokumin-ExtraBold.ttf"); }
+@font-face { font-family: "PV Pop"; src: url("/fonts-src/ReggaeOne-Regular.ttf"); }
+@font-face { font-family: "PV Body"; src: url("/fonts-src/ZenKakuGothicNew-Black.ttf"); }
+@font-face { font-family: "PV Num"; src: url("/fonts-src/RacingSansOne-Regular.ttf"); }
+/* コメント欄（src/danmaku.js）が使う名前でも、同じ書体を読めるようにする */
+@font-face { font-family: "Zen Kaku Gothic New"; font-weight: 700; src: url("/fonts-src/ZenKakuGothicNew-Bold.ttf"); }
+@font-face { font-family: "Zen Kaku Gothic New"; font-weight: 900; src: url("/fonts-src/ZenKakuGothicNew-Black.ttf"); }
+html, body { margin: 0; background: #111; }
+#stage { width: 960px; height: 540px; display: block; }
+iframe { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; border: 0; opacity: 0.001; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="stage" width="1920" height="1080"></canvas>
+<script type="module" src="engine.js"></script>
+</body>
+</html>
