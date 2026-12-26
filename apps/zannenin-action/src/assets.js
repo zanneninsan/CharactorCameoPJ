@@ -4,7 +4,8 @@
 //   コマ i は (i%cols*cw, floor(i/cols)*ch, cw, ch)。各コマの基準点（足もと中央）は (ax, ay)。
 // 軽い写し（.webp。tools/make-webp.py が作る）がある絵は、webp-sheets.js の一覧に載っている。載っていない絵は .png を読む。
 import { WEBP_SHEETS } from './webp-sheets.js';
-import { retry, fetchJson, QUICK } from './retry.js';
+import { ASSET_SUMS } from './asset-sums.js';
+import { retry, QUICK } from './retry.js';
 
 const SHEETS = [
   'p-run', 'p-move', 'p-attack', 'p-attack2', 'p-attack3', 'p-special',
@@ -56,11 +57,40 @@ const CHAR_IMAGES = ['hud-face', 'cutin-special', 'cutin-pillar', 'cutin-tea', '
 // 持っているキャラだけが読む絵（characters.js の stills に名前を書く。main.js が charExtra へ写す）。
 // 例：'result-over'（ゲームオーバーの画面の絵）。無いキャラは、ゲームの側で代わりの見せ方をする。
 
-// 絵を差し替えたら、この文字を変える（ブラウザに古い絵が残らないようにするため）
+// 絵を差し替えたら、この文字を変える（ブラウザに古い絵が残らないようにするため。公開版では、下の kept が絵ごとの要約に置きかえる）
 const ASSET_VER = '20261226-niku3';
 
 // 動きの絵の置き場所。key は絵の接頭辞（'' や 'niku/'）、n は絵の名前
 const sheetUrl = (key, n) => `assets/sprites/${key}${n}.${WEBP_SHEETS[key] && WEBP_SHEETS[key][n] ? 'webp' : 'png'}`;
+
+// 公開版では、絵ごとの中身の要約（asset-sums.js。tools/make-site.mjs が書く）を ?v= に付け、手元の控えを、期限が切れていても
+// 確かめ直さずに使う（force-cache）。中身が変われば URL が変わるので、古い絵は残らない。GitHub Pages は、公開のたびに
+// 全ファイルの日時が新しくなり、確かめ直すと、変わっていない絵まで落とし直しになるため（README「変わっていない絵を落とし直さない」）。
+const sumOf = (url) => ASSET_SUMS[url.split('?')[0]] || '';
+const kept = (url) => (sumOf(url) ? `${url.split('?')[0]}?v=${sumOf(url)}` : url);
+const KEEP = { cache: 'force-cache' };
+// この端末で読めたことのある絵と切り出しの要約（localStorage）。控えから読むのは、これに載っている物だけにする。はじめての絵まで fetch で
+// 受け取ると、画面を描く合間にしか受け取れず、描くのが重い端末では、<img> の3倍の時間がかかった（2026-12-26 に測った）。
+const SEEN_KEY = 'zanact.art';
+let seen = null, seenSoon = 0;
+function seenSet() {
+  if (!seen) { try { seen = new Set((localStorage.getItem(SEEN_KEY) || '').split(' ').filter(Boolean)); } catch { seen = new Set(); } }
+  return seen;
+}
+function markSeen(url) {
+  const s = sumOf(url);
+  if (!s || seenSet().has(s)) return;
+  seen.add(s); storeSeen();
+}
+function forget(url) { if (seenSet().delete(sumOf(url))) storeSeen(); }
+function storeSeen() {
+  if (seenSoon) return;
+  seenSoon = setTimeout(() => {
+    seenSoon = 0;
+    const now = new Set(Object.values(ASSET_SUMS)); // いまの版に無い絵は、忘れる
+    try { localStorage.setItem(SEEN_KEY, [...seen].filter((x) => now.has(x)).join(' ')); } catch { /* 覚えられなくても、ふつうに読む */ }
+  }, 500);
+}
 
 function loadImageOnce(url) {
   return new Promise((resolve) => {
@@ -70,9 +100,30 @@ function loadImageOnce(url) {
     im.src = url;
   });
 }
-// 回線や配信の調子で失敗したら、間をあけて数回やり直す（retry.js）
-const loadImage = (url, waits) => retry(loadImageOnce, url, waits);
-const loadJson = (url, waits) => fetchJson(url, waits);
+// 前に読んだ絵を、控えから読む。<img> は控えの使い方を選べないので、fetch で受け取ってから絵にする
+async function loadImageKept(url) {
+  const r = await fetch(url, KEEP);
+  if (!r.ok) return null;
+  const own = URL.createObjectURL(await r.blob());
+  try { return await loadImageOnce(own); } finally { URL.revokeObjectURL(own); }
+}
+const loadJsonOnce = async (url, opt) => { const r = await fetch(url, opt); return r.ok ? r.json() : null; };
+// 回線や配信の調子で失敗したら、間をあけて数回やり直す（retry.js）。控えを使うのは、1回目だけ。
+// ブラウザは「見つからない」の返事も控えに残し、force-cache は期限の切れた物も使うので、失敗の控えを使い回さないように、
+//   - 覚える（markSeen）のは、1回目のアドレスのまま読めたときだけ（やり直しで読めた物は、元のアドレスに失敗が残っているかもしれない）
+//   - 控えから読めなければ忘れて（forget）、やり直しからは、ふつうに読む
+function load(url, waits, plain, fromKeep, again = plain) {
+  let n = 0;
+  return retry(async (u) => {
+    if (n++) return again(u);
+    if (!seenSet().has(sumOf(url))) { const got = await plain(u); if (got) markSeen(url); return got; }
+    let got = null;
+    try { got = await fromKeep(u); } finally { if (!got) forget(url); }
+    return got;
+  }, kept(url), waits);
+}
+const loadImage = (url, waits) => load(url, waits, loadImageOnce, loadImageKept);
+const loadJson = (url, waits) => load(url, waits, loadJsonOnce, (u) => loadJsonOnce(u, KEEP), (u) => loadJsonOnce(u, { cache: 'reload' }));
 
 export const assets = {
   images: {},
