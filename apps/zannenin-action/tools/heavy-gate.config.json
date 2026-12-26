@@ -10,9 +10,9 @@
       "program": "^node$",
       "script": "(^|/)char-pv/shoot\\.mjs$",
       "unless": "(^| )--sound( |$)",
-      "jobs": 3,
+      "jobs": 1,
       "usesTemp": true,
-      "lighter": "`--jobs 1` を付けて1本ずつ撮る（書かないと3本になる）"
+      "lighter": "`--jobs` を書かずに1本ずつ撮る（既定は1本）"
     },
     {
       "name": "char-pv-finish",

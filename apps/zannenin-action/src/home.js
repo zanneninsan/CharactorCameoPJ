@@ -22,8 +22,11 @@ import { homeLines } from './home-lines.js';
 import { homeLayout, moveFrom, itemAt } from './home-layout.js';
 import { createSettings } from './settings.js';
 
-const FEET = { x: 322, y: 584 };         // キャラの足もと
-const TALL = [161, 240], SIZE = [504, 556]; // 立ち姿の高さ（standH）→ ホームでの背丈。差は小さめに見せる（どの子も、画面の高さの7割より大きく）
+export const FEET = { x: 322, y: 584 };         // キャラの足もと
+// ゲームの中の大きさ（背丈 standH）の何倍で立たせるか。全キャラ共通なので、背丈の差は、ゲームの中のまま出る（ユーザー、2026-12-26：
+// 「無理に大きく拡大せずに、キャラごとの大きさで表示してくれていいよ」）。2 は、いちばん高い子（240）の頭が、キャラの枠（home-layout.js の char）の上端に
+// ちょうど収まる値で、もとの絵の画素にも近い（0.9〜1.35倍）。上げると、背の高い子が上の帯へ入り、絵も粗くなる
+export const HOME_ZOOM = 2;
 // 小さなボタンの字
 const NAME = { chars: 'キャラクター', gacha: 'ガチャ', list: 'コレクション', dex: '図鑑', medals: '称号', prologue: 'はじまりの話', editor: 'ステージ工房', user: '自作ステージ' };
 const CORNER = { back: '題名へ', credits: 'クレジット', news: 'お知らせ', settings: '設定' };
@@ -40,9 +43,17 @@ export const homeBg = () => THEMES[stageLevel((nextStage() || STAGES[0]).id).the
 let cur = 'story';  // カーソル（ホームを離れても覚えている）
 const turns = {};   // キャラごとの、いま言ったひとことの番号（ホームへ戻るたびに、つぎの文になる）
 
-// ホームでの、待機の絵の倍率。はじめのコマを背丈 size に合わせ、ほかのコマは、ゲームの中と同じ倍率の比（player.js の sheetScale）にする。
+// ホームでの、待機の絵の倍率。はじめのコマを背丈の HOME_ZOOM 倍に合わせ、ほかのコマは、ゲームの中と同じ倍率の比（player.js の sheetScale）にする。
 // 立ち姿（p-move）から決める playerScale は使わない：そのシートがまだ届いていないことがあり、届いたときに大きさが変わるため
-export const homeScale = (c, sh, size, frame = 0) => (size / sh.bbox[0].h) * (sheetScale('p-idle', c, frame) / sheetScale('p-idle', c, 0));
+export const homeScale = (c, sh, frame = 0) => ((c.standH * HOME_ZOOM) / sh.bbox[0].h) * (sheetScale('p-idle', c, frame) / sheetScale('p-idle', c, 0));
+
+// 吹き出しの左上。しっぽの先が、顔の高さ（頭のてっぺんから、背丈の2割ほど下）で、体のすぐ右へ来るようにする。背の低い子では、下がる。
+// 上は、名札が上の帯に掛からない所まで。右は、右の列（x 812〜）に掛からない所まで。sh が無い（絵が届く前）ときは、よくある体の幅で決める
+export const BUBBLE = { w: 332, h: 92, tail: 70 };
+export function bubbleAt(c, sh) {
+  const b = sh && sh.bbox[0], right = b ? (b.x + b.w - sh.ax) * homeScale(c, sh) : 90;
+  return { x: Math.round(Math.max(420, Math.min(466, FEET.x + right + 34))), y: Math.round(Math.max(128, FEET.y - c.standH * HOME_ZOOM * 0.8 - BUBBLE.tail)) };
+}
 
 export function createHomeScene(app) {
   let t = 0, items = [], info = null, later = false, line = null, lineT = 0, hop = 9, seenAt = 0, bgCv = null, bgName = '';
@@ -187,10 +198,11 @@ export function createHomeScene(app) {
     g.restore();
   }
 
-  // キャラ：待機の絵を大きく。息をするように、ゆっくり大きさを変え、押すと跳ねる（絵全体の拡大・上下だけ。絵には手を入れない）
+  // いま出せる、待機の絵の名前（まだ届いていなければ undefined）
+  function charSheet() { return homeSheets(info.c).find((n) => assets.sheet(n)); }
+  // キャラ：待機の絵を、背丈どおりの大きさで。息をするように、ゆっくり大きさを変え、押すと跳ねる（絵全体の拡大・上下だけ。絵には手を入れない）
   function drawChar(g) {
-    const c = info.c, name = homeSheets(c).find((n) => assets.sheet(n)), sh = name && assets.sheet(name);
-    const size = SIZE[0] + (SIZE[1] - SIZE[0]) * Math.max(0, Math.min(1, (c.standH - TALL[0]) / (TALL[1] - TALL[0])));
+    const c = info.c, name = charSheet(), sh = name && assets.sheet(name), size = c.standH * HOME_ZOOM;
     if (!sh) {
       // 絵が届くまで：台から立ちのぼる光の柱と「よみこみ中」
       const top = FEET.y - size, half = 150;
@@ -210,7 +222,7 @@ export function createHomeScene(app) {
     }
     const f = animFrame({ skey: name.slice(0, -6) }, c.anim && c.anim.idle, t) || { frame: 0 };
     const jump = hop < 0.62 ? Math.abs(Math.sin((hop / 0.31) * Math.PI)) * (hop < 0.31 ? 34 : 13) : 0;
-    const sc = homeScale(c, sh, size, f.frame) * (1 + 0.004 * Math.sin(t * 1.9));
+    const sc = homeScale(c, sh, f.frame) * (1 + 0.004 * Math.sin(t * 1.9));
     g.save(); g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 16; g.shadowOffsetX = 6;
     drawFrame(g, name, f.frame, FEET.x, FEET.y - jump, sc);
     g.restore();
@@ -223,12 +235,12 @@ export function createHomeScene(app) {
   // ひとことの吹き出し：頭の右。上に、名札とレベル
   function drawBubble(g) {
     if (!line) return;
-    const k = Math.min(1, lineT / 0.16), x = 466, y = 128, w = 332, h = 92;
+    const k = Math.min(1, lineT / 0.16), { x, y } = bubbleAt(info.c, assets.sheet(charSheet())), { w, h, tail } = BUBBLE;
     g.save(); g.globalAlpha = k; g.translate(x, y + h / 2); g.scale(0.94 + 0.06 * k, 0.94 + 0.06 * k); g.translate(-x, -y - h / 2);
     g.shadowColor = 'rgba(0,0,0,0.4)'; g.shadowBlur = 12; g.shadowOffsetY = 4;
     g.fillStyle = 'rgba(255,250,236,0.96)';
     g.beginPath(); g.roundRect(x, y, w, h, 14); g.fill();
-    g.beginPath(); g.moveTo(x + 4, y + 50); g.lineTo(x - 20, y + 70); g.lineTo(x + 4, y + 72); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(x + 4, y + 50); g.lineTo(x - 20, y + tail); g.lineTo(x + 4, y + tail + 2); g.closePath(); g.fill();
     g.shadowColor = 'transparent'; g.shadowOffsetY = 0;
     // 名札
     g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `800 16px ${DISP}`;
