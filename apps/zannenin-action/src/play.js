@@ -248,7 +248,7 @@ export function createPlayScene(app) {
           n += 1;
           // noCombo：その場に残って当たり続ける技（舞台）は、連撃に数えない
           if (!spec.noCombo) { w.combo += 1; w.comboT = 2.4; w.maxCombo = Math.max(w.maxCombo, w.combo); }
-          if (!spec.noCombo) for (const [c, word] of w.player.char.fx.comboWords) if (w.combo === c) { if (!w.dopa?.comboWord(c, word)) fx.text(w.player.x, w.player.y - 230 * w.player.k, word + '！', { size: 40, color: '#ffd84a', life: 1.0 }); app.audio.sfx('levelup', { vol: 0.5 }); say(w.player.char, `combo${c}`); w.say(c >= 20 ? 'combobig' : 'combo', c >= 20 ? 7 : 4); break; }
+          if (!spec.noCombo) for (const [c, word] of w.player.char.fx.comboWords) if (w.combo === c) { if (!w.dopa?.comboWord(c, word)) fx.text(w.player.x, w.player.y - 230 * w.player.k, word + (w.player.char.fx.comboMark ?? '！'), { size: 40, color: '#ffd84a', life: 1.0 }); app.audio.sfx('levelup', { vol: 0.5 }); say(w.player.char, `combo${c}`); w.say(c >= 20 ? 'combobig' : 'combo', c >= 20 ? 7 : 4); break; }
           if (!spec.special) w.player.addGauge(5);
           w.dopa?.hit(e, spec);
         }

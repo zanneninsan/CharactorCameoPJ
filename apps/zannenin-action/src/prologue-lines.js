@@ -42,7 +42,7 @@ export const VOICE_HEAD = 'tale_';
 export const VOICED = ['upa', 'zannenin', 'mahou'];
 // 相づちの声を、まだ録っていないキャラの id（小話も、うーぱとの掛け合い upa-talk.js も、文だけで進む）。
 // キャラを足して、声が後になるときに書く。声を録ったら消す（tools/check-prologue.mjs・check-talk-voice.mjs が知らせる）
-export const VOICE_LATER = ['niku', 'vanilla'];
+export const VOICE_LATER = ['niku', 'vanilla', 'non'];
 
 // 選んだキャラのほかに話す人。view：絵の出し方。name・color：名前の札
 export const SPEAKERS = {
