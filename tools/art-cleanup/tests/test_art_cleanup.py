@@ -148,6 +148,23 @@ class Cli(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual((self.src / 'p-run.png').read_bytes(), self.raw)
 
+    def test_outputs_never_land_on_each_other(self):
+        (self.src / 'compare').mkdir()
+        for name in ('a.png', 'compare/a.png'):
+            Image.fromarray(cell(6)).save(self.src / name)
+        out = self.dir / 'out'
+        for extra in ([], ['--overwrite']):
+            r = self.run_cli(self.src, '--out', out, '--compare', *extra)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn('重なる', r.stderr)
+            self.assertFalse(out.exists())
+        self.assertEqual(self.run_cli(self.src, '--out', out).returncode, 0)       # 比べ絵を出さなければ、重ならない
+        flat = self.dir / 'flat'
+        flat.mkdir()
+        for name in ('b.png', 'b-strip.png'):
+            Image.fromarray(cell(6)).save(flat / name)
+        self.assertIn('重なる', self.run_cli(flat, '--out', self.dir / 'o3', '--compare').stderr)
+
     def test_stops_on_listed_art(self):
         rules = {'names': {'tomaru': {'rule': 'never', 'reason': '理由A'}, 'hazusu': {'rule': 'ask', 'reason': '理由B'},
                            'chui': {'rule': 'warn', 'reason': '理由C'}}}

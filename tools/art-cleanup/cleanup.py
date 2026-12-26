@@ -18,6 +18,7 @@
 """
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -39,6 +40,12 @@ def collect(inputs):
         else:
             sys.exit(f'{p}：見つからない')
     return out
+
+
+def compare_paths(out, rel):
+    """比べ絵と、コマの帯の置き場所。"""
+    c = out / 'compare' / rel.with_suffix('.png')
+    return c, c.with_name(c.stem + '-strip.png')
 
 
 def overrides(items):
@@ -75,17 +82,31 @@ def main():
     over = overrides(a.set)
     jobs, dests = [], {}
     sources = collect(a.inputs)
-    known = {f.resolve() for f, _ in sources}
+
+    def where(p):
+        return os.path.normcase(p.resolve())
+    known = {where(f) for f, _ in sources}
+
+    def reserve(p, who):
+        """書く場所を、書きはじめる前に全部おさえる。もとの絵・ほかの出力・前の結果と重なれば、何も書かずに止まる。"""
+        if where(p) in known:
+            sys.exit(f'{p}：もとの絵と同じ場所。--out を別のフォルダにする')
+        if where(p) in dests:
+            sys.exit(f'{p}：書く場所が重なる（{dests[where(p)]} と {who}）。絵を分けて、別の --out へ出す')
+        if p.exists() and not a.overwrite:
+            sys.exit(f'{p}：もうある。別のフォルダにするか、--overwrite を付ける')
+        dests[where(p)] = who
     for f, rel in sources:
         dst = (a.out / rel).with_suffix('.png')
-        if dst.resolve() in known:
-            sys.exit(f'{dst}：もとの絵と同じ場所。--out を別のフォルダにする')
-        if dst.resolve() in dests:
-            sys.exit(f'{dst.name}：出力の名前が重なる（{dests[dst.resolve()]} と {f}）')
-        if dst.exists() and not a.overwrite:
-            sys.exit(f'{dst}：もうある。別のフォルダにするか、--overwrite を付ける')
-        dests[dst.resolve()] = f
+        reserve(dst, f'{rel} の仕上げ')
+        reserve(dst.with_suffix('.cleanup.json'), f'{rel} の記録')
+        if a.compare:
+            for p in compare_paths(a.out, rel):
+                reserve(p, f'{rel} の比べ絵')
         jobs.append((f, rel, dst))
+    if a.report:
+        for name in ('report.md', 'report.json'):
+            reserve(a.out / name, '数字の表')
     ng, notes = [], {}
     for f, rel, _ in jobs:
         try:
@@ -112,11 +133,11 @@ def main():
         if num:
             rows.append((rel.as_posix(), num))
         if a.compare:
-            c = a.out / 'compare' / rel.with_suffix('.png')
+            c, strip = compare_paths(a.out, rel)
             c.parent.mkdir(parents=True, exist_ok=True)
             files.compare_image(src, out, label).save(c)
             if cells:
-                files.strip_image(src, out, cells, label).save(c.with_name(c.stem + '-strip.png'))
+                files.strip_image(src, out, cells, label).save(strip)
         print(f'{rel} → {dst}' + (f'（{len(cells)}コマ）' if cells else ''), flush=True)
     if a.report and rows:
         (a.out / 'report.md').write_text(f'# 仕上げの数字（{label}、版 {core.VERSION}）\n\n{files.table(rows)}\n', 'utf-8', newline='\n')
