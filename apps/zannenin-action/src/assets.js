@@ -54,7 +54,7 @@ const CHAR_IMAGES = ['hud-face', 'cutin-special', 'cutin-pillar', 'cutin-tea', '
 // 例：'result-over'（ゲームオーバーの画面の絵）。無いキャラは、ゲームの側で代わりの見せ方をする。
 
 // 絵を差し替えたら、この文字を変える（ブラウザに古い絵が残らないようにするため）
-const ASSET_VER = '20261223-erise2';
+const ASSET_VER = '20261226-oto2';
 
 function loadImageOnce(url) {
   return new Promise((resolve) => {
