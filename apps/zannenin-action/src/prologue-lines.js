@@ -32,14 +32,14 @@
 //   voice：声の名前。ふだんは書かない（下の「声」）。ほかのキャラのために録った同じ文の声を、使い回すときだけ書く
 //   side：一枚絵を小さめにして右へ寄せる（顔に寄った絵で、手もとが字に隠れるとき）
 
-// 【声】声があるのは、うーぱと残念院さん（魔法少女も同じ人）の行だけ（VOICED。掛け合い・対バンも同じ）。ほかの人の行は、文だけ。
+// 【声】声があるのは、うーぱ、残念院さん（魔法少女も同じ人）、エリセの行（VOICED。掛け合い・対バンも同じ）。ほかの人の行は、文だけ。
 //   声の名前は、書いた場所から決まる：小話は tale_<キャラ>_<話>_<何コマめか>、ひとことは tale_<キャラ>_<話>。
 //   台詞と演じ方は tools/voice-lines.mjs。文・コマの順番を変えたら、そちらも直して録り直す（check-prologue.mjs が、文と声の食い違いを見る）。
 //   音声が無い・読めなかったときは、文だけで進む。
 import { opening as oto } from './oto/opening.js';
 
 export const VOICE_HEAD = 'tale_';
-export const VOICED = ['upa', 'zannenin', 'mahou'];
+export const VOICED = ['upa', 'zannenin', 'mahou', 'erise'];
 // 相づちの声を、まだ録っていないキャラの id（小話も、うーぱとの掛け合い upa-talk.js も、文だけで進む）。
 // キャラを足して、声が後になるときに書く。声を録ったら消す（tools/check-prologue.mjs・check-talk-voice.mjs が知らせる）
 export const VOICE_LATER = ['niku', 'vanilla', 'non'];
