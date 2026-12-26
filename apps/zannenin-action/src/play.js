@@ -53,6 +53,8 @@ const Z = ZOOM, VW = W / Z, VH = H / Z;
 // wait：クリアしてから飛びはじめるまでの秒。v0・acc：飛ぶ速さ（世界の画素／秒）と、その増え方。画面の端からでも1秒ほどで届く。
 const CLEAR_SUCK = { margin: 0.25, wait: 0.3, v0: 520, acc: 2600 };
 const ITEM_FRAME = { ramen: 0, drink: 1, tea: 2, tarako: 3, coin: 4, kiku: 5 };
+// 画面の外のアイテムは描かない。絵のいちばん外側は、置いた点から上へ51（揺れを含む）なので、画面の端から、この余白より外だけを飛ばす。描くのを省くだけで、動き・当たり・吸い寄せは変えない
+const ITEM_PAD = 64;
 // 墨の噴き出し口が噴く高さ（口の上から）
 const GEYSER_H = T * 3;
 // ルナティックの撃ち返し：倒した敵がこの距離より近ければ、撃ち返さない
@@ -1093,6 +1095,7 @@ export function createPlayScene(app) {
     if (fx.dim > 0.01) { g.fillStyle = `rgba(8,6,14,${fx.dim})`; g.fillRect(camX - 100, camY - 100, W + 200, H + 200); }
     // アイテム
     for (const it of w.items) {
+      if (it.x < camX - ITEM_PAD || it.x > camX + VW + ITEM_PAD || it.y < camY - ITEM_PAD || it.y > camY + VH + ITEM_PAD) continue;
       const bob = it.placed ? Math.sin(it.t * 3) * 5 : 0;
       const blink = !it.placed && it.age > 11 && Math.floor(it.age * 10) % 2 === 0;
       if (blink) continue;

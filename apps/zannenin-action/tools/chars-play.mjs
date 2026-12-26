@@ -27,6 +27,42 @@ export default async function run(errors) {
   const row = () => look().find((x) => x.s === '実績' && x.x < BOARD.x);
   save.data.feats = { erise: { st: { s1: true, s2: true }, kills: 63, combo: 18, boss: 1, s: true, nd: true } };
 
+  // 0. 読む絵の分け方（README「キャラクターの画面で読む絵」）。いま読めている、ほかのキャラの絵の名前で見る
+  {
+    const { assets } = await import('/src/assets.js'), { currentChar, colorsOf } = await import('/src/characters.js'), { playerScale } = await import('/src/player.js');
+    const rest = (ms) => new Promise((r) => setTimeout(r, ms)), others = CHARACTERS.filter((c) => c.key), keys = others.flatMap((c) => [c.key, ...colorsOf(c).map((x) => x.key)]);
+    const got = () => [...Object.keys(assets.sheets), ...Object.keys(assets.images)].filter((n) => keys.some((k) => n.startsWith(k))).sort(), loading = () => look().some((x) => x.s === '読み込み中…');
+    const until = async (fn, what) => { for (let i = 0; i < 600 && !fn(); i += 1) { tick(1); await rest(2); } assert.ok(fn(), what); };
+    const to = (id) => { window.__menu.index = CHARACTERS.findIndex((c) => c.id === id); }, WAIT = '絵を読み込み中… そろったら、このまま進みます', waits = () => look().some((x) => x.s === WAIT);
+    const idles = [...others.map((c) => `${c.key}p-idle`), 'erise-2p/p-idle'].sort(), feats0 = save.data.feats;
+    save.data.feats = { erise: { ...feats0.erise, kills: 9999, combo: 99, st: { s1: true, s2: true, s3: true } } }; // エリセの色ちがいだけ、解放してある
+    // 開いてすぐ閉じる：読みはじめた1体より先へは進まない
+    app.go('chars'); tick(2); app.go('home'); await rest(60); assert.ok(got().length <= 1, `閉じたあとも読みつづける：${got()}`);
+    // 開いたまま待つ：全員と、解放してある色の、待機の絵だけ。だれも「遊べる」にはならない
+    app.go('chars'); await until(() => got().length >= idles.length, '待機の絵がそろわない'); await rest(60); assert.deepEqual(got(), idles);
+    assert.ok(others.every((c) => !assets.charReady(c.key))); const sizes = {};
+    for (const c of others) { to(c.id); tick(1); assert.ok(!loading(), `${c.name}の立ち姿が出ない`); sizes[c.id] = playerScale('p-idle', c); assert.ok(sizes[c.id] !== 0.45, '背丈の倍率が決まっていない'); }
+    // 決める：待つ1行を出し、カーソルを動かす・「戻る」でとりやめ。そろったら、そのまま進んで、そのキャラで遊べる
+    to('hanabi'); tick(1); key('Enter'); assert.ok(sc.waiting && waits(), '待つ1行が出ない'); key('ArrowDown'); tick(1); assert.ok(!sc.waiting && !waits(), 'カーソルを動かしても、とりやめない');
+    to('nike'); tick(1); key('Enter'); if (sc.waiting) key('Escape'); assert.equal(app.sceneName, 'chars', '待っている間の「戻る」で、画面を出てしまう'); assert.equal(save.data.char, '');
+    await rest(80); tick(3); assert.equal(app.sceneName, 'chars', 'とりやめたのに、進んでしまう');
+    to('erise'); tick(1); while (!look().some((x) => /2P/.test(x.s) && /カラー：/.test(x.s))) key('ArrowRight'); key('Enter'); await until(() => app.sceneName !== 'chars', 'そろっても、進まない');
+    let me = currentChar(assets); assert.deepEqual([me.id, me.skey], ['erise', 'erise-2p/']);
+    for (const n of [...assets.charJobs('erise/').names]) assert.ok(assets.sheet(`erise/${n}`) && assets.sheet(`erise-2p/${n}`), `決めたのに、${n} が無い`);
+    for (const n of ['hud-face', 'cutin-special', 'result-clear', ...(charById('erise').stills || [])]) assert.ok(assets.img(`erise/${n}`), `決めたのに、${n} が無い`);
+    assert.equal(playerScale('p-idle', charById('erise')), sizes.erise, '絵がそろうと、大きさが変わる');
+    // どのキャラを決めても、手元にある絵は欠けない。ふれていないキャラの絵は、増えない
+    assert.ok(!got().some((x) => /^(mahou|niku|vanilla|non|oto)\//.test(x) && !x.endsWith('p-idle')), '決めていないキャラの絵を読んでいる');
+    // 読めないとき：進まず、知らせて、もう一度えらべる（やり直しの待ちは、縮めて試す）
+    const real = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => real(f, Math.min(ms, 3), ...a); window.__fail = /niku\/p-attack\.json/;
+    app.go('chars', { char: 'niku' }); await until(() => !loading(), '立ち姿が出ない'); key('Enter'); await until(() => !sc.waiting, '読めないのに、待ちつづける');
+    assert.equal(app.sceneName, 'chars'); assert.ok(look().some((x) => /絵を読み込めなかった/.test(x.s))); assert.equal(save.data.char, 'erise'); window.__fail = null;
+    key('Enter'); await until(() => app.sceneName !== 'chars', '読めるようになっても、進まない'); assert.equal(currentChar(assets).id, 'niku'); globalThis.setTimeout = real;
+    for (const c of others) { app.go('chars', { char: c.id }); tick(1); key('Enter'); await until(() => app.sceneName !== 'chars', `${c.name}を決められない`); me = currentChar(assets); assert.equal(me.id, c.id); const has = [...assets.charJobs(c.key).names, ...(c.optSheets || [])].filter((n) => !assets.sheet(c.key + n)); assert.deepEqual(has, [], c.name); }
+    save.data.char = ''; save.data.colors = {}; save.data.feats = feats0; assert.deepEqual(errors.splice(0), []);
+    ok('見るための絵と、遊ぶための絵');
+  }
+
   // 1. 一覧は、キャラと「もどる」だけ。実績だけの場面は、もう無い
   app.go('home', { at: 'chars' }); tick(40); key('Enter'); assert.equal(app.sceneName, 'chars');
   assert.deepEqual(window.__menu.items.map((x) => x.label), [...CHARACTERS.map((c) => c.name), 'もどる']); assert.equal(app.scenes.feats, undefined);

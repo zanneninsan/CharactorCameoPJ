@@ -53,7 +53,7 @@ export async function launch({ exe = '', size = '1300,760' } = {}) {
     const ev = async (expression) => { const r = await to('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
     const key = (type, code) => to('Input.dispatchKeyEvent', { type, code, key: code });
     return {
-      errors, ev,
+      errors, ev, to,
       // 置き場（localStorage）を空にして、store（{ 名前: 文字 }）を入れてから開く。入れるのは、はじめの1回だけ（読み直しで上書きしない）
       open: async (url, store = {}) => {
         await to('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'local_storage' });
