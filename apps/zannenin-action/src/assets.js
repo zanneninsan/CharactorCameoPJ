@@ -68,6 +68,25 @@ const sheetUrl = (key, n) => `assets/sprites/${key}${n}.${WEBP_SHEETS[key] && WE
 const sumOf = (url) => ASSET_SUMS[url.split('?')[0]] || '';
 const kept = (url) => (sumOf(url) ? `${url.split('?')[0]}?v=${sumOf(url)}` : url);
 const cacheOf = (url) => (sumOf(url) ? { cache: 'force-cache' } : undefined);
+// この端末で読んだことのある絵の要約（localStorage）。控えから読む（fetch）のは、これに載っている絵だけにする。はじめての絵まで fetch で
+// 受け取ると、画面を描く合間にしか受け取れず、描くのが重い端末では、<img> の3倍の時間がかかった（2026-12-26 に測った）。
+const SEEN_KEY = 'zanact.art';
+let seen = null, seenSoon = 0;
+function seenSet() {
+  if (!seen) { try { seen = new Set((localStorage.getItem(SEEN_KEY) || '').split(' ').filter(Boolean)); } catch { seen = new Set(); } }
+  return seen;
+}
+function markSeen(url) {
+  const s = sumOf(url);
+  if (!s || seenSet().has(s)) return;
+  seen.add(s);
+  if (seenSoon) return;
+  seenSoon = setTimeout(() => {
+    seenSoon = 0;
+    const now = new Set(Object.values(ASSET_SUMS)); // いまの版に無い絵は、忘れる
+    try { localStorage.setItem(SEEN_KEY, [...seen].filter((x) => now.has(x)).join(' ')); } catch { /* 覚えられなくても、ふつうに読む */ }
+  }, 500);
+}
 
 function loadImageOnce(url) {
   return new Promise((resolve) => {
@@ -77,7 +96,7 @@ function loadImageOnce(url) {
     im.src = url;
   });
 }
-// 控えから読む。<img> は控えの使い方を選べないので、fetch で受け取ってから絵にする
+// 前に読んだ絵を、控えから読む。<img> は控えの使い方を選べないので、fetch で受け取ってから絵にする
 async function loadImageKept(url) {
   try {
     const r = await fetch(kept(url), cacheOf(url));
@@ -88,7 +107,9 @@ async function loadImageKept(url) {
 }
 // 回線の調子で1回失敗しても、もう1回だけ試す（2回目は控えを使わない、ふつうの読み方）
 async function loadImage(url) {
-  return (await (sumOf(url) ? loadImageKept(url) : loadImageOnce(url))) || loadImageOnce(`${kept(url)}&r=1`);
+  const im = (await (seenSet().has(sumOf(url)) ? loadImageKept(url) : loadImageOnce(kept(url)))) || await loadImageOnce(`${kept(url)}&r=1`);
+  if (im) markSeen(url);
+  return im;
 }
 async function loadJsonOnce(url, opt) {
   try {
