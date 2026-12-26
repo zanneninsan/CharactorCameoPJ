@@ -200,7 +200,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 
 // ── ガチャ（チケット・持っている景品・出し方） ──
 {
-  const blank = '{"tickets":0,"got":{},"mode":"show","fast":false}';
+  const blank = '{"tickets":0,"got":{},"mode":"show","fast":false,"seed":0}';
   ok('ガチャの欄が無い古い記録は、0枚・なし・その場で引く', save.importText(HEAD + b64('{"lv":3,"coins":5}')) === true && JSON.stringify(save.data.gacha) === blank);
   for (const v of [null, 5, 'x', [], { tickets: 'x', got: [1], mode: 'なにか', fast: 1 }, { tickets: -3, got: 7 }]) ok(`おかしなガチャの欄でも読める：${JSON.stringify(v)}`, save.importText(HEAD + b64(JSON.stringify({ lv: 3, gacha: v }))) === true && JSON.stringify(save.data.gacha) === blank);
   const ga = { tickets: 7.9, got: { 'zannenin-title-kv': 2, 'someday-new': 1, zero: 0, bad: 'x', big: 1e12, ['長'.repeat(50)]: 1 }, mode: 'stock', fast: true, extra: 1 };
@@ -210,7 +210,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   const kept = JSON.stringify(g);
   ok('ガチャの欄は、書き出して読み直しても同じ', save.importText(save.exportText()) === true && JSON.stringify(save.data.gacha) === kept);
   save.reset();
-  ok('記録を消すと、チケットと景品は消え、出し方は残る', JSON.stringify(save.data.gacha) === '{"tickets":0,"got":{},"mode":"stock","fast":true}');
+  ok('記録を消すと、チケットと景品は消え、出し方は残る', JSON.stringify(save.data.gacha) === '{"tickets":0,"got":{},"mode":"stock","fast":true,"seed":0}');
 }
 
 // ── 物語の導入を見たキャラ（いまは使っていない欄。古い記録で落ちないことを見る） ──

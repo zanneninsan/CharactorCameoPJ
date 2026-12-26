@@ -175,6 +175,14 @@ test('ログアウト中に消した・端末の記録が無くなった：ロ�
   assert.equal(inCloud(s).coins, 300); assert.equal(cloud.due(), 'take'); cloud.take(); assert.equal(save.data.coins, 300);
   await pass(20); a.m.delete('zanact.save.v1'); save.data = cleanRecord(null); cloud._use(a.dev.connect); cloud.visit(); await pass(60); assert.equal(inCloud(s).coins, 300); assert.equal(cloud.due(), 'take');
 });
+test('ガチャ：引いてから、クラウド・控えで前の記録へ戻しても、同じ物が出る', async () => {
+  const { useTickets } = await import('../src/gacha.js');
+  const s = createServer(); await phoneOf(s, { ...NEAR, gacha: { tickets: 1 } }).use(); await login(); await pass(20);
+  const got = new Set();
+  for (let i = 0; i < 6; i += 1) { await cloud.logout(); got.add(useTickets(1)[0].id); save.reset(); cloud.wiped(); await login(); await pass(10); assert.equal(cloud.due(), 'take'); cloud.take(); assert.equal(save.data.gacha.tickets, 1); }
+  assert.equal(got.size, 1, [...got].join());
+  assert.equal(Object.keys(cleanRecord(null).gacha).includes('seed'), true); assert.equal(cloud.waiting, false, '種だけの違いで、上げ直している');
+});
 test('ログインが切れていた：印を消して、端末の記録で続ける。もう一度ログインすると続きから', async () => {
   const s = createServer(); const a = phoneOf(s, NEAR); await a.use(); await login(); await pass(20);
   a.dev.uid = ''; await a.use(); cloud.visit(); await settle(); assert.equal(cloud.on, false); assert.equal(cloud.note, 'expired');

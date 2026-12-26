@@ -3,6 +3,8 @@
 //   - 話（ものがたり）と、うでだめしの「クリアのある」ステージを1つ終えると、1回。くり返しクリアでも1回。
 //     自作ステージ・共有されたステージ・エディタの試し遊び・修行場・おけいこ・生き残り戦（クリアが無い）は、引けない。
 //   - 出し方（save.data.gacha.mode）：show＝その場で引く（演出あり）、stock＝チケットを貯める、quick＝演出無しでその場で引く。
+//   - 何が出るかは、記録の中の種（save.data.gacha.seed）と、何回目か（got の合計）で決まる。引いたあとで記録を前へ戻しても（控え・クラウド・引っこし）、
+//     同じ物が出る（2026-12-27 ユーザー指定）。種は、はじめて引くとき・はじめてチケットをもらうときに1度だけ決める。「記録をすべて消す」で、新しくなる。
 //   - 引いた結果は、演出を見せる前に決めて、記録まで済ませる（演出の途中で閉じても、失わない・二重にもらえない）。
 //   - 持っている景品がもう一度出たら、金貨に替わる（RARITY の coins）。くり返しもらう種類（受け持ちの repeat）は、毎回もらえる。
 // 演出と画面は src/gacha-scene.js、種類ごとの受け持ちは src/gacha-types.js、景品の表は src/gacha-prizes.js。
@@ -25,9 +27,15 @@ export function nextGachaMode() {
 }
 
 // 乱数。確認のとき、結果を固定できるように差し替えられる（setGachaRng(() => 0.5)。引数なしで元へ戻す）。
-let rng = Math.random;
-export function setGachaRng(fn) { rng = fn || Math.random; }
-const rand = () => Math.max(0, Math.min(0.999999999, Number(rng()) || 0));
+// 記録して引くとき（drawOne）は、種から作った列（seeded）を使う。それ以外（デバッグの「記録しない」）は、ただの乱数。
+let rng = null, turn = null;
+export function setGachaRng(fn) { rng = fn || null; }
+const rand = () => Math.max(0, Math.min(0.999999999, Number((rng || turn || Math.random)()) || 0));
+function seeded(seed, n) { // mulberry32。n 回目ごとに、別の所から始める
+  let a = (seed + Math.imul(n + 1, 0x9e3779b1)) | 0;
+  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function ensureSeed() { const g = save.data.gacha; g.seed ||= Math.floor(Math.random() * 0xffffffff) + 1; return g.seed; }
 
 // 重みつきで1つ選ぶ
 function pick(list, weight) {
@@ -52,7 +60,10 @@ export const genreCount = (id) => { const l = genrePrizes(id); return id === 're
 
 // 1回ぶんを引いて、記録の中身へ入れる（保存は呼ぶ側）。返すのは、演出と結果の画面へ渡す物。
 function drawOne() {
-  const prize = rollPrize(), g = save.data.gacha, type = typeOf(prize);
+  const g = save.data.gacha;
+  turn = seeded(ensureSeed(), Object.values(g.got).reduce((a, v) => a + v, 0));
+  let prize; try { prize = rollPrize(); } finally { turn = null; }
+  const type = typeOf(prize);
   const isNew = !ownedCount(prize.id), dup = !isNew && !type.repeat;
   const coins = dup ? RARITY[prize.r].coins : 0;
   g.got[prize.id] = Math.min(9999999, ownedCount(prize.id) + 1);
@@ -67,6 +78,7 @@ export function gachaForClear(params) {
   if (!CLEAR_FROM.has(params.from)) return null;
   const mode = gachaMode().id;
   const out = { mode };
+  ensureSeed();
   if (mode === 'stock') { save.data.gacha.tickets += 1; out.tickets = save.data.gacha.tickets; } else out.results = [drawOne()];
   if (mode === 'show') warmGachaVideo(prizeById(out.results[0].id).r);
   save.store();
