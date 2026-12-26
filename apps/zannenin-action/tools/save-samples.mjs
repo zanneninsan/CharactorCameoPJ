@@ -1,5 +1,5 @@
 // 記録（localStorage の zanact.save.v1）の見本。記録の形を変えるときの点検に使う（人の記録ではなく、作り物）。
-// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）、raised は 0.23.3 の形（済の印を起こしたあと。ガチャの種 seed は、まだ無い）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
+// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）、raised は 0.23.3 の形（済の印を起こしたあと。ガチャの種 seed は、まだ無い）、named は 0.25.0 の形（プロフィールつき）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
 import { STAGES } from '../src/levels.js';
 
 const flags = (ids) => Object.fromEntries(ids.map((id) => [id, true]));
@@ -50,3 +50,5 @@ export const raised = () => {
   o.prologue['raised:st'] = true; o.by.zannenin.cleared = flags(['s1', 's2', 's4', 's5']); o.by.erise = { coins: 0, cleared: flags(['s2', 's7']), best: {}, ending: false };
   return { ...o, cleared: o.by.zannenin.cleared, gacha: { tickets: 3, got: {}, mode: 'stock', fast: false } };
 };
+// 0.25.0 の形：プロフィール（名前・アイコン・ランキングに載らない印）と、ガチャの種が付いた
+export const named = () => { const o = raised(); return { ...o, gacha: { ...o.gacha, seed: 12345 }, profile: { name: 'ためし', icon: 'face-hanabi', hide: true } }; };

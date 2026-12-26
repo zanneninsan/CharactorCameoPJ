@@ -38,6 +38,7 @@ const INTENDED = {
   'debug-save:diff': '「行き先」の「難しさ」で替える',
   'debug-save:total': '称号の元の数。称号そのものを「記録と解放」で付け外しできる',
   'debug-save:prologue': 'いまは使っていない欄（古い記録を読むためだけに残してある）',
+  'debug-save:profile': 'プレイヤー名・アイコン・ランキングに載るかは、プロフィールとアカウントの画面で、いつでも変えられる',
   'ending-theme:waterway': '道に並べる敵は、はじめて出る話の舞台に立つ。水路が初登場の敵はいない（出てきたら、この行を消す）',
   'part-reach:geyser': '傷を受けるだけで、通れる道は変わらない。検査は、敵と傷を見ない（stage-check.js の REACH_NOTES.unseen）',
 };

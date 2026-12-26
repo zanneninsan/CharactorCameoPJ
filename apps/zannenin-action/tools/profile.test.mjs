@@ -64,10 +64,12 @@ test('先に見せない・ガチャのアイコン（作り物の行で）', ()
     setIconNeed((n, all) => n === 'cond' && all.coins >= 0); assert.equal(has(need), true);
   } finally { ICONS.length -= 2; setIconNeed(() => false); }
 });
-test('記録：欄の無い古い記録でも空で読める。変な値は落とす。消しても残り、読み込んでも「載らない」は残る', () => {
+test('記録：欄の無い古い記録でも空で読める。変な値は落とす。消しても残り、読み込んでも「載らない」は残る', async () => {
+  const { named, raised } = await import('./save-samples.mjs'); assert.deepEqual(cleanRecord(named()).profile, named().profile); assert.deepEqual(cleanRecord(raised()).profile, { name: '', icon: '', hide: false });
   assert.deepEqual(cleanRecord({ lv: 3 }).profile, { name: '', icon: '', hide: false });
   assert.deepEqual(cleanRecord({ profile: { name: 5, icon: '../x', hide: 'yes', no: 1 } }).profile, { name: '', icon: '', hide: false });
   assert.deepEqual(cleanRecord({ profile: { name: 'あ', icon: 'face-non', hide: true } }).profile, { name: 'あ', icon: 'face-non', hide: true });
   save.data = cleanRecord({ coins: 5, profile: { name: 'あ', icon: 'face-non', hide: true } }); save.reset();
   assert.equal(save.data.coins, 0); assert.deepEqual(save.data.profile, { name: 'あ', icon: 'face-non', hide: true });
+  const text = save.exportText(); save.data.profile.hide = false; const open = save.exportText(); save.importText(text); assert.equal(save.data.profile.hide, true); save.importText(open); assert.equal(save.data.profile.hide, true, '読み込んだら、知らないうちに、また載った');
 });
