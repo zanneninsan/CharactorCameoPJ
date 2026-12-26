@@ -29,7 +29,7 @@ import { createDanmaku, danmakuOpt } from './danmaku.js';
 import { currentChar, charText } from './characters.js';
 import { mouseOpt, MOUSE_CAPABLE, touchOpt } from './input.js';
 import { keyOpt } from './keys.js';
-import { say, voiceOpt } from './voice.js';
+import { say, voiceOpt, warmVoice } from './voice.js';
 import { uiIdle } from './idle.js';
 import { K, pair, MOUSE_DEF, MK } from './ctltext.js';
 import { createTutorial, schemeNotes } from './tutorial.js';
@@ -1874,6 +1874,7 @@ export function createPlayScene(app) {
     enter(p) {
       params = p;
       world = build(p);
+      warmVoice(world.player.char);
       if (p.stageId === 'special1') world.live = createEriseLive(app.audio, key => assets.img(key), world.player.char);
       if (p.stageId === 's19') world.talk = createUpaTalk(app.audio, key => assets.img(key), world.player.char);
       if (world.turnSay) app.audio.warmVoices([world.turnSay]);

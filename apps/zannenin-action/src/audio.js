@@ -1160,10 +1160,11 @@ export const audio = {
 
   // 音声ファイルの登録。kind: 'sfx' | 'bgm' | 'voice'
   // opts.lazy：はじめには読まない（loadVoices か、はじめて鳴らそうとしたときに読む）
+  // opts.gain：その声だけに掛ける倍率（声の大きさの直し。src/voice-gain.js）
   registerFile(kind, name, url, opts) {
     if (kind !== 'sfx' && kind !== 'bgm' && kind !== 'voice') return;
     if (typeof name !== 'string' || typeof url !== 'string') return;
-    const entry = { url, buffer: null, loading: null, lazy: !!(opts && opts.lazy) };
+    const entry = { url, buffer: null, loading: null, lazy: !!(opts && opts.lazy), gain: clamp(finite(opts && opts.gain, 1), 0, 2) };
     st.files[kind].set(name, entry);
     if (st.ctx && kind !== 'bgm' && !entry.lazy) loadFile(entry);
   },
@@ -1186,7 +1187,7 @@ export const audio = {
       const file = st.files.voice.get(name);
       if (!file) return false;
       const pri = finite(opts && opts.pri, 1);
-      const vol = clamp(finite(opts && opts.vol, 1), 0, 2);
+      const vol = clamp(finite(opts && opts.vol, 1), 0, 2) * file.gain;
       const delay = clamp(finite(opts && opts.delay, 0), 0, 5);
       if (vol <= 0) return false;
       const dur = file.buffer ? file.buffer.duration : VOICE_DUR;

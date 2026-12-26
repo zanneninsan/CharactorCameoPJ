@@ -20,7 +20,7 @@ import { BOARD, CLOSE_HIT, drawFeatsRow, drawFeatsBoard } from './feats-board.js
 import { watchDevice, menuButton } from './ctltext.js';
 import { TOUCH_CAPABLE } from './input.js';
 import { createCharQueue } from './char-queue.js';
-import { say } from './voice.js';
+import { say, warmVoice } from './voice.js';
 import { tutorialParams } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { askText } from './dialog.js';
@@ -301,9 +301,10 @@ export function createCharsScene(app) {
   const pick = {}; // この画面で見ている色（キャラのID → 色ちがいのID。'' は元の色）
   const openColors = (c) => colorsOf(c).filter((col) => colorOpen(c, col));
   const picked = (c) => colorsOf(c).find((x) => x.id === pick[c.id]) || null;
-  // 1体ぶんを読む：そのキャラの絵（見ている色があれば、その色も）→ 解放してある、ほかの色
+  // 1体ぶんを読む：専用の声と、そのキャラの絵（見ている色があれば、その色も）→ 解放してある、ほかの色
   const queue = createCharQueue((c) => {
     const col = picked(c);
+    warmVoice(c); // 専用の声も、絵と一緒に（決めたときの声に間に合うように）
     return Promise.all([
       assets.loadChar(c.key).then((ok) => { if (!ok && app.sceneName === 'chars') note = `${c.name}の絵を読み込めなかった。通信を確かめて、もう一度この画面を開いてください。`; }),
       col ? assets.loadSkin(col.key, c.key) : true,

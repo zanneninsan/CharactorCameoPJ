@@ -6,9 +6,13 @@
 import { W, H } from './level.js';
 import { DISP, BODY, tracking, outlined } from './fonts.js';
 import { voiceOpt } from './voice.js';
+import { VOICE_HEAD } from './prologue-lines.js';
+import { voiceOwner } from './characters.js';
 
 // 小話のほかの台詞の声は、名前の頭をこれにそろえる（はじめには読まない印。main.js）。だれの行に声があるかは VOICED（prologue-lines.js）
 export const TALK_HEAD = 'talk_';
+// はじめには読まない声か（main.js が、声の登録で使う）：小話と、台詞の場面の声は、その場面に入ってから。キャラ専用の声は、選んでいる人の分だけ（voice.js の warmVoice）
+export const lateVoice = (name) => name.startsWith(VOICE_HEAD) || name.startsWith(TALK_HEAD) || !!voiceOwner(name);
 export const QUIET = 0.5;     // 一押しを受けるまでに、何も押さずにいる秒数（連打の途中で、台詞が流れてしまわないように）
 const LATE = 2.5;             // 声の読み込みを待つ秒数（台詞が出てから、これより遅れたら、その台詞は文だけ）
 const REST = 0.5;             // 言い終わってから、次へ進むまで（放っておいたとき）

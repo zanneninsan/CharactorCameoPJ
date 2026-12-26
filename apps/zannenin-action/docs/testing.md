@@ -84,7 +84,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `check-dialogs.mjs` | ブラウザのダイアログ（confirm など）を呼んでいないか | 0.3 | 要らない | 動く | 公開後 |
 | `check-levels.mjs` | 全話と日替わりの足場・金の印・坂・増援 | 0.4 | 要らない | 動く | 公開後 |
 | `check-prologue.mjs` | 話の前の小話の文・絵・声 | 0.2 | 要らない | 動く | 公開後 |
-| `check-talk-voice.mjs` | 掛け合いの文と声が合っているか、送り方 | 0.1 | 要らない | 動く | 公開後 |
+| `check-talk-voice.mjs` | 掛け合いの文と声が合っているか、送り方、キャラ専用の声が はじめの読み込みに入らないか | 0.1 | 要らない | 動く | 公開後 |
 | `check-upa-talk.mjs` | うーぱの掛け合いの文・語尾・全キャラぶんあるか | 0.1 | 要らない | 動く | 公開後 |
 | `check-version.mjs` | 版の番号・告知・OGP・`index.html` のそろい | 0.1 | 要らない | 動く | 公開後 |
 | `controls.test.mjs` | 操作の形の切り替え（PC・タッチのふり） | 1.0 | 要らない | 動く | 公開後 |
