@@ -368,9 +368,10 @@ export function createPlayer(world, x, y) {
       if (t < 0.18) { p.frame = 2; return; }
       p.frame = 0;
       const by = p.y - 118 * K; // 光線の高さ（胸のあたり）
+      const vy = p.y - ((C.shotH && C.shotH.beam) || 118) * K; // 光と飾りの高さ（当たりは by のまま）
       if (p.specPhase === 0) {
         p.specPhase = 1; a.sfx('special_hit');
-        (partner?.effects || fx).beam(p.x + p.facing * 70 * K, by, p.facing, { life: 0.75, rgb: C.rgb, h: S.beam.h - 20 });
+        (partner?.effects || fx).beam(p.x + p.facing * (C.fx.beamX || 70) * K, vy, p.facing, { life: 0.75, rgb: C.rgb, h: S.beam.h - 20 });
         fx.shake(10, 0.7); fx.flash('#fff3c4', 0.5, 0.25);
       }
       p.specTick -= dt;
@@ -386,8 +387,9 @@ export function createPlayer(world, x, y) {
         world.clearEnemyShots({ x: bx, y: by - bh * 0.48, w: 1400, h: bh });
         world.breakTiles({ x: p.facing > 0 ? p.x + 40 : p.x - 40 - 900, y: by - 62, w: 900, h: 120 });
         // 光線に乗って流れる飾り。字を持つキャラは字、'notes' のキャラは音符。
-        const fxX = p.x + p.facing * (120 + Math.random() * 300), fxY = by + (Math.random() - 0.5) * 50;
+        const fxX = p.x + p.facing * (120 + Math.random() * 300), fxY = vy + (Math.random() - 0.5) * 50;
         const step = Math.floor(t / 0.07);
+        if (C.fx.beamRings) fx.ring(p.x + p.facing * ((C.fx.beamX || 70) * K + (step - 2) * 105), vy, { r0: 14, r1: 64 + (step - 2) * 11, life: 0.34, color: step % 2 ? '#ffffff' : C.color, width: 9 });
         if (partner?.effects) partner.effects.pulse();
         else if (C.fx.beam === 'gems') fx.add({ kind: 'gem', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, life: 0.4, size: 44, color: step % 2 ? '#ffffff' : C.fx.shot1Color, rot: Math.PI / 2 + (Math.random() - 0.5) * 0.5, spin: 0 });
         else if (C.fx.beam === 'notes') fx.add({ kind: 'note', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, life: 0.4, size: 52, color: step % 2 ? C.fx.shot2Color : C.fx.shot1Color, variant: step % 3, rot: (Math.random() - 0.5) * 0.5 });
@@ -661,7 +663,7 @@ export function createPlayer(world, x, y) {
         const sx = (!am ? 1 : am.diag ? 0.8 : 0.25) * K, sy = (!am ? 0 : am.y * (am.diag ? 44 : 78)) * K;
         // 弾の出る高さ（足もとから）。しゃがみ撃ちは、ひざのあたり。
         const sh = C.shotH || {};
-        const hT = (mv.crouch ? 50 : sh.tarako || 104) * K, hN = (mv.crouch ? 54 : sh.nen || 124) * K;
+        const hT = (mv.crouch ? sh.crouch || 50 : sh.tarako || 104) * K, hN = (mv.crouch ? sh.crouch || 54 : sh.nen || 124) * K;
         if (mv.fire === 'tarako') { if (Math.random() < 0.25 && C.fx.shot2 === 'tarako') world.say('tarako', 1); p.ammo -= 1; world.firePlayerShot('tarako', p.x + p.facing * 60 * sx, p.y - hT + sy, p.facing, p.shotAim, sp.shotBoost()); audio.sfx('tarako'); }
         else { world.firePlayerShot('nen', p.x + p.facing * 70 * sx, p.y - hN + sy, p.facing, p.shotAim, sp.shotBoost()); audio.sfx('shot'); }
       }
