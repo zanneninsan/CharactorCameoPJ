@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
-const { RIVALS, rivalStage, metCount, meetRival, setRivals, isRival, rivalArt } = await import('../src/dex-rivals.js');
+const { RIVALS, rivalStage, metCount, meetRival, setRivals, isRival, rivalArt, rivalLink } = await import('../src/dex-rivals.js');
 const { ENEMY_DEFS } = await import('../src/enemies.js');
 const { DEX, dexCount, completion, MEDALS } = await import('../src/records.js');
 const { STAGES } = await import('../src/levels.js');
@@ -36,7 +36,8 @@ for (const r of RIVALS) {
   ok(`${at}：絵が無い（${rivalArt(r).url}。python tools/make-dex-art.py）`, fs.existsSync(path.join(root, rivalArt(r).url)));
   ok(`${at}：face が 0〜1 でない`, r.face >= 0 && r.face <= 1);
   ok(`${at}：won が無い`, !!(r.won && (r.won.best || STAGES.some((s) => s.id === r.won.cleared))));
-  ok(`${at}：リンクが、公式サイトのキャラページでない`, !r.link || /^https:\/\/zanneninsan\.github\.io\/CharactorCameoPJ\/[a-z0-9-]+\/$/.test(r.link));
+  ok(`${at}：リンクが、公式サイトのキャラページでない`, !rivalLink(r) || /^https:\/\/zanneninsan\.github\.io\/CharactorCameoPJ\/[a-z0-9-]+\/$/.test(rivalLink(r).url));
+  ok(`${at}：リンクは、ここでなく src/credits.js に書く`, !('link' in r));
 }
 const drawn = new Set(RIVALS.map((r) => `${r.art}.jpg`));
 for (const f of fs.readdirSync(path.join(root, 'assets/ui/dex'))) ok(`使っていない絵：assets/ui/dex/${f}`, drawn.has(f));

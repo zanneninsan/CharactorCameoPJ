@@ -11,6 +11,7 @@ import { createPlayScene } from './play.js';
 import { createKeysScene, createPadScene } from './keyconfig.js';
 import { createFeatsScene } from './featscene.js';
 import { createHistoryScene } from './historyscene.js';
+import { createCreditsScene } from './credits-scene.js';
 import { createAccountScene } from './account-scene.js';
 import { cloud } from './cloud.js'; // クラウド保存。設定（cloud-config.js）が空なら、何もしない
 import { createEndingScene } from './ending.js';
@@ -43,7 +44,7 @@ const g = canvas.getContext('2d');
 
 // 絵が全部そろう前でも開ける画面（題名とホームと、そこから開く設定の画面。ホームの絵は、先に読む：下の loadHome）。
 // ここに無い画面は、絵がそろうまで待ちの画面（scenes.wait）をはさむ。絵を使わない画面を足したら、ここへ足してよい。
-const LIGHT = new Set(['title', 'home', 'keys', 'pad', 'history', 'account']);
+const LIGHT = new Set(['title', 'home', 'keys', 'pad', 'history', 'credits', 'account']);
 
 // 横持ちのタッチ端末では、移動スティックがゲーム画面の左下に重なる。その範囲を、ゲーム画面の座標の円で測る。
 // r：見えている部分の半径。PAD_VIS は、スティックの箱（200×200）の中で見えている半径（css/game.css の .stick・.dp・.arms と合わせる）。
@@ -249,6 +250,7 @@ app.scenes.select = createSelectScene(app);
 app.scenes.chars = createCharsScene(app);
 app.scenes.feats = createFeatsScene(app);
 app.scenes.history = createHistoryScene(app);
+app.scenes.credits = createCreditsScene(app);
 app.scenes.account = createAccountScene(app);
 app.scenes.ending = createEndingScene(app);
 app.scenes.prologue = createPrologueScene(app);

@@ -7,6 +7,7 @@ import { backdrop, heading, fmtTime } from './menus.js';
 import { normalizeLevel } from './level.js';
 import { COLORS, SLOPES } from './stage-parts.js';
 import { TRICKS, trickParams } from './trick-levels.js';
+import { byline } from './credits.js';
 
 const BOX = { x: 700, y: 122, w: 520, h: 486 };
 const START = '#4fd1ff', GOAL = '#ffd84a';
@@ -75,7 +76,9 @@ export function createTrickScene(app) {
       g.textAlign = 'left'; g.textBaseline = 'alphabetic';
       // 説明の文は、横持ちのスマホで移動スティックに掛かるときは、右へ寄せる（行の頭はそろえる）
       const lines = t ? [t.one, ...t.note.split('\n'), `めやすの時間　${fmtTime(t.par)}${bestOf(t) ? `　　記録　${bestOf(t)}` : ''}`] : ['長めの、変わった作りのステージ。', 'どのキャラでも、技をおぼえていなくても、最後まで行ける。'];
-      const nx = Math.max(96, Math.round(padEdge(app, 436, 580)));
+      const maker = t && byline('stage', t.id); // 作った人（出してよい名前があるときだけ）
+      if (maker) lines.push(maker);
+      const nx = Math.max(96, Math.round(padEdge(app, 436, maker ? 612 : 580)));
       lines.forEach((ln, i) => {
         const head = !!t && i === 0;
         g.fillStyle = head ? '#ffd84a' : '#fff3c4'; g.font = head ? `800 24px ${DISP}` : `700 18px ${BODY}`;
