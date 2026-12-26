@@ -55,10 +55,13 @@ export function shareData(p, charName, version = VERSION, fanwork = '') {
 export const intentUrl = (d) => `https://x.com/intent/tweet?text=${encodeURIComponent(d.text)}&url=${encodeURIComponent(SHARE_URL)}`;
 
 // 幅に入るように、字を行へ分ける（max 行。入りきらなければ、終わりを「…」にする。句読点・閉じかっこは、行の頭に来ないよう、前の行へ1字はみ出させる）
-export function wrap(measure, text, width, max) {
+// keep：途中で分けない言葉（ハッシュタグ）。残りの幅に入らなければ、その前で行を替える
+export function wrap(measure, text, width, max, keep = '') {
   const out = []; let line = '';
   const chars = [...text];
+  const at = keep ? text.indexOf(keep) : -1, whole = at < 0 ? -1 : [...text.slice(0, at)].length;
   for (let i = 0; i < chars.length; i += 1) {
+    if (i === whole && line.trim() && out.length < max - 1 && measure(line + keep) > width) { out.push(line.trimEnd()); line = ''; }
     if (line && measure(line + chars[i]) > width && !(out.length < max - 1 && '、。！？）」'.includes(chars[i]))) {
       if (out.length === max - 1) {
         while (line && measure(`${line}…`) > width) line = [...line].slice(0, -1).join('');
@@ -263,7 +266,7 @@ export function createShare(app) {
       for (const l of wrap((t) => g.measureText(t).width, note, w, 2)) { g.fillText(l, x, ty); ty += 26; }
       g.font = `700 15px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.72)'; ty += 8;
       const n = d.fanwork ? 3 : 2, tw = Math.min(w, btnEdge(app, ty - 10, ty + n * 22 - 10) - x - 8);
-      for (const l of wrap((t) => g.measureText(t).width, `投稿の文：${d.text}`, tw, n)) { g.fillText(l, x, ty); ty += 22; }
+      for (const l of wrap((t) => g.measureText(t).width, `投稿の文：${d.text}`, tw, n, SHARE_TAG)) { g.fillText(l, x, ty); ty += 22; }
       g.restore();
       menu.draw(g);
     },
