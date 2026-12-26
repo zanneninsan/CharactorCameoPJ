@@ -44,8 +44,8 @@ export const split = () => {
   o.feats.hanabi.st.s7 = true;
   return { lv: 9, exp: 10, skills: { doubleJump: 1 }, ...o, ...zero, char: 'zannenin', told: '', prologue: { 'by:zannenin': true }, by: { hanabi: { coins: coins + 20, cleared: { ...cleared, s7: true }, best: { ...best, s7: { time: 66, maxCombo: 16, rank: 'A' } }, ending }, zannenin: { ...zero, coins: 12 } } };
 };
-// 0.23.4 で、引きつぎ先を、はなびから残念院さんへ替えた記録（印は prologue の heir:いま<はじめ）。中身は split と同じ人
+// 0.23.4 で、引きつぎ先を、はなびから残念院さんへ替えた記録（印は prologue の heir:いま#入れかえた回数）。中身は split と同じ人
 export const swapped = () => {
   const o = split(), { hanabi, zannenin } = o.by, st = (id) => flags(Object.keys(o.feats[id].st)), { coins, cleared, best, ending } = hanabi;
-  return { ...o, coins, cleared, best, ending, prologue: { 'by:zannenin': true, 'raised:st': true, 'heir:zannenin<hanabi': true }, by: { hanabi: { ...zannenin, cleared: st('hanabi') }, zannenin: hanabi, erise: { coins: 0, cleared: st('erise'), best: {}, ending: false } } };
+  return { ...o, coins, cleared, best, ending, prologue: { 'by:zannenin': true, 'raised:st': true, 'heir:zannenin#1': true }, by: { hanabi: { ...zannenin, cleared: st('hanabi') }, zannenin: hanabi, erise: { coins: 0, cleared: st('erise'), best: {}, ending: false } } };
 };

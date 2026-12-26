@@ -448,7 +448,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
     boot(SAMPLES.team()); save.swapHeir('zannenin');
     ok('引きつぎ先：いないキャラ・うーぱ・空は断る', (() => { const a = now(); return ['upa', 'だれか', '', undefined].every((x) => save.swapHeir(x) === false) && now() === a; })());
     save.hold = true; ok('引きつぎ先：記録しない回の間は断る', save.swapHeir('erise') === false && save.heir() === 'zannenin'); save.hold = false;
-    ok('引きつぎ先の印は、古い版が残す長さと数に収まる', IDS.every((a) => IDS.every((b) => `heir:${a}<${b}`.length <= 32)));
+    ok('引きつぎ先の印は、古い版が残す長さと数に収まる', IDS.every((a) => `heir:${a}#99999`.length <= 32));
     boot({ ...SAMPLES.team(), prologue: Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`見た${i}`, true])) }); save.swapHeir(T); save.load();
     ok('引きつぎ先の印は、昔の印が16個あっても残る', save.heir() === T);
 
@@ -486,6 +486,19 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
       save.swapHeir('erise'); const a = IDS.map((x) => save.runOf(x).coins), cl = IDS.map(clOf); o.coins += 7; store.set(KEY, J(o)); save.load();
       ok(`分けたあとに開いた 0.22.9（${who} を選んでいた）が書き戻しても、入れかえは戻らず、進んだ分だけ増える`, save.heir() === 'erise' && IDS.every((x, i) => save.runOf(x).coins === a[i] + (x === to ? 7 : 0)) && same(IDS.map(clOf), cl));
       const b = runs(); reload(); ok(`そのあと読み直しても同じ（${who}）`, runs() === b && save.heir() === 'erise');
+    }
+    // 3人以上にわたって替えたあと：どの時点で開いた、だれを選んでいる古い版が書き戻しても、合計も、だれの物かも変わらない
+    {
+      const gaps = [], road = ['erise', 'zannenin', T, 'erise', 'hanabi'], start = (who) => { at22(rich); save.data.told = ''; save.runOf('zannenin').best.s9 = { time: 9, maxCombo: 1, rank: 'B' }; save.data.char = who; save.store(); };
+      for (const by of [true, false]) for (const who of IDS) for (let i = 0; i <= road.length; i += 1) for (const bare of i ? [false] : [false, true]) {
+        start(who); let old = ''; const hold = () => { const o = JSON.parse(store.get(KEY)); if (bare) noMark(o); if (!by) { delete o.by; delete o.told; } old = J(o); };
+        if (!i) hold(); road.forEach((id, k) => { save.swapHeir(id); if (k + 1 === i) hold(); });
+        const a = runs(), w = sum(); store.set(KEY, old); save.load(); const b = runs() === a && sum() === w && save.heir() === 'hanabi'; reload(); if (!b || runs() !== a) gaps.push(`${by ? '0.23.3' : '0.22.9'}・${who}・${i}回めのあと${bare ? '・印なし' : ''}`);
+      }
+      ok(`引きつぎ先を5回替えたあと、どの時点の古い版が書き戻しても、合計も、だれの物かも同じ${gaps.length ? `　${gaps.length}通り ${gaps.slice(0, 5).join('／')}` : ''}`, !gaps.length);
+      at22(rich); save.runOf('hanabi').coins = 100; save.runOf('erise').coins = 20; save.runOf('zannenin').coins = 3; save.data.char = 'erise'; save.store(); const { by, told, ...o } = JSON.parse(store.get(KEY)); void [by, told];
+      save.swapHeir('erise'); save.swapHeir('zannenin'); store.set(KEY, J(noMark(o))); save.load(); ok('3人にわたって替えたあと、途中のキャラを選んでいた 0.22.9 が書き戻しても、金貨が増えない', whole(save.data).coins === 123 && save.runOf('hanabi').coins === 20 && save.runOf('erise').coins === 3 && save.runOf('zannenin').coins === 100);
+      save.store(); store.set(HEIR, '{"n":"x","path":[5]}'); save.load(); ok('移りかわりの写しがこわれていても読める', whole(save.data).coins === 123);
     }
     boot(SAMPLES.upTo3()); save.swapHeir(T); save.restoreBefore();
     ok('分ける前の記録へ戻すと、引きつぎ先も、はじめのキャラに戻る', save.heir() === 'zannenin' && save.data.told === 'zannenin' && save.runOf(T).coins === 0);
