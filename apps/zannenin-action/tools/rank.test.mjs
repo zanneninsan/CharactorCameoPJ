@@ -1,5 +1,5 @@
 // ランキング（src/rank-score.js・src/cloud-rank.js・firebase/firestore.rules の ranks）の点検。使い方：node --test tools/rank.test.mjs
-// 雲は偽物（tools/cloud-fake.js）。本物の Firebase には、つながない。ルールそのものは、ここでは動かせないので、数と欄の食いちがいだけを見る。
+// 雲は偽物（tools/cloud-fake.js）。本物の Firebase には、つながない。ルールは、数と欄の食いちがいだけを見る（本当に動かすのは rules.test.mjs）。
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

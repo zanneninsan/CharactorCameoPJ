@@ -69,6 +69,7 @@ async function main() {
     results.push(r);
     console.log(`${r.ok ? '○' : '×'} ${(r.ms / 1000).toFixed(1).padStart(6)}秒  ${name}`);
     if (!r.ok) console.log(r.out);
+    else for (const l of r.out.match(/^飛ばした：.*$/gm) || []) console.log(`          ${l}`); // 道具が無い所で飛ばした検査を、通った物と見分ける
   }
   if (process.argv.includes('--retry')) for (const r of results.filter((x) => !x.ok)) {
     const again = await runOne(r.name);
