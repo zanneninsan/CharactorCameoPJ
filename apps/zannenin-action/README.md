@@ -2207,7 +2207,7 @@ X に投稿する、1体ずつの紹介動画。上の紹介動画（自動操�
 O=imagegen/char-pv-out/vanilla
 # 1. 下見：20コマに1枚だけ、JPEG で出す
 node tools/char-pv/shoot.mjs --char vanilla --out $O --stride 20 --stills $O/look
-# 2. 本番：ショットごとに、画素を落とさない動画（RGB）で撮る。撮り直しは --only a1,b2（前の物は -old で残る）
+# 2. 本番：ショットごとに、画素を落とさない動画（RGB）で撮る。撮り直しは --only a1,b2（前の物は -old で残る。台本の chat を直したら、コメントの並びがずれるので全部撮り直す）
 node tools/char-pv/shoot.mjs --char vanilla --out $O --jobs 3
 # 3. 効果音を組み立てる → 曲を小節の頭で継ぐ → つないで混ぜ、マスターと配る mp4 を書き出して調べる（2分ほど）
 node tools/char-pv/shoot.mjs --char vanilla --out $O --sound

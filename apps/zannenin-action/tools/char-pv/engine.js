@@ -154,7 +154,7 @@ async function boot() {
   CH.setChar(PV.char); SM.save.data.lv = 12; D.learnAll();
   const canvas = w.document.getElementById('game'), down = new Set();
   const ev = (t, c) => w.dispatchEvent(new w.KeyboardEvent(t, { code: c, bubbles: true }));
-  G = { w, app: w.__app, canvas, L, D, A, CH, DM, save: SM.save, C: CH.currentChar(A.assets), T: TILE,
+  G = { w, app: w.__app, start: JSON.stringify(SM.save.data), canvas, L, D, A, CH, DM, save: SM.save, C: CH.currentChar(A.assets), T: TILE,
     get W() { return w.__app.scene.world; }, get P() { return w.__app.scene.world.player; },
     kd: (c) => { if (!down.has(c)) { down.add(c); ev('keydown', c); } }, ku: (c) => { if (down.has(c)) { down.delete(c); ev('keyup', c); } }, up: () => { for (const c of [...down]) G.ku(c); },
     // 足もとの高さ（列 tx の、いちばん上の地面。from 行より下で探す）
@@ -167,6 +167,7 @@ const events = []; let clock = null;
 function* playShot(s) {
   const o = s.game, w = G.w, start = f0(s) / FPS;
   w.Math.random = rng(s.seed || 7);
+  G.save.data = JSON.parse(G.start); // 経験値・レベル・コインを、撮り始めの値へ戻す（撮る順や、同時に撮る数で、絵が変わらないように）
   G.app.audio.record(events, () => clock);
   clock = null; G.up();
   const lv = o.level ? o.level(G.L) : G.L.stageLevel(o.stage);
