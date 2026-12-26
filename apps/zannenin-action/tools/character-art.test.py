@@ -175,7 +175,39 @@ class CleanCharacterArt(unittest.TestCase):
         self.assertNotEqual(self.run_tool('../sprites').returncode, 0)
 
 
+def check_tool():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('check_character_art', APP / 'tools/check-character-art.py')
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
 class RealTable(unittest.TestCase):
+    def test_check_tool_wants_everything_the_game_reads(self):
+        # ホームは bbox[0].h をそのまま読む。欠けた .json を ok にしない
+        import copy
+        m = check_tool()
+        for f in (APP / 'assets/sprites').rglob('p-*.png'):
+            meta = json.loads(f.with_suffix('.json').read_text('utf-8'))
+            with Image.open(f) as im:
+                w, h = im.size
+            self.assertEqual(m.frame_faults(f.stem, meta, (h, w)), [], str(f))
+        good = json.loads((APP / 'assets/sprites/p-move.json').read_text('utf-8'))
+        shape = (good['ch'] * -(-good['n'] // good['cols']), good['cw'] * good['cols'])
+
+        def broken(fn):
+            x = copy.deepcopy(good)
+            fn(x)
+            return x
+        for why, fn in {
+            'bbox が無い': lambda x: x.pop('bbox'), 'bbox が空': lambda x: x.update(bbox=[]), 'bbox が1つ足りない': lambda x: x['bbox'].pop(),
+            '1つが null': lambda x: x['bbox'].__setitem__(0, None), 'h が無い': lambda x: x['bbox'][0].pop('h'), '高さ0': lambda x: x['bbox'][0].update(h=0),
+            'はみ出す': lambda x: x['bbox'][0].update(x=x['cw']), 'ay が無い': lambda x: x.pop('ay'), 'コマが足りない': lambda x: x.update(n=7, bbox=x['bbox'][:7]),
+            '列がちがう': lambda x: x.update(cols=x['cols'] // 2),
+        }.items():
+            self.assertTrue(m.frame_faults('p-move', broken(fn), shape), why)
+
     def test_real_config_covers_real_folders(self):
         sys.path.insert(0, str(REPO / 'tools' / 'art-cleanup'))
         from artcleanup import files
@@ -194,10 +226,7 @@ class RealTable(unittest.TestCase):
 
     def test_check_tool_wants_each_characters_own_sheets(self):
         # キャラ定義の sheets（はなびの札など）が欠けると、ゲームで選べない。optSheets（p-trans）は無くても遊べる
-        import importlib.util
-        spec = importlib.util.spec_from_file_location('check_character_art', APP / 'tools/check-character-art.py')
-        m = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(m)
+        m = check_tool()
         chars = m.characters()
         have = {f.stem for f in (APP / 'assets/sprites/hanabi').glob('p-*.png')}
         self.assertEqual(m.missing(chars['hanabi'], have - {'p-trans'}), [])

@@ -7,7 +7,8 @@
   python tools/check-character-art.py --all --md 表.md   結果を markdown の表にも書く
 
 見るもの
-  コマ      絵の大きさと、切り出しの .json（cw・ch・cols・n・bbox）が合うか。必須の6枚があるか
+  コマ      絵の大きさと、切り出しの .json（cw・ch・cols・n・ax・ay・bbox）が合うか。要る絵（共通の6枚と、キャラ定義の
+            sheets）が全部あるか。共通の6枚のコマの数が足りるか
   粒・ムラ  平らな色面のばらつき（階調）。tools/art-cleanup の測り方
   ふち      緑抜きの残りの、緑のにじみ
   まつ毛    tools/check-lash.py（まつ毛が髪と同じ白の、残念院さん・魔法少女だけ）
@@ -36,6 +37,7 @@ from artcleanup import files, metrics  # noqa: E402
 GRAIN, MOTTLE = 0.35, 0.75     # シートの中央の値が、これより大きければ「仕上げ前」
 FRINGE = 1.0                   # 透けたふちのうち、緑がにじんだ画素の割合（%）
 MUST = ['p-move', 'p-run', 'p-attack', 'p-attack2', 'p-attack3', 'p-special']
+COUNT = {n: 6 if n == 'p-run' else 8 for n in MUST}     # 動きが使うコマの数。足りないと、最後のコマで代わりに出る
 WHITE_LASH = {'zannenin', 'mahou'}
 HEADS = ROOT / 'tools' / 'proportion-heads.json'
 
@@ -59,16 +61,43 @@ def tool(name, *args):
     return r.returncode, r.stdout, r.stderr
 
 
+def num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and np.isfinite(v)
+
+
+def frame_faults(name, meta, shape):
+    """切り出しの .json の欠け・食い違い。cw・ch・cols・n は files.cells_of が見る。ここで見るのは、ほかにゲームが読む物：
+    ax・ay（足元。drawFrame）と、全部のコマの bbox（体の枠。ホーム・一枚絵の大きさ・当たり）。"""
+    cw, ch, cols, n = meta['cw'], meta['ch'], meta['cols'], meta['n']
+    bad = []
+    if (shape[1], shape[0]) != (cw * cols, ch * -(-n // cols)):
+        bad.append(f'{name}：絵の大きさが、コマの並び（{cols}列・{n}コマ）と合わない')
+    if n < COUNT.get(name, 1):
+        bad.append(f'{name}：コマが足りない（{n}／{COUNT[name]}）')
+    if not (num(meta.get('ax')) and num(meta.get('ay'))):
+        bad.append(f'{name}：足元の位置（ax・ay）が無い')
+    box = meta.get('bbox')
+    if not isinstance(box, list) or len(box) != n:
+        return bad + [f'{name}：体の枠（bbox）が、コマの数だけ無い（{len(box) if isinstance(box, list) else 0}／{n}）']
+    for i, b in enumerate(box):
+        if not isinstance(b, dict) or not all(num(b.get(k)) for k in 'xywh') or b['w'] <= 0 or b['h'] <= 0:
+            bad.append(f'{name}：{i + 1}コマ目の体の枠が無いか、数字がおかしい')
+        elif b['x'] < 0 or b['y'] < 0 or b['x'] + b['w'] > cw or b['y'] + b['h'] > ch:
+            bad.append(f'{name}：{i + 1}コマ目の体の枠が、コマからはみ出す')
+    return bad
+
+
 def look(f):
     """1枚ぶんの数字と、コマの食い違い。"""
     bad = []
-    im, extra = files.load(f)
+    try:
+        im, extra = files.load(f)
+    except (OSError, ValueError, files.Refused) as e:
+        return {'name': f.stem, 'bad': [f'{f.stem}：絵を読めない（{e}）'], 'grain': None, 'mottle': None, 'fringe': None, 'clean': None}
     try:
         meta = json.loads(f.with_suffix('.json').read_text('utf-8'))
         cells = files.cells_of(meta, im.shape)
-        for i, b in enumerate(meta.get('bbox') or []):
-            if b and (b['x'] < 0 or b['y'] < 0 or b['x'] + b['w'] > meta['cw'] or b['y'] + b['h'] > meta['ch']):
-                bad.append(f'{f.stem}：{i + 1}コマ目の体の枠が、コマからはみ出す')
+        bad += frame_faults(f.stem, meta, im.shape)
         if im.shape[2] == 4:
             bad += [f'{f.stem}：{i + 1}コマ目が空' for i, (x, y, w, h) in enumerate(cells) if not im[y:y + h, x:x + w, 3].any()]
     except (OSError, ValueError, KeyError, TypeError, files.Refused) as e:
