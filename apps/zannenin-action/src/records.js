@@ -163,6 +163,8 @@ export function bestNote(id, make, ok = (b) => !!b) {
   const mine = save.data.best[id], all = whole(save.data).best[id];
   return ok(mine) ? make(mine) : (ok(all) ? `ほかのキャラで　${make(all)}` : '');
 }
+// 上の文が行に入りきらないときの、短い文（ほかのキャラの成績のときだけ。src/ui.js の subShort）
+export const shortNote = (note) => (note.startsWith('ほかのキャラで') ? 'ほかで済' : '');
 // つぎの目標（ホームに1つだけ出す文）。話は、いま選んでいるキャラでまだの物。そのあとは、全体でまだの物。上から順に、まだのものを1つ返す。today は、きょうの日替わりの種。
 export function nextGoal(d = save.data, today = dailySeed()) {
   const s = STAGES.find((x) => !d.cleared[x.id]);

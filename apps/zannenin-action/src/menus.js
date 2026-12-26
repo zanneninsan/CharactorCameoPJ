@@ -9,7 +9,7 @@ import { save, skillsOf, whole, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
 import { talkName } from './talk.js';
-import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, charCompletion, storiesOf, storiesWhole, bestNote } from './records.js';
+import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, charCompletion, storiesOf, storiesWhole, bestNote, shortNote } from './records.js';
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
@@ -51,12 +51,15 @@ export function backdrop(g, t) {
   g.fillStyle = '#d4a72c'; g.fillRect(0, 96, W, 2);
   void t;
 }
-export function heading(g, text, sub) {
+export function heading(g, text, sub, max = 0) {
   g.textAlign = 'left'; g.textBaseline = 'alphabetic';
   // 見出しの頭に、金の十字
   g.fillStyle = '#d4a72c'; g.fillRect(64, 30, 6, 46); g.fillRect(50, 42, 34, 6);
   g.font = `800 46px ${DISP}`; tracking(g, 6); outlined(g, text, 100, 72, '#ffd84a', 8); tracking(g, 0);
-  if (sub) { g.font = `700 18px ${BODY}`; g.textAlign = 'right'; outlined(g, sub, W - 60, 70, '#fff3c4', 4); }
+  if (sub) { // max：右の字の幅の上限。超えるなら、字を小さくする
+    g.font = `700 18px ${BODY}`; const w = g.measureText(sub).width; if (max && w > max) g.font = `700 ${Math.max(12, Math.floor((18 * max) / w))}px ${BODY}`;
+    g.textAlign = 'right'; outlined(g, sub, W - 60, 70, '#fff3c4', 4);
+  }
 }
 
 export function createTitleScene(app) {
@@ -152,13 +155,14 @@ export function createSelectScene(app) {
     quick: true, // サブメニュー（src/quickmenu.js）
     enter() {
       const me = charById(save.data.char), all = whole(save.data);
-      tally = `話 ${storiesOf(me.id)}/${STAGES.length}（全員で ${storiesWhole()}）`;
+      const mine = storiesOf(me.id), any = storiesWhole();
+      tally = `話 ${mine}/${STAGES.length}${any > mine ? `（全員で ${any}）` : ''}`;
       const items = STAGES.map((s) => {
         const lv = s.make();
         const b = save.data.best[s.id], ab = all.best[s.id];
         return {
           label: lv.name,
-          sub: save.data.cleared[s.id] ? `${b && b.luna ? '荒行　' : (b && b.hard ? '苦行　' : '')}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : (all.cleared[s.id] ? `ほかのキャラで済${ab && ab.rank ? `　ランク${ab.rank}` : ''}` : `${THEMES[lv.theme].name}${s.tough > 1 ? '　敵が手ごわい' : ''}`),
+          sub: save.data.cleared[s.id] ? `${b && b.luna ? '荒行　' : (b && b.hard ? '苦行　' : '')}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : (all.cleared[s.id] ? `ほかのキャラで済${ab && ab.rank ? `　ランク${ab.rank}` : ''}` : `${THEMES[lv.theme].name}${s.tough > 1 ? '　敵が手ごわい' : ''}`), subShort: !save.data.cleared[s.id] && all.cleared[s.id] ? 'ほかで済' : '',
           seals: sealsOf(s.id),
           // 小話のある話は、始めるたびに、先に小話が流れる（src/prologue.js）
           onPick: () => startStory(app, s.id, storyParams(app, s.id)),
@@ -186,7 +190,7 @@ export function createSelectScene(app) {
     update() { menu.update(app.input); },
     draw(g) {
       backdrop(g);
-      heading(g, 'ものがたり', `${tally}　金貨 ${save.data.coins}　金の印 ${sealCount()}/${SEAL_TOTAL}`);
+      heading(g, 'ものがたり', `${tally}　金貨 ${save.data.coins}　金の印 ${sealCount()}/${SEAL_TOTAL}`, 366); // 366：上の中ほどの札（右端は 840）に掛からない幅
       menu.draw(g);
       // 各話の右に、金の印（3つ）
       for (let i = menu.scroll; i < Math.min(menu.items.length, menu.scroll + menu.maxRows); i += 1) {
@@ -491,7 +495,7 @@ export function createCharsScene(app) {
       }
       const nw = k > 0 ? BOARD.x - 104 : W - 180; // 板が開いている間は、下の字を板に掛けない
       g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 708, nw);
-      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベルと授かった技・強化は、キャラごと（二段跳びは共通）。金貨とクリア記録は共通。', 90, 682, nw);
+      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベルと授かった技・強化は、キャラごと（二段跳びは共通）。話・ランク・金貨も、キャラごと。', 90, 682, nw);
     },
   };
 }
@@ -1013,6 +1017,9 @@ export function createChallengeScene(app) {
   let shownSeed = 0;
   // メニューを組む。日替わりの表示は、組んだ時点の日付のもの（shownSeed）。
   function build() {
+      const noted = (note) => ({ sub: note || 'まだ', subShort: shortNote(note) });
+      const tricksOf = (d) => TRICKS.filter((t) => d.best[t.id]).length;
+      const tricksSub = () => { const n = tricksOf(save.data), all = tricksOf(whole(save.data)); return `${n} / ${TRICKS.length}${all > n ? `（全員で ${all}）` : ''}`; };
       const rankTime = (b) => `${b.rank ? `ランク${b.rank}　` : ''}${fmtTime(b.time)}`; // 成績は、いまのキャラの物。無ければ、ほかのキャラの物（records.js の bestNote）
       // 日替わりの道：きょうの種の記録だけを見せる（前の日の記録は、きょう終えたときに入れ替わる）
       const seed = dailySeed(), days = save.data.total.daily || 0;
@@ -1020,16 +1027,16 @@ export function createChallengeScene(app) {
       const bd = bestNote('daily', rankTime, (b) => !!b && b.seed === seed);
       const back = () => app.go('challenge');
       const items = [
-        { label: 'ボス連戦', sub: bestNote('rush', rankTime) || 'まだ', onPick: () => app.go('play', { level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: back }) },
-        { label: '生き残り戦', sub: bestNote('survival', (b) => `最高 第${b.wave}波`, (b) => !!(b && b.wave)) || 'まだ', onPick: () => app.go('play', { level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: back }) },
-        { label: '日替わりの道', sub: bd ? `きょう　${bd}` : `きょうは まだ${days ? `（これまで ${days}日）` : ''}`, onPick: () => {
+        { label: 'ボス連戦', ...noted(bestNote('rush', rankTime)), onPick: () => app.go('play', { level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: back }) },
+        { label: '生き残り戦', ...noted(bestNote('survival', (b) => `最高 第${b.wave}波`, (b) => !!(b && b.wave))), onPick: () => app.go('play', { level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: back }) },
+        { label: '日替わりの道', sub: bd ? `きょう　${bd}` : `きょうは まだ${days ? `（これまで ${days}日）` : ''}`, subShort: bd ? shortNote(bd) : '', onPick: () => {
           // ステージと種は、選んだ時点の日付から一緒に決める（画面を開いたまま日付が変わっても、きょうの道に入る）
           const d = new Date();
           app.go('play', { level: dailyLevel(d), from: 'challenge', stageId: 'daily', seed: dailySeed(d), onExit: back });
         } },
         { label: '気まぐれの道', sub: '入るたびに変わる', onPick: () => app.go('play', { level: randomLevel(Math.floor(Math.random() * 2147483647)), from: 'challenge', power: MODE_POWER.random, onExit: back }) },
         ...SPECIALS.map((sp) => {
-          return { label: sp.label, sub: bestNote(sp.id, rankTime) || 'まだ', onPick: () => {
+          return { label: sp.label, ...noted(bestNote(sp.id, rankTime)), onPick: () => {
             if (!assets.charReady(sp.guest.key)) {
               app.audio.sfx('ui_cancel'); loadNote = '相手の絵を読み込んでいる。少し待ってから、もう一度。';
               assets.loadChar(sp.guest.key).then((ok) => { if (app.sceneName === 'challenge') loadNote = ok ? '' : '相手の絵を読み込めなかった。通信を確かめて、もう一度。'; });
@@ -1038,7 +1045,7 @@ export function createChallengeScene(app) {
             app.go('play', { level: sp.level(), from: 'challenge', stageId: sp.id, par: sp.par, ambient: sp.ambient, onExit: back });
           } };
         }),
-        { label: 'からくりステージ', sub: `${TRICKS.filter((t) => save.data.best[t.id]).length} / ${TRICKS.length}`, onPick: () => app.go('tricks') },
+        { label: 'からくりステージ', sub: tricksSub(), onPick: () => app.go('tricks') },
         { label: 'もどる', onPick: () => app.go('home') },
       ];
       // 行が多いので、行を上へ寄せて、高さも行の数に合わせて詰める（下の説明の文と、スマホの十字キーに重ならないように）

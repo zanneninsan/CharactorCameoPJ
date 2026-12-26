@@ -44,6 +44,15 @@ export default async function run(errors) {
   }
   ok('全部の行き先へ行って戻る');
 
+  // 2の2. 成績と金貨がキャラごとになった知らせ：1度だけ出る。出ている間は、下のボタンを押せない。キャラを替えると、数が替わる
+  { const was = JSON.stringify(save.data);
+    save.data = JSON.parse(JSON.stringify({ lv: 5, coins: 77, cleared: { s1: true, s2: true }, best: {}, char: 'erise' })); save.store();
+    app.go('title'); tick(5); assert.ok(!home.told); app.go('home'); assert.equal(home.told.id, 'erise'); assert.ok(home.busy && !home.quick());
+    tick(3); window.tapk('Enter'); assert.ok(home.told, '出た直後の一押しで閉じた'); tick(60); press('shop'); assert.equal(app.sceneName, 'home', '札の下のボタンが押せた'); assert.ok(!home.told && !home.busy);
+    app.go('title'); save.load(); app.go('home'); assert.ok(!home.told, '2度めも出た');
+    assert.deepEqual([save.data.coins, home.info.done, home.info.all], [77, 2, 2]); save.data.char = 'hanabi'; app.go('home'); assert.deepEqual([save.data.coins, home.info.done, home.info.all], [0, 0, 2]);
+    save.data = JSON.parse(was); save.store(); app.go('home'); tick(60); ok('キャラごとになった知らせと、キャラを替えたときの数'); }
+
   // 3. 設定：開く → もどる。中から開いた画面は、設定の同じ行へ戻る
   const pick = (label) => { const m = window.__menu; m.index = m.items.findIndex((i) => i.label === label); assert.ok(m.index >= 0, label); window.tapk('Enter'); };
   walk('settings'); window.tapk('Enter'); assert.ok(home.busy); assert.equal(app.sceneName, 'home');

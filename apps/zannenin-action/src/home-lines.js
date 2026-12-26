@@ -114,11 +114,11 @@ export const HOME_LINES = {
 };
 
 // いまの進み具合で言うひとことの並び。先頭ほど先に言う（進み具合の文 → ふだんの文）。
-//   done・total：終えた話の数と、話の数。tickets：ガチャのチケットの数
-export function homeLines(id, { done = 0, total = 1, tickets = 0 } = {}) {
+//   done・total：終えた話の数と、話の数（いまのキャラ）。all：だれか1人でも終えた話の数（あれば、「はじめて」の文は言わない）。tickets：ガチャのチケットの数
+export function homeLines(id, { done = 0, all = done, total = 1, tickets = 0 } = {}) {
   const v = HOME_LINES[id];
   if (!v) return [];
-  const first = done === 0 ? v.start : (tickets > 0 && v.ticket) || (done >= total && v.done);
+  const first = done === 0 && all === 0 ? v.start : (tickets > 0 && v.ticket) || (done >= total && v.done);
   const rest = done >= total && first !== v.done ? [v.done] : [];
   return [first, ...rest, ...v.lines].filter(Boolean);
 }

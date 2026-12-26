@@ -59,10 +59,10 @@ const each = (list, v) => Object.fromEntries(list.map((x) => [x.id, v]));
 // 「そろえる／消す」を行き来する物。have・all：いまの数と全部の数
 const SETS = [
   // 話のクリア・からくりの記録・エンディング・金貨は、いま選んでいるキャラの物（ほかのキャラは「キャラ別の記録」の段で）
-  { name: '話のクリア（このキャラ）', have: () => STAGES.filter((s) => save.data.cleared[s.id]).length, all: () => STAGES.length,
+  { name: '話のクリア', mine: true, have: () => STAGES.filter((s) => save.data.cleared[s.id]).length, all: () => STAGES.length,
     fill: () => { Object.assign(save.data.cleared, each(STAGES, true)); },
     drop: () => { for (const s of STAGES) { delete save.data.cleared[s.id]; delete save.data.best[s.id]; } } },
-  { name: 'からくりの記録（このキャラ）', have: () => TRICKS.filter((t) => save.data.best[t.id]).length, all: () => TRICKS.length,
+  { name: 'からくりステージの記録', mine: true, have: () => TRICKS.filter((t) => save.data.best[t.id]).length, all: () => TRICKS.length,
     fill: () => { for (const t of TRICKS) save.data.best[t.id] ??= { time: t.par, maxCombo: 0, rank: 'B' }; }, drop: () => { for (const t of TRICKS) { delete save.data.best[t.id]; delete save.data.cleared[t.id]; } } },
   { name: '金の印', have: () => sealCount(), all: () => SEAL_TOTAL, fill: () => { Object.assign(save.data.seals, each(STAGES, 7)); }, drop: () => { save.data.seals = {}; } },
   { name: '図鑑', have: () => dexCount(), all: () => DEX.length, fill: () => { for (const e of DEX) save.data.dex[e.id] = save.data.dex[e.id] || 1; }, drop: () => { for (const e of DEX) delete save.data.dex[e.id]; } },
@@ -179,14 +179,14 @@ export function openDebug(host) {
     ];
     for (const s of SETS) {
       const n = rows.length, have = s.have(), all = s.all();
-      rows.push({ label: `${s.name}：${have >= all ? '消す' : 'そろえる'}`, sub: `${have} / ${all}`, onPick: () => write(have >= all ? s.drop : s.fill, records, n) });
+      rows.push({ label: `${s.name}：${have >= all ? '消す' : 'そろえる'}`, sub: `${s.mine ? 'このキャラ　' : ''}${have} / ${all}`, onPick: () => write(have >= all ? s.drop : s.fill, records, n) });
     }
     const n = rows.length;
     rows.push(
       { label: `操作のおけいこ：${tutorialFlag.done ? 'まだに戻す' : '済みにする'}`, sub: tutorialFlag.done ? 'いま 済み' : 'いま まだ', onPick: () => { if (tutorialFlag.done) tutorialFlag.clear(); else tutorialFlag.mark('skip'); records(n); } },
       { label: `ザンネーン博士：${save.data.doctor ? 'まだに戻す' : '会ったことにする'}`, sub: save.data.doctor ? 'いま 会った' : 'いま まだ', onPick: () => { const v = !save.data.doctor; write(() => { save.data.doctor = v; }, records, n + 1); } },
       // 話えらびの「エンディング」の行は、この印か、最後の話のクリアで出る
-      { label: `エンディング（このキャラ）：${save.data.ending ? 'まだに戻す' : '見たことにする'}`, sub: save.data.ending ? 'いま 見た' : 'いま まだ', onPick: () => { const v = !save.data.ending; write(() => { save.data.ending = v; }, records, n + 2); } },
+      { label: `エンディング：${save.data.ending ? 'まだに戻す' : '見たことにする'}`, sub: `このキャラ　いま ${save.data.ending ? '見た' : 'まだ'}`, onPick: () => { const v = !save.data.ending; write(() => { save.data.ending = v; }, records, n + 2); } },
       // 図鑑の相手役：まだ → 会った → 勝った → まだ（いちばん進んでいない1人に合わせて、全員をそろえて進める）
       { label: `図鑑の相手役：${['会ったことにする', '勝ったことにする', 'まだに戻す'][rivalLow()]}`, sub: `会った ${metCount(save.data)} / ${RIVALS.length}`, onPick: () => { const v = (rivalLow() + 1) % 3; write(() => setRivals(v, save.data), records, n + 3); } },
     );

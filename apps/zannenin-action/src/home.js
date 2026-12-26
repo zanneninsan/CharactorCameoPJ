@@ -79,7 +79,7 @@ export function createHomeScene(app) {
   }
   // つぎのひとこと。並びの先頭（進み具合の文）から、入るたび・押すたびに1つずつ
   function speak() {
-    const l = homeLines(info.c.id, { done: info.done, total: STAGES.length, tickets: info.tickets });
+    const l = homeLines(info.c.id, { done: info.done, all: info.all, total: STAGES.length, tickets: info.tickets });
     if (!l.length) { line = null; return; }
     const id = info.c.id; let n = ((turns[id] ?? -1) + 1) % l.length;
     if (l[n] === line) n = (n + 1) % l.length;
@@ -114,7 +114,7 @@ export function createHomeScene(app) {
   function pick(key) { cur = key; app.audio.sfx(key === 'back' ? 'ui_cancel' : 'ui_ok'); PICK[key](); }
 
   return {
-    get busy() { return settings.active || !!told; }, get told() { return told; }, // 設定を重ねている間（更新のお知らせを出さない。src/update.js）
+    get busy() { return settings.active || !!told; }, get told() { return told; }, get info() { return info; }, // 設定を重ねている間（更新のお知らせを出さない。src/update.js）
     get items() { return items; }, get cur() { return cur; }, get line() { return line; }, // 動作確認用（tools/home-play.mjs）
     quick: () => (settings.active || told ? null : { hit: { x: 440, y: 8, w: 400, h: 88 } }),
     // どこもじかに押せるので、横持ちでは、画面に重なるスティックと「決定」「戻る」を出さない。縦持ちは、画面の下に並ぶので、そのまま
