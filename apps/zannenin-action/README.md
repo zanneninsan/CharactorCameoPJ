@@ -2386,13 +2386,15 @@ await trailerStep();               // 24秒ぶん進める。done が true に�
 X に投稿する、1体ずつの紹介動画。上の紹介動画（自動操作で遊んで撮る）と違い、**台本どおりの入力で、1コマずつ撮る**ので、何度撮っても同じ絵になる。道具は `tools/char-pv/`（ゲーム本体からは読み込まない）。
 
 ```bash
+# 始める前に、PC の負荷を見る（使い切っていたら、空くのを待つか、ユーザーに確かめる）
+node ~/.claude/skills/heavy-load-gate/scripts/load-check.mjs
 # 0. ゲームのサーバーを立てておく（例：http://localhost:4998）。O は出力先（imagegen/ の下。git に入らない）
 O=imagegen/char-pv-out/vanilla
 # 1. 下見：20コマに1枚だけ、JPEG で出す
 node tools/char-pv/shoot.mjs --char vanilla --out $O --stride 20 --stills $O/look
-# 2. 本番：ショットごとに、画素を落とさない動画（RGB）で撮る。撮り直しは --only a1,b2（前の物は -old で残る。台本の chat を直したら、コメントの並びがずれるので全部撮り直す）
-node tools/char-pv/shoot.mjs --char vanilla --out $O --jobs 3
-# 3. 効果音を組み立てる → 曲を小節の頭で継ぐ → つないで混ぜ、マスターと配る mp4 を書き出して調べる（2分ほど）
+# 2. 本番：ショットごとに、高画質の動画で撮る（30秒ぶんで約0.2GB。画素を1つも落としたくないときだけ --lossless＝約3GB）。撮り直しは --only a1,b2（前の物は -old で残る。台本の chat を直したら、コメントの並びがずれるので全部撮り直す）
+node tools/char-pv/shoot.mjs --char vanilla --out $O
+# 3. 効果音を組み立てる → 曲を小節の頭で継ぐ → つないで混ぜ、配る mp4 を書き出して調べる（2分ほど）
 node tools/char-pv/shoot.mjs --char vanilla --out $O --sound
 python tools/char-pv/bgm.py assets/audio/bgm-norm/rival.mp3 168 0.023 4-16,60-69 $O/bgm.wav
 bash tools/char-pv/finish.sh $O vanilla-pv-v1
@@ -2406,6 +2408,8 @@ python tools/char-pv/flash.py $O/vanilla-pv-v1.mp4
 - **バニラだけの下ごしらえ**：登場のムービーを1コマずつの絵にしておく。`mkdir -p imagegen/char-pv-out/work/fr-vanilla && ffmpeg -i assets/entry/vanilla.mp4 -an imagegen/char-pv-out/work/fr-vanilla/%04d.png`
 - **曲**（テンポと小節の頭は機械の推定。耳では確かめていない）：バニラ＝`rival`（上のとおり）、静見おと＝`bgm.py assets/audio/bgm-norm/harbor.mp3 148 0.231 14.5-16,8-16,48-57`、大鹿ニク＝`bgm.py assets/audio/bgm-norm/boss.mp3 170 0.118 6-18,57-66.25`。どれもちょうど30.0秒
 - **決まり**：使うのは、ゲームの画面と、入っている絵・ムービーだけ（描き足し・変形をしない）。キャラごとの決まりは `docs/guests/`。飾り（`motes`）は、顔や体の上に出さない（`avoid`）。1コマ目は投稿の見本の絵になるので、名前と姿が見える絵にする
+- **並べる数**：書かなければ1本ずつ撮る（`--jobs 1` と同じ）。2026-12-26 に3本並べて撮ったとき、PC の CPU が100%に張りつき、ほかの作業が止まった。ふやすのは、負荷を見てから人が決める
+- **場所**（2026-12-26 ユーザー指定で軽くした。前は1回の稿で約5〜6GB使っていた）：ショットは高画質の H.264 で撮り、つないだマスターは作らない（ショットの丸ごとの写しになるため）。撮り直しの前の物（`-old-`）は、比べ終わったら消す。残すのは配る mp4 と一覧画像、台本（git）。動画にOKが出たら `shots/` は消してよい（同じ版のゲームと台本から撮り直せる）。消す前に、消す物をユーザーに見せて確かめる
 - **作った人の名前・リンクを画面の字や投稿の文に入れるとき**：手で書かず、`node tools/credits-export.mjs --char <ID>` が出した物だけを台本へ写す（その人が了承した分だけが出る。何も出なければ、入れない）。くわしくは「制作者クレジット」
 - **はまった所**：空中で攻撃している間は、急降下が出ない（終わってから1回だけ押す）。ボスは体力が半分を切ると膜を張るので、撮るときは `boss.veilCd` を大きくする。技のあとの無敵の点滅は、時間が止まる所と重なると姿が消えたまま固まるので、撮影台では出さない。技の途中で読みこむ絵は、止めた時間の中では間に合わないので `load` に書く
 
