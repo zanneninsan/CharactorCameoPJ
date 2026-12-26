@@ -14,7 +14,7 @@ const { homeLayout, moveFrom, itemAt, TAP } = await import('../src/home-layout.j
 const { HOME_LINES, homeLines } = await import('../src/home-lines.js');
 const { CHARACTERS } = await import('../src/characters.js');
 
-const KEYS = ['back', 'news', 'settings', 'char', 'story', 'challenge', 'shop', 'chars', 'gacha', 'list', 'dex', 'medals', 'prologue', 'editor', 'user'];
+const KEYS = ['back', 'credits', 'news', 'settings', 'char', 'story', 'challenge', 'shop', 'chars', 'gacha', 'list', 'dex', 'medals', 'prologue', 'editor', 'user'];
 const CHIP = { key: 'quick', x: 440, y: 8, w: 400, h: 88 }; // サブメニューの札（押せる範囲）
 
 for (const allDone of [false, true]) {

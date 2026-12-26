@@ -4,9 +4,8 @@ import { waterBand } from './water.js';
 import { BUS_RATES } from './ride.js';
 
 export const oto = {
-  // キャラクターページ：作者の希望の1つだけ（クレジットも、このリンクだけ）。小話と掛け合いで話すのは いるか。ぬいは全編で無言・無表情（docs/guests/oto.md）
+  // キャラクターページへのリンクは src/credits.js（クレジットは、そのリンクだけ）。小話と掛け合いで話すのは いるか。ぬいは全編で無言・無表情（docs/guests/oto.md）
   id: 'oto', name: '静見おと（ぬい＆いるか）', key: 'oto/', talkName: 'おと（いるか）', talkFace: 'talk-face',
-  link: 'https://zanneninsan.github.io/CharactorCameoPJ/shizumi-oto/',
   stills: ['cutin-defeat', 'title-kv', 'result-over', 'talk-face'],
   lateStills: ['ending'],
   blurb: 'ぬいから、いるかおとが飛び出す。',

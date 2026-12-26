@@ -1,4 +1,4 @@
-// 設定（音量・難しさ・演出・操作・記録の引っこし・アカウント・更新履歴）。ホーム（src/home.js）の上に重ねて出す。
+// 設定（音量・難しさ・演出・操作・記録の引っこし・アカウント・更新履歴・クレジット）。ホーム（src/home.js）の上に重ねて出す。
 // 2026-12-26 に、題名の画面（src/menus.js）から分けた。行の中身は、題名にあったときと同じ。
 //   createSettings(app, { close, changed })　close：「もどる」で閉じる。changed：記録が入れかわった（呼ぶ側が、数を数え直す）
 //   開き方：buildSettings(行の名前)・buildControls(行の名前)。閉じる（close を呼ぶ側が、shut を呼ぶ）と、待っている入力の窓は開かない。
@@ -58,6 +58,8 @@ export function createSettings(app, { close, changed }) {
       ...(cloud.enabled ? [{ label: 'アカウント', sub: cloud.on ? 'ログイン中' : '記録をクラウドに保存', onPick: () => app.go('account') }] : []),
       // 更新履歴（src/historyscene.js。中身は src/version.js の HISTORY）
       { label: '更新履歴', sub: `いまの版 ${VERSION}`, onPick: () => app.go('history', { back: { open: 'settings', at: '更新履歴' } }) },
+      // 制作者クレジット（src/credits-scene.js。中身は src/credits.js）
+      { label: 'クレジット', sub: '作った人たち', onPick: () => app.go('credits', { back: { scene: 'home', params: { open: 'settings', at: 'クレジット' } } }) },
       ...(debug.shown ? [{ label: 'デバッグ', sub: debug.on ? `${debug.marks().length}つ` : '確認用', onPick: () => buildDebug() }] : []),
       { label: 'もどる', onPick: back },
     ];
