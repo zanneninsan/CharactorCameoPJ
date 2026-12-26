@@ -658,9 +658,17 @@ export function setupRival(e, world) {
         break;
       case 'shoot': {
         // 音符の弾：まっすぐ（しゃがめば当たらない）か、体をねらう
-        steer(0); R.sheet = 'p-special'; R.frame = R.o.chord ? 1 : 0;
+        steer(0);
+        // 連射ごとに構え直し、弾が出る瞬間に手を伸ばす。予備動作は自機より長い。
+        const shot = R.o.chord ? MV.tshot : MV.shot;
+        const until = R.o.next - R.t;
+        const elapsed = R.t - (R.o.lastShot ?? -1);
+        const pose = until <= 0 && R.o.fired < R.o.n || elapsed < 0.09 ? 2
+          : elapsed < 0.16 ? 3 : until < 0.09 && R.o.fired < R.o.n ? 1 : 0;
+        R.sheet = shot.sheet;
+        R.frame = (shot.seq[pose] || shot.seq[0])[1];
         if (R.t >= R.o.next && R.o.fired < R.o.n) {
-          R.o.fired += 1; R.o.next = R.t + (two ? 0.3 : 0.38);
+          R.o.lastShot = R.t; R.o.fired += 1; R.o.next = R.t + (two ? 0.3 : 0.38);
           face(s.x);
           const oy = e.y - 124 * K;
           let ang = Math.random() < 0.55 ? 0 : Math.atan2((s.y - 70) - oy, Math.max(60, d));
