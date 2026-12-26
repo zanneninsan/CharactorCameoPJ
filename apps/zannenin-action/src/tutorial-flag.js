@@ -41,8 +41,8 @@ export const tutorialFlag = {
 // 済ませていない人が、題名の画面から先へ進もうとしたとき、先にチュートリアルへ回すか。
 // 画面の切り替え（main.js の go）が、ここを1か所で通す（題名からのどの入口でも、共有されたステージを開いたときでも、同じ）。
 // 題名の画面（設定もここ）と、キー・パッドの割り当ての画面は、そのまま通す（先に設定を直せるように）。
-// 更新履歴（設定から開く、読むだけの画面）と、アカウント（別の端末の続きから始める人が、先にログインできるように）も通す。設定から開く画面を足したら、ここへ足す。
-const OPEN = new Set(['title', 'keys', 'pad', 'history', 'account']);
+// 更新履歴・クレジット（設定から開く、読むだけの画面）と、アカウント（別の端末の続きから始める人が、先にログインできるように）も通す。設定から開く画面を足したら、ここへ足す。
+const OPEN = new Set(['title', 'keys', 'pad', 'history', 'credits', 'account']);
 export function tutorialDue(sceneName, params) {
   if (tutorialFlag.done) return false;
   if (OPEN.has(sceneName)) return false;

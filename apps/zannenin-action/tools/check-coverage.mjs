@@ -42,6 +42,11 @@ const INTENDED = {
 };
 // ---- 決まっていない物。'項目:だれ' → 何を決めるか ----
 const ASK = {
+  'credit:zannenin': 'このゲームの作り手の活動名・リンクを、どこに、どう出すか（src/credits.js の owner）',
+  'credit:mahou': '同上（src/credits.js の owner）',
+  'credit:upa': '同上。「クレジット不要」と聞いているので、出さないなら、出さないと書き分ける（src/credits.js の owner）',
+  'credit:vanilla': '活動名・リンクを出すか、どこに出すかを、作者へ確かめている（docs/guests/vanilla.md）',
+  'credit:niku': '公式サイトへのリンクを、ゲームの画面にも出すか（いまは README だけ。docs/guests/niku.md）',
   'tales-voice:vanilla': 'うーぱと残念院さんの相づち（小話14行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
   'talk-voice:vanilla': 'うーぱの行（6行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
   'color:vanilla': '色ちがいを作ってよいか・だれが作るかを、作者へ確かめている（docs/guests/vanilla.md）',
@@ -72,6 +77,9 @@ const { EXCHANGES, talkLines } = await load('src/upa-talk.js');
 const { dialogue } = await load('src/erise-live.js');
 const { shareData, drawCard } = await load('src/share.js');
 const { RIVALS, rivalArt } = await load('src/dex-rivals.js');
+const { MAKERS = [], PLACES = {}, creditOf } = await load('src/credits.js');
+const { workName } = await load('src/credits-list.js');
+const { lintMakers } = creditOf ? await load('tools/credits-lint.mjs') : {};
 // export されていない表は、書いてある所を切り出して読む。形が変わって読めなければ、黙って飛ばさずに止める
 const literal = (f, name) => {
   const src = text(f), i = src.search(new RegExp(`^(export )?const ${name} = \\{`, 'm')), j = src.indexOf('\n};', i);
@@ -80,6 +88,16 @@ const literal = (f, name) => {
 };
 const LINES = literal('src/danmaku.js', 'LINES'), LIVE_TALK = literal('src/erise-live.js', 'exchanges');
 const MANIFEST = JSON.parse(text('assets/audio/manifest.json') || '{}');
+
+// 制作者クレジット（src/credits.js）：記録があって、「どこかに出す」か「出さない（根拠つき）」が決まっているか
+const makersOf = (role, id) => MAKERS.filter((m) => m.roles.some((r) => r.role === role && r.of.includes(id)));
+function noCredit(role, id, note) {
+  const l = makersOf(role, id);
+  if (!l.length) return half('クレジットの記録が無い（src/credits.js の MAKERS）'); // 相談（ASK）では通さない
+  if (l.some((m) => m.consent.state === 'open')) return '出すかどうかが、決まっていない（consent.state が open）';
+  if (note || l.every((m) => m.consent.state === 'none')) return '';
+  return Object.keys(PLACES).some((p) => { const c = creditOf(role, id, p); return c.names.length || c.links.length; }) ? '' : '了承はあるのに、どこにも出していない';
+}
 
 // ---- 結果をためる ----
 const NAME = Object.fromEntries([...CHARACTERS, ...HIDDEN_CHARS].map((c) => [c.id, c.name]));
@@ -188,6 +206,7 @@ group('台詞と文', CHARACTERS);
     // 要る行に、声の名前が1つも無い ＝ まだ1本も録っていない（まるごと無い）
     return l.length && lines.every((x) => !x.need || !x.voice) ? 'まだ1本も録っていない' : half(l.length ? `音声が無い：${l.join('、')}` : '');
   });
+  if (creditOf) row('credit', '制作者クレジットの記録', (c) => noCredit('character', c.id, c.fanwork));
   row('danmaku', '弾幕コメントの差し替え', (c) => (c.danmaku ? '' : '無い'));
   row('danmaku-guru', '弾幕に、教祖あての文が混ざらない', (c) => {
     if (GURU.includes(c.id)) return null;
@@ -232,6 +251,7 @@ group('台詞と文', CHARACTERS);
   row('foe-medal', '勝つともらえる称号', (f) => (MEDALS.some((m) => m.desc.includes(f.name)) ? '' : '無い'));
   row('foe-debug', 'デバッグの行き先（入る前に絵を読む）', (f) => (!SPECIAL ? null : new RegExp(`['"]${f.key}['"]`).test(text('src/debug-menu.js')) ? '' : 'debug-menu.js に、絵の接頭辞が無い'));
   // 図鑑の「相手役」の段（文の長さ・段階・記録は check-dex.mjs が見る）
+  if (creditOf) row('credit', '制作者クレジットの記録', (f) => noCredit('character', f.id, f.fanwork));
   if (RIVALS) row('foe-dex', '図鑑の相手役（表・絵）', (f) => { const r = RIVALS.find((x) => x.id === f.v); return r ? need([rivalArt(r).url]) : 'dex-rivals.js の RIVALS に無い'; });
   row('gacha-hidden', 'カットインが景品にある', (f) => (PRIZES.some((p) => p.data?.url?.startsWith(`assets/ui/${f.key}cutin`)) ? '' : '無い'));
 }
@@ -306,6 +326,8 @@ if (TRICKS.length) {
   row('tk-medal', '称号（文に、ステージの名前がある）', (c) => { const m = MEDALS.find((x) => x.id === c.id); return !m ? 'MEDALS に無い' : m.desc.includes(of(c).name) ? '' : '称号の文の名前が、ステージの名前とちがう'; });
   row('tk-words', 'めやすの時間・一言・説明・区間の表', (c) => { const t = of(c), l = [!(t.par > 0) && 'par', !t.one && 'one', !t.note && 'note', !t.design?.区間?.length && 'design.区間'].filter(Boolean); return l.length ? `無い：${l.join('、')}` : ''; });
   row('tk-guide', '手引きの手本', (c) => (guide.includes(`「${of(c).name}」（`) ? '' : '手引きに無い（make-stage-guide.mjs を回す）'));
+  // 作り手（owner）のステージは、記録があればよい。提供された物は、出すかどうかまで決まっていること
+  if (creditOf) row('tk-credit', '制作者クレジットの記録', (c) => (makersOf('stage', c.id).some((m) => m.id === 'owner') ? '' : noCredit('stage', c.id)));
   row('tk-readme', 'README の説明', (c) => (rd.includes(of(c).name) ? '' : '名前が出てこない'));
 }
 
@@ -338,6 +360,19 @@ NAME.all = '全体';
     const l = ['README.md', 'index.html', 'docs/new-character-art-guide.md', ...['src', 'tools'].flatMap((d) => under(d, /\.(m?js|json|py|sh)$/))].filter((f) => /^(<{7}|>{7}) /m.test(text(f)));
     return l.length ? `残っている：${l.join('、')}` : '';
   });
+
+  if (creditOf) {
+    row('credit-form', '制作者クレジットの形（https・了承の記録・出す印）', () => lintMakers(MAKERS, workName).join('、'));
+    row('credit-story', 'ものがたりの話と小話に、クレジットの記録がある', () => {
+      const l = [...STAGES.map((s) => ['stage', s.id]), ...Object.keys(TALES).map((id) => ['story', id])].filter(([r, id]) => !makersOf(r, id).length || (!makersOf(r, id).some((m) => m.id === 'owner') && noCredit(r, id)));
+      return l.length ? `無いか、決まっていない：${l.map((x) => x.join(' ')).join('、')}` : '';
+    });
+    row('credit-way', '画面が、クレジットの関数を通している', () => {
+      const l = under('src', /\.js$/).filter((f) => !/src\/credits(-list)?\.js$/.test(f) && /\bMAKERS\b/.test(text(f))).map((f) => `${f} が MAKERS をじかに読む`);
+      for (const c of [...CHARACTERS, ...HIDDEN_CHARS, ...(RIVALS || [])]) if ('link' in c) l.push(`${c.name} の定義に link がある（src/credits.js へ移す）`);
+      return [...l, ...(/scenes\.credits\b/.test(text('src/main.js')) && /go\('credits'\)/.test(['menus', 'settings', 'home'].map((n) => text(`src/${n}.js`)).join('')) ? [] : ['クレジットの画面へ行けない'])].join('、');
+    });
+  }
 
   // 書体：src の字が、原本にはあるのに、絞った woff2 に無い（tools/build-fonts.py の回し忘れ）
   row('font', '画面の字が、書体に入っている（build-fonts.py）', () => {

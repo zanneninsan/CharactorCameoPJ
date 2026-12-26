@@ -36,7 +36,8 @@ import { TRICKS } from './trick-levels.js';
 import { hasPickEntry, warmEntry } from './entry.js';
 import { resultPlan, QUIET as RESULT_QUIET } from './result-show.js';
 import { createShare, openPage } from './share.js';
-import { RIVALS, rivalStage, metCount, rivalArt } from './dex-rivals.js';
+import { RIVALS, rivalStage, metCount, rivalArt, rivalLink } from './dex-rivals.js';
+import { creditOf } from './credits.js';
 
 export const GAME_TITLE = '残念院さんアクション';
 
@@ -68,7 +69,7 @@ export function createTitleScene(app) {
   const diffLabel = () => `難しさ：${save.diff().name}`;
   // 題名のメニューの置き場所。行の高さは、行の数に合わせる（下の端まで使える。2026-12-25 に、下の操作の案内をやめた）
   const MENU = { x: 90, y: 318, w: 430 };
-  // いちばん長い一覧（設定の段で「ドパ」と「デバッグ」が両方ある13行）でも、左下の権利の一言（y 692〜712）に掛からない高さにする
+  // いちばん長い一覧（13行）でも、左下の権利の一言（y 692〜712）に掛からない高さにする
   const rowH = (n) => Math.min(54, Math.floor(376 / n));
   const open = (items, onCancel, opt) => { menu = createMenu(app, items, { ...MENU, lineH: rowH(items.length), onCancel, ...opt }); };
   const at = (label) => { menu.index = Math.max(0, menu.items.findIndex((i) => i.label === label)); };
@@ -113,10 +114,12 @@ export function createTitleScene(app) {
       ...(cloud.enabled ? [{ label: 'アカウント', sub: cloud.on ? 'ログイン中' : '記録をクラウドに保存', onPick: () => app.go('account') }] : []),
       // 更新履歴（src/historyscene.js。中身は src/version.js の HISTORY）
       { label: '更新履歴', sub: `いまの版 ${VERSION}`, onPick: () => app.go('history') },
+      // 制作者クレジット（src/credits-scene.js。中身は src/credits.js）
+      { label: 'クレジット', sub: '作った人たち', onPick: () => app.go('credits') },
       ...(debug.shown ? [{ label: 'デバッグ', sub: debug.on ? `${debug.marks().length}つ` : '確認用', onPick: () => buildDebug() }] : []),
       { label: 'もどる', onPick: back },
     ];
-    // 13行までは rowH で詰まる。アカウントの行が入って14行になるとき（ドパとデバッグも出ているとき）だけは、字が小さくなりすぎるので、送って見せる
+    // 13行までは rowH で詰まる。14行になるとき（ドパとデバッグも出ているとき。アカウントの行が入れば、そのどちらかだけでも）は、字が小さくなりすぎるので、送って見せる
     open(items, back, items.length > 13 ? { lineH: 44, maxRows: 8, nav: 'side' } : undefined);
     settings = menu; // デバッグの隠し操作は、この段の間だけ見る
   }
@@ -458,10 +461,15 @@ export function createCharsScene(app) {
     ]).then(() => Promise.all(openColors(c).map((x) => assets.loadSkin(x.key, c.key))));
   });
   const COL = { x: 300, w: 336, h: 30 }; // 色の行（押すと、色を進める）。上端は、描くときに決まる
-  let colY = -1, linkY = -1; // linkY：キャラクターページの札の上端（link を書いた、色ちがいの無いキャラだけ）
+  let colY = -1, linkBtns = []; // linkBtns：いま札に出ている、ページを開く小さな札 [{ x, y, w, h, label, url }]（寄せる前の座標）
+  // 制作者クレジット（src/credits.js。出してよい場所が card の物だけ）。リンク1つだけで、いちばん下の行が空いていれば、そこに出す。
+  // 活動名がある・リンクが2つ以上・色ちがいやことわり書きで行がふさがっているときは、専用の行を1つ足す。出す物が無いキャラは、何も変わらない
+  const credit = (c) => creditOf('character', c.id, 'card');
+  const ownRow = (c) => { const k = credit(c); return k.names.length > 0 || k.links.length > 1 || (k.links.length > 0 && !!(colorsOf(c).length || c.notice)); };
+  const CREDIT_H = 38, LINK_MAX = 3; // 札に並べるリンクの数。これより多いときは、最後の1つを「ほか」にして、クレジットの画面へ
   // メニューと説明の札を、縦に並べる（札をメニューに重ねない）。キャラが増えたら行を詰め、それでも入らなければ行を送る（5体までは、送らずに全部の行が見える）
   const MENU_Y = 140, PANEL_END = 662, GAP = 12;
-  const panelH = (c) => { const n = (c.traits || []).length; return 106 + n * 28 + (n ? 10 : 0) + 34; };
+  const panelH = (c) => { const n = (c.traits || []).length; return 106 + n * 28 + (n ? 10 : 0) + 34 + (ownRow(c) ? CREDIT_H : 0); };
   let panelTop = 380;
   // 横持ちのスマホで、説明の札が移動スティックに掛かるときに、札を右へ寄せる量（立ち姿に届かない所まで）
   const panelDx = (c) => Math.min(240, Math.max(0, Math.round(padEdge(app, panelTop, panelTop + panelH(c)) - 90)));
@@ -509,7 +517,7 @@ export function createCharsScene(app) {
     // p.back：サブメニューから来たとき。決めたあと・「もどる」で、その画面へ戻る
     enter(p) {
       if (!(p && p.char)) from = (p && p.back) || null;
-      t = 0; note = ''; colY = -1;
+      t = 0; note = ''; colY = -1; linkBtns = [];
       for (const c of CHARACTERS) { const col = colorOf(c); pick[c.id] = col ? col.id : ''; }
       build();
       if (p && p.char) menu.index = Math.max(0, CHARACTERS.findIndex((c) => c.id === p.char));
@@ -530,11 +538,13 @@ export function createCharsScene(app) {
         const p = app.pointer;
         const px = panelDx(c);
         if (p.clicked && colY >= 0 && p.x >= COL.x + px && p.x <= COL.x + px + COL.w && p.y >= colY && p.y <= colY + COL.h && cycle(c, 1)) p.clicked = false;
-        // キャラクターページを、別のタブで開く（図鑑の相手役の札と同じ）。押せる範囲は、スマホの指に合わせて上下に広げる
-        if (p.clicked && linkY >= 0 && p.x >= COL.x + px && p.x <= COL.x + px + COL.w && p.y >= linkY - 16 && p.y <= linkY + COL.h + 16) {
+        // 制作者のページを、別のタブで開く（図鑑の相手役の札と同じ）。押せる範囲は、スマホの指に合わせて上下に広げる
+        const hit = p.clicked && linkBtns.find((b) => p.x >= b.x + px && p.x <= b.x + px + b.w && p.y >= b.y - 16 && p.y <= b.y + b.h + 16);
+        if (hit) {
           p.clicked = false; app.audio.sfx('ui_ok');
+          if (!hit.url) { app.go('credits', { at: c.id, back: { scene: 'chars', params: { char: c.id } } }); return; }
           const here = () => app.sceneName === 'chars' && last === c;
-          openPage(c.link, here).then((why) => { if (here() && why) note = why; });
+          openPage(hit.url, here).then((why) => { if (here() && why) note = why; });
         }
       }
       menu.update(app.input);
@@ -545,7 +555,7 @@ export function createCharsScene(app) {
       menu.draw(g);
       const it = menu.items[menu.index];
       const c = it && it.c;
-      colY = linkY = -1;
+      colY = -1; linkBtns = [];
       if (c) {
         // 立ち姿（ゲームの中と同じ背丈の比で見せる）。色ちがいを見ているときは、その色
         const ready = assets.charReady(c.key);
@@ -588,11 +598,23 @@ export function createCharsScene(app) {
         } else if (c.notice) {
           // ことわり書き（非公式のファンメイドであることなど。キャラの書き方の notice）。色ちがいの無いキャラだけ、同じ場所に出す
           g.fillStyle = 'rgba(255,243,196,0.8)'; g.font = `700 15px ${BODY}`; g.fillText(c.notice, COL.x - 60, ry);
-        } else if (c.link) {
-          linkY = ry - 21;
-          g.fillStyle = 'rgba(21,18,23,0.86)'; g.fillRect(COL.x, linkY, COL.w, COL.h);
-          g.strokeStyle = c.color || '#d4a72c'; g.lineWidth = 1.5; g.strokeRect(COL.x, linkY, COL.w, COL.h);
-          g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText('キャラページを開く', COL.x + COL.w / 2, ry);
+        }
+        const k = credit(c);
+        if (ownRow(c)) {
+          // 専用の行：左に活動名、右にリンク（多いときは「ほか」）
+          const y = ry - CREDIT_H, n = Math.min(LINK_MAX, k.links.length), gap = 8, w = n ? Math.min(150, (COL.w - gap * (n - 1)) / n) : 0;
+          const x0 = COL.x + COL.w - n * w - (n - 1) * gap;
+          g.font = `700 17px ${BODY}`;
+          if (k.names.length) { g.fillStyle = '#ffe9a8'; g.fillText(`制作：${k.names.join('・')}`, 114, y, (n ? x0 - 12 : 626) - 114); }
+          for (let i = 0; i < n; i += 1) {
+            const more = i === LINK_MAX - 1 && k.links.length > LINK_MAX, l = k.links[i];
+            linkBtns.push({ x: x0 + i * (w + gap), y: y - 21, w, h: COL.h, label: more ? 'ほか' : l.label, url: more ? '' : l.url });
+          }
+        } else if (k.links.length) linkBtns.push({ ...COL, y: ry - 21, label: `${k.links[0].label}を開く`, url: k.links[0].url });
+        for (const b of linkBtns) {
+          g.fillStyle = 'rgba(21,18,23,0.86)'; g.fillRect(b.x, b.y, b.w, b.h);
+          g.strokeStyle = c.color || '#d4a72c'; g.lineWidth = 1.5; g.strokeRect(b.x, b.y, b.w, b.h);
+          g.font = `700 17px ${BODY}`; g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(b.label, b.x + b.w / 2, b.y + 21, b.w - 10);
           g.textAlign = 'left';
         }
         g.restore();
@@ -948,12 +970,12 @@ export function createDexScene(app) {
   const PIC = { x: PX, y: PY, w: PW, h: 172 }, LINK = { x: PX + 9, y: PY + 172 - 34, w: 144, h: 28 }; // 札は左下（右上は、スマホの全画面のボタンが重なる）
   const HIT = { x: PX, y: PY + 56, w: 196, h: 116 }; // 札を押せる範囲（スマホの横持ちで、実寸 44px 以上）
   const back = () => app.go('title', { open: 'extras', at: '図鑑' });
-  const linkOf = (i) => { const r = RIVALS[i - N]; return r && r.link && rivalStage(r.id, save.data) > 0 ? r.link : ''; };
+  const linkOf = (i) => { const r = RIVALS[i - N]; return (r && rivalStage(r.id, save.data) > 0 && rivalLink(r)) || null; };
   // キャラクターページを、別のタブで開く
   const openLink = () => {
     const at = seq;
     app.audio.sfx('ui_ok');
-    openPage(linkOf(sel), () => at === seq).then((why) => { if (at === seq && why) { note = why; noteT = 5; } });
+    openPage(linkOf(sel).url, () => at === seq).then((why) => { if (at === seq && why) { note = why; noteT = 5; } });
   };
   const toMenu = () => { onMenu = true; menu.index = 0; app.audio.sfx('ui_move'); };
   const toGrid = () => { onMenu = false; menu.index = -1; app.audio.sfx('ui_move'); };
@@ -1062,7 +1084,7 @@ export function createDexScene(app) {
       rivalFigure(g, r, PIC.x + 1, PIC.y + 1, PIC.w - 2, PIC.h, st > 0);
       if (linkOf(sel)) {
         g.fillStyle = 'rgba(21,18,23,0.86)'; g.fillRect(LINK.x, LINK.y, LINK.w, LINK.h); g.strokeStyle = r.color; g.lineWidth = 1.5; g.strokeRect(LINK.x, LINK.y, LINK.w, LINK.h);
-        g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 14px ${BODY}`; g.fillStyle = '#fff'; g.fillText('キャラページを開く', LINK.x + LINK.w / 2, LINK.y + LINK.h / 2 + 1, LINK.w - 10);
+        g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 14px ${BODY}`; g.fillStyle = '#fff'; g.fillText(`${linkOf(sel).label}を開く`, LINK.x + LINK.w / 2, LINK.y + LINK.h / 2 + 1, LINK.w - 10);
       }
       g.textAlign = 'center'; g.textBaseline = 'alphabetic';
       g.font = `800 25px ${DISP}`; g.fillStyle = st ? '#ffd84a' : 'rgba(255,243,196,0.6)'; g.fillText(st ? r.name : '？？？', cx, PY + 206, PW - 24);

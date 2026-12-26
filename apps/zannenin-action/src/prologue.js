@@ -21,6 +21,7 @@ import { panelsOf, panelTime, hasTale, TALES, SHOP } from './prologue-lines.js';
 import { QUIET, COARSE, inside, skipBox, drawTalkFoot, createSpeaker, talkName } from './talk.js';
 import { save } from './save.js';
 import { doctorDue, warmDoctor } from './dopa-doctor.js';
+import { byline } from './credits.js';
 
 const HINT = COARSE ? '決定・タップで つぎへ　／　戻るで とばす' : '決定・クリックで つぎへ　／　Escで とばす';
 const FADE = 0.35;            // コマの替わり目（秒）
@@ -154,7 +155,7 @@ function shadowOf(name, frame, color) {
 }
 
 export function createPrologueScene(app) {
-  let me = null, tale = null, spot = null, panels = [], i = 0, t = 0, all = 0, quiet = 0, onExit = null, done = false, prev = null;
+  let me = null, tale = null, spot = null, panels = [], i = 0, t = 0, all = 0, quiet = 0, onExit = null, done = false, prev = null, by = '';
   const sp = createSpeaker(app.audio); // 声（鳴らし方・止め方は talk.js）
 
   const charOf = (p) => (p.by ? hiddenChar(p.by) : p.as ? charById(p.as) : me);
@@ -306,6 +307,7 @@ export function createPrologueScene(app) {
       const id = hasTale(p.stageId) ? p.stageId : 's1';
       me = currentChar(assets); tale = TALES[id]; spot = PLACES[tale.place]; panels = panelsOf(me.id, id);
       onExit = p.onExit || (() => app.go('title'));
+      by = byline('story', id);
       i = 0; t = 0; all = 0; quiet = 0; done = false; prev = null;
       // その話の声と、うーぱの絵（ふだんは読んでいない物だけ）を、ここから読む
       sp.warm(voices()); speak();
@@ -345,6 +347,8 @@ export function createPrologueScene(app) {
       g.save(); g.globalAlpha = p.flash || !prev ? 1 : a; drawPanel(g, p, t); g.restore();
       drawText(g, p, t);
       drawFoot(g);
+      // 小話を書いた人（出してよい名前があるときだけ。1コマ目の左上）
+      if (by && i === 0) { g.font = `700 20px ${BODY}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; outlined(g, by, 40, 48, '#fff3c4', 5); }
       // 始まりは、暗い所から
       if (all < 0.5) { g.fillStyle = `rgba(12,9,18,${1 - all / 0.5})`; g.fillRect(0, 0, W, H); }
     },

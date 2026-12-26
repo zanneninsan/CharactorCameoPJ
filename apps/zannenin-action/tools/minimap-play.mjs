@@ -54,7 +54,7 @@ export default async function run(errors) {
   // 設定の行：いちばん長いとき（ドパ＋デバッグ）でも、左下の権利の一言（字の上の端が y 692 あたり）に掛からない
   for (const dopa of [false, true]) for (const dbg of [false, true]) {
     dopaOpt.on = dopa; debug.show(dbg); app.go('title', { open: 'settings' }); tick(2);
-    const pl = window.__menu.place(), last = pl.rect(window.__menu.items.length - 1);
+    const m = window.__menu, pl = m.place(), last = pl.rect(Math.min(m.items.length, m.maxRows) - 1); // 行が多いときは送って見せるので、見えている最後の行
     assert.ok(last.y + last.h <= 690, `設定 ドパ${dopa} デバッグ${dbg}：${window.__menu.items.length}行で、下の端が ${last.y + last.h}`);
   }
   dopaOpt.on = false; debug.show(false);

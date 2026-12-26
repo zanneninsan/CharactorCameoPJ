@@ -36,6 +36,7 @@ import { createTutorial, schemeNotes } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { createDopa, dopaOpt, dopaRows, DOPA_MENU } from './dopa.js'; // ドパモード（演出を大きく盛る設定）。w.dopa はノーマルでは null で、呼び出し口（w.dopa?.…）は何もしない
 import { turnLine, turnVoice } from './prologue-lines.js';
+import { byline } from './credits.js';
 import { isRival, meetRival } from './dex-rivals.js';
 import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
 import { openDebug, DEBUG_MENU } from './debug-menu.js';
@@ -107,6 +108,7 @@ export function createPlayScene(app) {
     const fx = createFx();
     const w = {
       app, level, fx, cutin: createCutin(app), player: null,
+      byline: p.stageId ? byline('stage', p.stageId) : '', // ステージを作った人（出してよい名前があるときだけ。ステージ名の帯の下）
       enemies: [], shots: [], eshots: [], items: [], props: [], seals: [],
       time: 0, hitstop: 0, camX: 0, camY: 0, combo: 0, comboT: 0, maxCombo: 0, kills: 0, coinsGot: 0, deaths: 0, dmgTaken: 0,
       foes: 0, foeKills: 0, // 置かれた敵の数と、そのうち倒した数（ランクの「戦い」に使う。あとから出る手下は数えない）
@@ -1751,6 +1753,7 @@ export function createPlayScene(app) {
       const tn = THEMES[w.level.theme].name, tnw = g.measureText(tn).width;
       g.fillText(tn, W / 2 + 6, 374); tracking(g, 0);
       g.fillRect(W / 2 - tnw / 2 - 120, 366, 96, 2); g.fillRect(W / 2 + tnw / 2 + 24, 366, 96, 2);
+      if (w.byline) { g.font = `700 20px ${BODY}`; outlined(g, w.byline, W / 2, 418, '#fff3c4', 5); }
       g.globalAlpha = 1;
     }
     // 話のはじめのひとこと（題の帯が消えたあと、下のまん中に。スマホでは、スティックとボタンの間）

@@ -68,7 +68,8 @@ export function padFit(app, top, left) {
   };
 }
 
-// items: [{ label, sub?, disabled?, onPick, slider? }]
+// items: [{ label, sub?, disabled?, onPick, slider?, head? }]
+//   head：一覧の中の見出しの行（選べない。disabled も付ける）。すぐ下の行を選んでいる間は、見出しも見えるように送る。
 //   slider：{ get, set, step=0.1, toggle, on }。0〜1 の値を、行の中の棒で決める（音量）。左右で step ずつ、棒を押す・なぞるとその位置へ（0.05 きざみ）。
 //           決定（と、行の見出しを押す）は step ずつ上げ、いちばん上の次は 0 に戻る。見出し（label）は短く（3字まで）。
 //           toggle：決定で「消す／戻す」（0 と、消す前の値を行き来する。消す前の値が無ければ on。音量の行はこちら）。
@@ -175,6 +176,7 @@ export function createMenu(app, items, opt = {}) {
           p.clicked = false;
           this.scroll += v.d;
           this.index = Math.max(this.scroll, Math.min(this.scroll + this.maxRows - 1, this.index));
+          if (this.items[this.index].head) this.index += this.index === this.scroll ? 1 : -1; // 見出しには止まらない
           app.audio.sfx('ui_move');
           return true;
         }
@@ -214,6 +216,8 @@ export function createMenu(app, items, opt = {}) {
       if (input.pressed('down')) move(1);
       if (input.pressed('up')) move(-1);
       if (this.index < this.scroll) this.scroll = this.index;
+      // キーで動かしたとき：すぐ上が見出しなら、見出しも見せる（毎回やると、▲▼ で送った分を引き戻してしまう）
+      if ((input.pressed('up') || input.pressed('down')) && this.index === this.scroll && this.index > 0 && this.items[this.index - 1].head) this.scroll -= 1;
       if (this.index >= this.scroll + this.maxRows) this.scroll = this.index - this.maxRows + 1;
       // マウス・指（見出しの帯へ移している間は、縮めた配置でなく、画面の上の位置で当てる）
       if (pl.alt && opt.fit ? opt.fit().screen(() => this.pointerStep(pl)) : this.pointerStep(pl)) return;
@@ -255,6 +259,13 @@ export function createMenu(app, items, opt = {}) {
         const it = this.items[i];
         const { x: mx, y, w: mw, h } = pl.rect(i - this.scroll);
         const sel = i === this.index;
+        if (it.head) {
+          g.globalAlpha = 1; g.font = `800 ${Math.round(pl.lineH * 0.4)}px ${DISP}`; g.textAlign = 'left'; g.textBaseline = 'middle'; tracking(g, 4);
+          const lw = g.measureText(it.label).width, by = y + h - 16;
+          g.fillStyle = '#ffd84a'; g.fillText(it.label, mx + 4, by); tracking(g, 0);
+          g.fillStyle = 'rgba(212,167,44,0.6)'; g.fillRect(mx + lw + 18, by, Math.max(0, mw - lw - 18), 2);
+          continue;
+        }
         g.globalAlpha = it.disabled ? 0.4 : 1;
         g.fillStyle = sel ? 'rgba(212,167,44,0.95)' : 'rgba(21,18,23,0.82)';
         g.beginPath(); g.roundRect(mx + (sel ? Math.sin(this.t * 6) * 3 : 0), y, mw, h, 6); g.fill();
