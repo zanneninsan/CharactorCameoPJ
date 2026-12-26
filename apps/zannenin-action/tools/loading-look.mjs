@@ -82,7 +82,7 @@ const resize = (pg, [w, h, touch]) => Promise.all([
 // 開いてからのミリ秒：paint＝何かが初めて映った、run＝プログラムが動きだした、title＝題名へ進んだ。ks＝棒の進みの記録
 const WATCH = `(() => { const T = window.__T = { ks: [] }; let a;
   Object.defineProperty(window, '__app', { configurable: true, get: () => a, set(v) { a = v; T.run = performance.now(); const go = v.go; v.go = function (n, p) { if (!T.title) { T.title = performance.now(); T.name = n; } return go.call(this, n, p); }; } });
-  let l; Object.defineProperty(window, '__load', { configurable: true, get: () => l, set(v) { l = v; const set = v.set; v.set = (k) => { T.ks.push([Math.round(performance.now()), +k.toFixed(3)]); set(k); }; const font = v.font; v.font = () => { T.font = performance.now(); font(); }; } });
+  let l; Object.defineProperty(window, '__load', { configurable: true, get: () => l, set(v) { l = v; const set = v.set; v.set = (k) => { T.ks.push([Math.round(performance.now()), +k.toFixed(3)]); set(k); }; } });
 })()`;
 async function measure() {
   const net = NET[arg('net', 'none')], runs = Number(arg('runs', '5')), rows = [];
@@ -102,7 +102,7 @@ async function measure() {
           await pg.until('window.__T && window.__T.title', 180000); await pg.until("performance.getEntriesByName('first-paint').length", 5000).catch(() => {});
           const r = await pg.ev(`({ ...__T, paint: (performance.getEntriesByName('first-paint')[0] || {}).startTime })`);
           rows.push({ f: f.name, turn, ...r });
-          console.log(`${n + 1}回目 ${f.name} ${turn}：映る ${Math.round(r.paint)}　動く ${Math.round(r.run)}${r.font ? `　字 ${Math.round(r.font)}` : ''}　題名 ${Math.round(r.title)}${n || !r.ks.length ? '' : `　棒 ${r.ks.map(([t, k]) => `${t}:${Math.round(k * 100)}%`).join(' ')}`}${pg.errors.length ? `　エラー ${pg.errors[0]}` : ''}`);
+          console.log(`${n + 1}回目 ${f.name} ${turn}：映る ${Math.round(r.paint)}　動く ${Math.round(r.run)}　題名 ${Math.round(r.title)}${n || !r.ks.length ? '' : `　棒 ${r.ks.map(([t, k]) => `${t}:${Math.round(k * 100)}%`).join(' ')}`}${pg.errors.length ? `　エラー ${pg.errors[0]}` : ''}`);
           await pg.close();
         }
       }
@@ -116,8 +116,8 @@ async function measure() {
 
 // ---- 撮る。絵と書体を止めておき、棒は手で進める。題名からは、時計も手で進める（1コマずつ、同じ絵が撮れる）
 const CLOCK = `(() => { const real = window.setTimeout, q = []; let now = 0, hand = false, l; const seen = new Map();
-  // 進みと字の合図は、こちらで出す（ゲームからの合図は捨てる）
-  Object.defineProperty(window, '__load', { configurable: true, get: () => l, set(v) { l = v; window.__hand = { ...v }; v.set = v.font = v.off = () => {}; } });
+  // 進みと、しまう合図は、こちらで出す（ゲームからの合図は捨てる）
+  Object.defineProperty(window, '__load', { configurable: true, get: () => l, set(v) { l = v; window.__hand = { ...v }; v.set = v.off = () => {}; } });
   window.setTimeout = (f, ms = 0, ...a) => (hand ? (q.push({ at: now + ms, f: () => f(...a) }), 0) : real(f, ms, ...a));
   window.__clock = { hold() { hand = true; }, free() { hand = false; for (const j of q.splice(0)) real(j.f, 0); },
     by(d) { const ms = now += d; for (const j of q.splice(0)) if (j.at <= ms) j.f(); else q.push(j);
@@ -148,7 +148,7 @@ async function shots() {
         }
         const pg = await br.page(), go = await stage(pg, f, size);
         await pg.until('!!window.__app'); await pg.ev('__clock.hold()');
-        for (const k of [0, 0.4, 1]) { if (k === 0.4) await pg.ev('__hand.font()'); await pg.ev(`__hand.set(${k}); __clock.by(0); __clock.by(1100)`); await pg.shot(file(`${k * 100}`.padStart(3, '0'))); }
+        for (const k of [0, 0.4, 1]) { await pg.ev(`__hand.set(${k}); __clock.by(0); __clock.by(1100)`); await pg.shot(file(`${k * 100}`.padStart(3, '0'))); }
         await toTitle(pg, go);
         for (let t = 100; t <= 900; t += 100) { await pg.ev('__tick(6); __clock.by(100)'); if ([100, 200, 300, 400, 900].includes(t)) await pg.shot(file(`to-title-${String(t).padStart(3, '0')}`)); }
         if (pg.errors.length) console.log(f.name, sn, 'エラー', pg.errors);
@@ -170,7 +170,7 @@ async function video() {
       const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', '30', '-i', '-', '-vf', 'scale=out_range=tv:out_color_matrix=bt709,format=yuv420p', '-c:v', 'libx264', '-threads', '2', '-crf', '16', '-movflags', '+faststart', dst], { stdio: ['pipe', 'inherit', 'inherit'] });
       const snap = async () => { const r = await pg.send('Page.captureScreenshot', { format: 'jpeg', quality: 95 }); ff.stdin.write(Buffer.from(r.data, 'base64')); };
       const steps = [...STEPS];
-      for (let i = 0; i < 96; i += 1) { while (steps.length && steps[0][0] <= (i * 1000) / 30) await pg.ev(`__hand.set(${steps.shift()[1]})`); if (i === 58) await pg.ev('__hand.font()'); await pg.ev('__clock.by(1000 / 30)'); await snap(); }
+      for (let i = 0; i < 96; i += 1) { while (steps.length && steps[0][0] <= (i * 1000) / 30) await pg.ev(`__hand.set(${steps.shift()[1]})`); await pg.ev('__clock.by(1000 / 30)'); await snap(); }
       await toTitle(pg, go);
       for (let i = 0; i < 36; i += 1) { await pg.ev('__tick(2); __clock.by(1000 / 30)'); await snap(); }
       ff.stdin.end(); await new Promise((r) => ff.on('close', r)); await pg.close(); f.srv.close(); console.log('→', dst);

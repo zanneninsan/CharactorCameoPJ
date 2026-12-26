@@ -19,7 +19,7 @@ export const FACES = ['800 20px "Kaisei Tokumin"', '400 20px "Reggae One"', '700
 // onEach：1つ済むたびに呼ぶ（読めなかったときも）
 export async function loadFonts(timeoutMs = 8000, onEach = () => {}) {
   if (!document.fonts || !document.fonts.load) return;
-  const all = Promise.all(FACES.map((f) => document.fonts.load(f, '満足Aa1').catch(() => null).then(() => onEach(f))));
+  const all = Promise.all(FACES.map((f) => document.fonts.load(f, '満足Aa1').catch(() => null).then(onEach)));
   await Promise.race([all, new Promise((r) => setTimeout(r, timeoutMs))]);
 }
 

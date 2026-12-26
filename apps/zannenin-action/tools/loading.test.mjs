@@ -42,9 +42,9 @@ test('箱の書体は、端末の物に決めてある', () => {
 // 読み込み画面のスクリプトだけを、代用品のページで動かす
 function page({ w = 1280, h = 720, coarse = false, reduced = false } = {}) {
   const on = {}, timers = [], p = { timers, watch: null };
-  const el = p.el = { className: '', vars: {}, style: { setProperty(k, v) { el.vars[k] = v; } } };
-  p.parent = el.parentNode = { removeChild() { el.parentNode = null; } };
-  const win = p.win = { innerWidth: w, innerHeight: h, document: { getElementById: () => el }, setTimeout: (f, ms) => timers.push({ f, ms }), addEventListener: (t, f) => { on[t] = f; }, matchMedia: (q) => ({ matches: /coarse/.test(q) ? coarse : reduced }),
+  const home = { firstChild: null, removeChild() { el.parentNode = null; }, insertBefore(x) { x.parentNode = home; } };
+  const el = p.el = { className: '', vars: {}, parentNode: home, firstChild: { appendChild(x) { p.say = x; } }, style: { setProperty(k, v) { el.vars[k] = v; } } };
+  const win = p.win = { innerWidth: w, innerHeight: h, document: { getElementById: () => el, createElement: () => ({}) }, setTimeout: (f, ms) => timers.push({ f, ms }), clearTimeout: (n) => { if (n) timers[n - 1].f = () => {}; }, addEventListener: (t, f) => { on[t] = f; }, matchMedia: (q) => ({ matches: /coarse/.test(q) ? coarse : reduced }),
     PerformanceObserver: class { constructor(f) { p.watch = (names) => f({ getEntries: () => names.map((name) => ({ name })) }); } observe() {} disconnect() {} } };
   win.window = win; vm.runInNewContext(code, win); p.resize = () => on.resize();
   return p;
@@ -80,5 +80,18 @@ test('しまい方：CSS の動きに頼らず、時間で外す。次の画面�
   L.off(); assert.equal(p.timers.length, 1); assert.ok(p.timers[0].ms <= 600); p.timers[0].f(); assert.equal(p.el.parentNode, null);
   const q = page({ reduced: true }); q.win.__load.off(true); assert.match(q.el.className, / off$/);
   const frame = main.match(/function frame\(now\) \{[\s\S]*?\n\}/)[0];
-  assert.ok(frame.indexOf('app.scene.draw(g)') < frame.indexOf('load.off(')); assert.match(main, /setTimeout\(load\.off, \d+\)/);
+  assert.ok(frame.indexOf('app.scene.draw(g)') > 0 && frame.indexOf('app.scene.draw(g)') < frame.indexOf('shade()')); assert.match(main, /setTimeout\(shade, \d+\)/);
+});
+
+test('題名のあとの待ちの画面でも、同じ絵を出し直せる。進みは 0 から。しまう途中でも、消えない', () => {
+  const p = page(), L = p.win.__load, k = () => p.el.vars['--k'];
+  L.set(1); L.off(true); L.show(0.2, 'あ'); assert.equal(p.el.className, 'on'); assert.equal(p.say.textContent, 'あ'); assert.equal(k(), 0.2);
+  for (const t of p.timers) t.f(); assert.ok(p.el.parentNode); // 前の「外す」が残っていて、消してしまわない
+  L.show(0.5, 'あ'); assert.equal(k(), 0.5); L.off(); p.timers.at(-1).f(); assert.equal(p.el.parentNode, null);
+  L.show(0.1, 'あ'); assert.ok(p.el.parentNode); assert.equal(k(), 0.1);
+  // 出すのは、待ちの画面だけ。読めない絵があって聞くとき（menu）は、しまう
+  const src = main.match(/function shade\(\) \{[\s\S]*?\n\}/)[0], log = [];
+  const run = (sceneName, menu, logo) => vm.runInNewContext(`${src}\nshade();`, { app: { sceneName, scene: { menu, say: 'い' } }, assets: { restK: 0.3, img: () => logo }, load: { show: (...a) => log.push(['show', ...a]), off: (...a) => log.push(['off', ...a]) } });
+  run('wait', null); run('wait', {}); run('title', null, {}); run('title', null, null); run('home', {});
+  assert.deepEqual(log, [['show', 0.3, 'い'], ['off', false], ['off', true], ['off', false], ['off', false]]);
 });
