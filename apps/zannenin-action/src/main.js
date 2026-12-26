@@ -19,13 +19,14 @@ import { needMet } from './gacha-prizes.js';
 import { cloud } from './cloud.js'; // クラウド保存。設定（cloud-config.js）が空なら、何もしない
 import { createEndingScene } from './ending.js';
 import { createPrologueScene } from './prologue.js';
-import { VOICE_HEAD } from './prologue-lines.js';
-import { TALK_HEAD } from './talk.js';
+import { lateVoice } from './talk.js';
 import { createEntryScene } from './entry.js';
 import { createDoctorScene } from './dopa-doctor.js';
 import { createHomeScene, homeSheets, homeBg } from './home.js';
 import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene, createDexScene } from './menus.js';
 import { charById, CHARACTERS, HIDDEN_CHARS, colorOf } from './characters.js';
+import { warmVoice } from './voice.js';
+import { voiceGain } from './voice-gain.js';
 import { createEditorScene } from './editor.js';
 import { createGameOverScene } from './gameover.js';
 import { decodeShare } from './userlevels.js';
@@ -290,9 +291,11 @@ async function loadAudioFiles() {
 function registerAudio(m) {
   try {
     for (const kind of ['sfx', 'bgm', 'voice']) for (const [name, url] of Object.entries(m[kind] || {})) {
-      // まだ選べないキャラ（うーぱ）の声は、出てくる話に入ってから読む（boss-upa.js の loadVoices）。小話・掛け合い・博士・おけいこの声も、その場面に入ってから（prologue.js・talk.js）
-      audio.registerFile(kind, name, url, { lazy: kind === 'voice' && (name.startsWith(VOICE_HEAD) || name.startsWith(TALK_HEAD) || HIDDEN_CHARS.some((c) => name.startsWith(`${c.id}_`))) });
+      // キャラ専用の声は、選んでいる人の分だけを読む（ほかは、選ぶとき・遊ぶとき。voice.js の warmVoice。うーぱは、戦う話に入ってから。boss-upa.js）。
+      // 小話・掛け合い・博士・おけいこの声も、その場面に入ってから（prologue.js・talk.js）
+      audio.registerFile(kind, name, url, kind === 'voice' ? { lazy: lateVoice(name), gain: voiceGain(name) } : {});
     }
+    warmVoice(charById(save.data.char));
   } catch (e) { console.warn('音の一覧を読めません:', e); }
 }
 

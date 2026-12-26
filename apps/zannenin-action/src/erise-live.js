@@ -22,7 +22,7 @@ const plain = [1, 0.7, 0.75];
 // 掛け合いの台詞。キャラの id ごとに4場面（開演・2曲目の前・アンコールの前・勝ったあと）で、エリセの返事も変わる。色ちがいも同じ。
 // 話す順と字幕の出る時刻は共通（下の dialogue）なので、長さを大きく変えない。無いキャラは common を使う。
 // 送り方・声の鳴らし方は talk.js（一押しで次の台詞へ、「とばす」でまるごと。MV は台詞ではないので、前からの一押しで飛ぶ）。
-// 声があるのは、残念院さん（魔法少女も同じ人）の行だけ。名前は talk_live_<キャラ>_<何場面めか>_<何行めか>。文を変えたら、声も直す（tools/check-talk-voice.mjs）。
+// エリセは対戦相手と自機の両方に声がある。名前は talk_live_<キャラ>_<何場面めか>_<何行めか>。文を変えたら、声も直す（tools/check-talk-voice.mjs）。
 // どの台詞も、ゲームの中だけの仮（公式設定ではない）。
 const exchanges = {
   oto: [
@@ -199,8 +199,12 @@ export function dialogue(player) {
      [9.1, 'エリセ', encore[2]], [12.4, 'エリセ', encore[3]]],
     [[0, 'エリセ', after[0]], [3.5, me, after[1]], [6.8, 'エリセ', after[2]], [10.4, me, after[3]]],
   ];
-  const voiced = has(player.id) && VOICED.includes(player.id);
-  return scenes.map((rows, n) => rows.map((r, k) => [...r, voiced && r[1] === me ? `${TALK_HEAD}live_${player.id}_${n + 1}_${k + 1}` : '']));
+  const route = has(player.id) ? player.id : 'common';
+  const voiced = route !== 'common' && VOICED.includes(player.id);
+  return scenes.map((rows, n) => rows.map((r, k) => {
+    const speak = r[1] === 'エリセ' || (voiced && r[1] === me);
+    return [...r, speak ? `${TALK_HEAD}live_${route}_${n + 1}_${k + 1}` : ''];
+  }));
 }
 
 // ブラウザの外（tools/headless-duel.mjs）では、音と動画の代わりに、何もしない物を使う
