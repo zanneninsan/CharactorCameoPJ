@@ -3,6 +3,7 @@
 import { createMenu, padEdge, btnTop } from './ui.js';
 import { DISP, BODY } from './fonts.js';
 import { save } from './save.js';
+import { bestNote } from './records.js';
 import { backdrop, heading, fmtTime } from './menus.js';
 import { normalizeLevel } from './level.js';
 import { COLORS, SLOPES } from './stage-parts.js';
@@ -53,7 +54,7 @@ export function createTrickScene(app) {
   let menu = null;
   const pics = {};
   const picOf = (t) => (pics[t.id] ??= overview(normalizeLevel(t.level()), BOX.w - 28, BOX.h - 62));
-  const bestOf = (t) => { const b = save.data.best[t.id]; return b ? `${b.rank ? `ランク${b.rank}　` : ''}${fmtTime(b.time)}` : ''; };
+  const bestOf = (t) => bestNote(t.id, (b) => `${b.rank ? `ランク${b.rank}　` : ''}${fmtTime(b.time)}`); // いまのキャラの成績。無ければ、ほかのキャラの物
   const home = (id) => () => app.go('tricks', { at: id });
   return {
     quick: true,

@@ -186,7 +186,7 @@ export function createAccountScene(app) {
       g.font = `800 22px ${DISP}`; g.fillStyle = '#ffd84a'; g.fillText(k === 'local' ? 'この端末' : 'クラウド', cx[i] + cw / 2, PY + 46);
       g.font = `700 14px ${BODY}`; g.fillStyle = DIM; g.fillText(k === 'local' ? 'いまの記録' : `${when(s.at)} に保存`, cx[i] + cw / 2, PY + 68);
     });
-    [['終えた話', (o) => `${o.stages} / ${STAGES.length}`], ['レベル', (o) => o.lv], ['金貨', (o) => o.coins], ['金の印', (o) => o.seals], ['称号', (o) => o.medals], ['景品', (o) => o.prizes]].forEach(([n, f], i) => {
+    [['話（全員で）', (o) => `${o.stages} / ${STAGES.length}`], ['レベル', (o) => o.lv], ['金貨（全員）', (o) => o.coins], ['金の印', (o) => o.seals], ['称号', (o) => o.medals], ['景品', (o) => o.prizes]].forEach(([n, f], i) => {
       const y = PY + 108 + i * 37;
       g.textAlign = 'left'; g.font = `800 19px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText(n, PX + 24, y);
       g.textAlign = 'center'; g.font = `900 24px ${NUM}`; g.fillStyle = '#fff';

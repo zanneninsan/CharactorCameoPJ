@@ -1,8 +1,8 @@
 // 評価（ランク）と称号。名前・条件・点の配分はすべて仮。
-import { save, SKILLS, growAll, skillIn } from './save.js';
+import { save, SKILLS, growAll, skillIn, whole } from './save.js';
 import { STAGES, stageLevel, dailySeed } from './levels.js';
 import { ENT_DEFS } from './level.js';
-import { recordFeats, featCount, setStories } from './feats.js';
+import { recordFeats, featCount, setStories, FEATS } from './feats.js';
 import { charById, colorsOf } from './characters.js';
 
 export const RANK_ORDER = ['C', 'B', 'A', 'S'];
@@ -90,7 +90,7 @@ export function dexStagesOf(id) {
   return dexStages[id] || [];
 }
 
-// 称号。test(d, c)：d は保存の中身、c は今回の結果（{ stats, rank, diff, char }。結果画面以外からは空）。
+// 称号。test(d, c)：d は保存の中身（終えた話・成績は、全キャラを合わせた物。save.js の whole）、c は今回の結果（{ stats, rank, diff, char }。結果画面以外からは空）。
 export const MEDALS = [
   { id: 'first', name: 'はじめの説法', desc: '話を1つ終える', test: (d) => clearedCount(d) >= 1 },
   { id: 'half', name: '道なかば', desc: '話を5つ終える', test: (d) => clearedCount(d) >= 5 },
@@ -131,31 +131,47 @@ export const MEDALS = [
 
 // いまの記録で取れている称号を数え直し、新しく取れたものを返す。
 export function checkMedals(ctx = {}) {
-  const d = save.data, got = [];
+  const d = save.data, all = whole(d), got = [];
   for (const m of MEDALS) {
     if (d.medals[m.id]) continue;
     let ok = false;
-    try { ok = !!m.test(d, ctx); } catch { ok = false; }
+    try { ok = !!m.test(all, ctx); } catch { ok = false; }
     if (ok) { d.medals[m.id] = true; got.push(m); }
   }
   return got;
 }
 export const medalCount = () => MEDALS.filter((m) => save.data.medals[m.id]).length;
 
-// 達成率。終えた話・金の印・図鑑・称号を、どれも「1個」として数える（重みは仮）。pct は切り捨て（全部そろうまで 100 にならない）。
+// 達成率（全体）。終えた話は、だれか1人でも終えていれば数える。キャラを替えても変わらない。
+// 終えた話・金の印・図鑑・称号を、どれも「1個」として数える（重みは仮）。pct は切り捨て（全部そろうまで 100 にならない）。
 export function completion(d = save.data) {
-  const got = clearedCount(d) + sealCount(d) + dexCount(d) + MEDALS.filter((m) => d.medals[m.id]).length;
+  const got = clearedCount(whole(d)) + sealCount(d) + dexCount(d) + MEDALS.filter((m) => d.medals[m.id]).length;
   const all = STAGES.length + SEAL_TOTAL + DEX.length + MEDALS.length;
   return { got, all, pct: Math.floor((got / all) * 100) };
 }
-// つぎの目標（題名の画面に1つだけ出す文）。上から順に、まだのものを1つ返す。today は、きょうの日替わりの種。
+// 終えた話の数：全体（だれか1人でも）／そのキャラ
+export const storiesWhole = (d = save.data) => clearedCount(whole(d));
+export const storiesOf = (charId) => clearedCount(save.runOf(charId));
+// そのキャラの達成率。キャラごとに数える物だけ（終えた話と、実績）。どれも「1個」として数え、切り捨て（仮）
+export function charCompletion(charId) {
+  const got = storiesOf(charId) + featCount(charId), all = STAGES.length + FEATS.length;
+  return { got, all, pct: Math.floor((got / all) * 100) };
+}
+// うでだめしの一覧に添える文：いま選んでいるキャラの成績。無ければ、ほかのキャラのいちばん良い成績。どちらも無ければ ''
+// make(b)：成績を文にする。ok(b)：数えてよい成績か（日替わりは、きょうの分だけ）
+export function bestNote(id, make, ok = (b) => !!b) {
+  const mine = save.data.best[id], all = whole(save.data).best[id];
+  return ok(mine) ? make(mine) : (ok(all) ? `ほかのキャラで　${make(all)}` : '');
+}
+// つぎの目標（ホームに1つだけ出す文）。話は、いま選んでいるキャラでまだの物。そのあとは、全体でまだの物。上から順に、まだのものを1つ返す。today は、きょうの日替わりの種。
 export function nextGoal(d = save.data, today = dailySeed()) {
   const s = STAGES.find((x) => !d.cleared[x.id]);
   if (s) return `「${stageLevel(s.id).name}」を終える`;
-  if (!(d.best.daily && d.best.daily.seed === today)) return 'きょうの「日替わりの道」を終える';
+  const all = whole(d);
+  if (!(all.best.daily && all.best.daily.seed === today)) return 'きょうの「日替わりの道」を終える';
   if (sealCount(d) < SEAL_TOTAL) return `金の印を集める（あと${SEAL_TOTAL - sealCount(d)}個）`;
   if (dexCount(d) < DEX.length) return `図鑑をうめる（あと${DEX.length - dexCount(d)}種）`;
-  if (!d.best.rush) return 'うでだめし「ボス連戦」を終える';
+  if (!all.best.rush) return 'うでだめし「ボス連戦」を終える';
   const left = MEDALS.filter((m) => !d.medals[m.id]).length;
   if (left) return `称号を集める（あと${left}個）`;
   return 'すべて達成！';
@@ -184,7 +200,12 @@ export function recordClear(stageId, stats) {
     d.cleared[stageId] = true; d.total.clears += 1;
     // 日替わりの道：日付（種）が変わったら、前の日の記録は消して数え直す。終えた日数は合計に残す。
     const dailySeed = stageId === 'daily' && Number.isFinite(stats.seed) ? Math.floor(stats.seed) : null;
-    if (dailySeed != null && !(d.best.daily && d.best.daily.seed === dailySeed)) { delete d.best.daily; d.total.daily = (d.total.daily || 0) + 1; }
+    // （記録はキャラごと。日数は、同じ日に何人で終えても1日）
+    if (dailySeed != null && !(d.best.daily && d.best.daily.seed === dailySeed)) {
+      const today = whole(d).best.daily;
+      delete d.best.daily;
+      if (!(today && today.seed === dailySeed)) d.total.daily = (d.total.daily || 0) + 1;
+    }
     const b = d.best[stageId];
     // ルナティックで終えた話は、「むずかしい」で終えた扱いにもする（上の難しさなので）
     const luna = stats.diff === 'lunatic';

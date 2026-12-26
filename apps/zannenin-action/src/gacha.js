@@ -6,7 +6,7 @@
 //   - 引いた結果は、演出を見せる前に決めて、記録まで済ませる（演出の途中で閉じても、失わない・二重にもらえない）。
 //   - 持っている景品がもう一度出たら、金貨に替わる（RARITY の coins）。くり返しもらう種類（受け持ちの repeat）は、毎回もらえる。
 // 演出と画面は src/gacha-scene.js、種類ごとの受け持ちは src/gacha-types.js、景品の表は src/gacha-prizes.js。
-import { save } from './save.js';
+import { save, whole } from './save.js';
 import { PRIZES, RARITY, prizeById, needMet } from './gacha-prizes.js';
 import { typeOf } from './gacha-types.js';
 import { warmGachaVideo } from './gacha-video.js';
@@ -36,7 +36,8 @@ function pick(list, weight) {
   return list[list.length - 1];
 }
 // いま出る景品。need のある物は、その条件（話を終えた・対バンを始めた など）を満たす記録がある間だけ入る。抽選も、画面に出す一覧・数も、これを使う。
-export const openPrizes = () => PRIZES.filter((p) => needMet(p.need, save.data));
+// 話を終えたかは、全キャラを合わせて見る（だれか1人でも終えていれば、出る）。
+export const openPrizes = () => { const d = whole(save.data); return PRIZES.filter((p) => needMet(p.need, d)); };
 // 景品を1つ選ぶ：先にレア度、つぎに、その中から。景品の無いレア度は飛ばす。
 export function rollPrize(prizes = openPrizes()) {
   const tiers = RARITY.map((q, r) => ({ rate: q.rate, list: prizes.filter((p) => p.r === r) })).filter((x) => x.list.length);

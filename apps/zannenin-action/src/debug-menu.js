@@ -11,8 +11,8 @@ import { save, skillsOf, LV_MAX } from './save.js';
 import { assets } from './assets.js';
 import { TILE, normalizeLevel } from './level.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
-import { charById, colorOf } from './characters.js';
-import { MEDALS, DEX, dexCount, sealCount, SEAL_TOTAL, medalCount } from './records.js';
+import { CHARACTERS, charById, colorOf } from './characters.js';
+import { MEDALS, DEX, dexCount, sealCount, SEAL_TOTAL, medalCount, storiesOf } from './records.js';
 import { FEATS, featCount } from './feats.js';
 import { RIVALS, metCount, rivalStage, setRivals } from './dex-rivals.js';
 import { GAUGE_MAX } from './player.js';
@@ -58,10 +58,11 @@ const MEDIA = () => PRIZES.filter((p) => typeOf(p).play);
 const each = (list, v) => Object.fromEntries(list.map((x) => [x.id, v]));
 // 「そろえる／消す」を行き来する物。have・all：いまの数と全部の数
 const SETS = [
-  { name: '話のクリア', have: () => STAGES.filter((s) => save.data.cleared[s.id]).length, all: () => STAGES.length,
+  // 話のクリア・からくりの記録・エンディング・金貨は、いま選んでいるキャラの物（ほかのキャラは「キャラ別の記録」の段で）
+  { name: '話のクリア（このキャラ）', have: () => STAGES.filter((s) => save.data.cleared[s.id]).length, all: () => STAGES.length,
     fill: () => { Object.assign(save.data.cleared, each(STAGES, true)); },
     drop: () => { for (const s of STAGES) { delete save.data.cleared[s.id]; delete save.data.best[s.id]; } } },
-  { name: 'からくりステージの記録', have: () => TRICKS.filter((t) => save.data.best[t.id]).length, all: () => TRICKS.length,
+  { name: 'からくりの記録（このキャラ）', have: () => TRICKS.filter((t) => save.data.best[t.id]).length, all: () => TRICKS.length,
     fill: () => { for (const t of TRICKS) save.data.best[t.id] ??= { time: t.par, maxCombo: 0, rank: 'B' }; }, drop: () => { for (const t of TRICKS) { delete save.data.best[t.id]; delete save.data.cleared[t.id]; } } },
   { name: '金の印', have: () => sealCount(), all: () => SEAL_TOTAL, fill: () => { Object.assign(save.data.seals, each(STAGES, 7)); }, drop: () => { save.data.seals = {}; } },
   { name: '図鑑', have: () => dexCount(), all: () => DEX.length, fill: () => { for (const e of DEX) save.data.dex[e.id] = save.data.dex[e.id] || 1; }, drop: () => { for (const e of DEX) delete save.data.dex[e.id]; } },
@@ -185,10 +186,17 @@ export function openDebug(host) {
       { label: `操作のおけいこ：${tutorialFlag.done ? 'まだに戻す' : '済みにする'}`, sub: tutorialFlag.done ? 'いま 済み' : 'いま まだ', onPick: () => { if (tutorialFlag.done) tutorialFlag.clear(); else tutorialFlag.mark('skip'); records(n); } },
       { label: `ザンネーン博士：${save.data.doctor ? 'まだに戻す' : '会ったことにする'}`, sub: save.data.doctor ? 'いま 会った' : 'いま まだ', onPick: () => { const v = !save.data.doctor; write(() => { save.data.doctor = v; }, records, n + 1); } },
       // 話えらびの「エンディング」の行は、この印か、最後の話のクリアで出る
-      { label: `エンディング：${save.data.ending ? 'まだに戻す' : '見たことにする'}`, sub: save.data.ending ? 'いま 見た' : 'いま まだ', onPick: () => { const v = !save.data.ending; write(() => { save.data.ending = v; }, records, n + 2); } },
+      { label: `エンディング（このキャラ）：${save.data.ending ? 'まだに戻す' : '見たことにする'}`, sub: save.data.ending ? 'いま 見た' : 'いま まだ', onPick: () => { const v = !save.data.ending; write(() => { save.data.ending = v; }, records, n + 2); } },
       // 図鑑の相手役：まだ → 会った → 勝った → まだ（いちばん進んでいない1人に合わせて、全員をそろえて進める）
       { label: `図鑑の相手役：${['会ったことにする', '勝ったことにする', 'まだに戻す'][rivalLow()]}`, sub: `会った ${metCount(save.data)} / ${RIVALS.length}`, onPick: () => { const v = (rivalLow() + 1) % 3; write(() => setRivals(v, save.data), records, n + 3); } },
     );
+    // キャラごとの成績と金貨（data.by。2026-12-27）
+    const m = rows.length;
+    rows.push({ label: 'キャラ別の記録', sub: `${CHARACTERS.filter((ch) => storiesOf(ch.id)).length}人に クリアあり`, onPick: () => byChar() });
+    rows.push({ label: 'キャラごとになった知らせを もう一度', sub: 'つぎにホームへ来たとき', onPick: () => write(() => { save.data.told = me().id; }, records, m + 1) });
+    // 分ける前の記録の控え（はじめて引きついだときの物）。絵を読み直すので、題名・ホームからだけ
+    if (!w) rows.push({ label: 'キャラごとに分ける前の記録へ戻す', sub: save.hasBefore() ? '引きつぎも やり直す' : '控えが無い', disabled: !save.hasBefore(),
+      onPick: () => ask('分ける前の記録へ戻す', 'いまの記録は消える', () => putBack(() => { let ok = false; debug.write(() => { ok = save.restoreBefore(); }); return ok; }, () => records(m + 2)), records, m + 2) });
     // 登場のムービー（変身）を見た印。持っているキャラを選んでいるときだけ（第一話は、印によらず毎回流れる）
     const c = me(), seen = save.data.entry[c.id] === true, k = rows.length;
     if (c.entry) rows.push({ label: `変身のムービー：${seen ? 'まだに戻す' : '見たことにする'}`, sub: seen ? 'いま 見た' : 'いま まだ', onPick: () => write(() => { if (seen) delete save.data.entry[c.id]; else save.data.entry[c.id] = true; }, records, k) });
@@ -196,6 +204,26 @@ export function openDebug(host) {
     const Z = typeof window !== 'undefined' ? window.__za : null;
     if (!w && Z && Z.build) rows.push({ label: '更新のお知らせを 出してみる', sub: '題名・ホーム', onPick: () => { Z.latest = { build: '0000000', v: '9.9.9' }; app.update.sync(); records(rows.length - 1); } });
     show(rows, up('記録と解放'), cur);
+  }
+
+  // キャラ別の記録：だれが、どこまで終えて、何枚持っているか。えらぶと、そのキャラの分だけを足す・消す
+  function byChar(cur = 0) {
+    show([back(records, 'キャラ別の記録'), ...CHARACTERS.map((c, i) => ({ label: `${c.name}${c.id === me().id ? '（いま）' : ''}`,
+      sub: `話 ${storiesOf(c.id)}/${STAGES.length}　金貨 ${save.runOf(c.id).coins}`, onPick: () => oneChar(c, i + 1) }))], () => records(), cur);
+  }
+  function oneChar(c, from, cur = 0) {
+    const r = save.runOf(c.id), n = storiesOf(c.id), page = (at) => oneChar(c, from, at);
+    // 書くときは、入れ物が無ければ作る（save.data.by に、このキャラの欄を置く）
+    const put = (fn, at) => () => write(() => { const box = save.runOf(c.id); fn(box); save.data.by[c.id] = box; }, page, at);
+    show([
+      { label: 'もどる', onPick: () => byChar(from) },
+      { label: '第三話まで 終えたことにする', sub: `${c.name}　いま ${n} / ${STAGES.length}`, onPick: put((b) => { Object.assign(b.cleared, each(STAGES.slice(0, 3), true)); }, 1) },
+      { label: `話のクリア：${n >= STAGES.length ? '消す' : 'そろえる'}`, sub: `いま ${n} / ${STAGES.length}`, onPick: put((b) => { if (n < STAGES.length) Object.assign(b.cleared, each(STAGES, true)); else for (const s of STAGES) { delete b.cleared[s.id]; delete b.best[s.id]; } }, 2) },
+      { label: '金貨 ＋1000', sub: `いま ${r.coins}`, onPick: put((b) => { b.coins += 1000; }, 3) },
+      { label: '金貨を 0 に', sub: `いま ${r.coins}`, onPick: put((b) => { b.coins = 0; }, 4) },
+      { label: `エンディング：${r.ending ? 'まだに戻す' : '見たことにする'}`, sub: r.ending ? 'いま 見た' : 'いま まだ', onPick: put((b) => { b.ending = !r.ending; }, 5) },
+      { label: 'このキャラの記録を すべて消す', sub: '成績・金貨・エンディング', onPick: () => ask(`${c.name}の記録を消す`, 'レベルと技は残る', () => write(() => { delete save.data.by[c.id]; }, page, 6), page, 6) },
+    ], () => byChar(from), cur);
   }
 
   // 話の前の小話だけを見る（いま選んでいるキャラで。終わったらホームへ）
@@ -281,16 +309,17 @@ export function openDebug(host) {
   }
 
   const stamp = () => { const b = debug.backup(), d = new Date(b && b.at); return Number.isFinite(d.getTime()) ? `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : ''; };
+  // 控えの記録へ戻す（go：戻す。だめなら false → fail へ）。戻したキャラ（色ちがい）の絵がまだ無いときは、読み終わるまで待つ（絵が無いまま始めると、残念院さんになるため）
+  function putBack(go, fail) {
+    if (!go()) { app.audio.sfx('ui_cancel'); fail(); return; }
+    host.refresh?.();
+    const c = me(), col = colorOf(c);
+    if (assets.charReady(c.key) && (!col || assets.charReady(col.key))) { root(); return; }
+    loading('キャラクターの絵を読み込んでいる…', Promise.all([assets.loadChar(c.key), col ? assets.loadSkin(col.key, c.key) : true]), () => root());
+  }
   function backup(cur = 0) {
     const have = !!debug.backup();
-    // 戻したキャラ（色ちがい）の絵がまだ無いときは、読み終わるまで待つ（絵が無いまま始めると、残念院さんになるため）
-    const restore = () => {
-      if (!debug.restore()) { app.audio.sfx('ui_cancel'); backup(); return; }
-      host.refresh?.();
-      const c = me(), col = colorOf(c);
-      if (assets.charReady(c.key) && (!col || assets.charReady(col.key))) { root(); return; }
-      loading('キャラクターの絵を読み込んでいる…', Promise.all([assets.loadChar(c.key), col ? assets.loadSkin(col.key, c.key) : true]), () => root());
-    };
+    const restore = () => putBack(() => debug.restore(), backup);
     show([
       back(root, '記録の控え'),
       { label: 'デバッグ前へ戻す', sub: have ? `${stamp()} の記録へ` : '控えが無い', disabled: !have, onPick: () => ask(`${stamp()} の記録へ戻す`, 'いまの記録は消える', restore, backup, 1) },
