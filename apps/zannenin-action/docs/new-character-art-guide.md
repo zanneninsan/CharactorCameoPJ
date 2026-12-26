@@ -1037,6 +1037,7 @@ python tools/slice-sheet.py <生成した画像> p-trans --cols 4 --rows 2 --out
 ```bash
 python tools/clean-character-art.py <ID>                 # 写しと比べ絵を imagegen/cleanup/<ID>/ へ（ゲームの絵は変わらない）
 python tools/clean-character-art.py <ID> --apply         # 比べ絵を見て採用が決まってから、ゲームの絵と入れ替える
+python tools/clean-character-art.py <ID> --from <入力> --out <出力>   # ゲームに入れる前の絵（切り出した .png と .json のフォルダ）にかける。もとは変えない
 python tools/check-character-art.py <ID>                 # 粒・まつ毛・頭身・WebP を、まとめて見る
 ```
 

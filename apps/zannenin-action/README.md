@@ -1548,6 +1548,7 @@ python tools/check-proportion.py niku --prompt   # 指示文に入れる「体�
 
 ```bash
 python tools/clean-character-art.py hanabi          # 粒・ムラを取った写しと比べ絵を imagegen/cleanup/ へ。ゲームの絵は変わらない
+python tools/clean-character-art.py zannenin --from 入力 --out 出力 --flat mid   # ゲームに入れる前の絵に、フォルダからフォルダへ
 python tools/check-character-art.py --all           # 8体の動きの絵の検査を、まとめて（約20秒）
 python tools/character-art.test.py                  # 上の2つのテスト
 python ../../tools/art-cleanup/tests/test_art_cleanup.py   # 仕上げの本体のテスト
@@ -1559,6 +1560,7 @@ python ../../tools/art-cleanup/tests/test_art_cleanup.py   # 仕上げの本体�
 - **エリセ**は、色面だけならかけてよい（2026-12-26 の判断。公開と画像生成の了承がある。「自機を増やす」の「人のキャラの絵と画像生成」）。主線の処理は、比べ絵まで。
 - **緑抜きの残りのふちを直す段（`--fringe soft`）は候補**（はなび・ニケ・エリセの髪の外側に残る、くすんだ緑・黄緑）。比べ絵までで、ゲームの絵へは、道具が入れさせない。
 - **黒い服のゆるい濃淡（もやもや）を取る段（`--flat weak／mid／strong`）も候補**（ユーザーの指摘：「残念院さんの動きシートの黒い服(スカート部分とか)なんかは特にもやもやして感じる」）。色を決めてあるのは、残念院さんの黒い服と、魔法少女の灰色のスカート（`art-cleanup.config.json` の `flat`）。面の見分け方は [tools/art-cleanup](../../tools/art-cleanup/README.md)。比べ絵までで、ゲームの絵へは、道具が入れさせない。
+- **まだゲームに入れていない絵（描き直しの候補など）には、`--from 入力のフォルダ --out 出力のフォルダ`**。入力は、切り出した `p-*.png` と `.json` の並んだフォルダ。もとの絵は書き替えず、出力に同じ名前の絵と `.json` の写しが並ぶ。キャラは1体ずつ。`--sheets p-move,p-run` で一部だけ。出力を `assets/sprites/` へ写したら、頭の印（`tools/proportion-heads.json`）の要約が古くなるので、印を合わせ直す。
 - **一枚絵・カットインは、JPEG（品質90）にするときに、圧縮のムラが乗り直す**。粒は減ったまま残るが、ムラの減りはほとんど消える（2枚で測った）。拡大して見せる絵を良くしたいなら、仕上げと一緒に、置くときの品質も見直す。
 - **まだ、ゲームの絵には1枚もかけていない**（道具と比べ絵まで）。かけた絵を入れたら、WebP の写し（配っているキャラ）と `src/assets.js` の `ASSET_VER` も変える。頭の印（`tools/proportion-heads.json`）の絵の要約は、`--apply` が書き替える。
 - まとめた検査は、コマの大きさ、粒・ムラ、緑抜きの残り、まつ毛（`check-lash.py`）、頭身（`check-proportion.py`）、WebP の写しのずれを見る。終了コード1になるのは NG だけ。「見る」は、目で確かめる印。

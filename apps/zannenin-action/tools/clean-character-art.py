@@ -11,6 +11,9 @@
   python tools/clean-character-art.py hanabi --fringe soft        ふちの緑抜きの残りも直す（候補の段。比べ絵まで）
   python tools/clean-character-art.py zannenin --apply           出してある写しを、ゲームの絵と入れ替える（採用が決まってから）
   python tools/clean-character-art.py zannenin --flat mid         黒い服のゆるい濃淡（もやもや）も取る（候補の段。比べ絵まで）
+  python tools/clean-character-art.py zannenin --from 入力 --out 出力 --flat mid
+      まだゲームに入れていない絵（描き直しの候補など）に、フォルダからフォルダへかける。入力は、切り出した p-*.png と .json の
+      並んだフォルダ。出力には、同じ名前の絵と .json の写しが並ぶ。もとの絵は書き替えず、出力に自分で作った物でない絵があれば止まる
 
 キャラの名前は assets/sprites/ のフォルダの名前（残念院さんは zannenin）。
 対象外のキャラ（静見おと・バニラ・大鹿ニク）では、理由を出して止まる。動きのシートに主線の処理（--mode line）はかけない。
@@ -43,10 +46,11 @@ def folder(char):
     return SPRITES if char == 'zannenin' else SPRITES / char
 
 
-def sheets_of(char, want=()):
+def sheets_of(char, want=(), src=None):
     d = folder(char)
     if not re.fullmatch(r'[a-z0-9-]+', char) or not d.is_dir():
         sys.exit(f'{char}：assets/sprites/ にフォルダが無い')
+    d = src or d
     got = {f.stem: f for f in sorted(d.glob('p-*.png'))}
     if not got:
         sys.exit(f'{char}：動きの絵（p-*.png）が無い')
@@ -61,21 +65,32 @@ def guard(jobs, include, mode):
     for char, f in jobs:
         try:
             files.guard(f, include, mode)
+            files.guard(folder(char) / f.name, include, mode)      # --from の絵にも、そのキャラの決まりを当てる
         except files.Refused as e:
             ng.setdefault(f'{char}：{e}')
     if ng:
         sys.exit('対象外の絵がある。何も書かずに止める\n  ' + '\n  '.join(ng))
 
 
+def place(jobs, a):
+    """--from のときの、書く前の確かめ。もとの絵や、この道具が作った物でない絵の上には書かない。"""
+    for char, f in jobs:
+        dst = a.out / f.name
+        if not files.sheet_meta(f):
+            sys.exit(f'{f.name}：切り出しの .json が無い（コマの位置が分からない）')
+        if dst.exists() and not (a.out / f'{f.stem}.cleanup.json').is_file():
+            sys.exit(f'{dst}：この道具が作った物でない絵がある。--out を別のフォルダにする')
+
+
 def make(jobs, a):
     label = files.label(a.mode, a.strength, a.fringe, (a.flat,) if a.flat else None)
     try:
-        even = {f: (a.flat, files.flat_colors(f, char)) if a.flat else None for char, f in jobs}
+        even = {f: (a.flat, files.flat_colors(folder(char) / f.name, char)) if a.flat else None for char, f in jobs}
     except files.Refused as e:
         sys.exit(str(e))
     rows = {}
     for char, f in jobs:
-        out = a.out / char
+        out = a.out if a.source else a.out / char
         meta = files.sheet_meta(f)
         if not meta:
             sys.exit(f'{char}/{f.stem}：切り出しの .json が無い（コマの位置が分からない）')
@@ -87,6 +102,8 @@ def make(jobs, a):
         num = files.measure(src, dst, cells, colors=even[f] and even[f][1])
         rec = files.record(f, out / f.name, a.mode, a.strength, None, cells, num, rim=a.fringe, even=even[f])
         (out / f'{f.stem}.cleanup.json').write_text(json.dumps(rec, ensure_ascii=False, indent=1) + '\n', 'utf-8', newline='\n')
+        if a.source:
+            (out / f'{f.stem}.json').write_bytes(f.with_suffix('.json').read_bytes())
         if not a.no_compare:
             (out / 'compare').mkdir(exist_ok=True)
             files.compare_image(src, dst, label).save(out / 'compare' / f'{f.stem}.png')
@@ -97,7 +114,7 @@ def make(jobs, a):
               + (f'\tもやもや {b["haze"]} → {c["haze"]}' if a.flat else '')
               + ('\t★ 平らな色面に段が増えた。--strength weak で比べる' if files.banded(num) else ''), flush=True)
     for char, r in rows.items():
-        p = a.out / char / 'report.md'
+        p = (a.out if a.source else a.out / char) / 'report.md'
         p.write_text(f'# {char} の仕上げの数字（{label}、版 {core.VERSION}）\n\n{files.table(r)}\n', 'utf-8', newline='\n')
         print(f'比べ絵と表：{p.parent}')
 
@@ -171,6 +188,7 @@ def main():
     ap.add_argument('--strength', choices=list(core.STRENGTH))
     ap.add_argument('--fringe', choices=list(files.FRINGE_JP), help='緑抜きの残りの、ふちの色も直す（soft＝透ける画素だけ、ring＝内側2画素まで）')
     ap.add_argument('--flat', choices=list(files.FLAT_JP), help='もともと1色で塗る色面の、ゆるい濃淡（もやもや）も取る')
+    ap.add_argument('--from', dest='source', type=Path, help='ゲームの絵の代わりに、このフォルダの絵にかける（キャラは1体だけ。--out も書く）')
     ap.add_argument('--out', type=Path, default=ROOT / 'imagegen' / 'cleanup')
     ap.add_argument('--no-compare', action='store_true', help='比べ絵を出さない（速い）')
     ap.add_argument('--include', action='append', default=[], metavar='名前', help='表で外してある絵にもかける（oto・vanilla は、これでもかけられない）')
@@ -179,9 +197,18 @@ def main():
     a.strength = files.pick_strength(a.mode, a.strength)
     if a.out.resolve() == SPRITES or SPRITES in a.out.resolve().parents:
         sys.exit('--out を、ゲームの絵のフォルダの外にする')
+    if a.source:
+        if a.apply or len(a.chars) != 1 or a.out == ap.get_default('out'):
+            sys.exit('--from は、キャラ1体と --out を書いて使う（--apply とは一緒に使わない）')
+        if not a.source.is_dir():
+            sys.exit(f'{a.source}：フォルダが無い')
+        if a.out.resolve() == a.source.resolve():
+            sys.exit('--out を、--from と別のフォルダにする（もとの絵を書き替えない）')
     want = [s for s in a.sheets.split(',') if s]
-    jobs = [(c, f) for c in dict.fromkeys(a.chars) for f in sheets_of(c, want)]
+    jobs = [(c, f) for c in dict.fromkeys(a.chars) for f in sheets_of(c, want, a.source)]
     guard(jobs, a.include, a.mode)
+    if a.source:
+        place(jobs, a)
     (apply if a.apply else make)(jobs, a)
 
 

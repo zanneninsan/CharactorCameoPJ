@@ -147,6 +147,29 @@ class CleanCharacterArt(unittest.TestCase):
         self.assertIn('候補', r.stderr)
         self.assertEqual(f.read_bytes(), raw)
 
+    def test_from_folder_to_folder(self):
+        """まだゲームに入れていない絵に、フォルダからフォルダへ。もとの絵と、よその絵は書き替えない。"""
+        src, out = Path(self.tmp.name) / 'kouho', Path(self.tmp.name) / 'dekita'
+        src.mkdir()
+        Image.fromarray(art(7)).save(src / 'p-run.png')
+        (src / 'p-run.json').write_text(json.dumps(META), 'utf-8')
+        raw = (src / 'p-run.png').read_bytes()
+        go = ('--from', str(src), '--out', str(out), '--flat', 'mid', '--no-compare')
+        for bad in (('zannenin', '--from', str(src)), ('zannenin', 'hanabi', *go), ('zannenin', *go, '--apply'),
+                    ('zannenin', '--from', str(src), '--out', str(src)), ('vanilla', *go), ('hanabi', *go)):
+            self.assertNotEqual(self.run_tool(*bad).returncode, 0, bad)
+        self.assertFalse(out.exists())
+        for _ in range(2):                                                            # かけ直しは、できる
+            r = self.run_tool('zannenin', *go)
+            self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted(p.name for p in out.iterdir()), ['p-run.cleanup.json', 'p-run.json', 'p-run.png', 'report.md'])
+        self.assertEqual((out / 'p-run.json').read_bytes(), (src / 'p-run.json').read_bytes())
+        self.assertEqual((src / 'p-run.png').read_bytes(), raw)
+        (out / 'p-run.cleanup.json').unlink()                                         # この道具が作った物か、分からない
+        r = self.run_tool('zannenin', *go)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('別のフォルダ', r.stderr)
+
     def test_stays_out_of_the_sprites_folder(self):
         self.assertNotEqual(self.run_tool('hanabi', '--out', str(self.folder('hanabi'))).returncode, 0)
         self.assertNotEqual(self.run_tool('../sprites').returncode, 0)
