@@ -1,4 +1,5 @@
 // バニラの紹介PV（30秒）の台本。画面に出す名前は「バニラ」だけ。作者名・原作の題名・リンクは出さない（docs/guests/vanilla.md）。
+// 演出はノーマル、コメントは配信風で撮る（2026-12-26 ユーザー指定）
 import { flat } from './flat.js';
 
 const INK = '#3a1a2c', OR = ['#fff3cf', '#ffb347', '#ff7a1a'], PK = ['#ffffff', '#ffd9e6', '#ff9fc0'];
@@ -13,6 +14,13 @@ export default {
   char: 'vanilla', bpm: 168, bars: 21,
   imgs: { logo: '/assets/ui/logo-title.png', clear: '/assets/ui/vanilla/result-clear.jpg', kv: '/assets/ui/vanilla/title-kv.jpg' },
   frames: { mv: { dir: FR, n: 528, fps: 24 } },
+  chat: {
+    drop: ['長靴のうさぎも見て'], // 原作を思わせるので、PVには出さない
+    events: [[0, 'ultimate', 4, 0.9], [0.9, 'pillar', 2, 0.6], [1.5, 'combobig', 3, 0.7], [2.1, 'idle', 3, 1.2], [3, 'combo', 4, 1.1], [4, 'combobig', 3, 1.1], [5, 'kill', 3, 1.1],
+      [6.4, 'special', 6, 1.6], [8.4, 'pillar', 6, 1.6], [10.3, 'tea', 6, 1.5], [11.3, 'special', 3, 0.7], [12.6, 'boss', 3, 0.6], [13, 'ultimate', 6, 1.2], [14.1, 'bosskill', 6, 0.9]],
+    shouts: [[13.05, 'お届け!!', '#ff9a3c']],
+    hide: [[5.9, 6.68], [7.95, 8.68], [9.95, 10.58], [11.9, 12.75], [14.9, 30]],
+  },
   shots: [
     // 0〜1 つかみ：奥義の爆発から始める
     { id: 'a1', at: 0, len: 0.75, game: { flash: 0.45, level: roof(), pre: 3.2, keys: [[-2.52, 'KeyB']],
@@ -70,7 +78,7 @@ export default {
     cap('人参バットと', 3, 4.0);
     cap('ミサイルで戦う。', 5, 6);
     cap('打ち上げて、', 4, 4.55, { x: 700 });
-    cap('急降下！', 4.55, 5, { x: 1330, y: 430, size: 190, fill: OR, from: 'pop' });
+    cap('急降下！', 4.55, 5, { x: 1490, y: 470, size: 170, fill: OR, from: 'pop' });
     cap('追いかけるミサイル！', 6.75, 8, { fill: OR });
     cap('空からの爆撃！', 8.75, 10, { fill: OR });
     cap('ミサイルが3方向に！', 11.15, 12, { fill: OR });

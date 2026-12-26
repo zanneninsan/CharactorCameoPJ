@@ -1,4 +1,5 @@
 // 静見おと（ぬい＆いるか）の紹介PV（30秒）の台本。ぬいは無言・無表情（台詞を付けない）。作者名・「非公式」は書かない（docs/guests/oto.md）。
+// 演出はノーマル、コメントは配信風で撮る（2026-12-26 ユーザー指定）
 import { flat } from './flat.js';
 
 const INK = '#0b2350', AQ = ['#ffffff', '#a8f1ff', '#35bff5'], RD = ['#ffffff', '#ffc4d0', '#ff5a78'], VI = ['#ffffff', '#dccbff', '#9a7bff'];
@@ -8,11 +9,18 @@ const drop = (t, list) => (now, G, i) => { if (i === Math.round(t * 60)) G.foes(
 const row = (type, xs, hp, up = 0) => xs.map((x) => [type, x, up, hp]);
 const u = (n) => [`oto/${n}`, `assets/ui/oto/${n}.webp`];
 const RIDE = ['r0', 'r1', 'w2', 'bus', 'friends'].map(u);
-const calm = (G) => { G.W.bossBanner = 0; G.W.msg = null; if (G.W.boss) G.W.boss.veilCd = 9; };
+const calm = (G) => { G.W.bossBanner = 0; G.W.msg = null; G.W.lvToast = 0; if (G.W.boss) G.W.boss.veilCd = 9; };
 
 export default {
   char: 'oto', bpm: 148, bars: 18.5,
   imgs: { logo: '/assets/ui/logo-title.png', clear: '/assets/ui/oto/result-clear.jpg', kv: '/assets/ui/oto/title-kv.jpg' },
+  chat: {
+    drop: [],
+    events: [[0, 'ultimate', 4, 1], [0.8, 'pillar', 3, 0.7], [1.6, 'idle', 3, 1.3], [2.5, 'combobig', 3, 1.2], [3.5, 'kill', 4, 1.3], [4.5, 'combobig', 4, 1.3],
+      [5.9, 'special', 5, 1.4], [7.4, 'pillar', 5, 1.2], [8.6, 'tea', 5, 1.4], [10.9, 'ultimate', 5, 1.2], [11.5, 'boss', 4, 1], [12.4, 'bosskill', 6, 1.3], [13.6, 'idle', 3, 0.9], [14.3, 'combobig', 3, 1], [15, 'kill', 3, 0.9]],
+    shouts: [[10.6, '出発！', '#67e3ff']],
+    hide: [[-2, 0.62], [5.4, 6.05], [6.95, 7.6], [8.2, 8.75], [9.4, 11.15], [15.7, 30]],
+  },
   shots: [
     // 0〜1.5 つかみ：くじらの奥義から
     { id: 'a1', at: 0, len: 0.75, game: { flash: 0.4, load: RIDE, level: lv('aquarium'), pre: 3.2, keys: [[-2.28, 'KeyB']],
@@ -28,7 +36,7 @@ export default {
     { id: 'b2', at: 2.5, len: 1, game: { level: lv('harbor'), pre: 0.6, keys: Array.from({ length: 16 }, (_, i) => [-0.04 + i * 0.1, 'KeyX', 0.04]),
       setup: (G) => G.put(15), step: drop(-0.3, [['octo', 170, 0, 110], ['crab', 240, 0, 110], ['slime', 130, 0, 110]]), cam: [[0, 1.55, 640, 420], [1.6, 1.3, 680, 400]] } },
     { id: 'b3', at: 3.5, len: 1, game: { level: lv('neosaitama'), pre: 0.6, keys: [[0, 'KeyZ', 0.3], [0.3, 'ArrowRight', 1.3], [0.3, 'ArrowUp', 1.3], [0.34, 'KeyX', 0.04], [0.66, 'KeyX', 0.04], [0.98, 'KeyX', 0.04], [1.25, 'KeyX', 0.04]],
-      setup: (G) => G.put(14), step: drop(-0.4, [...row('squid', [220, 330, 440], 40, 250), ...row('jelly', [280, 400], 40, 330)]), cam: [[0, 1.2, 660, 380], [1.6, 1.15, 720, 330]] } },
+      setup: (G) => G.put(14), step: drop(-0.4, [...row('squid', [220, 330, 440], 40, 250), ...row('jelly', [280, 400], 40, 330)]), lead: 90, cam: [[0, 1.2, 660, 380], [1.6, 1.15, 720, 330]] } },
     { id: 'b4', at: 4.5, len: 1, game: { level: lv('aquarium'), pre: 1.2, keys: Array.from({ length: 24 }, (_, i) => [-0.75 + i * 0.1, 'KeyX', 0.04]),
       setup: (G) => G.put(15), step: drop(-0.9, [['bigocto', 220, 0, 420], ['puffer', 180, 40, 160], ['eel', 300, 0, 120]]), cam: [[0, 1.5, 700, 400], [1.6, 1.25, 720, 385]] } },
     // 5.5〜 必殺技

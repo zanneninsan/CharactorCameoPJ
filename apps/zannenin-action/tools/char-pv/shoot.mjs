@@ -48,7 +48,8 @@ async function open() {
   const ev = async (x) => { const r = await send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
   await send('Runtime.enable'); await send('Page.enable'); await send('Page.navigate', { url: `${base}/tools/char-pv/index.html?char=${char}` });
   for (let i = 0; i < 300; i += 1) { if (await ev('!!window.pvReady').catch(() => false)) break; await sleep(100); }
-  return { ev, close: async () => { try { await send('Browser.close'); } catch { br.kill(); } await sleep(500); try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* 使用中なら残す */ } } };
+  return { ev, close: async () => { send('Browser.close').catch(() => {}); // 返事が来る前に切れることがあるので、待ちつづけない
+    for (let i = 0; i < 30 && br.exitCode === null; i += 1) await sleep(100); if (br.exitCode === null) br.kill(); await sleep(300); try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* 使用中なら残す */ } } };
 }
 
 const first = await open();
