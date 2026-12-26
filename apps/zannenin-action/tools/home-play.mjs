@@ -52,10 +52,26 @@ export default async function run(errors) {
     const said = [], keep = {}; home.draw(new Proxy(keep, { get: (o, k) => (k === 'fillText' ? (s) => said.push(String(s)) : k in o ? o[k] : k === 'measureText' ? (s) => ({ width: String(s).length * 12 }) : () => ({ addColorStop() {} })) }));
     const one = said.filter((s) => s.includes('全員で1つ')); assert.equal(one.length, 1, '札に、共通のままの物の行が無い'); assert.match(one[0], /全体の達成率/, `札の「${one[0]}」が、キャラごとの達成率と合わない`);
     assert.ok(said.some((s) => /^ほかのキャラは、終えた話の印だけ残り/.test(s)), '札に、ほかのキャラに残る物の行が無い');
+    assert.deepEqual(window.__menu.items.map((i) => i.label), ['このままでよい', '引きつぎ先を えらぶ']); assert.equal(window.__menu.index, 0);
     tick(3); window.tapk('Enter'); assert.ok(home.told, '出た直後の一押しで閉じた'); tick(60); press('shop'); assert.equal(app.sceneName, 'home', '札の下のボタンが押せた'); assert.ok(!home.told && !home.busy);
     app.go('title'); save.load(); app.go('home'); assert.ok(!home.told, '2度めも出た');
     assert.deepEqual([save.data.coins, home.info.done, home.info.all], [77, 2, 2]); save.data.char = 'hanabi'; app.go('home'); assert.deepEqual([save.data.coins, home.info.done, home.info.all], [0, 0, 2]);
     save.data = JSON.parse(was); save.store(); app.go('home'); tick(60); ok('キャラごとになった知らせと、キャラを替えたときの数'); }
+
+  // 2の3. 引きつぎ先を選びなおす：札から／設定の「記録の引っこし」から。一覧 → 確かめ（「やめる」が先頭）→ 済んだ知らせ。やめる・もどる・自分を選ぶでは、何も変わらない
+  { const was = JSON.stringify(save.data), M = () => window.__menu, on = (label) => { const m = M(); m.index = m.items.findIndex((i) => i.label === label); assert.ok(m.index >= 0, label); window.tapk('Enter'); };
+    const now = () => ['erise', 'hanabi', 'niku'].map((id) => `${save.runOf(id).coins}/${Object.keys(save.runOf(id).cleared).length}`).join(' '), talk = () => home.settings.talk.join('');
+    save.data = JSON.parse(JSON.stringify({ lv: 5, coins: 77, cleared: { s1: true, s2: true }, best: {}, char: 'erise' })); save.store();
+    app.go('title'); app.go('home'); tick(60); window.tapk('ArrowDown'); assert.equal(M().index, 1); window.tapk('Enter'); assert.ok(!home.told && home.busy && !home.quick(), '札から、一覧が開かない'); assert.equal(save.data.told, '');
+    assert.deepEqual(M().items.map((i) => i.label), [...CHARACTERS.map((c) => c.name), 'もどる']); assert.equal(M().items[M().index].label, 'エリセ・ヴーガ'); assert.match(M().items[M().index].sub, /^いまの引きつぎ先.*話 2\/19　金貨 77$/); assert.ok(M().items.slice(0, -1).every((i) => i.subShort));
+    on('夜桜はなび'); assert.deepEqual([M().index, ...M().items.map((i) => i.label)], [0, 'やめる', '入れかえる']); assert.equal(talk(), '「エリセ・ヴーガ」と「夜桜はなび」の、クリアの記録と金貨を入れかえます。レベル・技・実績・称号などは、そのままです。');
+    window.tapk('Enter'); assert.equal(M().items.length, CHARACTERS.length + 1); assert.equal(now(), '77/2 0/0 0/0', '「やめる」で変わった'); on('夜桜はなび'); window.tapk('Escape'); assert.equal(now(), '77/2 0/0 0/0');
+    on('夜桜はなび'); on('入れかえる'); assert.equal(now(), '0/0 77/2 0/0'); assert.equal(talk(), '「夜桜はなび」が、引きつぎました。'); assert.equal(M().items[M().index].label, 'もどる'); assert.equal(home.info.done, 0, 'ホームの数が、数え直されていない');
+    window.tapk('Enter'); assert.ok(!home.busy && app.sceneName === 'home', '札から来たときは、「もどる」でホームへ'); app.go('title'); save.load(); app.go('home'); assert.ok(!home.told); assert.equal(now(), '0/0 77/2 0/0');
+    app.go('home', { open: 'settings', at: '記録の引っこし' }); on('記録の引っこし'); assert.equal(M().items.find((i) => i.label === '引きつぎ先を えらぶ').sub, 'いまは 夜桜はなび'); on('引きつぎ先を えらぶ'); on('夜桜はなび'); assert.equal(M().items[M().index].label, '引きつぎ先を えらぶ', '自分を選んだら、前の段へ戻る'); assert.equal(now(), '0/0 77/2 0/0');
+    on('引きつぎ先を えらぶ'); on('大鹿ニク'); on('入れかえる'); assert.equal(now(), '0/0 0/0 77/2'); window.tapk('Escape'); assert.equal(M().items[M().index].label, '引きつぎ先を えらぶ'); assert.equal(talk(), '', '一覧の文が、ほかの段に残った');
+    save.reset(); app.go('home', { open: 'settings', at: '記録の引っこし' }); on('記録の引っこし'); assert.ok(!M().items.some((i) => i.label === '引きつぎ先を えらぶ'), '引きついだ物が無い人にも、行が出た');
+    save.data = JSON.parse(was); save.store(); app.go('home'); tick(60); ok('引きつぎ先を選びなおす'); }
 
   // 3. 設定：開く → もどる。中から開いた画面は、設定の同じ行へ戻る
   const pick = (label) => { const m = window.__menu; m.index = m.items.findIndex((i) => i.label === label); assert.ok(m.index >= 0, label); window.tapk('Enter'); };
