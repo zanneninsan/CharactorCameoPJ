@@ -2594,7 +2594,7 @@ URLを共有したときに出る題名・説明・絵（OGP）は、`index.html
 
 - **md を直したあと**：`node tools/make-guide-page.mjs` → 「書体に無い字」と出たら `python tools/build-guide-fonts.py`。忘れると、`npm.cmd run check`（中で `--check` が走る）と `node --test tools/guide.test.mjs` が止める
 - 道具が md から取る所：題、題のすぐ下の1行、「することは3つ」の並び、1章の表、章の見出し、6章の「読む順番」、「渡すときの返事の形」の見出し。ここの書き方を変えて取れなくなると、何が取れないかを言って止まる（道具の `readGuide` を合わせる）。リンクの先のファイルが無いときも止まる
-- **絵の作り直し**：`tools/ogp-art/guide/` の `kv.jpg`（描き起こした絵）と `layout.json`（置き方と、題字の文）を直す → `python tools/make-guide-ogp.py --out 別の.jpg` で試し書き → `python tools/make-guide-ogp.py` → `node tools/make-guide-page.mjs`（絵の URL の `?v=` は、絵の中身から決まる）。題字は書体で組む。指示文は、構図が `prompts/ogp-kv-guide-book.md`・`prompts/ogp-kv-guide-desk.md`、顔立ちの描き直しが `prompts/ogp-kv-guide-face.md`（構図の絵と、設定画に忠実な正面顔を渡す。はじめの2案は「顔立ちが解釈違い」と返ってきた。あごが細く、顔の下半分が長く、髪が薄紫だった）。見せる前に、設定画の正面顔と、頭の大きさをそろえて並べる
+- **絵の作り直し**：`tools/ogp-art/guide/` の `kv.jpg`（描き起こした絵）と `layout.json`（置き方と、題字の文）を直す → `python tools/make-guide-ogp.py --out 別の.jpg` で試し書き → `python tools/make-guide-ogp.py` → `node tools/make-guide-page.mjs`（絵の URL の `?v=` は、絵の中身から決まる）。題字は書体で組む。指示文は、構図が `prompts/ogp-kv-guide-book.md`・`prompts/ogp-kv-guide-desk.md`、顔立ちの描き直しが `prompts/ogp-kv-guide-face.md`（構図の絵と、設定画に忠実な正面顔を渡す。はじめの2案は「顔立ちが解釈違い」と返ってきた。あごが細く、顔の下半分が長く、髪が薄紫だった）。そのあとの「下まつ毛のアウトラインの主張を減らしたい」「手の位置がおかしい」（ユーザー、2026-12-27）の直しが `prompts/ogp-kv-guide-hands-under.md`（本を肩幅の1.3倍ほどに小さくし、下から支える）→ `prompts/ogp-kv-guide-lash-soft.md`（茶色のふち取りをやめ、毛は残す。いまの絵）。見せる前に、設定画の正面顔と、頭の大きさをそろえて並べる。手は、肩・ひじ・袖口・手がつながっているかを見る
 - ゲーム本体の OGP・版の番号とは別。ページや手引きを直しても、遊んでいる人に「新しい版があります」とは出ない（公開物の目印に入れていない。ただし、工房が読む `docs/stage-authoring-for-agents.md` は、前から目印に入っている）
 - `node tools/check-version.mjs` は、`tools/ogp-art/` の、番号でない名前のフォルダ（`guide`）を、版との照合から外す（絵の使いまわしだけは見る）
 - 連絡先は載せていない（仮）。「声をかけてくれた人へ返す」と書く
