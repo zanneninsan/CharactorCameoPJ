@@ -21,6 +21,7 @@ import { news } from './news.js';
 import { homeLines } from './home-lines.js';
 import { homeLayout, moveFrom, itemAt } from './home-layout.js';
 import { createSettings } from './settings.js';
+import { createMenu } from './ui.js';
 
 export const FEET = { x: 322, y: 584 };         // キャラの足もと
 // ゲームの中の大きさ（背丈 standH）の何倍で立たせるか。全キャラ共通なので、背丈の差は、ゲームの中のまま出る（ユーザー、2026-12-26：
@@ -29,6 +30,7 @@ export const FEET = { x: 322, y: 584 };         // キャラの足もと
 export const HOME_ZOOM = 2;
 // 小さなボタンの字
 const NAME = { chars: 'キャラクター', gacha: 'ガチャ', list: 'コレクション', dex: '図鑑', medals: '称号', prologue: 'はじまりの話', editor: 'ステージ工房', user: '自作ステージ' };
+const TOLD_H = 510; // 知らせの札の高さ
 const CORNER = { back: '題名へ', credits: 'クレジット', news: '更新履歴', settings: '設定' };
 const GOLD = '#d4a72c', PALE = '#fff3c4', INK = '#151217';
 
@@ -56,7 +58,7 @@ export function bubbleAt(c, sh) {
 }
 
 export function createHomeScene(app) {
-  let t = 0, items = [], info = null, later = false, line = null, lineT = 0, hop = 9, told = null, toldT = 0, seenAt = 0, bgCv = null, bgName = '';
+  let t = 0, items = [], info = null, later = false, line = null, lineT = 0, hop = 9, told = null, toldT = 0, toldMenu = null, seenAt = 0, bgCv = null, bgName = '';
   const settings = createSettings(app, { close: () => closeSettings(), changed: () => refresh() });
   function closeSettings() { settings.shut(); refresh(); cur = 'settings'; if (app.update) app.update.sync(); }
   const openSettings = (how, at) => { settings[how](at); if (app.update) app.update.sync(); };
@@ -114,7 +116,7 @@ export function createHomeScene(app) {
   function pick(key) { cur = key; app.audio.sfx(key === 'back' ? 'ui_cancel' : 'ui_ok'); PICK[key](); }
 
   return {
-    get busy() { return settings.active || !!told; }, get told() { return told; }, get info() { return info; }, // 設定を重ねている間（更新のお知らせを出さない。src/update.js）
+    get busy() { return settings.active || !!told; }, get told() { return told; }, settings, get info() { return info; }, // 設定を重ねている間（更新のお知らせを出さない。src/update.js）
     get items() { return items; }, get cur() { return cur; }, get line() { return line; }, // 動作確認用（tools/home-play.mjs）
     quick: () => (settings.active || told ? null : { hit: { x: 440, y: 8, w: 400, h: 88 } }),
     // どこもじかに押せるので、横持ちでは、画面に重なるスティックと「決定」「戻る」を出さない。縦持ちは、画面の下に並ぶので、そのまま
@@ -129,7 +131,7 @@ export function createHomeScene(app) {
       else if (p.open === 'settings') openSettings('open', p.at);
       else if (p.at && items.some((i) => i.key === p.at)) cur = p.at;
       if (p.open) cur = 'settings';
-      told = !settings.active && save.data.told ? charById(save.data.told) : null; toldT = 0;
+      told = !settings.active && save.data.told ? charById(save.data.told) : null; toldT = 0; if (told) toldMenu = askTold();
       speak();
       app.audio.bgm('title');
     },
@@ -140,10 +142,10 @@ export function createHomeScene(app) {
       // 別の端末で進んだ記録があるとき（src/cloud.js）は、アカウントの画面へ移る
       if (!later && t > 0.5 && cloud.due()) { app.go('account', { auto: true }); return; }
       const input = app.input, p = app.pointer;
-      if (told) { // 知らせの札：どこを押しても閉じる。出た直後の一押し（前の画面からの連打）は受けない
+      if (told) { // 知らせの札：「引きつぎ先を えらぶ」のほかは、どこを押しても閉じる。出た直後の一押し（前の画面からの連打）は受けない
         toldT += dt;
-        const hit = p.clicked || input.pressed('ok') || input.pressed('cancel') || input.pressed('attack'); p.clicked = false;
-        if (hit && toldT > 0.5) { told = null; save.data.told = ''; save.store(); app.audio.sfx('ui_ok'); if (app.update) app.update.sync(); }
+        if (toldT > 0.5) { toldMenu.update(input); if (told && p.clicked) { app.audio.sfx('ui_ok'); toldMenu.items[0].onPick(); } else if (told && input.pressed('attack')) toldMenu.pick(); }
+        p.clicked = false;
         return;
       }
       if (p.moved || p.clicked) {
@@ -168,18 +170,24 @@ export function createHomeScene(app) {
     },
   };
 
-  // 成績と金貨がキャラごとになった（2026-12-27）ことの知らせ。引きついだ記録で、はじめてホームへ来たときに1度だけ（save.data.told）
+  // 成績と金貨がキャラごとになった（2026-12-27）ことの知らせ。引きついだ記録で、はじめてホームへ来たときに1度だけ（save.data.told）。
+  // 引きつぎ先は、ここからも選びなおせる（src/settings.js の buildHeir）。0.23.4 より前に閉じた人には、もう1度だけ出る（src/save.js の settleHeir）
+  function askTold() {
+    const shut = () => { told = null; save.data.told = ''; save.store(); if (app.update) app.update.sync(); };
+    return createMenu(app, [
+      { label: 'このままでよい', onPick: shut },
+      ...(save.heir() ? [{ label: '引きつぎ先を えらぶ', onPick: () => { shut(); openSettings('heir', () => closeSettings()); } }] : []),
+    ], { x: W / 2 - 200, y: (H - TOLD_H) / 2 + TOLD_H - 162, w: 400, lineH: 70, onCancel: shut });
+  }
   function drawTold(g) {
-    const k = Math.min(1, toldT / 0.2), w = 800, h = 440, x = (W - w) / 2, y = (H - h) / 2;
+    const k = Math.min(1, toldT / 0.2), w = 800, h = TOLD_H, x = (W - w) / 2, y = (H - h) / 2;
     g.save(); g.globalAlpha = k; g.fillStyle = 'rgba(8,6,12,0.72)'; g.fillRect(0, 0, W, H);
     g.fillStyle = 'rgba(30,24,30,0.98)'; g.beginPath(); g.roundRect(x, y, w, h, 14); g.fill(); g.strokeStyle = GOLD; g.lineWidth = 3; g.stroke();
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     g.font = `800 30px ${DISP}`; tracking(g, 2); outlined(g, 'クリアの記録と金貨が、キャラごとになりました', W / 2, y + 62, '#ffd84a', 6); tracking(g, 0);
     [[`これまでの記録と金貨は、「${told.name}」が引きつぎました。`, '#fff', 24], ['ほかのキャラは、終えた話の印だけ残り、ランクと金貨は、はじめからです。', PALE, 21], ['話は、いままでどおり、どのキャラでも全部選べます。', PALE, 21],
-      ['全体の達成率・称号・図鑑・金の印・ガチャは、全員で1つのままです。', PALE, 21]].forEach(([s, col, fs], i) => { g.font = `700 ${fs}px ${BODY}`; g.fillStyle = col; g.fillText(s, W / 2, y + 126 + i * 46, w - 60); });
-    const by = y + h - 104, f = g.createLinearGradient(0, by, 0, by + 66); f.addColorStop(0, '#ffe27a'); f.addColorStop(1, '#c4901a');
-    g.fillStyle = f; g.beginPath(); g.roundRect(W / 2 - 150, by, 300, 66, 12); g.fill();
-    g.fillStyle = INK; g.font = `800 28px ${DISP}`; g.textBaseline = 'middle'; g.fillText('わかった', W / 2, by + 35);
+      ['全体の達成率・称号・図鑑・金の印・ガチャは、全員で1つのままです。', PALE, 21], ['引きつぎ先は、「設定」の「記録の引っこし」で、あとからも変えられます。', PALE, 21]].forEach(([s, col, fs], i) => { g.font = `700 ${fs}px ${BODY}`; g.fillStyle = col; g.fillText(s, W / 2, y + 120 + i * 44, w - 60); });
+    toldMenu.draw(g);
     g.restore();
   }
 
