@@ -58,7 +58,7 @@ const CHAR_IMAGES = ['hud-face', 'cutin-special', 'cutin-pillar', 'cutin-tea', '
 // 例：'result-over'（ゲームオーバーの画面の絵）。無いキャラは、ゲームの側で代わりの見せ方をする。
 
 // 絵を差し替えたら、この文字を変える（ブラウザに古い絵が残らないようにするため。公開版では、下の kept が絵ごとの要約に置きかえる）
-const ASSET_VER = '20261226-niku3';
+const ASSET_VER = '20261226-zan-finish';
 
 // 動きの絵の置き場所。key は絵の接頭辞（'' や 'niku/'）、n は絵の名前
 const sheetUrl = (key, n) => `assets/sprites/${key}${n}.${WEBP_SHEETS[key] && WEBP_SHEETS[key][n] ? 'webp' : 'png'}`;
