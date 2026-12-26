@@ -187,7 +187,7 @@ export function createEndingScene(app) {
       const sx = PX + (c.x - px) * Z;
       if (sx > -260 && sx < W + 260) drawCast(g, c, sx);
     }
-    drawFrame(g, C.skey + sheet, frame, PX, GY + 2, playerScale(sheet, C) * Z, false);
+    drawFrame(g, C.skey + sheet, frame, PX, GY + 2, playerScale(sheet, C, frame) * Z, false);
     // 舞台の変わり目は、いちど暗くして替える
     const edge = Math.min(...par.segs.filter((s) => !s.home).map((s) => Math.abs(centerX() - s.x1)));
     const dark = clamp01(1 - edge / 150);

@@ -1,5 +1,7 @@
 niku-p-move	KEY SETTEI ZAN:p-move
 niku-p-run2	KEY SETTEI imagegen/niku-p-run-c/image.png
+niku-p-run3	KEY SETTEI OWN:p-trans imagegen/niku-p-run2-a/image.png
+niku-p-move2	KEY SETTEI imagegen/niku-p-move-a/image.png OWN:p-trans
 niku-p-attack	KEY SETTEI ZAN:p-attack
 niku-p-launch	KEY SETTEI OWN:p-attack
 niku-p-attack2	KEY SETTEI ZAN:p-attack2
