@@ -18,15 +18,16 @@ const isStory = (id) => (STORY ? STORY.includes(id) : /^s\d+$/.test(id));
 const blank = () => ({ st: {}, kills: 0, combo: 0, boss: 0 });
 const stories = (f) => Object.keys(f.st || {}).filter(isStory).length;
 
+// prog：進み [名前, いまの数, 要る数]。数で進む物だけに書く（真偽だけの物は、書かない）
 export const FEATS = [
-  { id: 'clear1', name: 'はじめの一話', desc: '話を1つ終える', test: (f) => stories(f) >= 1 },
-  { id: 'clear3', name: '三話めぐり', desc: 'ちがう話を3つ終える', test: (f) => stories(f) >= 3 },
-  { id: 'clear9', name: '九話めぐり', desc: 'ちがう話を9つ終える', test: (f) => stories(f) >= 9 },
-  { id: 'clearAll', name: '全話めぐり', desc: 'すべての話を終える', test: (f) => f.all === true || (!!STORY && stories(f) >= STORY.length) }, // all：いちど取ったら、話が増えても取れたまま
-  { id: 'boss', name: '大物しとめ', desc: 'ボスを1体倒す', test: (f) => (f.boss || 0) >= 1 },
-  { id: 'kills100', name: '百体', desc: '敵を合わせて100体倒す', test: (f) => (f.kills || 0) >= 100 },
-  { id: 'kills300', name: '三百体', desc: '敵を合わせて300体倒す', test: (f) => (f.kills || 0) >= 300 },
-  { id: 'combo30', name: '三十連', desc: '連撃を30までつなぐ', test: (f) => (f.combo || 0) >= 30 },
+  { id: 'clear1', name: 'はじめの一話', desc: '話を1つ終える', prog: (f) => ['話', stories(f), 1], test: (f) => stories(f) >= 1 },
+  { id: 'clear3', name: '三話めぐり', desc: 'ちがう話を3つ終える', prog: (f) => ['話', stories(f), 3], test: (f) => stories(f) >= 3 },
+  { id: 'clear9', name: '九話めぐり', desc: 'ちがう話を9つ終える', prog: (f) => ['話', stories(f), 9], test: (f) => stories(f) >= 9 },
+  { id: 'clearAll', name: '全話めぐり', desc: 'すべての話を終える', prog: (f) => ['話', stories(f), STORY ? STORY.length : 0], test: (f) => f.all === true || (!!STORY && stories(f) >= STORY.length) }, // all：いちど取ったら、話が増えても取れたまま
+  { id: 'boss', name: '大物しとめ', desc: 'ボスを1体倒す', prog: (f) => ['ボス', f.boss || 0, 1], test: (f) => (f.boss || 0) >= 1 },
+  { id: 'kills100', name: '百体', desc: '敵を合わせて100体倒す', prog: (f) => ['敵', f.kills || 0, 100], test: (f) => (f.kills || 0) >= 100 },
+  { id: 'kills300', name: '三百体', desc: '敵を合わせて300体倒す', prog: (f) => ['敵', f.kills || 0, 300], test: (f) => (f.kills || 0) >= 300 },
+  { id: 'combo30', name: '三十連', desc: '連撃を30までつなぐ', prog: (f) => ['連撃の最高', f.combo || 0, 30], test: (f) => (f.combo || 0) >= 30 },
   { id: 'rankS', name: '会心の出来', desc: 'どれかの話でランクS', test: (f) => f.s === true },
   { id: 'nodamage', name: '無傷', desc: '一度も傷を受けずに話を終える', test: (f) => f.nd === true },
   { id: 'hard', name: '苦行ごえ', desc: '「むずかしい」以上で話を終える', test: (f) => f.hard === true },
@@ -35,10 +36,15 @@ export const FEATS = [
 
 // そのキャラの、実績の元になる数（まだ遊んでいなければ、空の形）
 export function featData(charId, d = save.data) { return (d.feats && d.feats[charId]) || blank(); }
-// 一覧（取れているかどうかつき）
+// 進み { name, now, max }（要る数で止める。取れた物は、いつも満ちている）。無ければ null
+function progOf(x, f, have) {
+  const [name, now, max] = x.prog ? x.prog(f) : [];
+  return max ? { name, now: have ? max : Math.min(now, max), max } : null;
+}
+// 一覧（取れているかどうかと、進みつき）
 export function featsOf(charId, d = save.data) {
   const f = featData(charId, d);
-  return FEATS.map((x) => ({ id: x.id, name: x.name, desc: x.desc, have: !!x.test(f) }));
+  return FEATS.map((x) => { const have = !!x.test(f); return { id: x.id, name: x.name, desc: x.desc, have, prog: progOf(x, f, have) }; });
 }
 export function featCount(charId, d = save.data) {
   const f = featData(charId, d);

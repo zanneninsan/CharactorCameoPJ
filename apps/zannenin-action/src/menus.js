@@ -3,7 +3,7 @@ import { W, H, THEMES, normalizeLevel } from './level.js';
 import { lintRaw, lintLevel } from './stage-check.js';
 import { assets, drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
-import { createMenu, padEdge, padFit, btnEdge, HEAD_DODGE } from './ui.js';
+import { createMenu, padEdge, padFit, btnEdge, HEAD_DODGE, extMark, EXT_NOTE } from './ui.js';
 import { nextDiff, DIFF_NOTE } from './quickmenu.js';
 import { save, skillsOf, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
@@ -14,7 +14,10 @@ import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, 
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
 import { playerScale, idleFrame } from './player.js';
 import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor, hiddenChar } from './characters.js';
-import { FEATS, featCount } from './feats.js';
+import { featCount } from './feats.js';
+import { BOARD, CLOSE_HIT, drawFeatsRow, drawFeatsBoard } from './feats-board.js';
+import { watchDevice, menuButton } from './ctltext.js';
+import { TOUCH_CAPABLE } from './input.js';
 import { createCharQueue } from './char-queue.js';
 import { say } from './voice.js';
 import { tutorialParams } from './tutorial.js';
@@ -274,8 +277,19 @@ export function createShopScene(app) {
 // キャラクターを選ぶ画面。左で名前を選ぶと、右に立ち姿と紹介が出る。決めるとホームへ戻る
 // （サブメニューから来たときは、来た画面へ戻る。p.back = { scene, params }）。
 // 追加キャラの絵は、この画面を開いたときに読み込む（読めるまで「読み込み中」と出し、決められない）。カーソルの合っているキャラから読む（src/char-queue.js）。
+// キャラクターの画面。左に一覧と札（紹介・特長・実績の行・色ちがい・制作者）、右に立ち姿。
+// 札の「実績 n / 12」の行を押すと、場面を替えずに、右側へ「実績の板」（src/feats-board.js）が開く。一覧は、そのまま動かせる（板の中身も替わる）。
+//   開け閉め：実績の行・「とじる」・割り当てた「奥義」のボタン（この画面では、ほかに使わない）。「戻る」は、板が開いていれば、板を閉じるだけ
 export function createCharsScene(app) {
   let menu = null, t = 0, note = '', last = CHARACTERS[0], from = null;
+  let open = false, k = 0, hot = ''; // 実績の板：開いているか、開きぐあい（0〜1）、マウスが乗っている所（'row'・'close'）
+  const inside = (p, r, dx = 0) => p.x >= r.x + dx && p.x <= r.x + dx + r.w && p.y >= r.y && p.y <= r.y + r.h;
+  const setOpen = (v) => { open = v; hot = ''; app.audio.sfx(v ? 'ui_ok' : 'ui_cancel'); };
+  const back = () => { if (open) { open = false; hot = ''; } else leave(); };
+  // 板のボタン。割り当てを変えて、決定・戻る・上下左右と同じボタンになったときは、そちらを優先する（quickmenu.js と同じ）
+  const boardKey = () => app.input.pressed('ultimate') && !['left', 'right', 'up', 'down', 'ok', 'cancel'].some((a) => app.input.pressed(a));
+  // いま札に出すキャラ（板が開いている間は、「もどる」の行へ来ても、さいごのキャラのまま）
+  const shown = () => { const it = menu.items[menu.index]; return (it && it.c) || (open ? last : null); };
   const leave = () => (from ? app.go(from.scene, from.params) : app.go('home'));
   const pick = {}; // この画面で見ている色（キャラのID → 色ちがいのID。'' は元の色）
   const openColors = (c) => colorsOf(c).filter((col) => colorOpen(c, col));
@@ -288,26 +302,32 @@ export function createCharsScene(app) {
       col ? assets.loadSkin(col.key, c.key) : true,
     ]).then(() => Promise.all(openColors(c).map((x) => assets.loadSkin(x.key, c.key))));
   });
-  const COL = { x: 300, w: 336, h: 30 }; // 色の行（押すと、色を進める）。上端は、描くときに決まる
-  let colY = -1, linkBtns = []; // linkBtns：いま札に出ている、ページを開く小さな札 [{ x, y, w, h, label, url }]（寄せる前の座標）
+  let linkBtns = [], colBtn = null; // いま札に出ている、ページを開く小さな札 [{ x, y, w, h, hit, label, url }] と、色の行（どれも、寄せる前の座標）
   // 制作者クレジット（src/credits.js。出してよい場所が card の物だけ）。リンク1つだけで、いちばん下の行が空いていれば、そこに出す。
-  // 活動名がある・リンクが2つ以上・色ちがいやことわり書きで行がふさがっているときは、専用の行を1つ足す。出す物が無いキャラは、何も変わらない
+  // 活動名がある・リンクが2つ以上・色ちがいやことわり書きで行がふさがっているときは、専用の行を1つ足す。出す物が無いキャラは、行そのものが無い
   const credit = (c) => creditOf('character', c.id, 'card');
-  const ownRow = (c) => { const k = credit(c); return k.names.length > 0 || k.links.length > 1 || (k.links.length > 0 && !!(colorsOf(c).length || c.notice)); };
-  const CREDIT_H = 38, LINK_MAX = 3; // 札に並べるリンクの数。これより多いときは、最後の1つを「ほか」にして、クレジットの画面へ
-  // メニューと説明の札を、縦に並べる（札をメニューに重ねない）。キャラが増えたら行を詰め、それでも入らなければ行を送る（5体までは、送らずに全部の行が見える）
-  const MENU_Y = 140, PANEL_END = 662, GAP = 12;
-  const panelH = (c) => { const n = (c.traits || []).length; return 106 + n * 28 + (n ? 10 : 0) + 34 + (ownRow(c) ? CREDIT_H : 0); };
+  const hasFoot = (c) => !!(colorsOf(c).length || c.notice);
+  const ownRow = (c) => { const m = credit(c); return m.names.length > 0 || m.links.length > 1 || (m.links.length > 0 && hasFoot(c)); };
+  const LINK_MAX = 3; // 札に並べるリンクの数。これより多いときは、最後の1つを「ほか」にして、クレジットの画面へ
+  // 札の中の並び（札の上端からの位置）：名前・紹介・特長 → 実績の行 → 制作者の専用の行 → 色ちがい・ことわり書き・リンク1つ
+  const CX = 114, CW = 512, LINE_H = 32, NOTE_H = 18;
+  function card(c) {
+    const n = (c.traits || []).length, own = ownRow(c), foot = hasFoot(c) || (!own && credit(c).links.length > 0);
+    const row = 90 + n * 26, y1 = row + 42 + 8, tail = own ? LINE_H + (credit(c).links.length > 1 ? NOTE_H : 0) + 6 : 0, y2 = y1 + tail;
+    return { row, own: own ? y1 : -1, foot: foot ? y2 : -1, h: (foot ? y2 + LINE_H : own ? y2 - 6 : row + 42) + 10 };
+  }
+  const ROW = (c) => ({ x: CX, y: panelTop + card(c).row, w: CW, h: 42 });
+  const ROW_HIT = (c) => { const r = ROW(c); return { x: 90, y: r.y - 48, w: 560, h: r.h + 48 }; }; // 押せる範囲は 88 以上（上の特長の行まで。すぐ下には、ほかの札がある）
+  // メニューと説明の札を、縦に並べる（札をメニューに重ねない）。入りきらない行は、右の大きな ▲▼ で送る（押すと、選んでいる行が動く）
+  const MENU_Y = 114, PANEL_END = 662, GAP = 12;
   let panelTop = 380;
   // 横持ちのスマホで、説明の札が移動スティックに掛かるときに、札を右へ寄せる量（立ち姿に届かない所まで）
-  const panelDx = (c) => Math.min(240, Math.max(0, Math.round(padEdge(app, panelTop, panelTop + panelH(c)) - 90)));
+  const panelDx = (c) => Math.min(240, Math.max(0, Math.round(padEdge(app, panelTop, panelTop + card(c).h) - 90)));
   function layout(n) {
-    const room = PANEL_END - Math.max(...CHARACTERS.map(panelH)) - GAP - MENU_Y; // メニューに使える高さ
-    const lineH = Math.max(36, Math.min(46, Math.floor((room + 8) / n)));
-    let rows = n, arrow = 0;
-    if (n * lineH - 8 > room) { arrow = 26; rows = Math.max(3, Math.floor((room - arrow + 8) / lineH)); } // ▼ のぶんを空ける
-    panelTop = MENU_Y + rows * lineH - 8 + arrow + GAP;
-    return { lineH, maxRows: rows };
+    const room = PANEL_END - Math.max(...CHARACTERS.map((c) => card(c).h)) - GAP - MENU_Y; // メニューに使える高さ
+    const lineH = Math.max(36, Math.min(46, Math.floor((room + 8) / n))), rows = Math.min(n, Math.max(3, Math.floor((room + 8) / lineH)));
+    panelTop = MENU_Y + rows * lineH - 8 + GAP;
+    return { lineH, maxRows: rows, w: rows < n ? 462 : 560 }; // ▲▼（88 と、すき間 10）を足すと、札の右端とそろう
   }
   // 色を1つ進める（元の色 → 色ちがい → … → 元の色）。解放した色が無ければ、何もしない
   function cycle(c, dir) {
@@ -334,29 +354,34 @@ export function createCharsScene(app) {
         if (hasPickEntry(c, cur.id)) app.go('entry', { char: c, onExit: leave }); else leave(); // 変身の短いムービー（src/entry.js）
       },
     }));
-    items.push({ label: '実績を見る', sub: 'キャラ別', onPick: () => app.go('feats', { char: last.id }) });
-    items.push({ label: 'もどる', onPick: leave });
-    menu = createMenu(app, items, { x: 90, y: MENU_Y, w: 470, ...layout(items.length), onCancel: leave });
+    items.push({ label: 'もどる', onPick: back });
+    menu = createMenu(app, items, { x: 90, y: MENU_Y, ...layout(items.length), nav: 'side', navMove: true, onCancel: back });
     menu.index = Math.max(0, CHARACTERS.findIndex((c) => c.id === cur.id));
   }
   return {
     quick: { chars: false }, // サブメニュー（難しさと音量だけ）
-    // p.char：実績の画面から戻ったとき。そのキャラの行に合わせる（戻り先は、前のまま）
+    // 横持ちのスマホで板を開いている間は、スティックと「決定」「戻る」を出さない（板に重なる。一覧・▲▼・「とじる」を、じかに押せる）
+    touchHide: () => (open && !app.portrait ? 'cine' : ''),
+    get board() { return open; }, // 検査用
+    // p.char：クレジットの画面から戻ったとき。そのキャラの行に合わせる（戻り先は、前のまま）。p.feats：実績の板を開いた形で入る
     // p.back：サブメニューから来たとき。決めたあと・「もどる」で、その画面へ戻る
     enter(p) {
       if (!(p && p.char)) from = (p && p.back) || null;
-      t = 0; note = ''; colY = -1; linkBtns = [];
+      t = 0; note = ''; linkBtns = []; colBtn = null; hot = '';
+      open = !!(p && p.feats); k = open ? 1 : 0;
       for (const c of CHARACTERS) { const col = colorOf(c); pick[c.id] = col ? col.id : ''; }
       build();
       if (p && p.char) menu.index = Math.max(0, CHARACTERS.findIndex((c) => c.id === p.char));
+      menu.scroll = Math.max(0, Math.min(menu.index - menu.maxRows + 1, menu.items.length - menu.maxRows)); // はじめの1コマから、選んでいる行が見えるように
       last = CHARACTERS[Math.min(menu.index, CHARACTERS.length - 1)];
       app.audio.bgm('title');
       queue.start(CHARACTERS, last);
     },
     exit() {},
     update(dt) {
-      t += dt;
-      const it = menu.items[menu.index], c = it && it.c;
+      t += dt; k = Math.max(0, Math.min(1, k + (open ? dt : -dt) / 0.12));
+      watchDevice(app.input);
+      const c = shown();
       queue.look(c || null, dt);
       if (c) {
         last = c;
@@ -364,15 +389,23 @@ export function createCharsScene(app) {
         if (app.input.pressed('left')) cycle(c, -1);
         else if (app.input.pressed('right')) cycle(c, 1);
         const p = app.pointer;
-        const px = panelDx(c);
-        if (p.clicked && colY >= 0 && p.x >= COL.x + px && p.x <= COL.x + px + COL.w && p.y >= colY && p.y <= colY + COL.h && cycle(c, 1)) p.clicked = false;
-        // 制作者のページを、別のタブで開く（図鑑の相手役の札と同じ）。押せる範囲は、スマホの指に合わせて上下に広げる
-        const hit = p.clicked && linkBtns.find((b) => p.x >= b.x + px && p.x <= b.x + px + b.w && p.y >= b.y - 16 && p.y <= b.y + b.h + 16);
+        const px = panelDx(c), onRow = inside(p, ROW_HIT(c), px), onClose = open && inside(p, CLOSE_HIT);
+        if (p.moved && !TOUCH_CAPABLE) hot = onRow ? 'row' : onClose ? 'close' : '';
+        if (boardKey()) { setOpen(!open); return; }
+        if (p.clicked && (onRow || onClose)) { p.clicked = false; setOpen(!open); return; }
+        if (p.clicked && colBtn && inside(p, colBtn.hit, px) && cycle(c, 1)) p.clicked = false;
+        // 制作者のページを、別のタブで開く（図鑑の相手役の札と同じ）。押せる範囲は、スマホの指に合わせて上下に広げてある
+        const hit = p.clicked && linkBtns.find((b) => inside(p, b.hit, px));
         if (hit) {
           p.clicked = false; app.audio.sfx('ui_ok');
-          if (!hit.url) { app.go('credits', { at: c.id, back: { scene: 'chars', params: { char: c.id } } }); return; }
+          if (!hit.url) { app.go('credits', { at: c.id, back: { scene: 'chars', params: { char: c.id, feats: open } } }); return; }
           const here = () => app.sceneName === 'chars' && last === c;
           openPage(hit.url, here).then((why) => { if (here() && why) note = why; });
+        }
+        // 板が開いている間に、選んでいない行を押したら、まず選ぶだけ（板の中身を見るため。もう一度押すと決定）
+        if (open && p.clicked) {
+          const pl = menu.place(), i = menu.items.findIndex((it, j) => it.c && j !== menu.index && j >= menu.scroll && j < menu.scroll + menu.maxRows && inside(p, pl.rect(j - menu.scroll)));
+          if (i >= 0) { p.clicked = false; menu.index = i; app.audio.sfx('ui_move'); }
         }
       }
       menu.update(app.input);
@@ -381,74 +414,77 @@ export function createCharsScene(app) {
       backdrop(g);
       heading(g, 'キャラクター');
       menu.draw(g);
-      const it = menu.items[menu.index];
-      const c = it && it.c;
-      colY = -1; linkBtns = [];
+      const c = shown();
+      linkBtns = []; colBtn = null;
       if (c) {
-        // 立ち姿（ゲームの中と同じ背丈の比で見せる）。色ちがいを見ているときは、その色
+        // 立ち姿（ゲームの中と同じ背丈の比で見せる）。色ちがいを見ているときは、その色。実績の板が開いている間は、板の頭に小さく出る
         const ready = assets.charReady(c.key);
         const col = picked(c), sk = col && assets.charReady(col.key) ? col.key : c.key;
         const fy = 660, zoom = 2.1;
-        g.fillStyle = 'rgba(21,18,23,0.6)'; g.beginPath(); g.ellipse(960, fy + 4, 150, 16, 0, 0, Math.PI * 2); g.fill();
-        if (ready) { const f = idleFrame(c, t); drawFrame(g, sk + f.sheet, f.frame, 960, fy, playerScale(f.sheet, c, f.frame) * zoom); }
-        else { g.fillStyle = '#fff3c4'; g.font = `700 20px ${BODY}`; g.textAlign = 'center'; g.fillText('読み込み中…', 960, 420); }
+        if (k < 1) {
+          g.save(); g.globalAlpha = 1 - k;
+          g.fillStyle = 'rgba(21,18,23,0.6)'; g.beginPath(); g.ellipse(960, fy + 4, 150, 16, 0, 0, Math.PI * 2); g.fill();
+          if (ready) { const f = idleFrame(c, t); drawFrame(g, sk + f.sheet, f.frame, 960, fy, playerScale(f.sheet, c, f.frame) * zoom); }
+          else { g.fillStyle = '#fff3c4'; g.font = `700 20px ${BODY}`; g.textAlign = 'center'; g.fillText('読み込み中…', 960, 420); }
+          g.restore();
+        }
         g.textAlign = 'left';
-        // 紹介と特長（特長は characters.js の traits。性能の差を、言葉で見せる）。いちばん下の行に、実績の数と色ちがい
-        const traits = c.traits || [];
-        const top = panelTop, ph = panelH(c);
+        // 紹介と特長（特長は characters.js の traits。性能の差を、言葉で見せる）。その下に、実績の行・制作者・色ちがい
+        const at = card(c), top = panelTop, cx = CX + CW / 2;
+        const line = (y, up, down) => ({ x: CX, y: top + y, w: CW, h: LINE_H, hit: { x: CX, y: top + y - up, w: CW, h: LINE_H + up + down } });
         g.save(); g.translate(panelDx(c), 0);
-        g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(90, top, 560, ph);
-        g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(90, top, 560, ph);
-        g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, 114, top + 44); tracking(g, 0);
-        g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`; g.fillText(c.blurb, 114, top + 82);
+        g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(90, top, 560, at.h);
+        g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(90, top, 560, at.h);
+        g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, CX, top + 38); tracking(g, 0);
+        g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`; g.fillText(c.blurb, CX, top + 70, CW);
         g.font = `700 17px ${BODY}`;
-        traits.forEach((tr, i) => {
-          const ty = top + 122 + i * 28;
+        (c.traits || []).forEach((tr, i) => {
+          const ty = top + 102 + i * 26;
           g.fillStyle = '#d4a72c'; g.fillRect(116, ty - 11, 8, 8);
           g.fillStyle = '#ffe9a8'; g.fillText(tr, 136, ty);
         });
-        const ry = top + ph - 22, n = featCount(c.id), cols = colorsOf(c);
-        g.font = `700 17px ${BODY}`; g.fillStyle = '#9dffb0'; g.fillText(`実績 ${n} / ${FEATS.length}`, 114, ry);
-        if (cols.length) {
-          const open = openColors(c);
-          if (open.length) {
-            // 色の行（左右のキーか、この行を押すと、色が替わる）
-            colY = ry - 21;
-            g.fillStyle = 'rgba(212,167,44,0.18)'; g.beginPath(); g.roundRect(COL.x, colY, COL.w, COL.h, 6); g.fill();
-            g.strokeStyle = '#d4a72c'; g.lineWidth = 1.2; g.stroke();
-            g.fillStyle = '#ffd84a'; g.textAlign = 'center';
-            g.fillText(`◀　カラー：${col ? `${col.label}（${col.name}）` : '1P'}　▶`, COL.x + COL.w / 2, ry);
-            g.textAlign = 'left';
-          } else {
-            const next = cols[0];
-            g.fillStyle = 'rgba(255,243,196,0.8)'; g.fillText(`${next.label}カラー：実績あと ${next.need - n} つで解放`, COL.x + 8, ry);
-          }
-        } else if (c.notice) {
-          // ことわり書き（非公式のファンメイドであることなど。キャラの書き方の notice）。色ちがいの無いキャラだけ、同じ場所に出す
-          g.fillStyle = 'rgba(255,243,196,0.8)'; g.font = `700 15px ${BODY}`; g.fillText(c.notice, COL.x - 60, ry);
-        }
-        const k = credit(c);
-        if (ownRow(c)) {
-          // 専用の行：左に活動名、右にリンク（多いときは「ほか」）
-          const y = ry - CREDIT_H, n = Math.min(LINK_MAX, k.links.length), gap = 8, w = n ? Math.min(150, (COL.w - gap * (n - 1)) / n) : 0;
-          const x0 = COL.x + COL.w - n * w - (n - 1) * gap;
+        drawFeatsRow(g, ROW(c), c, { open, hot: hot === 'row', key: menuButton('ultimate') });
+        const m = credit(c), cols = colorsOf(c);
+        if (at.foot >= 0) {
+          const b = line(at.foot, at.own >= 0 ? 2 : 6, 24), ty = b.y + 22;
           g.font = `700 17px ${BODY}`;
-          if (k.names.length) { g.fillStyle = '#ffe9a8'; g.fillText(`制作：${k.names.join('・')}`, 114, y, (n ? x0 - 12 : 626) - 114); }
+          if (cols.length && openColors(c).length) {
+            // 色の行（左右のキーか、この行を押すと、色が替わる）
+            colBtn = b;
+            g.fillStyle = 'rgba(212,167,44,0.18)'; g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 6); g.fill();
+            g.strokeStyle = '#d4a72c'; g.lineWidth = 1.2; g.stroke();
+            g.fillStyle = '#ffd84a'; g.textAlign = 'center'; g.fillText(`◀　カラー：${col ? `${col.label}（${col.name}）` : '1P'}　▶`, cx, ty); g.textAlign = 'left';
+          } else if (cols.length) {
+            g.fillStyle = 'rgba(255,243,196,0.9)'; g.fillText(`${cols[0].label}カラー：実績あと ${cols[0].need - featCount(c.id)} つで解放`, CX, ty, CW);
+          } else if (c.notice) {
+            // ことわり書き（非公式のファンメイドであることなど。キャラの書き方の notice）。色ちがいの無いキャラだけ、同じ場所に出す
+            g.fillStyle = 'rgba(255,243,196,0.9)'; g.fillText(c.notice, CX, ty, CW);
+          } else linkBtns.push({ ...b, label: `${m.links[0].label}を開く`, url: m.links[0].url });
+        }
+        if (at.own >= 0) {
+          // 専用の行：左に活動名、右にリンク（多いときは「ほか」）
+          const b = line(at.own, 6, at.foot >= 0 ? 2 : 24), n = Math.min(LINK_MAX, m.links.length), gap = 8, w = n === 1 ? 236 : 128, x0 = CX + CW - n * w - (n - 1) * gap;
+          g.font = `700 17px ${BODY}`;
+          if (m.names.length) { g.fillStyle = '#ffe9a8'; g.fillText(`制作：${m.names.join('・')}`, CX, b.y + 22, (n ? x0 - 12 : CX + CW) - CX); }
           for (let i = 0; i < n; i += 1) {
-            const more = i === LINK_MAX - 1 && k.links.length > LINK_MAX, l = k.links[i];
-            linkBtns.push({ x: x0 + i * (w + gap), y: y - 21, w, h: COL.h, label: more ? 'ほか' : l.label, url: more ? '' : l.url });
+            const more = i === LINK_MAX - 1 && m.links.length > LINK_MAX, l = m.links[i], x = x0 + i * (w + gap);
+            linkBtns.push({ ...b, x, w, hit: { ...b.hit, x, w }, label: more ? 'ほか' : l.label, url: more ? '' : l.url });
           }
-        } else if (k.links.length) linkBtns.push({ ...COL, y: ry - 21, label: `${k.links[0].label}を開く`, url: k.links[0].url });
+          if (n > 1) { g.font = `700 13px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.9)'; g.textAlign = 'right'; g.fillText(EXT_NOTE, CX + CW, b.y + b.h + 15); g.textAlign = 'left'; }
+        }
         for (const b of linkBtns) {
           g.fillStyle = 'rgba(21,18,23,0.86)'; g.fillRect(b.x, b.y, b.w, b.h);
           g.strokeStyle = c.color || '#d4a72c'; g.lineWidth = 1.5; g.strokeRect(b.x, b.y, b.w, b.h);
-          g.font = `700 17px ${BODY}`; g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(b.label, b.x + b.w / 2, b.y + 21, b.w - 10);
-          g.textAlign = 'left';
+          // 外のページの印（せまい札は、四角だけ。下に EXT_NOTE）
+          const mark = b.url ? extMark(g, b.x + b.w - 12, b.y + b.h / 2, { url: b.w > 400 ? b.url : '', word: b.w > 200, align: 'right' }) + 8 : 0;
+          g.font = `700 17px ${BODY}`; g.fillStyle = '#fff'; g.fillText(b.label, b.x + 12, b.y + 22, b.w - 24 - mark);
         }
         g.restore();
+        if (k > 0) drawFeatsBoard(g, c, { t, k, touch: TOUCH_CAPABLE && !app.portrait, hot: hot === 'close', key: menuButton('ultimate'), look: sk });
       }
-      g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 708);
-      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベルと授かった技・強化は、キャラごと（二段跳びは共通）。金貨とクリア記録は共通。', 90, 682);
+      const nw = k > 0 ? BOARD.x - 104 : W - 180; // 板が開いている間は、下の字を板に掛けない
+      g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 708, nw);
+      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベルと授かった技・強化は、キャラごと（二段跳びは共通）。金貨とクリア記録は共通。', 90, 682, nw);
     },
   };
 }
@@ -795,8 +831,8 @@ export function createDexScene(app) {
   let note = '', noteT = 0, seq = 0;
   const PX = 922, PY = 112, PW = 306, PH = 498;
   const MX = 960, MY = 634, MW = 260, MLH = 42;
-  const PIC = { x: PX, y: PY, w: PW, h: 172 }, LINK = { x: PX + 9, y: PY + 172 - 34, w: 144, h: 28 }; // 札は左下（右上は、スマホの全画面のボタンが重なる）
-  const HIT = { x: PX, y: PY + 56, w: 196, h: 116 }; // 札を押せる範囲（スマホの横持ちで、実寸 44px 以上）
+  const PIC = { x: PX, y: PY, w: PW, h: 172 }, LINK = { x: PX + 9, y: PY + 172 - 53, w: 196, h: 46 }; // 札は左下（右上は、スマホの全画面のボタンが重なる）
+  const HIT = { x: PX, y: PY + 56, w: 212, h: 116 }; // 札を押せる範囲（スマホの横持ちで、実寸 44px 以上）
   const back = () => app.go('home', { at: 'dex' });
   const linkOf = (i) => { const r = RIVALS[i - N]; return (r && rivalStage(r.id, save.data) > 0 && rivalLink(r)) || null; };
   // キャラクターページを、別のタブで開く
@@ -912,7 +948,8 @@ export function createDexScene(app) {
       rivalFigure(g, r, PIC.x + 1, PIC.y + 1, PIC.w - 2, PIC.h, st > 0);
       if (linkOf(sel)) {
         g.fillStyle = 'rgba(21,18,23,0.86)'; g.fillRect(LINK.x, LINK.y, LINK.w, LINK.h); g.strokeStyle = r.color; g.lineWidth = 1.5; g.strokeRect(LINK.x, LINK.y, LINK.w, LINK.h);
-        g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 14px ${BODY}`; g.fillStyle = '#fff'; g.fillText(`${linkOf(sel).label}を開く`, LINK.x + LINK.w / 2, LINK.y + LINK.h / 2 + 1, LINK.w - 10);
+        g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 15px ${BODY}`; g.fillStyle = '#fff'; g.fillText(`${linkOf(sel).label}を開く`, LINK.x + 10, LINK.y + 15, LINK.w - 20);
+        extMark(g, LINK.x + 10, LINK.y + 33, { url: linkOf(sel).url, size: 14, room: LINK.w - 16 });
       }
       g.textAlign = 'center'; g.textBaseline = 'alphabetic';
       g.font = `800 25px ${DISP}`; g.fillStyle = st ? '#ffd84a' : 'rgba(255,243,196,0.6)'; g.fillText(st ? r.name : '？？？', cx, PY + 206, PW - 24);

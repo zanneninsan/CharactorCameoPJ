@@ -73,6 +73,6 @@ export default async function run(errors) {
     assert.equal(app.sceneName, 'home', `ガチャが止まる：${p.id}`);
   }
   assert.ok(next > 0);
-  for (const name of ['home', 'gachalist', 'gachabox', 'dex', 'medals', 'feats', 'shop', 'select', 'challenge', 'tricks', 'userlevels']) { app.go(name, {}); assert.equal(app.sceneName, name); tick(60); window.tapk('Enter'); tick(60); }
+  for (const name of ['home', 'gachalist', 'gachabox', 'dex', 'medals', 'shop', 'select', 'challenge', 'tricks', 'userlevels']) { app.go(name, {}); assert.equal(app.sceneName, name); tick(60); window.tapk('Enter'); tick(60); }
   calm('ガチャと、ほかの画面');
 }

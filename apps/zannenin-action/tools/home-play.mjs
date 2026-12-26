@@ -107,8 +107,8 @@ export default async function run(errors) {
   app.go('home'); tick(5); assert.equal(itemAt(home.items, { x: 640, y: 14 }), null); tap(640, 14); assert.equal(window.__menu.items[0].label, 'キャラクター'); const at = home.cur;
   window.tapk('ArrowDown'); assert.equal(home.cur, at); window.tapk('Escape'); assert.equal(app.sceneName, 'home'); ok('サブメニュー');
 
-  // 7. お知らせの印：はじめての人には出さない。見ていない版があれば出て、更新履歴を開くと消える
-  localStorage.setItem('zanact.news.v1', '0.0.1'); assert.equal(news.unread, true); app.go('history'); tick(2); assert.equal(news.unread, false); ok('お知らせの印');
+  // 7. 更新履歴の印：はじめての人には出さない。見ていない版があれば出て、更新履歴を開くと消える
+  localStorage.setItem('zanact.news.v1', '0.0.1'); assert.equal(news.unread, true); app.go('history'); tick(2); assert.equal(news.unread, false); ok('更新履歴の印');
 
   // 8. はじめての人：題名 → ホーム → 先へ進むと、操作のおけいこ → 行こうとした先
   localStorage.setItem('zanact.news.v1', '0.0.1'); tutorialFlag.clear(); app.go('title'); tick(2); window.tapk('Enter'); assert.equal(app.sceneName, 'home'); assert.equal(news.unread, false);
@@ -116,7 +116,7 @@ export default async function run(errors) {
   const real = app.scenes.play; let got = null; app.scenes.play = { enter(p) { got = p; }, exit() {}, update() {}, draw() {} }; // おけいこの札は、画面の部品（DOM）なので、ここでは渡る所まで
   press('shop'); assert.equal(app.sceneName, 'play'); assert.equal(got.from, 'tutorial', 'おけいこへ回らない');
   tutorialFlag.mark('skip'); got.onExit(); assert.equal(app.sceneName, 'shop', 'おけいこのあと、行こうとした先へ行かない');
-  app.scenes.play = real; app.go('home'); assert.equal(news.unread, false, 'おけいこのあとに、お知らせの印が出る'); ok('はじめての人');
+  app.scenes.play = real; app.go('home'); assert.equal(news.unread, false, 'おけいこのあとに、更新履歴の印が出る'); ok('はじめての人');
 
   tick(5); assert.deepEqual(errors, []);
   console.log('ホームの通し：すべて通った');

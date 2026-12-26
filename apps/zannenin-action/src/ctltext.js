@@ -19,3 +19,17 @@ export function actHint(input, a) {
   if (dev === 'pad') { const b = padOpt.get(a).find((x) => x != null); return b == null ? '' : padOpt.label(b).replace(/（.*$/, ''); }
   return dev === 'key' || !TOUCH_CAPABLE ? (keyOpt.get(a).some((x) => x) ? K(a) : '') : '';
 }
+
+// メニューの画面に出す、ボタンの名前。さいごに触った物（パッド・キーボード・画面）に合わせる：パッドならパッドのボタン、キーボードならキー、指なら ''（じかに押すので、名前は要らない）。
+// 使う画面が、毎コマ watchDevice(app.input) を呼ぶ（tutorial.js の案内と同じ見分け方）。割り当てが無いときも ''
+let device = TOUCH_CAPABLE ? 'touch' : 'key';
+export function watchDevice(input) {
+  if (input.padHeld.length) device = 'pad';
+  else if (input._keys.size) device = 'key';
+  else if (TOUCH_CAPABLE && (input._touch.size || input._stick.size)) device = 'touch';
+}
+export function menuButton(action) {
+  if (device === 'touch') return '';
+  if (device === 'pad') { const b = padOpt.get(action).find((x) => x != null); return b == null ? '' : padOpt.label(b); }
+  const k = K(action); return k === 'なし' ? '' : k;
+}
