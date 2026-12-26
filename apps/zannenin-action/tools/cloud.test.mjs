@@ -180,6 +180,45 @@ test('古い形の記録がクラウドから戻る：済の印は1度だけ起�
     assert.equal(cloud.due(), 'ask', name); assert.equal(cloud.pick('local'), true); assert.equal(cloud.restore(), true); check(save.data, '控えから戻したあと');
   }
 });
+// 引きつぎ先（0.23.4。src/save.js の swapHeir）を入れかえた記録が、別の端末から来るとき。記録の中の印（heir:だれ#回数）と、端末の移りかわり（zanact.save.heir）は、食いちがっていることがある
+test('引きつぎ先を入れかえた記録を、別の端末で受け取る：合計は変わらず、二重に入れかわらない。開いたままの古い版が書き戻しても同じ', async () => {
+  const { split } = await import('./save-samples.mjs'), { whole } = await import('../src/save.js'), { CHARACTERS } = await import('../src/characters.js');
+  const KEY = 'zanact.save.v1', TRAIL = 'zanact.save.heir', gaps = [], IDS = CHARACTERS.map((c) => c.id);
+  // はなびが引きついだ、3人で遊んだ記録。0.24.0 で1度読んで、札も閉じてある
+  const first = () => { const o = split(); o.told = 'hanabi'; o.by.zannenin.coins = 12; o.by.erise = { coins: 40, cleared: { s2: true }, best: { s2: { time: 33, maxCombo: 9, rank: 'S' } }, ending: false }; const r = JSON.parse(JSON.stringify(cleanRecord(o))); r.told = ''; return r; };
+  const sorted = (v) => (v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+  const runs = (r) => JSON.stringify(IDS.map((x) => sorted(r.by[x] || { coins: 0, cleared: {}, best: {}, ending: false }))), sum = (r) => { const { coins, cleared, best, ending } = whole(cleanRecord(r)); return JSON.stringify(sorted({ coins, cleared, best, ending })); };
+  const W = sum(first()), go = (road) => { for (const id of road) assert.equal(save.swapHeir(id), true); };
+  // 古い版のタブが持っている物：0.23.3 は by を残し、0.22.9 は by を知らない。bare は、引きつぎ先の印がまだ無いころに開いた物
+  const old = (m, keepBy, bare) => { const o = JSON.parse(m.get(KEY)); if (!keepBy) { delete o.by; delete o.told; } if (bare) o.prologue = Object.fromEntries(Object.entries(o.prologue).filter(([k]) => !k.startsWith('heir:'))); return JSON.stringify(o); };
+  for (const [name, roadA, roadB, how] of [
+    ['受け取る', ['zannenin'], [], 'take'], ['3人にわたって替えた物を受け取る', ['zannenin', 'erise', 'niku'], [], 'take'],
+    ['こちらも同じ回数だけ、別の順に替えていた', ['zannenin', 'erise'], ['niku', 'erise'], 'ask'], ['こちらのほうが多く替えていた', ['erise'], ['niku', 'zannenin', 'erise'], 'ask'],
+  ]) for (const who of ['hanabi', 'zannenin', 'erise', 'niku']) for (const keepBy of [true, false]) for (const bare of [true, false]) {
+    const tag = `${name}・${who}・${keepBy ? '0.23.3' : '0.22.9'}${bare ? '・印なし' : ''}`, is = (ok, at) => { if (!ok) gaps.push(`${tag}：${at}`); };
+    const s = createServer(), rec = { ...first(), char: who }, a = phoneOf(s, rec), b = phoneOf(s, rec);
+    await a.use(); await login(); await pass(20); await b.use(); await login(); await pass(20); save.store(); assert.equal(cloud.due(), '', tag); const tab = old(b.m, keepBy, bare);
+    let late = ''; roadB.forEach((id, i) => { go([id]); if (!i) late = old(b.m, keepBy, false); }); const mine = runs(save.data);
+    await a.use(); go(roadA); await pass(30); const want = runs(save.data), heir = save.heir(); is(sum(inCloud(s)) === W && runs(inCloud(s)) === want, '上げた記録');
+    await b.use(); cloud.visit(); await pass(30); assert.equal(cloud.due(), how, tag);
+    const two = cloud.sides(); is(two.local.coins === two.cloud.coins && two.local.stages === two.cloud.stages, 'あらまし');
+    if (how === 'take') cloud.take(); else cloud.pick('cloud');
+    const same = (at) => is(runs(save.data) === want && sum(save.data) === W && save.heir() === heir, at);
+    same('受け取ったあと'); save.load(); same('読み直したあと'); save.store(); save.load(); same('もう一度');
+    // 開いたままの古い版が、受け取る前の形を書き戻す
+    b.m.set(KEY, tab); save.load(); same('古い版が書き戻したあと'); save.store(); save.load(); same('書き戻しのあとの読み直し');
+    // 控えと入れかえて、また戻す
+    if (how === 'ask') { assert.equal(cloud.restore(), true); is(runs(save.data) === mine && sum(save.data) === W, '控えへ戻したあと'); save.load(); is(runs(save.data) === mine && sum(save.data) === W, '控えへ戻して、読み直したあと'); cloud.restore(); save.load(); same('控えから、また戻したあと'); }
+    // こちらで別の順に替えたあとに開いた古い版は、順がたどれない。だれの物か決められなくても、合計は増やさない
+    if (late) { const keep = new Map(b.m); b.m.set(KEY, late); save.load(); is(sum(save.data) === W, '別の順に替えたあとの古い版'); save.store(); save.load(); is(sum(save.data) === W, '別の順に替えたあとの古い版（読み直し）'); for (const [k, v] of keep) b.m.set(k, v); save.load(); same('元に置き直したあと'); }
+    // 移りかわりの写しだけが、前の端末の物のまま残っていても、合計は変わらない
+    b.m.set(TRAIL, '{"n":9,"path":["erise","hanabi"]}'); save.load(); is(sum(save.data) === W, '写しが別の物'); b.m.delete(TRAIL); save.load(); is(sum(save.data) === W, '写しが無い');
+  }
+  assert.deepEqual(gaps.slice(0, 12), [], `${gaps.length}通り`);
+  // 入れかえて、また戻しただけ（替えた順だけが違う）なら、「どちらを使う？」と聞かない
+  const s = createServer(), a = phoneOf(s, first()), b = phoneOf(s, first()); await a.use(); await login(); await pass(20); await b.use(); go(['erise', 'hanabi']); await login(); await pass(30);
+  assert.equal(cloud.due(), ''); assert.equal(sum(inCloud(s)), W); assert.deepEqual(inCloud(s).heirs, { n: 2, path: ['hanabi', 'erise', 'hanabi'] });
+});
 test('キャラを替えただけ・知らせの札を閉じただけでは、「進みがちがう」と聞かない', async () => {
   const s = createServer(); const a = phoneOf(s, NEAR); await a.use(); await login(); await pass(20);
   const b = phoneOf(s, NEAR); await b.use(); save.data.char = 'hanabi'; save.data.told = ''; void save.data.coins; save.store(); await login(); await pass(20);

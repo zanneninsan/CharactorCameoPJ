@@ -1,5 +1,5 @@
 // 記録（localStorage の zanact.save.v1）の見本。記録の形を変えるときの点検に使う（人の記録ではなく、作り物）。
-// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）、raised は 0.23.3 の形（済の印を起こしたあと。ガチャの種 seed は、まだ無い）、named は 0.25.0 の形（プロフィールつき）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
+// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）、raised は 0.23.3 の形（済の印を起こしたあと。ガチャの種 seed は、まだ無い）、swapped は 0.23.4 の形（引きつぎ先を選びなおしたあと）、named は 0.25.0 の形（プロフィールつき）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
 import { STAGES } from '../src/levels.js';
 
 const flags = (ids) => Object.fromEntries(ids.map((id) => [id, true]));
@@ -42,7 +42,12 @@ export const SAMPLES = {
 export const split = () => {
   const { coins, cleared, best, ending, ...o } = SAMPLES.team(), zero = { coins: 0, cleared: {}, best: {}, ending: false };
   o.feats.hanabi.st.s7 = true;
-  return { lv: 9, exp: 10, skills: { doubleJump: 1 }, ...o, ...zero, char: 'zannenin', told: '', prologue: { 'by:zannenin': true }, by: { hanabi: { coins: coins + 20, cleared: { ...cleared, s7: true }, best, ending }, zannenin: { ...zero, coins: 12 } } };
+  return { lv: 9, exp: 10, skills: { doubleJump: 1 }, ...o, ...zero, char: 'zannenin', told: '', prologue: { 'by:zannenin': true }, by: { hanabi: { coins: coins + 20, cleared: { ...cleared, s7: true }, best: { ...best, s7: { time: 66, maxCombo: 16, rank: 'A' } }, ending }, zannenin: { ...zero, coins: 12 } } };
+};
+// 0.23.4 で、引きつぎ先を、はなびから残念院さんへ替えた記録（印は prologue の heir:いま#入れかえた回数）。中身は split と同じ人
+export const swapped = () => {
+  const o = split(), { hanabi, zannenin } = o.by, st = (id) => flags(Object.keys(o.feats[id].st)), { coins, cleared, best, ending } = hanabi;
+  return { ...o, coins, cleared, best, ending, prologue: { 'by:zannenin': true, 'raised:st': true, 'heir:zannenin#1': true }, by: { hanabi: { ...zannenin, cleared: st('hanabi') }, zannenin: hanabi, erise: { coins: 0, cleared: st('erise'), best: {}, ending: false } } };
 };
 // 0.23.3 で、済の印を起こし終えた記録。split を読んだあと、残念院さんの第三話の済だけを消した（実績には残っている。読み直しても戻らないのが正しい）
 export const raised = () => {
@@ -50,5 +55,5 @@ export const raised = () => {
   o.prologue['raised:st'] = true; o.by.zannenin.cleared = flags(['s1', 's2', 's4', 's5']); o.by.erise = { coins: 0, cleared: flags(['s2', 's7']), best: {}, ending: false };
   return { ...o, cleared: o.by.zannenin.cleared, gacha: { tickets: 3, got: {}, mode: 'stock', fast: false } };
 };
-// 0.25.0 の形：プロフィール（名前・アイコン・ランキングに載らない印）と、ガチャの種が付いた
-export const named = () => { const o = raised(); return { ...o, gacha: { ...o.gacha, seed: 12345 }, profile: { name: 'ためし', icon: 'face-hanabi', hide: true } }; };
+// 0.25.0 の形：プロフィール（名前・アイコン・ランキングに載らない印）が付いた。ガチャの種と、引きつぎ先を替えた順（heirs）は 0.24.0 から
+export const named = () => { const o = { ...raised(), ...swapped(), heirs: { n: 1, path: ['hanabi', 'zannenin'] } }; return { ...o, gacha: { ...o.gacha, seed: 12345 }, profile: { name: 'ためし', icon: 'face-hanabi', hide: true } }; };

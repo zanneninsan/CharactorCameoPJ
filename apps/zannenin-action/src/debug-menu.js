@@ -193,7 +193,7 @@ export function openDebug(host) {
     // キャラごとの成績と金貨（data.by。2026-12-27）
     const m = rows.length;
     rows.push({ label: 'キャラ別の記録', sub: `${CHARACTERS.filter((ch) => storiesOf(ch.id)).length}人に クリアあり`, onPick: () => byChar() });
-    rows.push({ label: 'キャラごとになった知らせを もう一度', sub: 'つぎにホームへ来たとき', onPick: () => write(() => { save.data.told = me().id; }, records, m + 1) });
+    rows.push({ label: 'キャラごとになった知らせを もう一度', sub: 'つぎにホームへ来たとき', onPick: () => write(() => { save.data.told = save.heir() || me().id; }, records, m + 1) });
     // 分ける前の記録の控え（はじめて引きついだときの物）。絵を読み直すので、題名・ホームからだけ
     if (!w) rows.push({ label: 'キャラごとに分ける前の記録へ戻す', sub: save.hasBefore() ? '引きつぎも やり直す' : '控えが無い', disabled: !save.hasBefore(),
       onPick: () => ask('分ける前の記録へ戻す', 'いまの記録は消える', () => putBack(() => { let ok = false; debug.write(() => { ok = save.restoreBefore(); }); return ok; }, () => records(m + 2)), records, m + 2) });
