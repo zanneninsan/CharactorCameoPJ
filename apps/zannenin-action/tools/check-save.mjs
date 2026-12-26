@@ -139,7 +139,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 
 // ── キャラごとの成長（2026-12-24 追加）──
 {
-  const IDS = ['zannenin', 'mahou', 'erise', 'hanabi', 'nike', 'niku', 'oto', 'vanilla'];
+  const IDS = ['zannenin', 'mahou', 'erise', 'hanabi', 'nike', 'niku', 'oto', 'vanilla', 'non'];
   // キャラの一覧を知る前に読んだ、分ける前の記録：成長は「引きつぐ元」に残り、どのキャラを見ても同じ値
   ok('分ける前の記録を読める', save.importText(HEAD + b64(JSON.stringify({ lv: 7, exp: 33, coins: 50, skills: { doubleJump: 1, hpUp: 2 }, char: 'erise' }))) === true);
   ok('一覧を知る前でも、いまのキャラの成長が読める', save.data.lv === 7 && save.data.exp === 33 && save.skill('hpUp') === 2 && save.growOf('hanabi').lv === 7);

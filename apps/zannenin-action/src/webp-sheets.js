@@ -95,6 +95,16 @@ export const WEBP_SHEETS = {
     "p-special": [95, "7177438828"],
     "p-trans": [95, "1a3699ab0e"]
   },
+  "non/": {
+    "p-attack": ["sharp95", "851d93afc8"],
+    "p-attack2": ["sharp95", "942beb9908"],
+    "p-attack3": ["sharp95", "9afb3c9baa"],
+    "p-idle": ["sharp95", "530a258491"],
+    "p-move": ["sharp95", "5578a614fb"],
+    "p-run": ["sharp95", "2414929a4e"],
+    "p-special": ["sharp95", "aee8e3976a"],
+    "p-trans": ["sharp95", "94ec9cb638"]
+  },
   "vanilla/": {
     "p-attack": ["sharp95", "b96a27e95b"],
     "p-attack2": ["sharp95", "c11047d425"],
