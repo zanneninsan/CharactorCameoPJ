@@ -15,6 +15,7 @@ export async function launch({ exe = '', size = '1300,760' } = {}) {
   if (!bin) throw new Error('Chrome か Edge が見つからない（--browser で場所を渡す）');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'zanact-smoke-'));
   const br = spawn(bin, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio',
+    '--disable-component-update', '--disable-background-networking', // 起動の直後に裏の更新が走ると、通信が1度切れる（ERR_CERT_VERIFIER_CHANGED）
     '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', `--window-size=${size}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   process.once('exit', () => br.kill()); // 途中でやめても、ブラウザを残さない
   for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => process.exit(130));
