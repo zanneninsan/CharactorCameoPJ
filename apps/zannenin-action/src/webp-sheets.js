@@ -7,8 +7,8 @@ export const WEBP_SHEETS = {
     "p-attack3": [95, "4f336e69cf"],
     "p-idle": [95, "8816900573"],
     "p-launch": [95, "c7164be638"],
-    "p-move": [95, "58a878565b"],
-    "p-run": [95, "f45a9decf9"],
+    "p-move": [95, "181580d2eb"],
+    "p-run": [95, "e6639c7e4f"],
     "p-special": [95, "7177438828"],
     "p-trans": [95, "1a3699ab0e"]
   }

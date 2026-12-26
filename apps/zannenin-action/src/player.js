@@ -27,11 +27,12 @@ export function runFrame(c, dist) {
 }
 
 // 見た目の大きさ。立ち姿（p-move の 0 コマ目）の高さをキャラの背丈（standH）に合わせ、ほかのシートは頭の大きさが合う比率（rel）を掛ける。
-// 背丈と比率はキャラごとに src/characters.js で持つ。
-export function playerScale(sheet, c = currentChar(assets)) {
+// 背丈と比率はキャラごとに src/characters.js で持つ。1枚のシートの中で大きさがずれたコマは、frameRel（シート → コマ番号 → 倍率。任意）で直す。
+// 見た目だけの倍率で、当たり・速さ・技の届く所は変わらない。足もとを中心に伸び縮みする。
+export function playerScale(sheet, c = currentChar(assets), frame = 0) {
   const base = assets.sheet(`${c.skey}p-move`);
   const s0 = base && base.bbox && base.bbox[0] ? c.standH / base.bbox[0].h : 0.45;
-  return s0 * (c.rel[sheet] || 1);
+  return s0 * (c.rel[sheet] || 1) * (c.frameRel?.[sheet]?.[frame] || 1);
 }
 export function setSheetRel(rel) { Object.assign(currentChar(assets).rel, rel); }
 
@@ -176,7 +177,7 @@ export function createPlayer(world, x, y) {
   // 技が速くなる効果（アンコール・自分の舞台の中）の間に使う技表
   const MVF = buildMoves(C, { ...S, tempo: S.tempo * 1.35 });
   const RUN_C = RUN * S.run, JUMP_C = JUMP * S.jump, DJUMP_C = DJUMP * S.jump;
-  // しゃがんだときの、攻撃を受ける範囲の高さ。絵の「しゃがんだ姿 ÷ 立ち姿」の比から出す（キャラごとの絵に合う）。
+  // しゃがんだときの、攻撃を受ける範囲の高さ。絵の「しゃがんだ姿 ÷ 立ち姿」の比から出す（キャラごとの絵に合う）。body.crouchH を書いたキャラは、その値。
   const mvSheet = assets.sheet(`${C.skey}p-move`), bb = mvSheet && mvSheet.bbox;
   const crouchRatio = bb && bb[0] && bb[4] ? Math.min(0.8, Math.max(0.5, bb[4].h / bb[0].h)) : 0.66;
   const p = {
@@ -190,7 +191,7 @@ export function createPlayer(world, x, y) {
     slid: 0, sliding: false, tilt: 0,
     // crouch: しゃがんでいるか。地形との当たり（h）は立ちのまま変えず、攻撃を受ける高さだけ crouchH に下げる。
     hurtW: C.body.hurtW ?? C.body.w,
-    crouch: false, crouchH: Math.round(C.body.h * crouchRatio),
+    crouch: false, crouchH: C.body.crouchH ?? Math.round(C.body.h * crouchRatio),
     state: 'idle', st: 0, animT: 0,
     // idleT・glideT：待機・ふわり降下が始まってからの秒数（追加の動きの絵のコマ送りに使う）
     idleT: 0, glideT: 0,
@@ -512,7 +513,7 @@ export function createPlayer(world, x, y) {
     }
     if (p.state === 'dash') {
       p.dashT -= dt; p.vy = 0; p.vx = p.facing * 900;
-      if (Math.floor(p.st * 60) % 2 === 0) fx.ghost(`${C.skey}p-move`, 5, p.x, p.y, playerScale('p-move', C), p.facing < 0, C.ghost);
+      if (Math.floor(p.st * 60) % 2 === 0) fx.ghost(`${C.skey}p-move`, 5, p.x, p.y, playerScale('p-move', C, 5), p.facing < 0, C.ghost);
       world.moveBody(p, dt);
       p.sheet = 'p-move'; p.frame = 5;
       // ダッシュは攻撃・ジャンプで中断できる。地上のダッシュ中に攻撃を押すと、勢いのまま「すべりこみ蹴り」になる。
@@ -772,7 +773,7 @@ export function createPlayer(world, x, y) {
       return;
     }
     if (partner?.draw(g, blink, glow) || blink) return;
-    const sc = playerScale(p.sheet, C);
+    const sc = playerScale(p.sheet, C, p.frame);
     g.save();
     g.translate(p.x, p.y); g.scale(1 / p.squash, p.squash); g.translate(-p.x, -p.y);
     // 振り向きのコマは「右向きから左向きへ回る途中」の絵なので、向いた先と逆に反転して描く

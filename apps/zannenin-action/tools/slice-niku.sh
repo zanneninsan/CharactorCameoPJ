@@ -7,8 +7,8 @@ out=${1:-assets/sprites/niku}
 pv=imagegen/_preview/niku
 mkdir -p "$out" "$pv"
 s() { [ -f "imagegen/niku-$1/image.png" ] || { echo "原本が無い: $1"; return; }; python tools/slice-sheet.py "imagegen/niku-$1/image.png" "$2" --cols "$3" --rows "$4" --keep-green --max-green 6 --out "$out" --preview-dir "$pv" "${@:5}" & }
-s p-move-a p-move 4 2
-s p-run2-a p-run 3 2 --keep-air --anchor-face
+s p-move2-b p-move 4 2
+s p-run3-b p-run 3 2 --keep-air --anchor-face
 s p-attack-b p-attack 4 2
 s p-attack2-b p-attack2 4 2
 s p-attack3-b p-attack3 4 2

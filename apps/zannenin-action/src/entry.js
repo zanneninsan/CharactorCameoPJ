@@ -216,7 +216,7 @@ export function createEntry(app, w, params) {
     drawPlayer(g) {
       if (!this.busy || !before) return false;
       const f = idleFrame(before, all), k = clamp01(t / STAND);
-      drawFrame(g, before.skey + f.sheet, f.frame, p.x, p.y + 2, playerScale(f.sheet, before), p.facing < 0);
+      drawFrame(g, before.skey + f.sheet, f.frame, p.x, p.y + 2, playerScale(f.sheet, before, f.frame), p.facing < 0);
       // 胸もとから、金の光がひろがっていく
       const y = p.y - before.standH * 0.6, r = 30 + 130 * k;
       g.save(); g.globalCompositeOperation = 'lighter';

@@ -359,7 +359,7 @@ export function createSelectScene(app) {
         for (let k = 0; k < 3; k += 1) drawSealPip(g, menu.x + menu.w + 26 + k * 24, y, 8, k < it.seals);
       }
       const C = currentChar(assets);
-      drawFrame(g, `${C.skey}p-special`, 7, 1040, 660, playerScale('p-special', C) * 2.4 * menuFit(C));
+      drawFrame(g, `${C.skey}p-special`, 7, 1040, 660, playerScale('p-special', C, 7) * 2.4 * menuFit(C));
     },
   };
 }
@@ -433,7 +433,7 @@ export function createShopScene(app) {
       g.fillStyle = asking ? '#ff9d8a' : '#9dffb0'; g.fillText(note, 794, 300);
       // 立ち絵。頭が説明の札（下のへりは y=330）にかかるキャラは、かからない大きさまで詰める（札の下の行に、知らせの文が出るため）
       const C = currentChar(assets), sh = assets.sheet(`${C.skey}p-special`), bb = sh && sh.bbox && sh.bbox[6];
-      let sc = playerScale('p-special', C) * 1.9 * menuFit(C);
+      let sc = playerScale('p-special', C, 6) * 1.9 * menuFit(C);
       if (bb && sh.ay - bb.y > 0) sc = Math.min(sc, (690 - 338) / (sh.ay - bb.y));
       drawFrame(g, `${C.skey}p-special`, 6, 1000, 690, sc);
     },
@@ -552,7 +552,7 @@ export function createCharsScene(app) {
         const col = picked(c), sk = col && assets.charReady(col.key) ? col.key : c.key;
         const fy = 660, zoom = 2.1;
         g.fillStyle = 'rgba(21,18,23,0.6)'; g.beginPath(); g.ellipse(960, fy + 4, 150, 16, 0, 0, Math.PI * 2); g.fill();
-        if (ready) { const f = idleFrame(c, t); drawFrame(g, sk + f.sheet, f.frame, 960, fy, playerScale(f.sheet, c) * zoom); }
+        if (ready) { const f = idleFrame(c, t); drawFrame(g, sk + f.sheet, f.frame, 960, fy, playerScale(f.sheet, c, f.frame) * zoom); }
         else { g.fillStyle = '#fff3c4'; g.font = `700 20px ${BODY}`; g.textAlign = 'center'; g.fillText('読み込み中…', 960, 420); }
         g.textAlign = 'left';
         // 紹介と特長（特長は characters.js の traits。性能の差を、言葉で見せる）。いちばん下の行に、実績の数と色ちがい
@@ -1173,9 +1173,9 @@ export function createChallengeScene(app) {
       if (special && assets.charReady(special.guest.key)) {
         // スペシャルステージを選んでいる間は、相手と向かい合わせに立たせる
         const GUEST = special.guest;
-        drawFrame(g, `${C.skey}p-special`, 7, 930, 660, playerScale('p-special', C) * 2.1 * menuFit(C));
+        drawFrame(g, `${C.skey}p-special`, 7, 930, 660, playerScale('p-special', C, 7) * 2.1 * menuFit(C));
         drawFrame(g, `${GUEST.key}p-move`, 0, 1150, 660, playerScale('p-move', GUEST) * 2.1 * menuFit(GUEST), true);
-      } else drawFrame(g, `${C.skey}p-special`, 7, 1040, 660, playerScale('p-special', C) * 2.4 * menuFit(C));
+      } else drawFrame(g, `${C.skey}p-special`, 7, 1040, 660, playerScale('p-special', C, 7) * 2.4 * menuFit(C));
     },
   };
 }
