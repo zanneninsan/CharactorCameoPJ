@@ -38,7 +38,7 @@ export function tutorialLevel() {
 
 // プレイ画面へ渡す設定。first：はじめての人に自動で挟んだ回（やめる、の代わりに、スキップを出す）
 export function tutorialParams(app, opt = {}) {
-  return { level: tutorialLevel(), from: 'tutorial', first: !!opt.first, bgm: 'title', onExit: opt.onExit || (() => app.go('title')) };
+  return { level: tutorialLevel(), from: 'tutorial', first: !!opt.first, bgm: 'title', onExit: opt.onExit || (() => app.go('home')) };
 }
 
 // ---- 切り替えの札に出す、操作の形 ----

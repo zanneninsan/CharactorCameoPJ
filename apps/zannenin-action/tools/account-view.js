@@ -36,7 +36,7 @@ export async function go(name) {
   await go('login'); await pick('Google'); await run(30);
   if (name === 'on') return labels();
   if (name === 'erase' || name === 'relogin') { await pick('アカウントと記録を消す'); if (name === 'relogin') { sh.dev.fresh = false; await pick('アカウントと記録を消す'); await run(20); } return labels(); }
-  await fake.other(THERE); save.data.coins = 455; save.store(); await cloud.saveNow(); app.go('title'); await run(30);
+  await fake.other(THERE); save.data.coins = 455; save.store(); await cloud.saveNow(); app.go('home'); await run(30);
   if (name === 'ask') { window.tapk('ArrowDown'); return [app.sceneName, ...labels()]; }
   await pick('クラウドの記録を使う'); await run(20); app.go('account'); await run(20);
   if (name === 'kept') return labels();

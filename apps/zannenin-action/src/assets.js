@@ -140,11 +140,7 @@ export const assets = {
     const tick = () => { done += 1; this.restK = done / total; if (onProgress) onProgress(done / total); };
     for (const name of sheetNames) {
       jobs.push((async () => {
-        const meta = await loadJson(`assets/sprites/${name}.json${v}`);
-        if (meta) {
-          const img = await loadImage(`${sheetUrl('', name)}${v}`);
-          if (img) this.sheets[name] = { img, ...meta };
-        }
+        await this.loadSheet(name); // ホームのために先に読んだ絵（loadHome）は、二度読まない
         tick();
       })());
     }
@@ -188,11 +184,7 @@ export const assets = {
     const names = [...CHAR_SHEETS, ...(opt.sheets || this.charSheets[key] || [])];
     // あれば使う絵は、そろっているかの判定（下の ok）に入れない
     for (const n of [...names, ...(opt.optSheets || this.charOpt[key] || [])]) {
-      jobs.push((async () => {
-        const meta = await loadJson(`assets/sprites/${key}${n}.json${v}`);
-        const img = meta ? await loadImage(`${sheetUrl(key, n)}${v}`) : null;
-        if (img) this.sheets[key + n] = { img, ...meta };
-      })());
+      jobs.push(this.loadSheet(key + n));
     }
     for (const n of (opt.spritesOnly ? [] : [...CHAR_IMAGES, ...(this.charExtra[key] || [])].filter((x) => !(this.charLacks[key] || []).includes(x)))) {
       jobs.push((async () => {
@@ -242,6 +234,8 @@ export const assets = {
     }
     return this.lazy[id];
   },
+  // ホーム（src/home.js）に要る絵を、残りより先に読む：選んであるキャラの待機の絵と、うしろの舞台の絵（IMAGES の名前）
+  loadHome(sheet, bg) { return Promise.all([sheet ? this.loadSheet(sheet) : true, bg && IMAGES[bg] ? this.loadLazy(bg, IMAGES[bg]) : true]); },
   img(name) { return this.images[name] || null; },
   data(name) { return this.datas[name] || null; },
   sheet(name) { return this.sheets[name] || null; },

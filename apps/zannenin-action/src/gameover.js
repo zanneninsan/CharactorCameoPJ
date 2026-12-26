@@ -39,7 +39,7 @@ export function createGameOverScene(app) {
         } },
       ];
       if (p.from === 'story') items.push({ label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop', { back: 'select' }) });
-      items.push({ label: p.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => (p.onExit ? p.onExit() : app.go('title')) });
+      items.push({ label: p.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => (p.onExit ? p.onExit() : app.go('home')) });
       menu = createMenu(app, items, { x: 90, y: 404, w: 440, lineH: 56, cancelTo: items[items.length - 1].label });
       const pool = save.diff().luna ? [...HINTS, HINT_LUNA, HINT_LUNA] : HINTS;
       hint = pool[Math.floor(Math.random() * pool.length)];

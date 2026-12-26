@@ -45,7 +45,7 @@ const NOTE = {
 export function createAccountScene(app) {
   // mode：main／wait（小窓を開いている）／ask（どちらを使うか）／keep（控えへ戻す確認）／erase・relogin（消す確認）／busy（待つだけ）
   let mode = 'main', menu = null, sig = '', msg = '', bad = false, live = false, visit = 0, ready = null, busy = '', auto = false, later = false, turn = 0, retry = null;
-  const leave = () => app.go('title', auto ? { later: true } : { open: 'settings', at: 'アカウント' });
+  const leave = () => app.go('home', auto ? { later: true } : { open: 'settings', at: 'アカウント' });
   const tell = (t, isBad = false) => { msg = t; bad = isBad; };
   const set = (m) => { mode = m; sig = ''; };
   const ask = (m) => { tell(''); set(m); }; // 確かめる画面へ。前の知らせは消す

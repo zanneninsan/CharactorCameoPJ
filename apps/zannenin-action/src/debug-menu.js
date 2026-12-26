@@ -194,20 +194,20 @@ export function openDebug(host) {
     if (c.entry) rows.push({ label: `変身のムービー：${seen ? 'まだに戻す' : '見たことにする'}`, sub: seen ? 'いま 見た' : 'いま まだ', onPick: () => write(() => { if (seen) delete save.data.entry[c.id]; else save.data.entry[c.id] = true; }, records, k) });
     // 更新のお知らせ：公開用に組んだ物でだけ動く。押すと、本当の版を確かめに行く（同じ版なら、お知らせは消える）
     const Z = typeof window !== 'undefined' ? window.__za : null;
-    if (!w && Z && Z.build) rows.push({ label: '更新のお知らせを 出してみる', sub: '題名の画面', onPick: () => { Z.latest = { build: '0000000', v: '9.9.9' }; app.update.sync(); records(rows.length - 1); } });
+    if (!w && Z && Z.build) rows.push({ label: '更新のお知らせを 出してみる', sub: '題名・ホーム', onPick: () => { Z.latest = { build: '0000000', v: '9.9.9' }; app.update.sync(); records(rows.length - 1); } });
     show(rows, up('記録と解放'), cur);
   }
 
-  // 話の前の小話だけを見る（いま選んでいるキャラで。終わったら題名へ）
+  // 話の前の小話だけを見る（いま選んでいるキャラで。終わったらホームへ）
   function tales() {
-    const home = () => app.go('title', { open: 'settings', at: 'デバッグ' });
+    const home = () => app.go('home', { open: 'settings', at: 'デバッグ' });
     const out = () => goto('小話だけ');
     show([{ label: 'もどる', onPick: out }, ...STAGES.filter((s) => hasTale(s.id)).map((s) => ({ label: stageLevel(s.id).name, sub: '小話', onPick: () => app.go('prologue', { stageId: s.id, onExit: home }) }))], out, 0);
   }
 
   // 行き先。ここから始めた回は、記録しない（params.debug）
   function goto(cur = 0) {
-    const home = () => app.go('title', { open: 'settings', at: 'デバッグ' });
+    const home = () => app.go('home', { open: 'settings', at: 'デバッグ' });
     const play = (params, level = params.level) => {
       let startAt = null;
       if (from !== 'start') { const lv = normalizeLevel(level); startAt = (from === 'boss' && bossSpot(lv)) || (from === 'goal' && goalSpot(lv)) || null; }
@@ -235,7 +235,7 @@ export function openDebug(host) {
       { label: '修行場', onPick: () => play({ level: trainingLevel(), from: 'training', onExit: home }) },
       { label: '小話だけ見る', sub: '画面', onPick: () => tales() },
       { label: 'ザンネーン博士', sub: '画面', onPick: () => app.go('doctor', { keep: false, onExit: home }) },
-      { label: 'エンディング', sub: '画面', onPick: () => app.go('ending', { back: 'title', keep: false }) },
+      { label: 'エンディング', sub: '画面', onPick: () => app.go('ending', { back: 'home', keep: false }) },
       { label: 'ガチャの演出', sub: 'レア度を選ぶ', onPick: () => gacha() },
     ];
     show(rows, up('行き先'), typeof cur === 'string' ? rows.findIndex((r) => r.label.startsWith(cur)) : cur);
@@ -245,7 +245,7 @@ export function openDebug(host) {
   function gacha() {
     const see = (list) => () => {
       const results = list.map((p) => ({ id: p.id, isNew: !ownedCount(p.id), dup: ownedCount(p.id) > 0, coins: ownedCount(p.id) ? RARITY[p.r].coins : 0 }));
-      app.go('gacha', { results, next: () => app.go('title', { open: 'settings', at: 'デバッグ' }) });
+      app.go('gacha', { results, next: () => app.go('home', { open: 'settings', at: 'デバッグ' }) });
     };
     show([
       back(goto, 99),
