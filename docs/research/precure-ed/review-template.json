@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "status": "未評価",
+  "asset": {
+    "work": null,
+    "edition": null,
+    "shot": null,
+    "sourceKind": null,
+    "frameBase": 0,
+    "endExclusive": true,
+    "fpsNumerator": null,
+    "fpsDenominator": null,
+    "displayTransform": null,
+    "aspect": null,
+    "viewpoint": null,
+    "observedRanges": [],
+    "unseen": []
+  },
+  "intent": {
+    "audienceAction": null,
+    "firstRead": null,
+    "secondRead": null,
+    "keep": [],
+    "allowedVariation": []
+  },
+  "events": [
+    {
+      "id": "event-01",
+      "start": null,
+      "end": null,
+      "person": null,
+      "target": null,
+      "screenSide": null,
+      "actorSide": null,
+      "requiredVisible": [],
+      "contact": {
+        "type": null,
+        "anchor": null,
+        "space": null
+      },
+      "gaze": null,
+      "secondaryMotion": null,
+      "fx": null
+    }
+  ],
+  "diagnosis": [
+    {
+      "observation": null,
+      "basis": null,
+      "sourceIDs": [],
+      "hypothesis": null,
+      "alternative": null,
+      "oneChange": null,
+      "heldConstant": [],
+      "expectedBenefit": null,
+      "regressionRisk": null,
+      "scope": null
+    }
+  ],
+  "checks": {
+    "still": "未実施",
+    "normalSpeed": "未実施",
+    "smallDisplay": "未実施",
+    "reverseAngle": "未実施",
+    "bakeReload": "未実施",
+    "measurement": [],
+    "decision": "保留",
+    "reason": null,
+    "unverified": []
+  }
+}
