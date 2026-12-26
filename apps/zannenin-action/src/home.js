@@ -26,7 +26,7 @@ const FEET = { x: 322, y: 584 };         // キャラの足もと
 const TALL = [161, 240], SIZE = [504, 556]; // 立ち姿の高さ（standH）→ ホームでの背丈。差は小さめに見せる（どの子も、画面の高さの7割より大きく）
 // 小さなボタンの字
 const NAME = { chars: 'キャラクター', gacha: 'ガチャ', list: 'コレクション', dex: '図鑑', medals: '称号', prologue: 'はじまりの話', editor: 'ステージ工房', user: '自作ステージ' };
-const CORNER = { back: '題名へ', news: 'お知らせ', settings: '設定' };
+const CORNER = { back: '題名へ', credits: 'クレジット', news: 'お知らせ', settings: '設定' };
 const GOLD = '#d4a72c', PALE = '#fff3c4', INK = '#151217';
 
 // 選んでいるキャラの、待機の絵の接頭辞（色ちがいを選んでいて、その絵があれば色ちがい）。
@@ -84,6 +84,7 @@ export function createHomeScene(app) {
   const PICK = {
     back: () => app.go('title'),
     news: () => app.go('history'),
+    credits: () => app.go('credits', { back: { scene: 'home', params: { at: 'credits' } } }), // 制作者クレジット（src/credits-scene.js）
     settings: () => openSettings('open'),
     char: () => { speak(); hop = 0; },
     story,
@@ -350,7 +351,7 @@ export function createHomeScene(app) {
     edge(g, b, on);
     if (r.key === 'gacha' && info.tickets > 0) badge(g, b.x + b.w + 2, b.y - 10, info.tickets > 99 ? '99+' : String(info.tickets));
   }
-  // 上の角のボタン（題名へ・お知らせ・設定）
+  // 上の角のボタン（題名へ・クレジット・お知らせ・設定）
   function drawCorner(g, r, on) {
     const b = { x: r.x + 2, y: r.y + 4, w: r.w - 4, h: r.h - 14 };
     plate(g, b, on); icon(g, r.key, b.x + b.w / 2, b.y + 28, on);
@@ -398,6 +399,7 @@ export function createHomeScene(app) {
     if (key === 'back') { ln(5, -12, -9, 0, 5, 12); ln(-8, 0, 14, 0); }
     else if (key === 'news') { path(() => { g.moveTo(-11, 7); g.quadraticCurveTo(-8, 3, -8, -3); g.arc(0, -4, 8, Math.PI, 0); g.quadraticCurveTo(8, 3, 11, 7); g.closePath(); }); dot(0, 12, 2.6); }
     else if (key === 'settings') { dot(0, 0, 5, false); for (let i = 0; i < 8; i += 1) { g.rotate(Math.PI / 4); ln(0, -9.5, 0, -14); } dot(0, 0, 9.5, false); }
+    else if (key === 'credits') { dot(0, 0, 14, false); path(() => g.arc(0, 0, 6.5, 0.8, -0.8)); }
     else if (key === 'pick') { for (let i = -1; i < 2; i += 1) { dot(-15, i * 12, 2.4); ln(-7, i * 12, 17, i * 12); } }
     else if (key === 'chars') { dot(-5, -7, 6.5, false); path(() => { g.moveTo(-17, 14); g.quadraticCurveTo(-16, 3, -5, 3); g.quadraticCurveTo(6, 3, 7, 14); }); path(() => g.arc(9, -6, 5, -2, 1.7)); path(() => { g.moveTo(12, 3.5); g.quadraticCurveTo(18, 6, 18, 13); }); }
     else if (key === 'gacha') { dot(0, 0, 14, false); ln(-14, 0, -5, 0); ln(5, 0, 14, 0); dot(0, 0, 4.5, false); }
