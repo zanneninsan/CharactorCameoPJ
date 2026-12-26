@@ -8,13 +8,14 @@
 const fail = (code) => Object.assign(new Error(code), { code });
 const RULE_KEYS = ['data', 'dbg', 'sum', 'v'];
 
-export function createServer({ docs = {}, users = {}, onChange = () => {} } = {}) {
+export function createServer({ docs = {}, users = {}, onChange = () => {}, gap = 5000 } = {}) {
   const s = {
     docs, users, log: [],
     down: '',        // 空でなければ、読み書きがこのわけで失敗する（'unavailable' など）
     dropReply: 0,    // 書けたのに、返事が届かない回の数
     popup: '',       // 空でなければ、小窓がこのわけで失敗する
     delay: 0,
+    gap,             // 書きかえの間の下限（ルールと同じ。早すぎれば断る）
     now: () => Date.now(),
     device(account = 'user-a') {
       const st = { uid: '', account, fresh: true };
@@ -29,6 +30,7 @@ export function createServer({ docs = {}, users = {}, onChange = () => {} } = {}
       return Object.assign(st, {
         connect: async () => { s.log.push('connect'); if (s.down) throw new TypeError('読めない'); return st.api; },
         api: {
+          gap,
           ready: async () => {},
           uid: () => st.uid,
           login: async () => { await open('login'); st.uid = st.account; st.fresh = true; users[st.uid] = true; onChange(s); return st.uid; },
@@ -39,7 +41,7 @@ export function createServer({ docs = {}, users = {}, onChange = () => {} } = {}
             const cur = docs[id];
             if (!cur && base > 0) return { gone: true };
             if (cur && cur.rev !== base) return { doc: copy(cur) };
-            if (Object.keys(body).sort().join() !== RULE_KEYS.join() || body.data.length > 200000) throw fail('permission-denied');
+            if (Object.keys(body).sort().join() !== RULE_KEYS.join() || body.data.length > 200000 || (cur && s.now() - cur.at < s.gap)) throw fail('permission-denied');
             docs[id] = { ...JSON.parse(JSON.stringify(body)), rev: base + 1, at: s.now() };
             onChange(s);
             if (s.dropReply > 0) { s.dropReply -= 1; throw fail('unavailable'); }
@@ -59,11 +61,11 @@ export function createServer({ docs = {}, users = {}, onChange = () => {} } = {}
 // ---- 画面の確かめ用 ----
 const KEY = 'zanact.fakecloud';
 let shown = null;
-export async function show(app, { delay = 400 } = {}) {
+export async function show(app, { delay = 400, gap = 5000 } = {}) {
   const { cloud } = await import('/src/cloud.js');
   let kept = {};
   try { kept = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* はじめから */ }
-  const server = createServer({ docs: kept.docs || {}, users: kept.users || {}, onChange: (s) => localStorage.setItem(KEY, JSON.stringify({ docs: s.docs, users: s.users, uid: dev.uid })) });
+  const server = createServer({ docs: kept.docs || {}, users: kept.users || {}, gap, onChange: (s) => localStorage.setItem(KEY, JSON.stringify({ docs: s.docs, users: s.users, uid: dev.uid })) });
   const dev = server.device();
   dev.uid = kept.uid || ''; server.delay = delay;
   shown = { cloud, server, dev };

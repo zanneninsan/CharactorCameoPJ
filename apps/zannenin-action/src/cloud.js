@@ -163,9 +163,12 @@ function sync(look = false) {
       // 前の返事が届いていない（sent が残っている）ときも、先に見に行く。書けていたのかどうかを、つぎを送る前に確かめるため
       if (look || !looked || meta.sent) { const doc = await limit(api.read(uid)); looked = Date.now(); if (!meta.on) return; found(doc); if (note === 'net' || note === 'denied' || note === 'other') note = ''; }
       if (!meta.on || stopped() || remote || !dirty()) return;
+      // 前の保存から間もなければ、ルールに断られるので、そのぶん待つ（ふだんは GAP があるので待たない。「いま保存する」・タブを隠したとき・選んだ直後など）
+      const rest = Math.min(api.gap, Math.max(wrote, meta.at) + api.gap - Date.now());
+      if (rest > 0) { await new Promise((r) => { setTimeout(r, rest); }); if (!active() || stopped() || remote || !dirty()) return; }
       const l = local(), data = JSON.stringify(l.rec);
       if (data.length > DATA_MAX) { note = 'big'; return; }
-      meta.sent = l.all; keepMeta();
+      meta.sent = l.all; keepMeta(); wrote = Date.now(); // 返事が届かなくても、書けていることがある
       const r = await limit(api.write(uid, { data, v: VERSION, dbg: l.rec.debugged === true, sum: outline(l.rec) }, meta.rev));
       wrote = Date.now();
       if (r.gone) { lost(); return; }

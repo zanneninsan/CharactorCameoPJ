@@ -20,7 +20,7 @@ export default async function run(errors) {
 
   // 2. ログイン → 保存
   sit({ cleared: { s1: true }, coins: 40 });
-  const { server, dev } = await fake.show(app, { delay: 1 });
+  const { server, dev } = await fake.show(app, { delay: 1, gap: 0 });
   assert.equal(labels().length, plain + 1); pick('アカウント'); assert.equal(app.sceneName, 'account');
   await until(() => window.__menu.items[0].label === 'Google でログイン' && !window.__menu.items[0].disabled, 'つながらない');
   server.popup = 'popup-closed-by-user'; pick('Google でログイン'); await until(() => row('もう一度 小窓を開く') || row('Google'), '小窓'); await until(() => row('Google でログイン'), 'やめたのに戻らない'); assert.equal(cloud.on, false); server.popup = '';

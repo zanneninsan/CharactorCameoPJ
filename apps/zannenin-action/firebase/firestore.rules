@@ -1,8 +1,8 @@
 rules_version = '2';
 
 // 残念院さんアクション：クラウド保存のルール（README「アカウントとクラウド保存」）。
-// 決まり：自分の文書だけ読み書きできる。欄は6つだけで、大きさと形に上限がある。ここに書いていない場所は、だれも読み書きできない。
-// 書く側は src/cloud.js（大きさの上限 DATA_MAX・あらまし outline）と src/cloud-firebase.js（場所の名前・rev の進め方）。
+// 決まり：自分の文書だけ読み書きできる。欄は6つだけで、大きさと形に上限がある。書きかえは、前の保存から5秒以上あける。ここに書いていない場所は、だれも読み書きできない。
+// 書く側は src/cloud.js（大きさの上限 DATA_MAX・あらまし outline）と src/cloud-firebase.js（場所の名前・rev の進め方・書く間の下限 WRITE_GAP）。
 // 食いちがいは node --test tools/cloud.test.mjs が見る。変えたら、Firebase のコンソールへ、もう一度反映する。
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -31,9 +31,14 @@ service cloud.firestore {
           && sumOk(d.sum);
       }
 
+      // 前の保存（at はサーバーの時計）から、5秒たっているか
+      function rested() {
+        return request.time.toMillis() - resource.data.at.toMillis() >= 5000;
+      }
+
       allow get, delete: if mine();
       allow create: if mine() && shapeOk(request.resource.data) && request.resource.data.rev == 1;
-      allow update: if mine() && shapeOk(request.resource.data) && request.resource.data.rev == resource.data.rev + 1;
+      allow update: if mine() && shapeOk(request.resource.data) && request.resource.data.rev == resource.data.rev + 1 && rested();
     }
   }
 }

@@ -11,6 +11,7 @@
 //     ほかのサイトの保存を止めるブラウザで動かない（https://firebase.google.com/docs/auth/web/redirect-best-practices）
 export const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 export const COLLECTION = 'saves'; // firebase/firestore.rules と合わせる
+export const WRITE_GAP = 5000;     // 書きかえの間の下限（ミリ秒）。これより早いと、ルールが断る。firebase/firestore.rules と合わせる
 const FRESH_MS = 4 * 60 * 1000;    // アカウントを消せる「ログインしたばかり」のめやす。これより古ければ、先にログインし直してもらう
 
 export async function connect(config) {
@@ -21,6 +22,7 @@ export async function connect(config) {
   const ref = (uid) => S.doc(db, COLLECTION, uid);
   const plain = (d) => ({ data: d.data, rev: d.rev, v: d.v, at: d.at && d.at.toMillis ? d.at.toMillis() : 0 });
   return {
+    gap: WRITE_GAP,
     // 前のログインが残っているかを確かめ終わるまで待つ
     ready: () => auth.authStateReady(),
     uid: () => (auth.currentUser ? auth.currentUser.uid : ''),

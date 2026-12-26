@@ -100,6 +100,14 @@ test('タブが隠れたら、待たずに上げる', async () => {
   play((d) => { d.coins = 77; }); document.visibilityState = 'hidden'; for (const f of heard.visibilitychange) f(); await settle(); document.visibilityState = 'visible';
   assert.equal(inCloud(s).coins, 77);
 });
+test('前の保存からすぐに書くとき：ルールの間（5秒）だけ待ってから上げる。断られない', async () => {
+  const s = createServer(); await phoneOf(s, NEAR).use(); await login(); await pass(30);
+  play((d) => { d.coins = 50; }); cloud.saveNow(); await settle(); assert.equal(inCloud(s).coins, 50);
+  let end = null; play((d) => { d.coins = 51; }); cloud.saveNow().then((r) => { end = r; }); await pass(3); assert.equal(inCloud(s).coins, 50, '待たずに書いた');
+  play((d) => { d.coins = 52; }); await pass(3); assert.equal(end, ''); assert.equal(inCloud(s).coins, 52, '待っている間の進みが入っていない');
+  // ページを開きなおした直後・ログアウトの前でも、同じ
+  const a = phoneOf(s, NEAR); await a.use(); await login(); if (cloud.due() === 'ask') cloud.pick('local'); play((d) => { d.coins = 53; }); let out = false; cloud.logout().then(() => { out = true; }); await pass(7); assert.equal(out, true); assert.equal(inCloud(s).coins, 53); assert.equal(cloud.note, '');
+});
 test('番号の食い違い：別の端末で進んでいたら上書きせず、選んでもらう。片方だけ進んでいれば、その続き', async () => {
   const s = createServer(), a = phoneOf(s, NEAR), b = phoneOf(s);
   await a.use(); await login(); await pass(20); await b.use(); await login(); cloud.take(); await pass(20);
@@ -224,6 +232,7 @@ test('アプリの中のブラウザの見分け', () => {
 test('Firestore のルールと、書く側の欄・上限・場所がそろっている', async () => {
   const R = src('firebase/firestore.rules').replace(/\/\/.*/g, ''), F = src('src/cloud-firebase.js').replace(/\/\/.*/g, '');
   assert.ok(R.includes(`match /${/COLLECTION = '(\w+)'/.exec(F)[1]}/{uid}`)); assert.ok(R.includes('request.auth.uid == uid')); assert.ok(R.includes(`d.data.size() <= ${DATA_MAX}`));
+  assert.ok(R.includes(`request.time.toMillis() - resource.data.at.toMillis() >= ${/WRITE_GAP = (\d+)/.exec(F)[1]};`)); assert.match(R, /allow update: [^;]*&& rested\(\);/);
   const lists = [...R.matchAll(/\[('[a-z]+'(?:, '[a-z]+')*)\]/g)].map((m) => m[1].replace(/'/g, '').split(', ').sort().join());
   const s = createServer(); await phoneOf(s, FAR).use(); await login(); await pass(20);
   const sum = Object.keys(outline(save.data)).sort().join(), body = Object.keys(s.docs['user-a']).sort().join();
