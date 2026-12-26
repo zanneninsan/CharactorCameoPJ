@@ -123,7 +123,8 @@ export function createAccountScene(app) {
     if (mode === 'keep') return [no, { label: '控えの記録へ戻す', onPick: () => { if (cloud.restore()) swapped('控えの記録へ戻した'); else { tell('戻せなかった。何も変えていない', true); set('main'); } } }];
     if (mode === 'erase') return [no, { label: 'アカウントと記録を消す', onPick: erase }];
     if (mode === 'relogin') return [no, { label: 'Google でログインし直して消す', onPick: () => popup(() => cloud.reauth(), (r) => { if (r) { tell(LOGIN[r] || LOGIN.other, r !== 'closed'); set('main'); } else erase(); }) }];
-    const policy = { label: 'プライバシーポリシー', sub: '別のタブ', onPick: () => { const mine = visit; openPage(new URL('privacy.html', location.href).href, () => live && mine === visit).then((t) => { if (t && live && mine === visit) tell(t, true); }); } };
+    const page = new URL('privacy.html', location.href).href;
+    const policy = { label: 'プライバシーポリシー', sub: '別のタブ', ext: page, onPick: () => { const mine = visit; openPage(page, () => live && mine === visit).then((t) => { if (t && live && mine === visit) tell(t, true); }); } };
     const kept = keep ? [{ label: '選ばなかった記録へ戻す', sub: `${when(keep.at)} の控え`, onPick: () => ask('keep') }] : [];
     if (!cloud.on) {
       const first = ready === null ? { label: 'Google でログイン', sub: '準備中…', disabled: true }
