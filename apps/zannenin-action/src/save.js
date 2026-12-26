@@ -333,6 +333,8 @@ const readSeals = () => { const v = readJson(SEALS_KEY); return isObj(v) && isOb
 // どの遊びの記録か：いまの形にしたときの、遊びつづけるかぎり減らない数（合計・敵ごとに倒した数）と、縮む一方の、話ごとの時間（だれの物でも）。
 // 古い版のタブが書いた物が、写しと同じ遊びの続きか、「記録を消す」のあとの別の遊びかを見分ける（isOther）
 let root = null;
+const put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+const drop = (k) => { try { localStorage.removeItem(k); } catch { /* 使えない環境では、もともと無い */ } };
 function rootOf(d) {
   const best = {};
   for (const r of Object.values(d.by)) for (const id of Object.keys(r.best)) (best[id] ||= []).push(r.best[id].time);
@@ -471,15 +473,37 @@ export const save = {
   hold: false,
   // onStore：保存した中身（文字）を知らせる先（クラウド保存を使うときだけ、src/cloud.js が入れる。ふだんは null）
   onStore: null,
+  // 返すのは、記録の本体を置けたか。保存できない環境でも、メモリの中の記録で遊べる（クラウドへは、置けなくても知らせる）
   store() {
-    if (this.hold) return;
-    signOwner(this.data);
-    const text = JSON.stringify(this.data), { coins, by } = this.data.toJSON();
-    try {
-      localStorage.setItem(KEY, text); localStorage.setItem(BY_KEY, JSON.stringify({ coins, by })); localStorage.setItem(HEIR_KEY, this.heirText());
-      localStorage.setItem(SEALS_KEY, JSON.stringify({ trail, root, by: Object.fromEntries(Object.entries(this.data.by).map(([k, r]) => [k, r.seals])) }));
-    } catch { /* 保存できない環境では何もしない */ }
+    if (this.hold) return false;
+    const { ok, text } = this.write();
     if (this.onStore) this.onStore(text);
+    return ok;
+  },
+  // 本体と、写し（古い版が書き戻したときの控え）を書く。写しだけ置けないときは、前の写しを消す（前の記録の写しが残ると、読むときに、ちがう記録へ当てはめてしまう）
+  write() {
+    signOwner(this.data);
+    const heir = this.heirText(), text = JSON.stringify(this.data), { coins, by } = this.data.toJSON(), ok = put(KEY, text);
+    const seals = Object.fromEntries(Object.entries(this.data.by).map(([k, r]) => [k, r.seals]));
+    if (ok) for (const [k, v] of [[BY_KEY, JSON.stringify({ coins, by })], [HEIR_KEY, heir], [SEALS_KEY, JSON.stringify({ trail, root, by: seals })]]) if (!put(k, v)) drop(k);
+    return { ok, text };
+  },
+  // 記録を丸ごと置きかえる（引っこし・控えから戻す）。いまの記録を控えに置けて、新しい記録も保存できたときだけ true。
+  // どちらかがだめなら、メモリの中身も控えも、もとのまま false。why に理由（'text'：文字や控えを読めない／'backup'：控えを置けない／'store'：保存できない）
+  why: '',
+  swapIn(next) {
+    const was = this.data, wasRoot = root, wasTrail = trail, text = JSON.stringify(was);
+    let old = null;
+    this.why = 'store';
+    if (this.hold) return false; // 記録しない回の間は、置く先が無い
+    try { old = localStorage.getItem(BACKUP_KEY); } catch { /* 下の put も失敗する */ }
+    if (!put(BACKUP_KEY, text)) { this.why = 'backup'; return false; }
+    this.data = next; root = rootOf(next);
+    const r = this.write();
+    if (!r.ok) { this.data = was; root = wasRoot; trail = wasTrail; if (old == null || !put(BACKUP_KEY, old)) drop(BACKUP_KEY); return false; }
+    this.why = '';
+    if (this.onStore) this.onStore(r.text);
+    return true;
   },
   // 引きつぎ先の移りかわりの文字。いまの記録の印と合わなければ（引っこし・控えから戻したなど）、いまの所から数え直す
   heirText() {
@@ -501,9 +525,10 @@ export const save = {
   },
   // 記録を、引っこし用の文字にする。
   exportText() { return PORT_HEAD + toB64(JSON.stringify(this.data)); },
-  // 引っこし用の文字から読み込む。読めたら、いまの記録を控えへ移してから置きかえて true。読めなければ、何も変えずに false。
+  // 引っこし用の文字から読み込む。読めたら、いまの記録を控えへ移してから置きかえて true。読めない・控えを置けない・保存できないときは、何も変えずに false（理由は why）。
   // 中身は、起動のときと同じ確かめ方（clean）を通す。
   importText(text) {
+    this.why = 'text';
     try {
       const t = String(text).trim();
       if (t.length > PORT_MAX || !t.startsWith(PORT_HEAD)) return false;
@@ -512,32 +537,25 @@ export const save = {
       const src = JSON.parse(fromB64(b64));
       // 記録らしい形（レベルの数字がある）だけ受ける
       if (!src || typeof src !== 'object' || Array.isArray(src) || !Number.isFinite(Number(src.lv)) || Number(src.lv) < 1) return false;
-      const next = clean(src);
-      try { localStorage.setItem(BACKUP_KEY, JSON.stringify(this.data)); } catch { /* 控えを置けなくても読み込む */ }
-      this.data = next; root = rootOf(next); this.store();
-      return true;
+      return this.swapIn(clean(src));
     } catch { return false; }
   },
   hasBackup() { try { return localStorage.getItem(BACKUP_KEY) != null; } catch { return false; } },
   // 読み込む前の記録へ戻す（控えと、いまの記録を入れかえる。もう一度選ぶと、読み込んだ記録へ戻る）。
   restoreBackup() {
+    this.why = 'text';
     try {
       const raw = localStorage.getItem(BACKUP_KEY);
       if (!raw) return false;
-      const prev = clean(JSON.parse(raw));
-      localStorage.setItem(BACKUP_KEY, JSON.stringify(this.data));
-      this.data = prev; root = rootOf(prev); this.store();
-      return true;
+      return this.swapIn(clean(JSON.parse(raw)));
     } catch { return false; }
   },
   // キャラごとに分ける前の記録の控え：あるか／戻す（いまの記録は、読み込む前の控え＝restoreBackup へ移す。デバッグの「記録と解放」から）
   hasBefore() { return isObj(readJson(BEFORE_KEY)); },
   restoreBefore() {
     const b = readJson(BEFORE_KEY);
-    if (!isObj(b)) return false;
-    try { localStorage.setItem(BACKUP_KEY, JSON.stringify(this.data)); } catch { return false; }
-    this.data = clean(b); root = rootOf(this.data); this.store();
-    return true;
+    this.why = 'text';
+    return isObj(b) && this.swapIn(clean(b));
   },
   // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）は残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
   reset() { const { char, diff, gacha: { mode, fast } } = this.data; this.data = fresh(); root = null; Object.assign(this.data, { char, diff }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },

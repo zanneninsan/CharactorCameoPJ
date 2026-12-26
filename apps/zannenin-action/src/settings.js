@@ -125,6 +125,12 @@ export function createSettings(app, { close, changed }) {
       // 読めなかったとき（回線が切れたなど）は、起動のときと同じく残念院さんで遊べる。キャラクターの画面を開くと、もう一度読みにいく。
       Promise.all([assets.loadChar(key), col ? assets.loadSkin(col.key, key) : true]).then(([ok]) => { if (menu === wait) buildPort(ok ? m : '絵は読めず', label); });
     };
+    // 控えを置けない・保存できないとき（保存の場所がいっぱい、など）は、何も変えていない。理由と、手元へ控える道を出す（文は仮）
+    const kept = (did, label) => {
+      const to = () => buildPort('', label);
+      open([{ label: 'もどる', onPick: to }], to, { y: 330, lineH: 72 });
+      talk = [[`${save.why === 'backup' ? '控えを置けなかったので' : 'この端末に保存できなかったので'}、${did}いません。`, '#ffd84a', 26], ['いまの記録は、そのままです。先に「記録を書き出す」で、手元へ控えてください。', '#fff3c4', 20]];
+    };
     const items = [
       { label: '記録を書き出す', sub: 'コピーする', onPick: (it) => {
         const text = save.exportText(), mine = menu;
@@ -137,10 +143,10 @@ export function createSettings(app, { close, changed }) {
         const text = await ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '', mine);
         if (menu !== mine) return;
         if (text == null || !text.trim()) { it.sub = 'やめた'; return; }
-        if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = '読み込めなかった'; app.audio.sfx('ui_cancel'); }
+        if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { app.audio.sfx('ui_cancel'); if (save.why === 'text') it.sub = '読み込めなかった'; else kept('読み込んで', '記録を読み込む'); }
       } },
       ...(save.hasBackup() ? [{ label: '読み込む前の記録へ戻す', onPick: () => {
-        if (save.restoreBackup()) { app.audio.sfx('ui_ok'); swapped('戻した', '読み込む前の記録へ戻す'); } else app.audio.sfx('ui_cancel');
+        if (save.restoreBackup()) { app.audio.sfx('ui_ok'); swapped('戻した', '読み込む前の記録へ戻す'); } else { app.audio.sfx('ui_cancel'); if (save.why !== 'text') kept('戻して', '読み込む前の記録へ戻す'); }
       } }] : []),
       // 分ける前の記録を引きついだ人だけ（過渡期の行。README の「引きつぎ先を選びなおす」）
       ...(save.heir() ? [{ label: HEIR_ROW, sub: `いまは ${charById(save.heir()).name}`, onPick: () => buildHeir(() => buildPort('', HEIR_ROW)) }] : []),
