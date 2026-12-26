@@ -59,6 +59,7 @@ const { THEMES, ENT_DEFS, TILE_DEFS } = await load('src/level.js');
 const { PART_TILES = [], PART_ENTS = {} } = await load('src/stage-parts.js');
 const { TRICKS = [] } = await load('src/trick-levels.js');
 const { ENEMY_DEFS } = await load('src/enemies.js');
+const { WEBP_SHEETS } = await load('src/webp-sheets.js');
 const { TALES, TURNS, STORY, panelsOf, turnVoice } = await load('src/prologue-lines.js');
 const { PRIZES, NEEDS = {} } = await load('src/gacha-prizes.js');
 const { typeOf: prizeType } = await load('src/gacha-types.js');
@@ -101,7 +102,8 @@ function judge(key, label, who, lack) {
 const row = (key, label, test) => cur.rows.push([label, ...cur.cols.map((c) => { const v = test(c); return v === null ? '―' : judge(key, label, c.id, v); })]);
 const lost = (list) => list.filter((f) => !here(f));
 const need = (list) => { const l = lost(list); return l.length ? `無い：${l.join('、')}` : ''; };
-const sheet = (key, n) => [`assets/sprites/${key}${n}.png`, `assets/sprites/${key}${n}.json`];
+// もとの PNG と切り出しの JSON。軽い写し（WebP）で読む絵は、その写しも要る（src/webp-sheets.js）
+const sheet = (key, n) => [`assets/sprites/${key}${n}.png`, `assets/sprites/${key}${n}.json`, ...(WEBP_SHEETS[key]?.[n] ? [`assets/sprites/${key}${n}.webp`] : [])];
 
 const SIX = ['p-move', 'p-run', 'p-attack', 'p-attack2', 'p-attack3', 'p-special'];
 const CUTS = ['cutin-special', 'cutin-pillar', 'cutin-tea', 'cutin-ultimate'];

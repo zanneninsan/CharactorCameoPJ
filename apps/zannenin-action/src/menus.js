@@ -20,6 +20,7 @@ import { TOUCH_CAPABLE } from './input.js';
 import { playerScale, idleFrame } from './player.js';
 import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor, hiddenChar } from './characters.js';
 import { FEATS, featCount } from './feats.js';
+import { createCharQueue } from './char-queue.js';
 import { say } from './voice.js';
 import { tutorialParams } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
@@ -441,13 +442,21 @@ export function createShopScene(app) {
 
 // キャラクターを選ぶ画面。左で名前を選ぶと、右に立ち姿と紹介が出る。決めると題名へ戻る
 // （サブメニューから来たときは、来た画面へ戻る。p.back = { scene, params }）。
-// 追加キャラの絵は、この画面を開いたときに読み込む（読めるまで「読み込み中」と出し、決められない）。
+// 追加キャラの絵は、この画面を開いたときに読み込む（読めるまで「読み込み中」と出し、決められない）。カーソルの合っているキャラから読む（src/char-queue.js）。
 export function createCharsScene(app) {
   let menu = null, t = 0, note = '', last = CHARACTERS[0], from = null;
   const leave = () => (from ? app.go(from.scene, from.params) : app.go('title'));
   const pick = {}; // この画面で見ている色（キャラのID → 色ちがいのID。'' は元の色）
   const openColors = (c) => colorsOf(c).filter((col) => colorOpen(c, col));
   const picked = (c) => colorsOf(c).find((x) => x.id === pick[c.id]) || null;
+  // 1体ぶんを読む：そのキャラの絵（見ている色があれば、その色も）→ 解放してある、ほかの色
+  const queue = createCharQueue((c) => {
+    const col = picked(c);
+    return Promise.all([
+      assets.loadChar(c.key).then((ok) => { if (!ok && app.sceneName === 'chars') note = `${c.name}の絵を読み込めなかった。通信を確かめて、もう一度この画面を開いてください。`; }),
+      col ? assets.loadSkin(col.key, c.key) : true,
+    ]).then(() => Promise.all(openColors(c).map((x) => assets.loadSkin(x.key, c.key))));
+  });
   const COL = { x: 300, w: 336, h: 30 }; // 色の行（押すと、色を進める）。上端は、描くときに決まる
   let colY = -1;
   // メニューと説明の札を、縦に並べる（札をメニューに重ねない）。キャラが増えたら行を詰め、それでも入らなければ行を送る（5体までは、送らずに全部の行が見える）
@@ -506,15 +515,13 @@ export function createCharsScene(app) {
       if (p && p.char) menu.index = Math.max(0, CHARACTERS.findIndex((c) => c.id === p.char));
       last = CHARACTERS[Math.min(menu.index, CHARACTERS.length - 1)];
       app.audio.bgm('title');
-      for (const c of CHARACTERS) {
-        assets.loadChar(c.key).then((ok) => { if (!ok && app.sceneName === 'chars') note = `${c.name}の絵を読み込めなかった。通信を確かめて、もう一度この画面を開いてください。`; });
-        for (const col of openColors(c)) assets.loadSkin(col.key, c.key);
-      }
+      queue.start(CHARACTERS, last);
     },
     exit() {},
     update(dt) {
       t += dt;
       const it = menu.items[menu.index], c = it && it.c;
+      queue.look(c || null, dt);
       if (c) {
         last = c;
         if (hasPickEntry(c, save.data.char || CHARACTERS[0].id)) warmEntry(c, 'short');

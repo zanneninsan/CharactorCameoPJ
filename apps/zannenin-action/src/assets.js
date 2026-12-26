@@ -2,6 +2,8 @@
 // スプライトシートは tools/slice-sheet.py が作る「等間隔のコマ」＋ JSON。
 //   JSON: { cw, ch, cols, n, ax, ay, bbox:[{x,y,w,h}...] }
 //   コマ i は (i%cols*cw, floor(i/cols)*ch, cw, ch)。各コマの基準点（足もと中央）は (ax, ay)。
+// 軽い写し（.webp。tools/make-webp.py が作る）がある絵は、webp-sheets.js の一覧に載っている。載っていない絵は .png を読む。
+import { WEBP_SHEETS } from './webp-sheets.js';
 
 const SHEETS = [
   'p-run', 'p-move', 'p-attack', 'p-attack2', 'p-attack3', 'p-special',
@@ -55,6 +57,9 @@ const CHAR_IMAGES = ['hud-face', 'cutin-special', 'cutin-pillar', 'cutin-tea', '
 
 // 絵を差し替えたら、この文字を変える（ブラウザに古い絵が残らないようにするため）
 const ASSET_VER = '20261223-erise2';
+
+// 動きの絵の置き場所。key は絵の接頭辞（'' や 'niku/'）、n は絵の名前
+const sheetUrl = (key, n) => `assets/sprites/${key}${n}.${WEBP_SHEETS[key] && WEBP_SHEETS[key][n] ? 'webp' : 'png'}`;
 
 function loadImageOnce(url) {
   return new Promise((resolve) => {
@@ -120,7 +125,7 @@ export const assets = {
       jobs.push((async () => {
         const meta = await loadJson(`assets/sprites/${name}.json${v}`);
         if (meta) {
-          const img = await loadImage(`assets/sprites/${name}.png${v}`);
+          const img = await loadImage(`${sheetUrl('', name)}${v}`);
           if (img) this.sheets[name] = { img, ...meta };
         }
         tick();
@@ -168,7 +173,7 @@ export const assets = {
     for (const n of [...names, ...(opt.optSheets || this.charOpt[key] || [])]) {
       jobs.push((async () => {
         const meta = await loadJson(`assets/sprites/${key}${n}.json${v}`);
-        const img = meta ? await loadImage(`assets/sprites/${key}${n}.png${v}`) : null;
+        const img = meta ? await loadImage(`${sheetUrl(key, n)}${v}`) : null;
         if (img) this.sheets[key + n] = { img, ...meta };
       })());
     }
@@ -212,7 +217,7 @@ export const assets = {
     const id = `sheet:${name}`, v = `?v=${ASSET_VER}`;
     if (!this.lazy[id]) {
       this.lazy[id] = (async () => {
-        const meta = await loadJson(`assets/sprites/${name}.json${v}`), img = meta && await loadImage(`assets/sprites/${name}.png${v}`);
+        const meta = await loadJson(`assets/sprites/${name}.json${v}`), cut = name.lastIndexOf('/') + 1, img = meta && await loadImage(`${sheetUrl(name.slice(0, cut), name.slice(cut))}${v}`);
         if (!img) { delete this.lazy[id]; return false; }
         if (!this.sheets[name]) this.sheets[name] = { img, ...meta };
         return true;
