@@ -10,7 +10,7 @@
 
 数字と一覧の表（「自動」の囲み）は、ゲームのプログラムから書き出している。推測で値を足さない。**ここに無い文字・名前・値は使えない。**
 
-**ゲームに組み込んでもらう（提供する）とき**は、作った人の名前の出し方と、使い方の了承を先に決める。票は「提供してくれる人へ」にある：https://github.com/zanneninsan/CharactorCameoPJ/blob/main/apps/zannenin-action/docs/contributor-guide.md 。遊ぶだけ・共有コードを渡すだけなら要らない。
+**ゲームに組み込んでもらう（提供する）とき**は、作った人の名前の出し方と、使い方の了承を先に決める。票は「提供してくれる人へ」にある：https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/contributor-guide.md 。遊ぶだけ・共有コードを渡すだけなら要らない。
 
 ## 1. まず、これだけ守る
 

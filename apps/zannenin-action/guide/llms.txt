@@ -1,0 +1,47 @@
+# キャラクター・ストーリー・ステージを提供してくれる人へ（残念院さんアクション（仮））
+
+> 「残念院さんアクション（仮）」に、あなたのキャラクター・お話・ステージを入れるときの案内。この索引は、読む文書と順番の一覧。くわしい決まりは、下の文書にだけある。
+
+## 渡せる物（どれか1つでよい）
+
+- キャラクター（操作できる1体）：絵（png・jpg）の一式
+- ストーリー（小話・掛け合いの文）：文だけ
+- ステージ：JSON か、ゲームの「ステージ工房」の共有コード
+
+## 進める順番
+
+「◯章」は、1つめの文書の章。
+
+1. 何を渡すかを選ぶ（1章）
+2. クレジットの票（2章）と、使い方の了承の質問票（3章）を埋める。作りはじめる前か、遅くとも作品と一緒に渡す
+3. 作って、検査して、渡す（1章のそれぞれの手引き。AIエージェントに任せるなら、6章も渡す）
+
+キャラクターを作るときの順番は「票を渡す → 大きさと性能の型を一緒に決める（発注書の3章）→ 絵を描く」。大きさと性能の型は、声をかけてくれた人（依頼主）と決める。その前に、絵を全部描かない。
+
+## 読む文書（この順に）
+
+- [キャラクター・ストーリー・ステージを提供してくれる人へ](https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/contributor-guide.md): 1つめの文書。はじめに全部読む。提供の流れ、クレジットの票、使い方の了承の質問票、AIエージェントへの決まり、返すときの形
+- [自機を1体増やすための絵の発注書](https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/new-character-art-guide.md): キャラクターを作るときだけ
+- [ステージ作りの手引き（AIエージェント向け）](https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/stage-authoring-for-agents.md): ステージを作るときだけ
+- （ストーリーは、別の手引きは無い。1つめの文書の1-2に、書ける種類・字数・話の筋がある）
+
+くわしい読む順番（1つめの文書の6章から）：
+
+1. 「キャラクター・ストーリー・ステージを提供してくれる人へ」（全部）
+2. 作る物の手引き1つ：キャラクター＝[発注書](https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/new-character-art-guide.md)の1〜10章／ストーリー＝1つめの文書の1-2と [`src/prologue-lines.js`](https://raw.githubusercontent.com/zanneninsan/CharactorCameoPJ/main/apps/zannenin-action/src/prologue-lines.js) の頭の説明（ファイルに直接書くときだけ）／ステージ＝[ステージ作りの手引き](https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/stage-authoring-for-agents.md)
+3. リポジトリに直接入れる（PRを出す）ときだけ：発注書の12章と、[README](https://raw.githubusercontent.com/zanneninsan/CharactorCameoPJ/main/apps/zannenin-action/README.md) の「作業の進め方」
+
+文の中の `src/…`・`docs/…`・`tools/…`・`prompts/…`・`assets/…`・README（`README.md`）の中身は、https://raw.githubusercontent.com/zanneninsan/CharactorCameoPJ/main/apps/zannenin-action/ のうしろに、その名前を続けると取れる。
+
+## 作って返す物
+
+1. クレジットの票と、使い方の了承の質問票（1つめの文書の2章・3章）。作りはじめる前に、提供する人に聞いて埋める。かわりに答えを決めない。公開の場所に書かない
+2. 作品（上の「渡せる物」の形。一緒に渡す物の一覧は、それぞれの手引きにある）
+3. 1つめの文書の「渡すときの返事の形」に合わせたまとめ
+
+この案内は、制作チームから声をかけた人に向けた物。票とできた物は、提供する人から、声をかけてくれた人（文書でいう「依頼主」）へ直接返す。だれか分からないときは、提供する人に聞く。
+
+## ほか
+
+- [入口のページ（人が読む用）](https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/guide/)
+- [ゲーム（ブラウザで遊べる）](https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/)
