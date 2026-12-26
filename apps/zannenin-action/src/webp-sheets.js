@@ -21,6 +21,7 @@ export const WEBP_SHEETS = {
     "p-attack3": ["sharp95", "675fdb4f0e"],
     "p-idle": ["sharp95", "931db2f785"],
     "p-move": ["sharp95", "9c3f175183"],
+    "p-note": ["sharp95", "f88e90610c"],
     "p-run": ["sharp95", "b8a91ea6b6"],
     "p-special": ["sharp95", "cb70df6a76"],
     "p-trans": ["sharp95", "806a5e35a4"]
@@ -31,6 +32,7 @@ export const WEBP_SHEETS = {
     "p-attack3": ["sharp95", "736918a0ab"],
     "p-idle": ["sharp95", "3da0a97224"],
     "p-move": ["sharp95", "fad7d79835"],
+    "p-note": ["sharp95", "7dcdf698de"],
     "p-run": ["sharp95", "529561072f"],
     "p-special": ["sharp95", "ff52c79532"],
     "p-trans": ["sharp95", "13f17325f3"]
