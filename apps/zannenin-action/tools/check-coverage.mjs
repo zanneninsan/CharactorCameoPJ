@@ -32,6 +32,7 @@ const INTENDED = {
   'voice:hanabi': VOICE,
   'voice:niku': VOICE,
   'voice:vanilla': VOICE,
+  'voice:non': VOICE,
   'voice:nike': '公式の決まりで、声を使わない（docs/guests/nikechan.md）',
   'danmaku:zannenin': '共通の文が、残念院さんのための文',
   'debug-save:diff': '「行き先」の「難しさ」で替える',
@@ -50,6 +51,9 @@ const ASK = {
   'tales-voice:vanilla': 'うーぱと残念院さんの相づち（小話14行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
   'talk-voice:vanilla': 'うーぱの行（6行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
   'color:vanilla': '色ちがいを作ってよいか・だれが作るかを、作者へ確かめている（docs/guests/vanilla.md）',
+  'color:non': '作ってよいと返事がある（docs/guests/non.md）。作るかを、まだ決めていない',
+  'talk-voice:non': 'うーぱの行（6行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
+  'tales-voice:non': 'うーぱと残念院さんの相づち（小話14行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
   'tales-voice:niku': 'うーぱと残念院さんの相づち（小話14行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
   'talk-voice:niku': 'うーぱの行（6行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
 };
