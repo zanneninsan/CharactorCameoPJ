@@ -60,6 +60,7 @@ test('ひとこと：全キャラに5つ以上、2行・1行22字まで、同じ
 test('ひとこと：進み具合で、先頭の文が替わる', () => {
   const v = HOME_LINES.zannenin, first = (o) => homeLines('zannenin', o)[0];
   assert.equal(first({ done: 0, total: 19, tickets: 3 }), v.start);
+  assert.equal(first({ done: 0, all: 4, total: 19 }), v.lines[0], 'ほかのキャラで遊んだ人には、はじめての文を言わない');
   assert.equal(first({ done: 4, total: 19, tickets: 3 }), v.ticket);
   assert.equal(first({ done: 4, total: 19 }), v.lines[0]);
   assert.equal(first({ done: 19, total: 19 }), v.done);

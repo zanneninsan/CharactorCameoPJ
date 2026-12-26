@@ -19,7 +19,7 @@ import { charById, currentChar, hiddenChar } from './characters.js';
 import { playerScale, idleFrame, runFrame } from './player.js';
 import { panelsOf, panelTime, hasTale, TALES, SHOP } from './prologue-lines.js';
 import { QUIET, COARSE, inside, skipBox, drawTalkFoot, createSpeaker, talkName } from './talk.js';
-import { save } from './save.js';
+import { save, whole } from './save.js';
 import { doctorDue, warmDoctor } from './dopa-doctor.js';
 import { byline } from './credits.js';
 
@@ -47,7 +47,7 @@ const FROM = 60, TO = 500, WALK = 2.1;           // 歩いてくる所（画面�
 // 話の頭に出す物を足すときは、ここへ1行足す（順番も、ここの並びだけで決まる）。
 const OPENERS = [
   { due: hasTale, scene: 'prologue', params: (stageId) => ({ stageId }) },
-  { due: (stageId) => doctorDue(save.data, stageId), warm: warmDoctor, scene: 'doctor', params: () => ({}) }, // ドパモードをすすめる博士（1度だけ）
+  { due: (stageId) => doctorDue(whole(save.data), stageId), warm: warmDoctor, scene: 'doctor', params: () => ({}) }, // ドパモードをすすめる博士（1度だけ）
 ];
 // ものがたりの話を始める。話えらび・「つぎの話へ」・「もう一度」・やり直し、どこから始めるときも、ここを通す。
 // ものがたりでない遊び（stageId が無い）は、そのまま始まる。params.skipOpening：頭の物をぜんぶ飛ばす（デバッグの行き先。やり直しでも飛ばす）

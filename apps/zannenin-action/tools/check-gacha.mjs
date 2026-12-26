@@ -141,6 +141,9 @@ for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data)
   const old = (o) => cleanRecord({ lv: 1, ...o }).gacha.seed, was = { cleared: { s1: true }, coins: 5, gacha: { tickets: 3, got: {} } };
   ok(old(was) > 0 && old(was) === old(JSON.parse(JSON.stringify(was))), '古い記録の種が、読むたびに変わる'); ok(old(was) !== old({ ...was, coins: 6 }), '中身の違う古い記録が、同じ種になる'); ok(old({}) === 0, '何も終えていない記録に、種がある');
   for (const bad of ['x', -1, 1.5, 2 ** 32, null, [], {}]) { const s = old({ ...was, gacha: { ...was.gacha, seed: bad } }); ok(s === old(was), `おかしな種（${JSON.stringify(bad)}）を、そのまま使った`); }
+  // キャラごとに分けたあとの記録（0.23.2）でも、選んでいるキャラを替えただけでは変わらない。分ける前の控えとも、同じ種になる
+  const split = (char) => { const o = JSON.parse(JSON.stringify(cleanRecord({ lv: 1, char: 'zannenin', ...was }))); delete o.gacha.seed; return cleanRecord({ ...o, char }).gacha.seed; };
+  ok(split('zannenin') === old(was) && split('erise') === old(was), '種の無い記録の種が、選んでいるキャラや、キャラごとに分けたかで変わる');
   save.reset(); ok(save.data.gacha.seed === 0, '記録をすべて消しても、種が残る');
   // 種から作った列でも、段の出やすさは表のとおり（種を変えながら・同じ種で続けて）
   for (const [name, each] of [['人ごとの1回目', 1], ['1人で100回', 100]]) {

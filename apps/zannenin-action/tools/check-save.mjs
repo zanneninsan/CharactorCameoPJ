@@ -5,6 +5,8 @@
 //                      読み込む前の記録の控えと入れかえて戻せるか
 //   記録の確かめ（clean）…… おかしな値の入った記録を読んでも落ちず、数字・入れ物の形に直るか
 //   キャラごとの成長 …… 分ける前の記録の成長が全キャラへ写るか、そのあとはキャラごとに別々に育つか、二段跳びだけは共通か
+//   キャラごとの成績と金貨 …… 分ける前の記録（tools/save-samples.mjs）が、選んでいるキャラだけに渡り、何も減らないか、何度読んでも同じか、
+//                      古い版に by を捨てられても写しから戻るか、全キャラを合わせた数え方（whole）が合うか
 //   保存が使えない環境 …… localStorage が例外を投げても落ちないか
 // 記録の欄を足したり、確かめ方を変えたりしたあとに走らせる。画面（設定 →「記録の引っこし」）の確認の代わりにはならない。
 
@@ -16,7 +18,7 @@ const memoryStorage = {
   removeItem: (k) => { store.delete(k); },
 };
 globalThis.localStorage = memoryStorage;
-const { save, setGrowChars, growAll, skillIn, SKILLS } = await import('../src/save.js');
+const { save, setGrowChars, growAll, skillIn, SKILLS, whole } = await import('../src/save.js');
 
 const KEY = 'zanact.save.v1', BACKUP = 'zanact.save.backup', HEAD = 'ZANACT1:';
 const bad = [];
@@ -215,16 +217,17 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 
 // ── 物語の導入を見たキャラ（いまは使っていない欄。古い記録で落ちないことを見る） ──
 {
+  const seen = () => Object.keys(save.data.prologue).filter((k) => !k.startsWith('by:')); // by:… は、金貨と成績の持ち主の印（save.js の signOwner）
   ok('導入の欄が無い古い記録も読める（だれも見ていない扱い）', save.importText(HEAD + b64(JSON.stringify({ lv: 9, exp: 3, cleared: { s1: true } }))) === true
-    && Object.keys(save.data.prologue).length === 0 && save.data.cleared.s1 === true);
+    && seen().length === 0 && save.data.cleared.s1 === true);
   save.data.prologue.erise = true;
   const t2 = save.exportText();
   ok('見たキャラは、書き出して読み直しても残る（ほかのキャラは、見ていないまま）', save.importText(t2) === true && save.data.prologue.erise === true && save.data.prologue.zannenin === undefined);
   ok('導入のおかしな値は捨てる', save.importText(HEAD + b64(JSON.stringify({ lv: 1, prologue: { zannenin: 1, mahou: 'true', erise: false, hanabi: true } }))) === true
-    && JSON.stringify(save.data.prologue) === '{"hanabi":true}');
+    && seen().join() === 'hanabi');
   for (const v of ['x', 5, null, [true]]) ok(`導入の欄が ${JSON.stringify(v)} でも読める`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, prologue: v }))) === true && typeof save.data.prologue === 'object' && save.data.prologue.zannenin === undefined);
   save.data.prologue.mahou = true; save.reset();
-  ok('記録を消すと、導入も見ていない扱いに戻る', Object.keys(save.data.prologue).length === 0);
+  ok('記録を消すと、導入も見ていない扱いに戻る', seen().length === 0);
 }
 
 // ── 登場のムービーを見たキャラ（src/entry.js） ──
@@ -269,6 +272,134 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   ok('記録の自機がかくしキャラ（うーぱ）でも、選ばれない', currentChar(null).id === 'zannenin');
   save.data.ending = true; save.reset();
   ok('記録を消すと、エンディングも見ていない扱いに戻る', save.data.ending === false);
+}
+
+// ── キャラごとの成績と金貨（2026-12-27 追加）──
+{
+  const { SAMPLES, STORY_IDS } = await import('./save-samples.mjs');
+  const { CHARACTERS } = await import('../src/characters.js');
+  const { recordClear, completion, charCompletion, storiesOf, storiesWhole, bestNote } = await import('../src/records.js');
+  const { openPrizes } = await import('../src/gacha.js');
+  const IDS = CHARACTERS.map((c) => c.id), BY = 'zanact.save.by', BEFORE = 'zanact.save.before-by';
+  const J = (v) => JSON.stringify(v), same = (a, b) => J(a) === J(b), n = (o) => Object.keys(o).length;
+  const wipe = () => { for (const k of [KEY, BACKUP, BY, BEFORE]) store.delete(k); };
+  const boot = (rec) => { wipe(); store.set(KEY, J(rec)); save.load(); };
+  const reload = () => { save.store(); save.load(); };
+  setGrowChars(IDS);
+
+  // 引き継ぎ：見本の1つずつ。owner：受けとるキャラ
+  const owners = { blank: 'zannenin', upTo3: 'zannenin', all: 'erise', growOnly: 'hanabi', oldest: 'erise', broken: 'zannenin' };
+  for (const [name, make] of Object.entries(SAMPLES)) {
+    const src = make(), id = owners[name], empty = name === 'blank' || name === 'broken', others = IDS.filter((x) => x !== id);
+    boot(make());
+    const r = save.runOf(id), cl = empty ? {} : src.cleared, bs = empty ? {} : src.best;
+    ok(`引き継ぎ（${name}）：選んでいたキャラが、金貨・終えた話・成績を1つも減らさず受けとる`, r.coins === (empty ? 0 : src.coins) && Object.keys(cl).every((k) => r.cleared[k] === true) && n(r.cleared) === n(cl)
+      && Object.keys(bs).every((k) => Object.entries(bs[k]).every(([f, v]) => r.best[k][f] === v)) && n(r.best) === n(bs));
+    ok(`引き継ぎ（${name}）：窓（data.coins など）も、同じ物を指す`, save.data.coins === r.coins && save.data.cleared === save.data.by[id].cleared && save.data.best === save.data.by[id].best);
+    ok(`引き継ぎ（${name}）：ほかのキャラは、記録なし・0枚から`, others.every((x) => { const o = save.runOf(x); return o.coins === 0 && !n(o.cleared) && !n(o.best) && !o.ending; }));
+    ok(`引き継ぎ（${name}）：知らせる相手は、渡す物があったときだけ`, save.data.told === (empty ? '' : id));
+    ok(`引き継ぎ（${name}）：分ける前の控えが、もとのまま残る`, store.get(BEFORE) === J(src));
+    const one = now(); reload(); const two = now(); save.load(); save.load();
+    ok(`引き継ぎ（${name}）：保存して何度読んでも、同じ記録`, one === two && now() === one);
+    ok(`引き継ぎ（${name}）：控えは、あとから書きかわらない`, store.get(BEFORE) === J(src));
+    // 保存の前に閉じても（もとの文字が残ったまま、もう1度読む）、同じ結果になる
+    store.set(KEY, J(src)); store.delete(BY); save.load();
+    ok(`引き継ぎ（${name}）：保存の前に止まっても、つぎに同じ結果`, now() === one);
+  }
+  // どのキャラを選んでいても、そのキャラだけが受けとる（あとから参戦したノンも）
+  for (const id of IDS) {
+    boot({ ...SAMPLES.upTo3(), char: id });
+    const mine = save.runOf(id), rest = IDS.filter((x) => x !== id).map((x) => save.runOf(x));
+    ok(`引き継ぎ（${id} を選んでいる）：そのキャラだけが、全部受けとる`, mine.coins === 85 && storiesOf(id) === 3 && mine.best.s1.rank === 'A' && save.data.told === id && save.data.char === id && rest.every((r) => r.coins === 0 && !n(r.cleared) && !n(r.best)));
+    const one = now(); reload(); ok(`引き継ぎ（${id} を選んでいる）：何度読んでも同じ`, now() === one);
+  }
+  // 共通の物は、引き継ぎで変わらない
+  boot(SAMPLES.all());
+  { const s = SAMPLES.all(), d = save.data; ok('引き継ぎ：共通の物（称号・金の印・図鑑・ガチャ・合計・色・博士）は変わらない', same(d.medals, s.medals) && same(d.seals, s.seals) && same(d.dex, s.dex) && same({ ...d.gacha, seed: 0 }, { ...s.gacha, seed: 0 }) && d.gacha.seed > 0 && same(d.total, s.total) && same(d.colors, s.colors) && d.doctor && d.diff === 'hard'); }
+  ok('エンディングを見た印は、受けとったキャラだけ', save.runOf('erise').ending === true && save.runOf('zannenin').ending === false);
+  boot(SAMPLES.oldest());
+  ok('もっと古い記録（第十八話が最後）：エンディングは、受けとったキャラが見た扱い', save.data.ending === true && save.data.char === 'erise' && save.runOf('hanabi').ending === false);
+
+  // ガチャ：だれかが終えた話の景品は、どのキャラでも出る
+  boot(SAMPLES.all());
+  { const k = openPrizes().length; save.data.char = 'hanabi'; ok('全部終えたあとキャラを替えても、ガチャの中身は減らない', openPrizes().length === k); save.reset(); ok('（見本の確かめ）まっさらなら、出る景品は少ない', openPrizes().length < k); }
+
+  // キャラを替えると、窓の先が替わる。片方で増やしても、もう片方は動かない
+  boot(SAMPLES.upTo3());
+  const pct = completion().pct, prizes = openPrizes().length;
+  save.data.char = 'hanabi';
+  ok('キャラを替えると、金貨と終えた話が、そのキャラの物になる', save.data.coins === 0 && !save.data.cleared.s1 && !save.data.best.s1);
+  ok('キャラを替えても、全体の達成率・ガチャの中身は変わらない', completion().pct === pct && openPrizes().length === prizes && storiesWhole() === 3);
+  save.data.coins += 5; save.data.cleared.s1 = true; save.data.best.s1 = { time: 40, maxCombo: 3, rank: 'S', hard: true };
+  ok('遊んだ分は、選んでいるキャラだけに入る', save.runOf('zannenin').coins === 85 && save.runOf('hanabi').coins === 5 && save.runOf('zannenin').best.s1.rank === 'A');
+  { const w = whole(save.data);
+    ok('全体：終えた話はだれか1人でも、金貨は合計、成績は話ごとに良いほう', n(w.cleared) === 3 && w.coins === 90 && w.best.s1.time === 40 && w.best.s1.maxCombo === 10 && w.best.s1.rank === 'S' && w.best.s1.hard === true && w.best.s2.rank === 'A');
+    ok('全体を見ても、記録は変わらない', save.runOf('zannenin').best.s1.time === 60 && !save.runOf('zannenin').best.s1.hard); }
+  ok('話の数・達成率：キャラごとと全体', storiesOf('zannenin') === 3 && storiesOf('hanabi') === 1 && storiesOf('erise') === 0 && storiesWhole() === 3 && charCompletion('erise').pct === 0 && charCompletion('zannenin').got > charCompletion('erise').got);
+  save.data.best.rush = { time: 90, maxCombo: 1, rank: 'B' }; save.data.char = 'erise';
+  ok('成績の添え書き：自分の物が無ければ、ほかのキャラの物と分かる', bestNote('rush', (b) => b.rank) === 'ほかのキャラで　B' && bestNote('t1', (b) => b.rank) === '');
+  save.data.char = 'hanabi'; ok('成績の添え書き：自分の物があれば、それ', bestNote('rush', (b) => b.rank) === 'B');
+  const keep = J(save.data.by); reload();
+  ok('キャラごとの成績と金貨が、保存と読み直しで残る', J(save.data.by) === keep);
+  { const t = save.exportText(), cur = now(); save.reset(); ok('記録を消すと、全キャラの成績と金貨が消える', !Object.values(save.data.by).some((r) => r.coins || n(r.cleared) || n(r.best)) && save.data.told === '');
+    save.load(); ok('消した記録は、読み直しても戻らない', storiesWhole() === 0); ok('書き出して読み込むと、キャラごとの成績が戻る', save.importText(t) === true && now() === cur); }
+  ok('知らないキャラは、残念院さんの成績（入れ物を増やさない）', (() => { save.data.char = 'だれか'; const c = save.data.coins; return c === 85 && !('だれか' in save.data.by); })());
+
+  // 開いたままの古い版（0.22.9 まで）が書き戻すと、by と told が消える → 写しから戻す
+  const oldWrites = (fn) => { const { by, told, ...o } = JSON.parse(store.get(KEY)); void [by, told]; fn(o); store.set(KEY, J(o)); save.load(); };
+  boot(SAMPLES.upTo3()); save.data.told = ''; save.data.char = 'hanabi'; save.data.coins = 30; save.data.cleared.s1 = true; save.data.char = ''; save.store();
+  oldWrites((o) => { o.coins = 99; o.cleared.s4 = true; o.best.s4 = { time: 70, maxCombo: 5, rank: 'B' }; o.best.s1.time = 30; });
+  ok('古い版に消されても、ほかのキャラの成績と金貨が戻る', save.runOf('hanabi').coins === 30 && save.runOf('hanabi').cleared.s1 === true);
+  ok('古い版で進んだ分は、選んでいたキャラに足される', save.runOf('zannenin').coins === 99 && save.runOf('zannenin').cleared.s4 === true && save.runOf('zannenin').best.s4.rank === 'B' && save.runOf('zannenin').best.s1.time === 30 && storiesOf('zannenin') === 4);
+  ok('写しから戻したときは、知らせをもう一度出さない', save.data.told === '');
+  save.store(); oldWrites((o) => { o.char = 'erise'; });
+  ok('古い版でキャラを替えても、もとのキャラの物のまま', save.runOf('zannenin').coins === 99 && save.runOf('erise').coins === 0 && save.data.char === 'erise');
+
+  // 分ける前から開いたままの古い版（持ち主の印が無い）：新しい版でキャラを替えたあとに書き戻しても、引きついだキャラの物のまま。二重にならない
+  boot(SAMPLES.upTo3()); save.store(); save.data.char = 'erise'; save.store();
+  { const o = SAMPLES.upTo3(); o.coins += 1; store.set(KEY, J(o)); save.load(); }
+  ok('開いたままの古い版が書き戻しても、別のキャラに、終えた話と金貨が足されない', save.runOf('zannenin').coins === 86 && storiesOf('zannenin') === 3 && save.runOf('erise').coins === 0 && storiesOf('erise') === 0 && whole(save.data).coins === 86);
+  { const o = SAMPLES.upTo3(); o.coins += 5; o.char = 'hanabi'; save.store(); store.set(KEY, J(o)); save.load(); }
+  ok('その古い版で、キャラを替えていても同じ', save.runOf('zannenin').coins === 90 && save.runOf('hanabi').coins === 0 && save.data.char === 'hanabi');
+  // 引きつぐ物が無かった（まっさらな）とき、古い版で始めた分は、そこで選んでいたキャラの物
+  boot(SAMPLES.blank()); save.data.char = 'erise'; save.data.coins = 9; save.store();
+  store.set(KEY, J({ ...SAMPLES.blank(), char: 'hanabi', coins: 4, cleared: { s1: true } })); save.load();
+  ok('まっさらから古い版で始めた分は、そこで選んでいたキャラの物', save.runOf('erise').coins === 9 && save.runOf('hanabi').coins === 4 && save.runOf('zannenin').coins === 0);
+
+  // 分ける前へ戻す（デバッグ）
+  boot(SAMPLES.upTo3()); save.store(); save.data.char = 'erise'; save.data.coins = 500; save.data.told = ''; save.store();
+  ok('分ける前の記録へ戻すと、引き継ぎをやり直した形になる', save.hasBefore() && save.restoreBefore() === true && save.data.coins === 85 && save.data.told === 'zannenin' && save.runOf('erise').coins === 0);
+  wipe(); { const cur = now(); ok('控えが無ければ、戻さずに断る', save.hasBefore() === false && save.restoreBefore() === false && now() === cur); }
+
+  // 日替わりの道：日数は、同じ日に何人で終えても1日。成績はキャラごと
+  save.reset(); save.data.char = 'erise';
+  const st = (seed) => ({ time: 60, maxCombo: 5, kills: 3, coins: 2, hurt: 0, lives: 0, foes: 5, par: 80, diff: 'normal', seed });
+  recordClear('daily', st(20261227)); save.data.char = 'hanabi'; recordClear('daily', st(20261227)); recordClear('daily', st(20261227));
+  ok('日替わりの日数：同じ日に2人で終えても、1日', save.data.total.daily === 1 && save.runOf('erise').best.daily.seed === 20261227 && save.runOf('hanabi').best.daily.seed === 20261227);
+  recordClear('daily', st(20261228)); save.data.char = 'erise'; recordClear('daily', st(20261228));
+  ok('日替わりの日数：日が変われば、1日ふえる', save.data.total.daily === 2);
+  // 称号・実績は、全キャラを合わせた記録で判定する
+  save.reset();
+  STORY_IDS.forEach((id, i) => { save.data.char = i % 2 ? 'erise' : 'hanabi'; save.data.cleared[id] = true; });
+  recordClear('s1', st());
+  ok('称号「全話」：手分けして全部終えても取れる', save.data.medals.all === true);
+
+  // おかしな値
+  ok('こわれた by も読める', save.importText(HEAD + b64('{"lv":1,"char":"erise","coins":77,"by":{"erise":{"coins":"x","cleared":[1],"best":{"s1":5,"s2":{"time":3,"rank":"Z"}},"ending":"yes"},"hanabi":null,"__proto__":{"coins":9}},"told":5}')) === true
+    && save.data.coins === 0 && !n(save.data.cleared) && same(save.data.best, { s2: { time: 3, maxCombo: 0 } }) && save.data.ending === false && save.data.told === '' && save.runOf('hanabi').coins === 0);
+  // キャラを足したあと：新しいキャラは、記録なし・0枚から。前からいるキャラの物は、そのまま
+  boot(SAMPLES.all()); save.store(); const had = J(save.data.by.erise);
+  setGrowChars([...IDS, 'newchar']); save.load(); save.data.char = 'newchar';
+  ok('キャラを足したあと：新しいキャラは0から、前からのキャラは変わらない', save.data.coins === 0 && !n(save.data.cleared) && J(save.data.by.erise) === had);
+  save.data.coins = 3; reload(); ok('足したキャラの金貨も残る', save.runOf('newchar').coins === 3);
+  setGrowChars(IDS);
+  // 一覧を知る前に引きついだ、もういないキャラの記録は、残念院さんが受けとる
+  {
+    const early = await import('../src/save.js?early');
+    wipe(); store.set(KEY, J({ ...SAMPLES.upTo3(), char: 'いないキャラ' })); early.save.load(); early.setGrowChars(IDS);
+    ok('一覧を知る前に読んでも、もういないキャラの分は、残念院さんが受けとる', early.save.runOf('zannenin').coins === 85 && early.save.data.told === 'zannenin' && !('いないキャラ' in early.save.data.by));
+  }
+  wipe(); save.reset();
 }
 
 // ── ザンネーン博士を見たか（src/dopa-doctor.js） ──
