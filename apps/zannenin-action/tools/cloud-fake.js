@@ -68,7 +68,7 @@ export async function show(app, { delay = 400 } = {}) {
   dev.uid = kept.uid || ''; server.delay = delay;
   shown = { cloud, server, dev };
   cloud._use(dev.connect);
-  if (app) app.go('title', { open: 'settings', at: 'アカウント' });
+  if (app) app.go('home', { open: 'settings', at: 'アカウント' });
   return shown;
 }
 // 別の端末が、この中身の記録を保存したことにする（足りない欄は、まっさらな記録のもの）

@@ -24,8 +24,10 @@ export default async function run(errors) {
   const to = (label) => { const i = labels().indexOf(label); assert.ok(i >= 0, `行が無い：${label}（${labels().join(' / ')}）`); window.__menu.index = i; tick(1); };
   const click = (x, y) => { Object.assign(app.pointer, { x, y, clicked: true, moved: true }); tick(1); };
 
-  // 1. 設定 → クレジット → もどる。今日出してよい物だけ
-  app.go('title', { open: 'settings', at: 'クレジット' }); tick(2); window.tapk('Enter'); assert.equal(app.sceneName, 'credits');
+  // 1. ホームの左上 → クレジット → もどる。設定 → クレジット → もどる。今日出してよい物だけ
+  app.go('home', { at: 'credits' }); tick(40); assert.equal(app.scene.cur, 'credits'); window.tapk('Enter'); assert.equal(app.sceneName, 'credits');
+  window.tapk('Escape'); assert.equal(app.sceneName, 'home'); assert.equal(app.scene.cur, 'credits'); assert.equal(app.scene.busy, false);
+  app.go('home', { open: 'settings', at: 'クレジット' }); tick(2); window.tapk('Enter'); assert.equal(app.sceneName, 'credits');
   assert.deepEqual(labels(), ['キャラクター', 'エリセ・ヴーガ', 'AIニケちゃん', '静見おと（ぬい＆いるか）', 'もどる']);
   assert.equal(window.__menu.items[window.__menu.index].label, 'エリセ・ヴーガ', '見出しの行に止まる');
   assert.ok(has('AIニケちゃんの非公式ファンメイド作品'));
@@ -33,7 +35,7 @@ export default async function run(errors) {
   window.tapk('Enter'); await settle(); assert.deepEqual(opened, ['https://zanneninsan.github.io/CharactorCameoPJ/erise-vooga/']);
   to('AIニケちゃん'); window.tapk('Enter'); await settle(); assert.equal(opened.length, 1, 'ニケちゃんの行で、ページが開く');
   assert.equal(app.sceneName, 'credits');
-  window.tapk('Escape'); assert.equal(app.sceneName, 'title'); assert.equal(window.__menu.items[window.__menu.index].label, 'クレジット');
+  window.tapk('Escape'); assert.equal(app.sceneName, 'home'); assert.equal(app.scene.busy, true); assert.equal(window.__menu.items[window.__menu.index].label, 'クレジット');
   ok('クレジットの画面');
 
   // 2. キャラ選びの札：出す物があるのは、おとだけ。前と同じ1つの札

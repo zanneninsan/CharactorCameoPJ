@@ -73,11 +73,10 @@ export function padFit(app, top, left) {
 //   slider：{ get, set, step=0.1, toggle, on }。0〜1 の値を、行の中の棒で決める（音量）。左右で step ずつ、棒を押す・なぞるとその位置へ（0.05 きざみ）。
 //           決定（と、行の見出しを押す）は step ずつ上げ、いちばん上の次は 0 に戻る。見出し（label）は短く（3字まで）。
 //           toggle：決定で「消す／戻す」（0 と、消す前の値を行き来する。消す前の値が無ければ on。音量の行はこちら）。
-// opt: { x, y, w, lineH=58, onCancel, cancelTo, font, slide, fit, dodge, subSel, maxRows, nav }
+// opt: { x, y, w, lineH=58, onCancel, cancelTo, font, slide, fit, dodge, maxRows, nav }
 //   maxRows：いちどに見せる行の数。入りきらないときは、送りの ▲▼ が出る（押すと1行ずつ）。
 //   nav：送りの ▲▼ の形。'bands'＝行の上と下に、行と同じ幅の大きな帯（上下に NAV+6 ずつ空けて置く）。'side'＝行の右に、縦に2つ（幅 NAV+10 を空けて置く）。
 //        どちらも、押せる範囲は NAV 以上（スマホの横持ち 640×360 で、実寸 44px 以上）。書かなければ、行のすぐ上下の小さな印（隙間の無い画面用）。
-//   subSel：右の小さい字（sub）を、選んでいる行にだけ出す（題名のメニュー。行が多い画面を、すっきり見せる）。
 //   onCancel：「戻る」を押したときにすること。
 //   cancelTo：「戻る」を押すと、まずその行（ラベルで指す）へカーソルを移し、もう一度押すと、その行を選ぶ
 //            （結果・ゲームオーバーのように、押しまちがいで抜けたくない画面用）。
@@ -277,7 +276,7 @@ export function createMenu(app, items, opt = {}) {
         if (sel) { const cx = mx + 20, cy = y + h / 2; g.fillRect(cx - 2, cy - 11, 4, 22); g.fillRect(cx - 8, cy - 5, 16, 4); }
         const lx = mx + (sel ? 40 : 24), cy = y + h / 2 + 1;
         // 幅を詰めた行・横に並べた行では、見出しと右の小さい字が重ならないようにする：見出しを横に少し縮め、2割より縮むなら小さい字を出さない
-        let sub = opt.subSel && !sel ? '' : it.sub, fit;
+        let sub = it.sub, fit;
         if (dx > 0 || pl.alt) {
           const lw = g.measureText(it.label).width, full = mw - (lx - mx) - 18;
           let room = full;

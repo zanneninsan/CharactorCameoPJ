@@ -962,7 +962,7 @@ export function createPlayScene(app) {
   function gameOver() {
     const w = world;
     const stats = { name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, diff: w.diff.id };
-    app.go('gameover', { stats, from: params.from, stageId: params.stageId, onExit: params.onExit, retry: again });
+    app.go('gameover', { stats, from: params.from, stageId: params.stageId, back: params.back, onExit: params.onExit, retry: again });
   }
 
   function finishSurvival() {
@@ -1014,7 +1014,7 @@ export function createPlayScene(app) {
     if (w.dbg) rec.debug = true; // デバッグの、記録しない回
     // ガチャも、ここで引いて記録まで済ませる（見せるのは、結果画面へ進むとき。src/gacha.js の goResult）
     // 対バン：記録を確定してから、結果画面の前に、勝ったあとの掛け合いをはさむ（update が、終わったら結果画面へ移す）
-    const result = { stats, rec, gacha: gachaForClear(params), from: params.from, stageId: params.stageId, onExit: params.onExit, retry: again };
+    const result = { stats, rec, gacha: gachaForClear(params), from: params.from, stageId: params.stageId, back: params.back, onExit: params.onExit, retry: again };
     if (w.live) {
       w.afterLiveResult = result;
       w.live.begin(4);
@@ -1356,7 +1356,7 @@ export function createPlayScene(app) {
     g.fillStyle = ui.short ? '#ffb0a8' : '#ffd84a'; g.font = `800 22px ${BODY}`;
     g.fillText(ui.short ? `持っている金貨 ${ui.coins}枚（${ui.price}枚に足りませんが、今回はあるだけで結構です）` : `持っている金貨 ${ui.coins}枚　→　お代 ${ui.price}枚`, W / 2, 432);
     g.font = `700 16px ${BODY}`; g.fillStyle = '#b9ac93';
-    g.fillText('ほかの技は、題名の画面の「布教所」で授かれます。', W / 2, 468);
+    g.fillText('ほかの技は、ホームの「布教所」で授かれます。', W / 2, 468);
     if (ui.t > 0.5) ui.menu.draw(g);
     g.restore();
   }
@@ -1847,7 +1847,7 @@ export function createPlayScene(app) {
   function syncDopa() { world.dopa?.destroy(); world.dopa = dopaOpt.on ? createDopa(world, app) : null; }
   function exitToCaller() {
     save.store();
-    if (params.onExit) params.onExit(); else app.go('title');
+    if (params.onExit) params.onExit(); else app.go('home');
   }
   // チュートリアルを出る。how：'clear'（最後までやった）／'skip'（とばした）／'quit'（もう一度遊んでいて、やめた）
   // 済みの目印は、次の画面へ進む前に立てる（立てずに進むと、またここへ回される）。

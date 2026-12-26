@@ -29,7 +29,7 @@ export default async function run(errors) {
 
   const { RIVALS, rivalLink, rivalStage, setRivals } = await import('/src/dex-rivals.js');
   // 1. 出し方：ふだんは行が出ない。隠し操作（左左右右左右）で出る
-  app.go('title', { open: 'settings' });
+  app.go('home', { open: 'settings' });
   assert.ok(!labels().includes('デバッグ'));
   for (const k of ['Left', 'Right', 'Left', 'Left', 'Right', 'Right', 'Left', 'Right']) window.tapk(`Arrow${k}`);
   assert.ok(labels().includes('デバッグ'), '隠し操作で出ない');
@@ -103,10 +103,10 @@ export default async function run(errors) {
   window.startS('s1', 5); assert.ok(!W().dbg);
   W().gainExp(10); const exp = save.data.exp;
   debug.set('hit', 5); tick(1); assert.ok(W().dbg);
-  W().gainExp(10); assert.equal(save.data.exp, exp + 10); app.go('title');
+  W().gainExp(10); assert.equal(save.data.exp, exp + 10); app.go('home');
   assert.equal(save.data.exp, exp); assert.equal(disk().exp, exp);
   debug.allOff();
-  window.startS('s1', 5); W().gainExp(10); app.go('title'); assert.equal(disk().exp, exp + 10);
+  window.startS('s1', 5); W().gainExp(10); app.go('home'); assert.equal(disk().exp, exp + 10);
   ok('入れる前の分は残り、入れたあとは残らない');
 
   // 7. ゲームオーバーにする（無敵・残機そのまま が入っていても）、残機、受けるダメージ、ゲージ
@@ -119,13 +119,13 @@ export default async function run(errors) {
   assert.ok(until(() => !W().player.dead)); tick(1); assert.equal(W().lives, n0);
   for (const [k, want] of [[1, 10], [2, 20], [0, 0]]) { debug.set('take', k); const p = W().player; p.inv = 0; p.hp = p.maxHp; p.state = 'idle'; assert.ok(p.damage(10, null)); assert.equal(p.maxHp - p.hp, want); }
   debug.set('gauge', true); W().player.gauge = 0; tick(30); assert.equal(W().player.gauge, 300);
-  debug.allOff(); app.go('title');
+  debug.allOff(); app.go('home');
   ok('ゲームオーバー・残機・受けるダメージ・ゲージ');
 
   // 8. 生き残り戦も残らない
   debug.set('hit', 5);
   const dir = await import('/src/levels.js');
-  app.go('play', { level: dir.survivalLevel(), from: 'survival', onExit: () => app.go('title') }); tick(5);
+  app.go('play', { level: dir.survivalLevel(), from: 'survival', onExit: () => app.go('home') }); tick(5);
   const raw = localStorage.getItem('zanact.save.v1');
   pause(); pick('デバッグ'); pick('いまの話'); pick('ゲームオーバーにする');
   assert.ok(until(() => app.sceneName === 'result'), app.sceneName);
@@ -139,67 +139,67 @@ export default async function run(errors) {
     if (lv.ents.some((e) => e.t.startsWith('boss'))) assert.ok(bossSpot(lv), `${st.id} ボスの手前`);
     if (lv.ents.some((e) => e.t === 'goal')) assert.ok(goalSpot(lv), `${st.id} ゴールの手前`);
   }
-  app.go('title', { open: 'settings', at: 'デバッグ' });
+  app.go('home', { open: 'settings', at: 'デバッグ' });
   pick('デバッグ'); pick('行き先'); pick('始める所'); pick(stageLevel('s3').name);
   assert.equal(app.sceneName, 'play'); tick(5); assert.ok(W().dbg, '行き先からの回なのに、記録する');
   assert.ok(Math.abs(W().boss.x - W().player.x) < 64 * 15, 'ボスの手前から始まらない');
-  app.go('title', { open: 'settings', at: 'デバッグ' });
+  app.go('home', { open: 'settings', at: 'デバッグ' });
   // 話の前の小話・博士・変身：はじめは飛ばす。「流す」にすると、小話のある話の前に出て、終わると記録しない回で始まる。やり直しも同じ
   pick('デバッグ'); pick('行き先'); pick('始める所'); pick('始める所'); pick(stageLevel('s4').name); assert.equal(app.sceneName, 'play');
   tick(5); pause(); pick('最初からやり直す'); assert.equal(app.sceneName, 'play', 'やり直しで小話が流れた');
-  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士・変身：飛ばす'); pick(stageLevel('s4').name);
+  app.go('home', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士・変身：飛ばす'); pick(stageLevel('s4').name);
   assert.equal(app.sceneName, 'prologue');
   assert.ok(until(() => { if (app.sceneName === 'prologue') { tick(40); window.tapk('Escape'); } return app.sceneName === 'play'; }, 60), app.sceneName);
   tick(5); assert.ok(W().dbg);
-  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士・変身：流す'); app.go('title', { open: 'settings', at: 'デバッグ' });
+  app.go('home', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士・変身：流す'); app.go('home', { open: 'settings', at: 'デバッグ' });
   // 小話だけ見る：声だけ・影・姿のコマまで送って、題名へ戻る。音声が無くても、放っておけば最後まで進む
   for (const id of ['s1', 's16', 's19']) {
     pick('デバッグ'); pick('行き先'); pick('小話だけ見る'); pick(stageLevel(id).name); assert.equal(app.sceneName, 'prologue');
     let n = 0; while (app.sceneName === 'prologue' && n < 60 * 60) { tick(1); n += 1; }
-    assert.equal(app.sceneName, 'title', `${id} の小話が終わらない`); assert.ok(n > 60 * 12, `${id} の小話が短すぎる`);
-    app.go('title', { open: 'settings', at: 'デバッグ' });
+    assert.equal(app.sceneName, 'home', `${id} の小話が終わらない`); assert.ok(n > 60 * 12, `${id} の小話が短すぎる`);
+    app.go('home', { open: 'settings', at: 'デバッグ' });
   }
   // 博士：第三話を「流す」で始めると出る。行き先からは、会った印を残さない。印は「記録と解放」で行き来できる
   const skip = (name, to) => until(() => { if (app.sceneName === name) { tick(40); window.tapk('Escape'); } return app.sceneName === to; }, 60);
   pick('デバッグ'); pick('行き先'); pick(stageLevel('s3').name); assert.equal(app.sceneName, 'play', '飛ばすのに博士が出た');
-  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士・変身：飛ばす');
+  app.go('home', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士・変身：飛ばす');
   for (let i = 0; i < 2; i += 1) {
     pick(stageLevel('s3').name); assert.equal(app.sceneName, 'doctor'); assert.ok(skip('doctor', 'play'), app.sceneName);
-    app.go('title', { open: 'settings', at: 'デバッグ' }); assert.ok(!disk().doctor, '博士に会った印が残った'); pick('デバッグ'); pick('行き先');
+    app.go('home', { open: 'settings', at: 'デバッグ' }); assert.ok(!disk().doctor, '博士に会った印が残った'); pick('デバッグ'); pick('行き先');
   }
-  pick('話の前の小話・博士・変身：流す'); pick('ザンネーン博士'); assert.equal(app.sceneName, 'doctor'); assert.ok(skip('doctor', 'title')); assert.ok(!disk().doctor);
+  pick('話の前の小話・博士・変身：流す'); pick('ザンネーン博士'); assert.equal(app.sceneName, 'doctor'); assert.ok(skip('doctor', 'home')); assert.ok(!disk().doctor);
   pick('デバッグ'); pick('記録と解放'); pick('ザンネーン博士：会った'); assert.equal(disk().doctor, true); pick('ザンネーン博士：まだ'); assert.equal(disk().doctor, false);
   // 変身のムービー（魔法少女）：「飛ばす」なら出ない。「流す」なら出て、見た印は残さない。「いまの話」の操作をすると、すぐに済む。印は「記録と解放」で行き来できる
   await (await import('/src/assets.js')).assets.loadChar('mahou/');
   const was = save.data.char; save.data.char = 'mahou'; save.store();
-  const dest = (id) => { app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); if (id) pick(stageLevel(id).name); };
+  const dest = (id) => { app.go('home', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); if (id) pick(stageLevel(id).name); };
   dest('s1'); assert.equal(app.sceneName, 'play'); assert.equal(W().player.char.id, 'mahou'); assert.equal(W().entry, null, '飛ばすのに変身が出た');
   dest(); pick('話の前の小話・博士・変身：飛ばす'); pick(stageLevel('s1').name); assert.ok(skip('prologue', 'play'), app.sceneName);
   assert.ok(W().entry.busy); assert.equal(W().time, 0); assert.ok(until(() => !W().entry.busy, 600)); assert.ok(W().dbg);
   dest('s2'); assert.ok(W().entry.busy, '行き先からの回で、変身を見た印が残った'); assert.ok(!disk().entry.mahou);
   pause(); pick('デバッグ'); pick('いまの話'); pick('体力を 残り1割に'); tick(2); assert.ok(!W().entry.busy); assert.ok(!W().paused);
-  dest(); pick('話の前の小話・博士・変身：流す'); app.go('title', { open: 'settings', at: 'デバッグ' });
+  dest(); pick('話の前の小話・博士・変身：流す'); app.go('home', { open: 'settings', at: 'デバッグ' });
   pick('デバッグ'); pick('記録と解放'); pick('変身のムービー：見た'); assert.equal(disk().entry.mahou, true); pick('変身のムービー：まだ'); assert.ok(!disk().entry.mahou);
-  save.data.char = was; save.store(); app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('記録と解放'); assert.ok(!labels().some((l) => l.startsWith('変身のムービー')));
+  save.data.char = was; save.store(); app.go('home', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('記録と解放'); assert.ok(!labels().some((l) => l.startsWith('変身のムービー')));
   // 行き先でない始め方なら、いつもどおり印が付く
   const { startStory } = await import('/src/prologue.js');
-  startStory(app, 's3', { level: stageLevel('s3'), from: 'story', stageId: 's3', onExit: () => app.go('title') });
+  startStory(app, 's3', { level: stageLevel('s3'), from: 'story', stageId: 's3', onExit: () => app.go('home') });
   assert.equal(app.sceneName, 'doctor'); assert.ok(skip('doctor', 'play')); assert.equal(disk().doctor, true);
-  app.go('title', { open: 'settings', at: 'デバッグ' });
+  app.go('home', { open: 'settings', at: 'デバッグ' });
   // 第一章の終わり：第十九話の前の小話 → うーぱ戦（ボスの手前から）→ 掛け合い → ガチャ → 結果の「エンディングへ」。記録には残らない
   const last = stageLevel('s19').name, g19 = localStorage.getItem('zanact.save.v1');
   const { assets } = await import('/src/assets.js');
-  const ready = async () => { for (let i = 0; i < 400 && app.sceneName === 'title'; i += 1) { await new Promise((r) => setTimeout(r, 5)); tick(1); } };
+  const ready = async () => { for (let i = 0; i < 400 && app.sceneName === 'home'; i += 1) { await new Promise((r) => setTimeout(r, 5)); tick(1); } };
   pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士・変身：飛ばす'); pick(last); await ready();
   assert.equal(app.sceneName, 'prologue', '第十九話の前の小話が出ない'); assert.ok(assets.charReady('upa/'), 'うーぱの絵を読まずに始まった');
   assert.ok(skip('prologue', 'play'), app.sceneName);
-  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士・変身：流す');
+  app.go('home', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('話の前の小話・博士・変身：流す');
   pick(stageLevel('s18').name); assert.equal(app.sceneName, 'play'); tick(5); assert.ok(W().turn, '第十八話のひとことが無い');
   let n19 = 0;
   // 掛け合いを攻撃のキーで飛ばす（Enter はポーズも兼ねるので、終わりぎわに押すとポーズが開く）
   const skipTalk = (w) => { if (w.talk?.busy || w.live?.busy) { tick(40); if (w.talk?.busy || w.live?.busy) window.tapk('KeyJ'); } };
   for (const how of ['ボスの体力を 残り1に', 'クリアにする']) {
-    app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('始める所：はじめから'); pick(last);
+    app.go('home', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('始める所：はじめから'); pick(last);
     assert.equal(app.sceneName, 'play'); tick(5); const w = W();
     assert.ok(w.dbg && w.boss.x - w.player.x < 64 * 15, 'うーぱの手前から始まらない');
     const hp0 = w.boss.hp; w.boss.takeHit({ dmg: 60, kb: [0, 0], stun: 0.1, special: true }, 1); assert.equal(w.boss.hp, hp0, '登場の前に、傷が入る');
@@ -218,16 +218,16 @@ export default async function run(errors) {
     assert.ok(until(() => labels().includes('エンディングへ')), `${how}：「エンディングへ」が無い（${labels().join(' / ')}）`);
     assert.ok(until(() => { tick(60); if (app.sceneName === 'result') pick('エンディングへ'); return app.sceneName === 'ending'; }, 60), `${how}：「エンディングへ」が押せない`); // 結果のメニューは、手が止まってから使える
     save.store(); assert.ok(!disk().ending, `${how}：記録しない回のエンディングで、見た印が残った`);
-    app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('始める所：ボスの手前'); pick('始める所：ゴールの手前');
-    app.go('title', { open: 'settings', at: 'デバッグ' });
+    app.go('home', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('始める所：ボスの手前'); pick('始める所：ゴールの手前');
+    app.go('home', { open: 'settings', at: 'デバッグ' });
   }
   save.store(); assert.equal(localStorage.getItem('zanact.save.v1'), g19, '第十九話の回が記録に残った');
   pick('デバッグ'); pick('記録と解放'); pick('エンディング：見た'); assert.equal(disk().ending, true); pick('エンディング：まだ'); assert.equal(disk().ending, false);
   // 行き先から見ても、印は付かない。いつもの見方なら付く
-  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('エンディング'); assert.equal(app.sceneName, 'ending');
+  app.go('home', { open: 'settings', at: 'デバッグ' }); pick('デバッグ'); pick('行き先'); pick('エンディング'); assert.equal(app.sceneName, 'ending');
   tick(30); save.store(); assert.equal(disk().ending, false, '行き先からのエンディングで、見た印が残った');
   app.go('ending', { back: 'select' }); assert.equal(disk().ending, true, 'ふつうに見たのに、印が付かない'); save.data.ending = false; save.store();
-  app.go('title', { open: 'settings', at: 'デバッグ' });
+  app.go('home', { open: 'settings', at: 'デバッグ' });
   ok('第十八・十九話と、うーぱ戦');
   // 図鑑の相手役：戦いが始まると「会った」、勝つと「勝った数」。始まる前は載らない。画面は、キーで全部のますへ行けて、会った相手にだけ札が出る
   const setR = (v) => { setRivals(v, save.data); save.store(); };
@@ -238,7 +238,7 @@ export default async function run(errors) {
     window.warp(Math.floor(b.x / 64) - 6, Math.round(b.y / 64));
     assert.ok(until(() => { skipTalk(w); return b.awake; })); tick(2); assert.equal(rivalStage(id, disk()), 1, `${id}：会ったのに、記録に無い`);
     b.hpFloor = 0; w.onEnemyKilled(b); assert.equal(rivalStage(id, save.data), 2); assert.equal(save.data.dex[id], 1);
-    app.go('title');
+    app.go('home');
   }
   setR(0); const opened = []; const openWas = window.open; window.open = (u) => { opened.push(u); return {}; };
   const settle = async () => { for (let i = 0; i < 30; i += 1) { await new Promise((r) => setTimeout(r, 5)); tick(1); } };
@@ -248,7 +248,7 @@ export default async function run(errors) {
     for (let i = 0; i < 3; i += 1) window.tapk('ArrowDown'); // 左の列を下りて、相手役の左端へ
     opened.length = 0;
     for (const r of RIVALS) { const n = opened.length; window.tapk('Enter'); await settle(); assert.equal(opened[n], v && rivalLink(r) ? rivalLink(r).url : undefined, `${r.name}（段階${v}）の札`); assert.equal(app.sceneName, 'dex'); window.tapk('ArrowRight'); }
-    window.tapk('ArrowDown'); window.tapk('ArrowDown'); window.tapk('Enter'); assert.equal(app.sceneName, 'title', '相手役の段から、メニューへ下りられない');
+    window.tapk('ArrowDown'); window.tapk('ArrowDown'); window.tapk('Enter'); assert.equal(app.sceneName, 'home', '相手役の段から、メニューへ下りられない');
   }
   window.open = openWas; setR(0);
   ok('図鑑の相手役');
@@ -262,14 +262,14 @@ export default async function run(errors) {
     assert.ok(until(() => b.awake && b.rv.act === 'intro'), '登場しない'); hit(); assert.equal(b.hp, hp0, '登場の間に、傷が入る');
     assert.ok(until(() => { if (b.rv.act !== 'intro') hit(); return b.hp < hp0; }), `${b.def.title}：登場のあとも、傷が入らない`);
   }
-  app.go('title', { open: 'settings', at: 'デバッグ' });
+  app.go('home', { open: 'settings', at: 'デバッグ' });
   ok('対バン・対戦の相手は、登場の前に傷が入らない');
   // ガチャの演出：レア度を選べて、チケットも出た物も記録に触らない
   const g0 = localStorage.getItem('zanact.save.v1');
   for (const row of [...RARITY.map((q) => `1回：${q.name}`), '10回']) {
     pick('デバッグ'); pick('行き先'); pick('ガチャの演出'); pick(row);
     assert.equal(app.sceneName, 'gacha');
-    assert.ok(until(() => { if (app.sceneName === 'gacha') { tick(60); if (app.sceneName === 'gacha') window.tapk('Enter'); } return app.sceneName === 'title'; }), `ガチャから戻らない：${row}`);
+    assert.ok(until(() => { if (app.sceneName === 'gacha') { tick(60); if (app.sceneName === 'gacha') window.tapk('Enter'); } return app.sceneName === 'home'; }), `ガチャから戻らない：${row}`);
   }
   save.store(); assert.equal(localStorage.getItem('zanact.save.v1'), g0);
   ok('行き先');
@@ -306,7 +306,7 @@ export default async function run(errors) {
     pad.buttons[2].pressed = false; frame(5);
   }
   navigator.getGamepads = padWas; debug.allOff();
-  app.go('title', { open: 'settings', at: 'デバッグ' }); pick('デバッグ');
+  app.go('home', { open: 'settings', at: 'デバッグ' }); pick('デバッグ');
   ok('コマ送りの間の、キーとパッド');
 
   // 11. デバッグ前へ戻す・行を隠す

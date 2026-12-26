@@ -598,11 +598,11 @@ export function createEditorScene(app) {
     sfx('ui_ok');
     toast('新しいステージ');
   }
-  function goTitle() {
-    if (!confirmDiscard('保存していない変更があります。タイトルへ戻りますか？\n（編集中の内容は下書きとして残ります）')) return;
+  function goHome() {
+    if (!confirmDiscard('保存していない変更があります。ホームへ戻りますか？\n（編集中の内容は下書きとして残ります）')) return;
     sfx('ui_cancel');
     flushDraft();
-    app.go('title', { open: 'extras', at: 'ステージをつくる' });
+    app.go('home', { at: 'editor' });
   }
   function levelIssues() {
     const ents = L().ents;
@@ -704,7 +704,7 @@ export function createEditorScene(app) {
       btn('新規', '新しいステージ', newLevel),
       btn('検査', '形の間違いと、ゴールまで行けるかを調べる', () => { sfx('ui_ok'); openCheck(checkHost, normalizeLevel(serializeLevel(L()))); }),
       btn('共有', '共有URL・ファイル', openShareDialog),
-      btn('タイトル', 'タイトルへ戻る', goTitle, 'ze-quiet'),
+      btn('ホーム', 'ホームへ戻る', goHome, 'ze-quiet'),
     ]);
 
     // 左のパレット

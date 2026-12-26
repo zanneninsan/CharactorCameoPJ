@@ -18,6 +18,7 @@ import { VOICE_HEAD } from './prologue-lines.js';
 import { TALK_HEAD } from './talk.js';
 import { createEntryScene } from './entry.js';
 import { createDoctorScene } from './dopa-doctor.js';
+import { createHomeScene, homeSheets, homeBg } from './home.js';
 import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene, createDexScene } from './menus.js';
 import { charById, CHARACTERS, HIDDEN_CHARS, colorOf } from './characters.js';
 import { createEditorScene } from './editor.js';
@@ -36,11 +37,12 @@ import { createGachaScene, createGachaBoxScene, createGachaListScene } from './g
 const canvas = document.getElementById('game');
 const ui = document.getElementById('ui');
 const stage = document.getElementById('stage');
+const touchRoot = document.getElementById('touch');
 const g = canvas.getContext('2d');
 
-// 絵が全部そろう前でも開ける画面（題名と、そこから開く設定の画面。動きの絵・敵・舞台の絵を使わない）。
+// 絵が全部そろう前でも開ける画面（題名とホームと、そこから開く設定の画面。ホームの絵は、先に読む：下の loadHome）。
 // ここに無い画面は、絵がそろうまで待ちの画面（scenes.wait）をはさむ。絵を使わない画面を足したら、ここへ足してよい。
-const LIGHT = new Set(['title', 'keys', 'pad', 'history', 'credits', 'account']);
+const LIGHT = new Set(['title', 'home', 'keys', 'pad', 'history', 'credits', 'account']);
 
 // 横持ちのタッチ端末では、移動スティックがゲーム画面の左下に重なる。その範囲を、ゲーム画面の座標の円で測る。
 // r：見えている部分の半径。PAD_VIS は、スティックの箱（200×200）の中で見えている半径（css/game.css の .stick・.dp・.arms と合わせる）。
@@ -88,9 +90,10 @@ const app = {
   },
   get padZone() { this._zones(); return this._padZone; },
   get btnZone() { this._zones(); return this._btnZone; },
-  // heavyReady：題名より先の画面に要る絵（残りの読み込みと、前に選んだキャラ・色ちがいの絵）がそろったか
+  // heavyReady：ホームより先の画面に要る絵（残りの読み込みと、前に選んだキャラ・色ちがいの絵）がそろったか
   heavyReady: false,
-  canvas, ui, input, audio, renderScale: 1,
+  // portrait：タッチ端末の縦持ち（ボタンが、ゲーム画面の下に並ぶ。resize が決める）
+  canvas, ui, input, audio, renderScale: 1, portrait: false,
   // down：主ボタン（左クリック・指・ペン先）を押している間 true（スライダーをなぞるのに使う）
   pointer: { x: 0, y: 0, clicked: false, moved: false, down: false },
   scenes: {}, scene: null, sceneName: '',
@@ -99,10 +102,10 @@ const app = {
     return { x: ((evt.clientX - r.left) / r.width) * W, y: ((evt.clientY - r.top) / r.height) * H };
   },
   go(name, params = {}) {
-    // 絵がまだ全部そろっていない間は、題名とその設定の画面（LIGHT）より先へ進む前に、待ちの画面をはさむ。
+    // 絵がまだ全部そろっていない間は、題名・ホームと設定の画面（LIGHT）より先へ進む前に、待ちの画面をはさむ。
     // そろったら、行こうとしていた先へ進む（チュートリアルへ回すかどうかは、そのときに下で決まる）。
     if (!this.heavyReady && !LIGHT.has(name) && name !== 'wait') { params = { name, params }; name = 'wait'; }
-    // チュートリアル（操作のおけいこ）をまだ済ませていない人は、題名の画面から先へ進む前に、そちらへ回す。
+    // チュートリアル（操作のおけいこ）をまだ済ませていない人は、ホームから先へ進む前に、そちらへ回す。
     // 終わる（か、とばす）と済みの目印が立ち、進もうとしていた先へ行く。入口をここ1か所にして、抜け道を作らない。
     if (name !== 'wait' && this.scenes.play && tutorialDue(name, params)) {
       const dest = name, destParams = params;
@@ -116,10 +119,11 @@ const app = {
     this.pointer.clicked = false;
     quick.reset();
     this.scene = next; this.sceneName = name;
+    if (touchRoot) touchRoot.dataset.scene = name; // 全画面のボタンの置き場所を、ホームだけ左にする（css/game.css）
     input.setTouchVisible(name !== 'editor');
     next.enter(params);
-    // 更新のお知らせ（題名の画面でだけ出す。題名に来たときに、新しい版が出ていないか確かめる）
-    if (this.update) { this.update.sync(); if (name === 'title') this.update.check(); }
+    // 更新のお知らせ（題名とホームでだけ出す。来たときに、新しい版が出ていないか確かめる）
+    if (this.update) { this.update.sync(); if (name === 'title' || name === 'home') this.update.check(); }
   },
 };
 window.__app = app; // 動作確認用
@@ -137,6 +141,7 @@ function resize() {
   // 下の空きがボタンに足りないとき（横持ちなど）は、中央に置いてボタンを画面の上へ重ねる。
   const below = vh - ch;
   const portrait = coarse && below >= 230;
+  app.portrait = portrait;
   const top = portrait ? 0 : Math.floor(below / 2);
   stage.style.left = `${Math.floor((vw - cw) / 2)}px`;
   stage.style.top = `${top}px`;
@@ -237,6 +242,7 @@ app.update = initUpdate(app);
 for (const c of [...CHARACTERS, ...HIDDEN_CHARS]) { assets.charExtra[c.key] = c.stills || []; assets.charSheets[c.key] = c.sheets || []; assets.charOpt[c.key] = c.optSheets || []; assets.charLacks[c.key] = c.lacks || []; }
 
 app.scenes.title = createTitleScene(app);
+app.scenes.home = createHomeScene(app);
 app.scenes.select = createSelectScene(app);
 app.scenes.chars = createCharsScene(app);
 app.scenes.feats = createFeatsScene(app);
@@ -289,14 +295,14 @@ function drawLoading(k = loadK) {
 }
 drawLoading();
 
-// 待ちの画面：絵がそろう前に、題名より先へ進もうとしたときだけ出る（app.go がはさむ）。そろったら、行こうとしていた先へ進む。
-// 戻る（キャンセル）で題名へ戻れる。棒は、残りの読み込みの進み具合。
+// 待ちの画面：絵がそろう前に、ホームより先へ進もうとしたときだけ出る（app.go がはさむ）。そろったら、行こうとしていた先へ進む
+// （run を渡されたら、それを呼ぶ）。戻る（キャンセル）でホームへ戻れる。棒は、残りの読み込みの進み具合。
 app.scenes.wait = {
   enter(p) { this.dest = p; },
   touchHide: () => 'pad', // 待つだけの画面：スティックは使わない（「戻る」は残す）
   update() {
-    if (app.heavyReady) { const d = this.dest; this.dest = null; app.go(d.name, d.params); return; }
-    if (input.pressed('cancel')) app.go('title');
+    if (app.heavyReady) { const d = this.dest; this.dest = null; if (d.run) d.run(); else app.go(d.name, d.params); return; }
+    if (input.pressed('cancel')) app.go('home');
   },
   draw() { drawLoading(assets.restK); },
 };
@@ -349,9 +355,10 @@ function loadSkinNow() {
   const sel = charById(save.data.char);
   const ownKv = sel.key && (sel.stills || []).includes('title-kv') ? assets.loadLazy(`${sel.key}title-kv`, `assets/ui/${sel.key}title-kv.jpg`) : Promise.resolve(true);
   // 残り（動きの絵・敵・舞台・カットイン、前に選んだキャラと色ちがいの絵）は、題名の絵が読めたらすぐ、後ろで読みはじめる。
-  // そろうと heavyReady が立ち、題名より先の画面へ進める（読めなかったキャラは、今までどおり残念院さんで始まる）。
+  // そろうと heavyReady が立ち、ホームより先の画面へ進める（読めなかったキャラは、今までどおり残念院さんで始まる）。
   const first = Promise.all([assets.loadFirst((k) => { loadK = k; }), ownKv]);
-  first.then(() => Promise.all([assets.loadRest(), assets.loadChar(sel.key), loadSkinNow()])).then(() => { app.heavyReady = true; });
+  // その中でも、ホームに要る絵（選んであるキャラの待機の絵と、うしろの舞台の絵）を先に読む。
+  first.then(() => assets.loadHome(homeSheets(sel)[0], homeBg())).then(() => Promise.all([assets.loadRest(), assets.loadChar(sel.key), loadSkinNow()])).then(() => { app.heavyReady = true; });
   await Promise.all([first, loadCutinVideos(), loadAudioFiles(), loadFonts().then(() => { fontsReady = true; }), bootCheck()]);
   gameStarted();
   // 共有コードつきの URL（#lv=…）なら、そのステージを直接遊ぶ
@@ -359,7 +366,7 @@ function loadSkinNow() {
   if (m) {
     try {
       const level = await decodeShare(decodeURIComponent(m[1]));
-      app.go('play', { level, from: 'share', onExit: () => { history.replaceState(null, '', location.pathname); app.go('title'); } });
+      app.go('play', { level, from: 'share', onExit: () => { history.replaceState(null, '', location.pathname); app.go('home'); } });
       return;
     } catch (e) { console.warn('共有コードを読めませんでした', e); }
   }

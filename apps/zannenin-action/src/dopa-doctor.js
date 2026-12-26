@@ -206,7 +206,7 @@ export function createDoctorScene(app) {
     // p.onExit：終わったあとに行く所（始めようとしていた話）
     enter(p = {}) {
       warmDoctor(); sp.warm(dopaOpt.on ? DOCTOR_VOICES.already : DOCTOR_VOICES.all);
-      onExit = p.onExit || (() => app.go('title'));
+      onExit = p.onExit || (() => app.go('home'));
       keep = p.keep !== false;
       done = false; all = 0; quiet = 0; shift = CENTER; docA = 0; docAt = 0; img = 'a'; menu = null; dopa = null;
       wait = assets.img(ART.a[0]) ? 0 : WAIT_SEC;

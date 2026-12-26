@@ -17,7 +17,7 @@ export default async function run(errors) {
   const rows = () => labels().filter((l) => HEADS.some((h) => l.startsWith(h)));
   const values = () => (TOUCH_CAPABLE ? `${touchOpt.move},${touchOpt.btns}` : mouseOpt.mode);
   const KEY = TOUCH_CAPABLE ? 'zannenin-action-touch' : 'zannenin-action-mouse';
-  const settings = () => { app.go('title', { open: 'controls' }); return rows(); };
+  const settings = () => { app.go('home', { open: 'controls' }); return rows(); };
   const pause = () => { window.tapk('Escape'); assert.ok(W().paused, 'ポーズに入れない'); if (TOUCH_CAPABLE) pick('操作の設定'); };
   const resume = () => { for (let i = 0; i < 3 && W().paused; i += 1) window.tapk('Escape'); assert.ok(!W().paused, 'ポーズから戻れない'); };
 
@@ -71,7 +71,7 @@ export default async function run(errors) {
   };
   for (const n of [1, 2, 3]) { await window.startSpecial(true, 30, n); once(`スペシャル${n}`); }
   let left = 0;
-  app.go('play', { level: (await import('/src/levels.js')).stageLevel(STAGES[0].id), from: 'editor', onExit: () => { left += 1; app.go('title'); } }); once('試し遊び');
+  app.go('play', { level: (await import('/src/levels.js')).stageLevel(STAGES[0].id), from: 'editor', onExit: () => { left += 1; app.go('home'); } }); once('試し遊び');
   window.tapk('Escape'); pick('エディタへ戻る'); assert.equal(left, 1);
   // チュートリアル：札は画面の部品なので、書いた文を覚える代用品を渡す。ポーズを抜けたら、押す物の名前が替わっていること
   const card = () => { const el = make(), kids = {}; el.querySelector = (q) => (kids[q] ||= Object.assign(make(), { querySelector: () => make() })); el.contains = () => false; cards.push(el); return el; };

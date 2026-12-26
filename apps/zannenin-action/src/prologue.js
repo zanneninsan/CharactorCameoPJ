@@ -1,7 +1,7 @@
 // 話の前に流す小話。第一話の「はじまりの話」と、きりの良い話（TALES）の小話。
 // 2026-12-25 追加・変更（ユーザー指定：「チュートリアル後にいきなり物語始まるの微妙だね。なんかストーリー入れたいね。」
 // 「第一話クリア後でも、第一話をもう一度プレイする際には必ずストーリーを流す。きりの良い話数に１話のような小話を入れる。」）。
-// ものがたりの話を始めるたびに、その話の前に流れる（startStory）。「はじまりの話」は、題名の「おたのしみ」からも見られる。
+// ものがたりの話を始めるたびに、その話の前に流れる（startStory）。「はじまりの話」は、ホームの下の列からも見られる。
 // 文と、話ごとの場所・張り紙・絵の割り当ては src/prologue-lines.js（すべてゲームの中だけの仮）。
 // 決まり：
 //   - 絵は、いまある物（舞台の背景・動きの絵・敵の絵・一枚絵）だけ。店の看板の字、張り紙、スタンプカードは、ここで描く。
@@ -306,7 +306,7 @@ export function createPrologueScene(app) {
     enter(p = {}) {
       const id = hasTale(p.stageId) ? p.stageId : 's1';
       me = currentChar(assets); tale = TALES[id]; spot = PLACES[tale.place]; panels = panelsOf(me.id, id);
-      onExit = p.onExit || (() => app.go('title'));
+      onExit = p.onExit || (() => app.go('home'));
       by = byline('story', id);
       i = 0; t = 0; all = 0; quiet = 0; done = false; prev = null;
       // その話の声と、うーぱの絵（ふだんは読んでいない物だけ）を、ここから読む

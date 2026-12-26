@@ -32,8 +32,10 @@ export function runFrame(c, dist) {
 export function playerScale(sheet, c = currentChar(assets), frame = 0) {
   const base = assets.sheet(`${c.skey}p-move`);
   const s0 = base && base.bbox && base.bbox[0] ? c.standH / base.bbox[0].h : 0.45;
-  return s0 * (c.rel[sheet] || 1) * (c.frameRel?.[sheet]?.[frame] || 1);
+  return s0 * sheetScale(sheet, c, frame);
 }
+// そのうちの、シートごと・コマごとの倍率だけ（背丈を自分で決める画面＝ホームも、ここを通す）
+export const sheetScale = (sheet, c, frame = 0) => (c.rel[sheet] || 1) * (c.frameRel?.[sheet]?.[frame] || 1);
 export function setSheetRel(rel) { Object.assign(currentChar(assets).rel, rel); }
 
 // 追加の動き（キャラの anim。characters.js）のコマを選ぶ。a = { sheet, fps, loopFrom, from, n }、t は動きが始まってからの秒数。

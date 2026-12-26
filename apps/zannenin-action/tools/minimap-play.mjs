@@ -23,12 +23,12 @@ export default async function run(errors) {
     m.draw = (g, o) => { small.push(o); draw(g, o); }; m.drawBig = (g, b) => { big.push(b); drawBig(g, b); };
   };
   const look = (n = 1) => { small = []; big = []; tick(n); return { shown: small.some((o) => !o.hide), dim: small.some((o) => o.dim), big: big.at(-1) || null }; };
-  const start = (level, more = {}) => { app.go('play', { level, from: 'editor', onExit: () => app.go('title'), ...more }); spy(); tick(5); };
+  const start = (level, more = {}) => { app.go('play', { level, from: 'editor', onExit: () => app.go('home'), ...more }); spy(); tick(5); };
 
   // 1. 横長の話では作らない・行も出ない。からくりステージと、背の高い工房のステージでは出る
   for (const s of STAGES) { start(stageLevel(s.id)); assert.equal(W().map, null, s.id); }
   window.tapk('Escape'); assert.ok(!labels().some((l) => l.startsWith('マップ')), '出ないステージに、行がある'); window.tapk('Escape');
-  for (const t of TRICKS) { app.go('play', trickParams(t, () => app.go('title'))); spy(); tick(5); assert.ok(look().shown, t.id); }
+  for (const t of TRICKS) { app.go('play', trickParams(t, () => app.go('home'))); spy(); tick(5); assert.ok(look().shown, t.id); }
   start(tallLevel()); assert.ok(hasMinimap(W().level) && look().shown, '工房のステージ');
   ok('出すステージ');
 
@@ -48,13 +48,13 @@ export default async function run(errors) {
   assert.equal(minimapOpt.on, true, 'はじめは あり');
   start(tallLevel()); window.tapk('Escape'); pick('マップ：あり'); assert.equal(minimapOpt.on, false); assert.equal(localStorage.getItem(KEY), '0'); assert.ok(labels().includes('マップ：なし'));
   window.tapk('Escape'); assert.equal(W().map.box(), null);
-  app.go('title', { open: 'settings' }); assert.ok(labels().includes('マップ：なし')); pick('マップ：なし'); assert.equal(minimapOpt.on, true); assert.equal(localStorage.getItem(KEY), '1');
+  app.go('home', { open: 'settings' }); assert.ok(labels().includes('マップ：なし')); pick('マップ：なし'); assert.equal(minimapOpt.on, true); assert.equal(localStorage.getItem(KEY), '1');
   ok('入り切り');
 
   // 設定の行：いちばん長いとき（ドパ＋デバッグ）でも、左下の権利の一言（字の上の端が y 692 あたり）に掛からない
   for (const dopa of [false, true]) for (const dbg of [false, true]) {
-    dopaOpt.on = dopa; debug.show(dbg); app.go('title', { open: 'settings' }); tick(2);
-    const m = window.__menu, pl = m.place(), last = pl.rect(Math.min(m.items.length, m.maxRows) - 1); // 行が多いときは送って見せるので、見えている最後の行
+    dopaOpt.on = dopa; debug.show(dbg); app.go('home', { open: 'settings' }); tick(2);
+    const pl = window.__menu.place(), last = pl.rect(window.__menu.items.length - 1);
     assert.ok(last.y + last.h <= 690, `設定 ドパ${dopa} デバッグ${dbg}：${window.__menu.items.length}行で、下の端が ${last.y + last.h}`);
   }
   dopaOpt.on = false; debug.show(false);
@@ -87,7 +87,7 @@ export default async function run(errors) {
 
   // 6. ステージの外（上へ跳び出した・穴へ落ちた）でも落ちない
   p.y = -900; tick(2); p.x = -50; app.scene.draw(document.createElement('canvas').getContext('2d'));
-  app.go('title');
+  app.go('home');
   assert.deepEqual(errors, []);
   ok('落ちない');
 }

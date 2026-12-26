@@ -1,4 +1,4 @@
-// 更新履歴の画面。設定の「更新履歴」から開く。2026-12-24 追加（ユーザー指定：
+// 更新履歴の画面。ホームの「お知らせ」と、設定の「更新履歴」から開く。2026-12-24 追加（ユーザー指定：
 // 「押すと、更新履歴がバージョン番号付きで見られる。どのような更新があったか。上ほど新しく、下ほど古い」）。
 // 中身は src/version.js の HISTORY をそのまま出す（新しい順に並んでいるので、上が新しい）。見た目・文言は仮。
 // 送り方：上下で送る、左右でページ送り、マウスのホイール、指やマウスでなぞる、右の ▲▼。
@@ -6,6 +6,7 @@ import { H } from './level.js';
 import { DISP, BODY, NUM, tracking } from './fonts.js';
 import { createMenu, padFit, HEAD_DODGE } from './ui.js';
 import { backdrop, heading, wrapText } from './menus.js';
+import { news } from './news.js';
 import { VERSION, VERSION_DATE, HISTORY } from './version.js';
 
 const BOX = { x: 60, y: 116, w: 940, h: 572 };   // 一覧の枠（この中だけに描く）
@@ -20,7 +21,8 @@ export function createHistoryScene(app) {
   let menu = null, layout = null;
   let scroll = 0, target = 0;   // いま描いている位置と、向かう先（上端からの画素）
   let drag = null;              // なぞっている間：{ id, y, s }
-  const back = () => app.go('title', { open: 'settings', at: '更新履歴' });
+  let from = null;              // 戻るときに、ホームへ渡す物（設定の「更新履歴」から来たときは、設定の行へ）
+  const back = () => app.go('home', from || { at: 'news' });
   const maxScroll = () => (layout ? Math.max(0, layout.total - BOX.h) : 0);
   const clamp = (v) => Math.max(0, Math.min(maxScroll(), v));
   const page = (d) => { const to = clamp(target + d * (BOX.h - 90)); if (to !== target) app.audio.sfx('ui_move'); target = to; };
@@ -57,7 +59,9 @@ export function createHistoryScene(app) {
   const quiet = { pressed: (a) => a !== 'up' && a !== 'down' && app.input.pressed(a) };
 
   return {
-    enter() {
+    // p.back：ホームへ戻るときに渡す物。開いたら、お知らせの印を消す（src/news.js）
+    enter(p) {
+      from = (p && p.back) || null; news.see();
       layout = null; scroll = 0; target = 0; drag = null;
       menu = createMenu(app, [{ label: 'もどる', onPick: back }], { x: SIDE.x, y: 636, w: SIDE.w, lineH: 52, onCancel: back, fit, dodge: HEAD_DODGE });
       app.canvas.addEventListener('wheel', onWheel, { passive: false });

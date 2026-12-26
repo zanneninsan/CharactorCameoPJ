@@ -2,21 +2,16 @@
 import { W, H, THEMES, normalizeLevel } from './level.js';
 import { lintRaw, lintLevel } from './stage-check.js';
 import { assets, drawFrame } from './assets.js';
-import { MINCHO } from './fx.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
-import { danmakuOpt } from './danmaku.js';
-import { ambientOpt } from './ambient.js';
-import { minimapItem } from './minimap.js';
-import { createMenu, padEdge, padFit, btnTop, btnEdge, HEAD_DODGE, volumeItems, volumeNote, controlItems } from './ui.js';
+import { createMenu, padEdge, padFit, btnEdge, HEAD_DODGE } from './ui.js';
 import { nextDiff, DIFF_NOTE } from './quickmenu.js';
 import { save, skillsOf, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
-import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, nextGoal } from './records.js';
+import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion } from './records.js';
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
-import { TOUCH_CAPABLE } from './input.js';
 import { playerScale, idleFrame } from './player.js';
 import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor, hiddenChar } from './characters.js';
 import { FEATS, featCount } from './feats.js';
@@ -24,13 +19,9 @@ import { createCharQueue } from './char-queue.js';
 import { say } from './voice.js';
 import { tutorialParams } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
-import { dopaOpt, dopaRows, DOPA_MENU } from './dopa.js';
 import { askText } from './dialog.js';
 import { cloud } from './cloud.js';
-import { debug, secretStep } from './debug.js';
-import { openDebug, DEBUG_MENU } from './debug-menu.js';
-import { gachaMode, nextGachaMode, openPrizes, ownedPrizes } from './gacha.js';
-import { drawGachaNote, GACHA_NAME } from './gacha-scene.js';
+import { drawGachaNote } from './gacha-scene.js';
 import { startStory } from './prologue.js';
 import { TRICKS } from './trick-levels.js';
 import { hasPickEntry, warmEntry } from './entry.js';
@@ -65,173 +56,19 @@ export function heading(g, text, sub) {
 }
 
 export function createTitleScene(app) {
-  let menu = null, t = 0, comp = null, goal = String(), live = false, settings = null, root = null, later = false;   // live：この場面が出ている間だけ true（待っている入力の窓を、出たあとに開かないため）
-  const diffLabel = () => `難しさ：${save.diff().name}`;
-  // 題名のメニューの置き場所。行の高さは、行の数に合わせる（下の端まで使える。2026-12-25 に、下の操作の案内をやめた）
-  const MENU = { x: 90, y: 318, w: 430 };
-  // いちばん長い一覧（13行）でも、左下の権利の一言（y 692〜712）に掛からない高さにする
-  const rowH = (n) => Math.min(54, Math.floor(376 / n));
-  const open = (items, onCancel, opt) => { menu = createMenu(app, items, { ...MENU, lineH: rowH(items.length), onCancel, ...opt }); };
-  const at = (label) => { menu.index = Math.max(0, menu.items.findIndex((i) => i.label === label)); };
-  // おたのしみ（称号・図鑑・はじまりの話・ステージ工房）。本筋でない遊びを、1つにまとめる（2026-12-25 ユーザー指定）。
-  function buildExtras() {
-    const back = () => { build(); at('おたのしみ'); };
-    open([
-      { label: '称号', sub: `${medalCount()} / ${MEDALS.length}`, onPick: () => app.go('medals') },
-      { label: '図鑑', sub: `${dexCount()} / ${DEX.length}`, onPick: () => app.go('dex') },
-      { label: GACHA_NAME, sub: `チケット ${save.data.gacha.tickets}枚`, onPick: () => app.go('gachabox') },
-      { label: 'コレクション', sub: `${ownedPrizes()} / ${openPrizes().length}`, onPick: () => app.go('gachalist') },
-      // 物語の導入を、いま選んでいるキャラで見返す（src/prologue.js）
-      { label: 'はじまりの話', sub: currentChar(assets).name, onPick: () => app.go('prologue', { onExit: () => app.go('title', { open: 'extras', at: 'はじまりの話' }) }) },
-      { label: 'ステージをつくる', sub: 'ステージ工房', onPick: () => app.go('editor') },
-      { label: '自作ステージであそぶ', sub: 'ステージ工房', onPick: () => app.go('userlevels') },
-      { label: 'もどる', onPick: back },
-    ], back);
-  }
-  // 設定（音量・難しさ・演出・操作）。タイトルの中で、メニューの中身だけを入れ替える。
-  function buildSettings() {
-    const back = () => { build(); at('設定'); };
-    const items = [
-      // 音量（全体・BGM・効果音・ボイス）は、中で分ける
-      { label: '音量', sub: volumeNote(app), onPick: () => buildVolume() },
-      // 難しさ：敵から受ける傷・敵の体力・残機が変わる。ルナティックは、敵の増援と撃ち返しも付く（save.js の DIFFS）
-      { label: diffLabel(), sub: DIFF_NOTE[save.diff().id], onPick: (it) => { nextDiff(); it.label = diffLabel(); it.sub = DIFF_NOTE[save.diff().id]; } },
-      // クリアしたときのガチャの出し方：その場で引く／チケットを貯める／演出無しで引く（src/gacha.js）
-      { label: gachaMode().name, sub: 'クリア時のガチャ', onPick: (it) => { it.label = nextGachaMode().name; } },
-      // 見ている人のコメント：弾幕（流れる）／配信風（コメント欄）／なし（src/danmaku.js）
-      { label: danmakuOpt.label, onPick: (it) => { danmakuOpt.next(); it.label = danmakuOpt.label; } },
-      // 舞台ごとの飾り（ほこり・雨・かもめ・泡）。遊びには関わらない
-      { label: `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`, onPick: (it) => { ambientOpt.on = !ambientOpt.on; it.label = `雨や泡の演出：${ambientOpt.on ? 'あり' : 'なし'}`; } },
-      // 広域マップ：上下に広いステージだけで出る（src/minimap.js。ポーズの行と同じ物）
-      minimapItem(),
-      // 演出：ノーマル／ドパ（src/dopa.js）。ドパのときだけ、演出を1つずつ入り切りする「ドパの内わけ」が出る
-      { label: dopaOpt.label, onPick: () => { dopaOpt.on = !dopaOpt.on; buildSettings(); at(dopaOpt.label); } },
-      ...(dopaOpt.on ? [{ label: 'ドパの内わけ', sub: dopaOpt.count, onPick: () => buildDopa() }] : []),
-      // 操作の設定（キーの割り当て、マウス、タッチのボタン）は、行が多いので中で分ける
-      { label: '操作の設定', sub: TOUCH_CAPABLE ? 'ボタン・キー' : 'キー・マウス', onPick: () => buildControls() },
-      { label: '記録の引っこし', sub: '書き出す・読み込む', onPick: () => buildPort() },
-      // アカウント（src/account-scene.js）。クラウド保存の設定（src/cloud-config.js）が空のあいだは、行を出さない
-      ...(cloud.enabled ? [{ label: 'アカウント', sub: cloud.on ? 'ログイン中' : '記録をクラウドに保存', onPick: () => app.go('account') }] : []),
-      // 更新履歴（src/historyscene.js。中身は src/version.js の HISTORY）
-      { label: '更新履歴', sub: `いまの版 ${VERSION}`, onPick: () => app.go('history') },
-      // 制作者クレジット（src/credits-scene.js。中身は src/credits.js）
-      { label: 'クレジット', sub: '作った人たち', onPick: () => app.go('credits') },
-      ...(debug.shown ? [{ label: 'デバッグ', sub: debug.on ? `${debug.marks().length}つ` : '確認用', onPick: () => buildDebug() }] : []),
-      { label: 'もどる', onPick: back },
-    ];
-    // 13行までは rowH で詰まる。14行になるとき（ドパとデバッグも出ているとき。アカウントの行が入れば、そのどちらかだけでも）は、字が小さくなりすぎるので、送って見せる
-    open(items, back, items.length > 13 ? { lineH: 44, maxRows: 8, nav: 'side' } : undefined);
-    settings = menu; // デバッグの隠し操作は、この段の間だけ見る
-  }
-  // デバッグ（ふだんは出ない。src/debug-menu.js）
-  function buildDebug() {
-    openDebug({
-      app, close: () => { buildSettings(); at('デバッグ'); }, refresh: () => { comp = completion(); goal = nextGoal(); },
-      show: (rows, onCancel, cur) => { open(rows, onCancel, { ...DEBUG_MENU, y: 336, maxRows: 8 }); menu.index = cur; },
-      showing: (rows) => live && menu.items === rows,
-    });
-  }
-  // ドパの内わけ：19行あるので、8行ずつ送って見せる（右の ▲▼、カーソル）
-  function buildDopa() {
-    const back = () => { buildSettings(); at('ドパの内わけ'); };
-    open(dopaRows(back), back, { ...DOPA_MENU, y: 336 });
-  }
-  // 音量：全体・BGM・効果音・ボイス（src/ui.js の volumeItems。棒で決め、決定で消す／戻す）。
-  // ボイスを変えたら、選んであるキャラの声をためしに鳴らす（声を持つキャラだけ）。
-  function buildVolume() {
-    const back = () => { buildSettings(); at('音量'); };
-    open([...volumeItems(app, () => say(charById(save.data.char), 'select')), { label: 'もどる', onPick: back }], back);
-  }
-  // 操作の設定。操作の形の行（PC のマウス、タッチの移動とボタン）は、ポーズと同じ物（src/ui.js の controlItems）。
-  function buildControls(cur) {
-    const back = () => { buildSettings(); at('操作の設定'); };
-    const items = [
-      // 操作のおけいこ（チュートリアル）を、もう一度。操作の形を、動かしながら選び直せる。
-      { label: '操作のおけいこ', sub: 'チュートリアル', onPick: () => app.go('play', tutorialParams(app)) },
-      { label: 'キーの割り当て', sub: 'キーボード', onPick: () => app.go('keys') },
-      { label: 'パッドの割り当て', sub: 'ゲームパッド', onPick: () => app.go('pad') },
-      ...controlItems(),
-      { label: 'もどる', onPick: back },
-    ];
-    open(items, back);
-    if (cur) at(cur);
-  }
-  // 記録の引っこし（別のブラウザ・端末へ移す）。書き出した文字を、移す先の「記録を読み込む」に貼り付ける。
-  // 文字の受け渡しは、ブラウザの入力の窓を使う（dialog.js の askText。指とマウスのボタンが離れてから開き、
-  // 閉じたあと、押したままになったキーを忘れさせる）。待っている間に画面が変わっていたら、開かない。
-  function buildPort(msg = '', sel = 0) {
-    const back = () => { buildSettings(); at('記録の引っこし'); };
-    const ask = (text, value) => { const mine = menu; return askText(text, value, () => live && menu === mine); };
-    // 記録が入れかわったあと：題名の札を数え直す。使うキャラの絵がまだ無いとき（そのキャラを使ったことのない
-    // ブラウザへ移したとき）は、読み終わるまでこの画面から出さない。絵が無いまま話を始めると、その話のあいだ
-    // 残念院さんに固定されるため（currentChar は、絵がそろっていないキャラを残念院さんとして扱う）。
-    const swapped = (m, label) => {
-      comp = completion(); goal = nextGoal();
-      // 色ちがいを選んである記録なら、その色の絵も読む（読めなければ、元の色で遊べる）
-      const c0 = charById(save.data.char), key = c0.key, col = colorOf(c0);
-      if (assets.charReady(key) && (!col || assets.charReady(col.key))) { buildPort(m, label); return; }
-      open([{ label: 'キャラクターの絵を読み込んでいる…', disabled: true }]);
-      const wait = menu;
-      // 読めなかったとき（回線が切れたなど）は、起動のときと同じく残念院さんで遊べる。キャラクターの画面を開くと、もう一度読みにいく。
-      Promise.all([assets.loadChar(key), col ? assets.loadSkin(col.key, key) : true]).then(([ok]) => { if (menu === wait) buildPort(ok ? m : '絵は読めず', label); });
-    };
-    const items = [
-      { label: '記録を書き出す', sub: 'コピーする', onPick: (it) => {
-        const text = save.exportText();
-        const show = () => { ask('この文字をすべてコピーして、移す先の「記録を読み込む」に貼り付ける', text).then(() => { it.sub = '文字を出した'; }); };
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => { it.sub = 'コピーした'; }, show);
-        else show();
-      } },
-      { label: '記録を読み込む', sub: '貼り付ける', onPick: async (it) => {
-        const mine = menu;
-        const text = await ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '');
-        if (!live || menu !== mine) return;
-        if (text == null || !text.trim()) { it.sub = 'やめた'; return; }
-        if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = '読み込めなかった'; app.audio.sfx('ui_cancel'); }
-      } },
-      ...(save.hasBackup() ? [{ label: '読み込む前の記録へ戻す', onPick: () => {
-        if (save.restoreBackup()) { app.audio.sfx('ui_ok'); swapped('戻した', '読み込む前の記録へ戻す'); } else app.audio.sfx('ui_cancel');
-      } }] : []),
-      { label: 'もどる', onPick: back },
-    ];
-    const cur = typeof sel === 'string' ? items.find((i) => i.label === sel) : null;
-    if (cur && msg) cur.sub = msg;
-    open(items, back);
-    if (cur) menu.index = items.indexOf(cur);
-  }
-  // 題名のメニュー。本筋（ものがたり・うでだめし・キャラクター・布教所）と、おたのしみ、設定。
-  // 右の小さい字は、選んでいる行にだけ出す（subSel）。
-  function build() {
-    const done = STAGES.filter((x) => save.data.cleared[x.id]).length;
-    const items = [
-      { label: 'ものがたり', sub: `${done} / ${STAGES.length} 話`, onPick: () => app.go('select') },
-      { label: 'うでだめし', sub: '日替わり・ボス連戦 ほか', onPick: () => app.go('challenge') },
-      // 自機が2体以上いるときだけ出す
-      ...(CHARACTERS.length > 1 ? [{ label: 'キャラクター', sub: charById(save.data.char).name, onPick: () => app.go('chars') }] : []),
-      { label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop') },
-      { label: 'おたのしみ', sub: '称号・図鑑・ガチャ ほか', onPick: () => buildExtras() },
-      { label: '設定', sub: '音量・難しさ・操作 ほか', onPick: () => buildSettings() },
-    ];
-    open(items, undefined, { subSel: true });
-    root = menu;
-  }
+  // 「はじめる」のボタン（見た目の置き場所。押すのは、画面のどこでもよい）
+  const START = { x: 92, y: 420, w: 380, h: 92 };
+  let t = 0;
+  const start = () => { app.audio.sfx('ui_ok'); app.go('home', { hello: true }); };
   return {
-    // p.open === 'controls'：キーの割り当ての画面から戻ったとき。操作の設定を開いた形で始める
-    // p.open === 'settings'：更新履歴の画面から戻ったとき。設定を開いて、p.at の行にカーソルを置く
-    // p.open === 'extras'：称号・図鑑・ステージ工房の画面から戻ったとき。おたのしみを開いて、p.at の行にカーソルを置く
-    enter(p) {
-      live = true; t = 0; build();
-      later = !!(p && p.later); cloud.visit(); // later：「どちらの記録を使うか」を、あとで選ぶ、と言われて戻った
-      if (p && p.open === 'controls') buildControls(p.at || 'キーの割り当て');
-      if (p && p.open === 'settings') { buildSettings(); at(p.at); }
-      if (p && p.open === 'extras') { buildExtras(); at(p.at); }
-      comp = completion(); goal = nextGoal(); app.audio.bgm('title');
-    },
-    exit() { live = false; },
-    update(dt) { t += dt; if (menu === settings && secretStep(app)) { buildSettings(); at('デバッグ'); }
-      // 別の端末で進んだ記録があるとき（src/cloud.js）。題名のいちばん上の段にいる間だけ、アカウントの画面へ移る
-      if (menu === root && !later && t > 0.5 && cloud.due()) { app.go('account', { auto: true }); return; }
-      menu.update(app.input);
+    // どこを押しても始まるので、タッチのボタンは出さない（縦持ちは、画面の下に並ぶので、そのまま）
+    touchHide: () => (app.portrait ? '' : 'cine'),
+    enter() { t = 0; app.audio.bgm('title'); },
+    exit() {},
+    update(dt) {
+      t += dt;
+      const p = app.pointer;
+      if (p.clicked || app.input.pressed('ok') || app.input.pressed('attack')) { p.clicked = false; start(); }
     },
     draw(g) {
       g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
@@ -270,33 +107,24 @@ export function createTitleScene(app) {
       g.font = `700 18px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText('（仮題・開発中）', 96, 236);
       }
       g.restore();
-      menu.draw(g);
-      // 右下：達成率と、つぎの目標（1行の札）。横持ちのスマホで、右下の「決定」「戻る」に掛かるときは、ボタンの上へ上げる。
-      // 行を送る一覧（ドパの内わけ）の間は、右の送りの ▲▼ に掛かるので出さない
-      if (comp && menu.items.length <= menu.maxRows) {
-        g.save();
-        g.textBaseline = 'middle'; g.textAlign = 'left';
-        const pct = `${comp.pct}%`;
-        g.font = `900 24px ${NUM}`; const wPct = g.measureText(pct).width;
-        g.font = `700 15px ${BODY}`; const wGoal = Math.min(430, g.measureText(goal).width);
-        const ph = 44, pw = Math.round(18 + 52 + wPct + 26 + 84 + wGoal + 18), px = W - 40 - pw;
-        const py = Math.min(H - 36 - ph, Math.round(btnTop(app, px, px + pw)) - ph), cy = py + ph / 2 + 1;
-        g.fillStyle = 'rgba(21,18,23,0.72)'; g.beginPath(); g.roundRect(px, py, pw, ph, 6); g.fill();
-        g.strokeStyle = 'rgba(212,167,44,0.6)'; g.lineWidth = 1.5; g.stroke();
-        let x = px + 18;
-        g.font = `800 15px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText('達成率', x, cy); x += 52;
-        g.font = `900 24px ${NUM}`; g.fillStyle = '#ffd84a'; g.fillText(pct, x, cy); x += wPct + 14;
-        g.fillStyle = 'rgba(212,167,44,0.5)'; g.fillRect(x, py + 10, 1, ph - 20); x += 12;
-        g.font = `800 15px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText('つぎの目標', x, cy); x += 84;
-        g.font = `700 15px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(goal, x, cy, wGoal);
+      // 「はじめる」。押せる物と分かるように、ゆっくり光る
+      {
+        const { x, y, w, h } = START, k = Math.min(1, Math.max(0, (t - 0.45) / 0.35)), glow = 0.5 + 0.5 * Math.sin(t * 2.4);
+        g.save(); g.globalAlpha = k; g.translate(0, (1 - k) * 14);
+        g.shadowColor = `rgba(255,216,74,${0.35 + glow * 0.35})`; g.shadowBlur = 18 + glow * 14;
+        const f = g.createLinearGradient(0, y, 0, y + h); f.addColorStop(0, '#ffe27a'); f.addColorStop(0.5, '#e2b53a'); f.addColorStop(1, '#b8860b');
+        g.fillStyle = f; g.beginPath(); g.roundRect(x, y, w, h, 10); g.fill();
+        g.shadowBlur = 0; g.strokeStyle = 'rgba(21,18,23,0.55)'; g.lineWidth = 2; g.beginPath(); g.roundRect(x + 6, y + 6, w - 12, h - 12, 6); g.stroke();
+        g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#151217';
+        g.font = `800 42px ${DISP}`; tracking(g, 12); g.fillText('はじめる', x + w / 2 + 6, y + h / 2 + 2); tracking(g, 0);
         g.restore();
       }
       // 左下：権利の一言（キャラの定義の fanwork。ゲストの公式の決まりで、公開ページに明記が要る。消さない）。
-      // 題名の絵の人物から離して、メニューの下の空き（いちばん長い一覧でも 686 まで）に置く
+      // 題名の絵の人物から離して、左下に置く
       const fan = CHARACTERS.filter((c) => c.fanwork).map((c) => c.fanwork).join('・');
       if (fan) {
         g.save(); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = `700 16px ${BODY}`;
-        outlined(g, `${fan}を含みます`, Math.max(94, Math.round(padEdge(app, 692, 712)) + 8), 709, 'rgba(255,243,196,0.95)', 4); g.restore();
+        outlined(g, `${fan}を含みます`, 94, 709, 'rgba(255,243,196,0.95)', 4); g.restore();
       }
       // 右上：バージョン番号（src/version.js）
       g.save();
@@ -308,11 +136,11 @@ export function createTitleScene(app) {
   };
 }
 
-// ものがたりの話を始めるときに、遊びの画面へ渡す物
-const storyParams = (app, id) => ({ level: stageLevel(id), from: 'story', stageId: id, par: stagePar(id), onExit: () => app.go('select') });
+// ものがたりの話を始めるときに、遊びの画面へ渡す物。back：やめたとき・終えたときの戻り先（話えらび。ホームのカードから始めた回は、ホーム）
+export const storyParams = (app, id, back = 'select') => ({ level: stageLevel(id), from: 'story', stageId: id, par: stagePar(id), back, onExit: () => app.go(back) });
 // 第一章のラスボス（うーぱ）の絵は、第十八話まで来てから読む（はじめから読むには大きいので）。間に合わなければ、boss-upa.js が読む
-const nearLast = (firstOpen) => firstOpen < 0 || firstOpen >= STAGES.length - 2;
-function loadLastBoss() { const c = hiddenChar('upa'); if (c && !assets.charReady(c.key)) assets.loadChar(c.key); }
+export const nearLast = (firstOpen) => firstOpen < 0 || firstOpen >= STAGES.length - 2;
+export function loadLastBoss() { const c = hiddenChar('upa'); if (c && !assets.charReady(c.key)) assets.loadChar(c.key); }
 
 export function createSelectScene(app) {
   let menu = null;
@@ -337,10 +165,10 @@ export function createSelectScene(app) {
       if (save.data.ending || save.data.cleared[STAGES[STAGES.length - 1].id]) items.push({ label: 'エンディング', sub: '第一章のしめくくりを、もう一度', onPick: () => app.go('ending', { back: 'select' }) });
       items.push({ label: '修行場', sub: '技を好きなだけ試す', onPick: () => app.go('play', { level: trainingLevel(), from: 'training', onExit: () => app.go('select') }) });
       items.push({ label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop', { back: 'select' }) });
-      items.push({ label: 'もどる', onPick: () => app.go('title') });
+      items.push({ label: 'もどる', onPick: () => app.go('home') });
       // 話数が増えたので、画面に入る行数だけ見せて送る。開いたときは、まだ済んでいない最初の話に合わせる。
       // 上下に、指で押しやすい大きさの、送りの ▲▼ を置く（2026-12-25 ユーザー指定：1話減らして、押せる幅と矢印を大きく）
-      menu = createMenu(app, items, { x: 90, y: 176, w: 720, lineH: 56, maxRows: 8, nav: 'bands', onCancel: () => app.go('title') });
+      menu = createMenu(app, items, { x: 90, y: 176, w: 720, lineH: 56, maxRows: 8, nav: 'bands', onCancel: () => app.go('home') });
       const firstOpen = STAGES.findIndex((s) => !save.data.cleared[s.id]);
       if (nearLast(firstOpen)) loadLastBoss();
       // （先頭に「操作のおけいこ」が1行あるので、話の行は1つ下。まだ済んでいない話が無ければ、第一話に合わせる）
@@ -368,7 +196,7 @@ export function createSelectScene(app) {
 }
 
 export function createShopScene(app) {
-  let menu = null, back = 'title', note = '', asking = false;
+  let menu = null, back = 'home', note = '', asking = false;
   // 買いものや強化で取れた称号を、ひとことで知らせる
   function medalNote() {
     const got = checkMedals();
@@ -417,7 +245,7 @@ export function createShopScene(app) {
   return {
     // サブメニュー（確認の途中は出さない）。キャラクターの画面から戻るとき、戻り先（back）を持ったまま入り直す
     quick: () => (asking ? null : { params: { back } }),
-    enter(p) { back = (p && p.back) || 'title'; asking = false; note = '技と力は、いまのキャラが授かる。金貨は共通。'; build(); app.audio.bgm('shop'); },
+    enter(p) { back = (p && p.back) || 'home'; asking = false; note = '技と力は、いまのキャラが授かる。金貨は共通。'; build(); app.audio.bgm('shop'); },
     exit() {},
     update() { menu.update(app.input); },
     draw(g) {
@@ -443,12 +271,12 @@ export function createShopScene(app) {
   };
 }
 
-// キャラクターを選ぶ画面。左で名前を選ぶと、右に立ち姿と紹介が出る。決めると題名へ戻る
+// キャラクターを選ぶ画面。左で名前を選ぶと、右に立ち姿と紹介が出る。決めるとホームへ戻る
 // （サブメニューから来たときは、来た画面へ戻る。p.back = { scene, params }）。
 // 追加キャラの絵は、この画面を開いたときに読み込む（読めるまで「読み込み中」と出し、決められない）。カーソルの合っているキャラから読む（src/char-queue.js）。
 export function createCharsScene(app) {
   let menu = null, t = 0, note = '', last = CHARACTERS[0], from = null;
-  const leave = () => (from ? app.go(from.scene, from.params) : app.go('title'));
+  const leave = () => (from ? app.go(from.scene, from.params) : app.go('home'));
   const pick = {}; // この画面で見ている色（キャラのID → 色ちがいのID。'' は元の色）
   const openColors = (c) => colorsOf(c).filter((col) => colorOpen(c, col));
   const picked = (c) => colorsOf(c).find((x) => x.id === pick[c.id]) || null;
@@ -630,7 +458,7 @@ function menuFit(c) { return Math.sqrt(BASE_STAND_H / c.standH); }
 
 export function createUserLevelsScene(app) {
   let menu = null, note = '', live = false;   // live：この場面が出ている間だけ true
-  const toTitle = () => app.go('title', { open: 'extras', at: '自作ステージであそぶ' });
+  const toHome = () => app.go('home', { at: 'user' });
   function build() {
     const list = listUserLevels();
     const items = list.map((lv) => ({
@@ -643,7 +471,7 @@ export function createUserLevelsScene(app) {
     }));
     items.push({ label: '共有コードを貼ってあそぶ', onPick: async () => {
       const mine = menu;
-      // 指を離す前に「戻る」で題名へ出たら、窓を開かない（exit では menu が変わらないので、live も見る）
+      // 指を離す前に「戻る」でホームへ出たら、窓を開かない（exit では menu が変わらないので、live も見る）
       const here = () => live && menu === mine;
       const code = await askText('共有コード・共有URL・ステージのJSONのどれかを貼ってください', '', here);
       if (!code || !here()) return;
@@ -659,9 +487,9 @@ export function createUserLevelsScene(app) {
       } catch (e) { note = `読めませんでした：${String(e?.message || '形がちがいます').slice(0, 60)}`; app.audio.sfx('ui_cancel'); }
     } });
     items.push({ label: 'ステージをつくる', onPick: () => app.go('editor') });
-    items.push({ label: 'もどる', onPick: toTitle });
+    items.push({ label: 'もどる', onPick: toHome });
     // 8行までは、そのまま並べる。入りきらないときは、ものがたりの一覧と同じ、大きな送りの ▲▼ を置く（下の知らせの文に掛からないよう、行は7つ）
-    menu = createMenu(app, items, { x: 90, w: 760, onCancel: toTitle, ...(items.length > 8 ? { y: 176, lineH: 56, maxRows: 7, nav: 'bands' } : { y: 150, lineH: 58 }) });
+    menu = createMenu(app, items, { x: 90, w: 760, onCancel: toHome, ...(items.length > 8 ? { y: 176, lineH: 56, maxRows: 7, nav: 'bands' } : { y: 150, lineH: 58 }) });
     if (!list.length) note = 'まだ保存したステージがありません。「ステージをつくる」から作れます。';
   }
   return {
@@ -706,15 +534,15 @@ export function createResultScene(app) {
         if (next && next.id === 's19') loadLastBoss();
         // 最後の話を終えたら、先頭に「エンディングへ」（第一章のエンディング。src/ending.js）
         if (!next && i >= 0) items.push({ label: 'エンディングへ', onPick: () => app.go('ending', { back: 'select', keep: !(p.rec && p.rec.debug) }) }); // デバッグの記録しない回なら、見た印を付けない
-        if (next) items.push({ label: 'つぎの話へ', onPick: () => startStory(app, next.id, storyParams(app, next.id)) });
-        items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: 'select' }) });
+        if (next) items.push({ label: 'つぎの話へ', onPick: () => startStory(app, next.id, storyParams(app, next.id, p.back)) });
+        items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: p.back || 'select' }) });
       }
       items.push({ label: 'もう一度', onPick: () => p.retry() });
       if (!(p.rec && p.rec.debug)) items.push({ label: 'シェア', sub: '結果を画像で', onPick: () => share.start() }); // デバッグの回は、よそへ見せない
       // 難しさは、この場で変えられる（つぎの挑戦から効く。ゲームオーバーの画面と同じ行）
       const diffLabel = () => `難しさ：${save.diff().name}`;
       items.push({ label: diffLabel(), sub: DIFF_NOTE[save.diff().id], onPick: (it) => { nextDiff(); it.label = diffLabel(); it.sub = DIFF_NOTE[save.diff().id]; } });
-      items.push({ label: p.from === 'editor' ? 'エディタへ戻る' : 'もどる', onPick: () => (p.onExit ? p.onExit() : app.go('title')) });
+      items.push({ label: p.from === 'editor' ? 'エディタへ戻る' : 'もどる', onPick: () => (p.onExit ? p.onExit() : app.go('home')) });
       // 6行になるとき（ものがたり）は、下の内訳の帯に掛からないよう、少し上から始めて、行を詰める
       menu = createMenu(app, items, { x: 90, y: items.length > 4 ? 430 : 440, w: 420, lineH: items.length > 4 ? 41 : 58, cancelTo: items[items.length - 1].label });
     },
@@ -865,7 +693,7 @@ function drawRankParts(g, s, rec, k) {
 // 称号の一覧。取れたものは金、まだのものは薄く出す（条件はいつでも読める）。
 export function createMedalsScene(app) {
   let menu = null;
-  const back = () => app.go('title', { open: 'extras', at: '称号' });
+  const back = () => app.go('home', { at: 'medals' });
   return {
     enter() {
       menu = createMenu(app, [{ label: '図鑑を見る', sub: `${dexCount()}/${DEX.length}`, onPick: () => app.go('dex') }, { label: 'もどる', onPick: back }], { x: 960, y: 634, w: 260, lineH: 42, onCancel: back, fit: () => padFit(app, 100, 60), dodge: HEAD_DODGE });
@@ -969,8 +797,8 @@ export function createDexScene(app) {
   const MX = 960, MY = 634, MW = 260, MLH = 42;
   const PIC = { x: PX, y: PY, w: PW, h: 172 }, LINK = { x: PX + 9, y: PY + 172 - 34, w: 144, h: 28 }; // 札は左下（右上は、スマホの全画面のボタンが重なる）
   const HIT = { x: PX, y: PY + 56, w: 196, h: 116 }; // 札を押せる範囲（スマホの横持ちで、実寸 44px 以上）
-  const back = () => app.go('title', { open: 'extras', at: '図鑑' });
-  const linkOf = (i) => { const r = RIVALS[i - N]; return (r && rivalStage(r.id, save.data) > 0 && rivalLink(r)) || null; };
+  const back = () => app.go('home', { at: 'dex' });
+  const linkOf = (i) => { const r = RIVALS[i - N]; return r && r.link && rivalStage(r.id, save.data) > 0 ? r.link : ''; };
   // キャラクターページを、別のタブで開く
   const openLink = () => {
     const at = seq;
@@ -1168,10 +996,10 @@ export function createChallengeScene(app) {
           } };
         }),
         { label: 'からくりステージ', sub: `${TRICKS.filter((t) => save.data.best[t.id]).length} / ${TRICKS.length}`, onPick: () => app.go('tricks') },
-        { label: 'もどる', onPick: () => app.go('title') },
+        { label: 'もどる', onPick: () => app.go('home') },
       ];
       // 行が多いので、行を上へ寄せて、高さも行の数に合わせて詰める（下の説明の文と、スマホの十字キーに重ならないように）
-      menu = createMenu(app, items, { x: 90, y: 124, w: 720, lineH: Math.min(53, Math.floor(378 / items.length)), onCancel: () => app.go('title') });
+      menu = createMenu(app, items, { x: 90, y: 124, w: 720, lineH: Math.min(53, Math.floor(378 / items.length)), onCancel: () => app.go('home') });
   }
   return {
     quick: true,

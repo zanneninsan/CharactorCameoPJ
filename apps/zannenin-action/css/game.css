@@ -168,6 +168,8 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
 /* 全画面ボタン。横持ちはポーズの下（画面右上の金貨・時間の表示にかぶせない）、縦持ちはポーズの左。
    全画面のあいだは、内向きの矢印（元に戻す）に替える。 */
 #touch .b-fs { right: calc(10px + env(safe-area-inset-right, 0px)); top: 62px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+/* ホームでは、右上に大きなカードがあるので、左上（「題名へ」の下の空き）へ移す */
+#touch[data-scene="home"]:not(.portrait) .b-fs { right: auto; left: calc(10px + env(safe-area-inset-left, 0px)); top: 56px; }
 #touch .b-fs[hidden] { display: none; }
 #touch.portrait .b-fs { right: calc(62px + env(safe-area-inset-right, 0px)); top: calc(var(--gb) + 10px - var(--gbx, 0px)); }
 #touch .b-fs .fs-out { display: none; }
@@ -415,6 +417,7 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
   background: rgba(21,18,23,0.9); color: #fff3c4; border: 2px solid #d4a72c; border-radius: 12px; box-shadow: 0 6px 22px rgba(0,0,0,0.55);
   font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
+.za-update.home { left: 128px; top: 486px; } /* ホームでは、キャラの足もと */
 .za-update[hidden] { display: none; }
 .za-update-go { background: #d4a72c; color: #151217; border-radius: 20px; padding: 6px 26px; font-size: 20px; font-family: "Kaisei Tokumin", serif; font-weight: 800; }
 .za-update:hover .za-update-go { background: #ffd84a; }

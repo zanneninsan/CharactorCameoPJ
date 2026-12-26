@@ -1,4 +1,4 @@
-// クレジットの画面。設定の「クレジット」から開く（ほかの画面からは app.go('credits', { back: { scene, params }, at: キャラなどの id })）。2026-12-26 追加。
+// クレジットの画面。ホームの左上と、設定の「クレジット」から開く（ほかの画面からは app.go('credits', { back: { scene, params }, at: キャラなどの id })）。2026-12-26 追加。
 // 出す物は src/credits-list.js の creditSections('credits')＝制作者が、ここへ出してよいと返事をした項目だけ。見た目・文言は仮。
 // 行：作品の名前（右に、活動名・公式の決まりで要る明記・開けるページ）。リンクが2つ以上か、活動名もあるときは、リンクごとに行を分ける。
 import { W } from './level.js';
@@ -40,7 +40,7 @@ export function createCreditsScene(app) {
   return {
     touchHide: () => 'pad', // 一覧は、行と ▲▼ をじかに押せる
     enter(p) {
-      back = (p && p.back) || { scene: 'title', params: { open: 'settings', at: 'クレジット' } };
+      back = (p && p.back) || { scene: 'home', params: { at: 'credits' } };
       msg = ''; t = 0; seq += 1; last = null;
       const items = creditSections('credits').map((s) => ({ ...s, rows: s.rows.filter((r) => !secret(r)) })).filter((s) => s.rows.length)
         .flatMap((s) => [{ label: s.title, head: true, disabled: true }, ...s.rows.flatMap((r) => creditRows(r, open))]);

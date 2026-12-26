@@ -20,7 +20,7 @@
 | 渡す物 | 形 | くわしい手引き | 検査の道具 |
 | --- | --- | --- | --- |
 | **キャラクター**（操作できる1体） | 絵（png・jpg）の一式。最低11枚（動きの絵6枚＋顔アイコン＋カットイン4枚）で遊べる。全部そろえると、待機・動きのつなぎ・一枚絵5枚がふえる | [自機を1体増やすための絵の発注書](new-character-art-guide.md) | `python tools/check-proportion.py`（頭身のそろい）、組み込んだあと `node tools/check-coverage.mjs` |
-| **ストーリー**（小話・掛け合いの文） | 文だけ。この文書の1-2の形 | この文書の1-2 | `node tools/check-prologue.mjs`・`node tools/check-upa-talk.mjs`・`node tools/check-talk-voice.mjs` |
+| **ストーリー**（小話・掛け合いの文） | 文だけ。この文書の1-2の形 | この文書の1-2 | `node tools/check-prologue.mjs`・`node tools/check-upa-talk.mjs`・`node tools/check-talk-voice.mjs`・`node --test tools/home.test.mjs` |
 | **ステージ** | JSON か、ゲームの「ステージ工房」の共有コード | [ステージ作りの手引き](stage-authoring-for-agents.md)（この1枚だけで作れる） | `node tools/stage-check.mjs もらったステージ.json`、または工房の「共有」→「貼り付けた文字を読み込む」 |
 
 - どれか1つだけでよい。キャラクターだけ渡して、文は任せる、もできる
@@ -35,12 +35,13 @@
 
 ### 1-2. ストーリー（小話と掛け合い）
 
-いま入れられるのは、下の4種類。どれか1つだけでもよい。書かなかった所は、全キャラ共通の文が、そのキャラの絵で出る。
+いま入れられるのは、下の5種類。どれか1つだけでもよい。書かなかった所は、全キャラ共通の文が、そのキャラの絵で出る（ホームのひとことだけは共通の文が無いので、こちらで仮に書く）。
 
 | 種類 | 出る所 | 長さ | 1行の字数（全角） | 書く場所 |
 | --- | --- | --- | --- | --- |
 | 小話 | 第一・四・七・十・十三・十六・十九話の前 | 第一話は4〜6コマ、ほかは3〜5コマ。1コマ1〜2行 | 22字まで | `src/prologue-lines.js` の `STORY` の `tales` |
 | ひとこと | 第六・十二・十五・十八話のはじめ | 1行 | 22字まで | 同じ所の `turns` |
+| ホームのひとこと | ホームの画面で、選んだキャラが言う | ふだんの文を5つ以上＋「はじめたばかりの人へ」「ガチャのチケットがあるとき」「全話を終えた人へ」を1つずつ。1つ2行まで | 22字まで | `src/home-lines.js` の `HOME_LINES` |
 | うーぱとの掛け合い | 第十九話の、戦う前と勝ったあと | 5行ずつ（うーぱの行を含む） | 25字まで | `src/upa-talk.js` の `EXCHANGES` |
 | 対バンの掛け合い | 「対バン！」の開演・2曲目の前・アンコールの前・勝ったあと | 3行・3行・4行・4行（エリセの行を含む） | 27字くらいまで | `src/erise-live.js` の `exchanges` |
 
@@ -227,7 +228,7 @@ G. 告知の絵（リンクを共有したときに出る絵）：
 | 渡す物 | 検査 |
 | --- | --- |
 | キャラクターの絵 | 発注書の8章の点検項目（目で見る）。切り出して確かめるなら9章。頭身は `python tools/check-proportion.py <ID> --check`（終了コード0。めやすは仮） |
-| ストーリー | 1行の字数と、行・コマの数（1-2の表）。ファイルに書いたなら `node tools/check-prologue.mjs`、`node tools/check-upa-talk.mjs`、`node tools/check-talk-voice.mjs`、画面に出す字をふやしたら `python tools/build-fonts.py` |
+| ストーリー | 1行の字数と、行・コマの数（1-2の表）。ファイルに書いたなら `node tools/check-prologue.mjs`、`node tools/check-upa-talk.mjs`、`node tools/check-talk-voice.mjs`、`node --test tools/home.test.mjs`、画面に出す字をふやしたら `python tools/build-fonts.py` |
 | ステージ | `node tools/stage-check.mjs ファイル.json`（「だめな所」が無く、ゴールまで行ける） |
 | PRを出すとき（全部に共通） | `node tools/check-coverage.mjs`、`node --test tools/*.test.mjs`、リポジトリのルートで `npm.cmd run check:encoding` |
 

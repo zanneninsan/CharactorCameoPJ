@@ -5,7 +5,7 @@
 //   済ませ方 …… とばした（skip）あとで最後までやる（clear）と clear になり、clear は skip で戻らない
 //   保存が使えない環境 …… localStorage が例外を投げても落ちず、その回のうちは「済み」を覚えている
 //   記録とは別の置き場 …… 記録（save.js）を消しても・引っこしで入れかえても、目印は動かない
-//   出し方（tutorialDue）…… 題名とキー・パッドの割り当て・更新履歴・アカウントは通す、ほかは回す、チュートリアルそのものは回さない、済みなら回さない
+//   出し方（tutorialDue）…… 題名・ホームとキー・パッドの割り当て・更新履歴・アカウントは通す、ほかは回す、チュートリアルそのものは回さない、済みなら回さない
 // 目印の決まりや、出す場面を変えたあとに走らせる。画面での通し（tools/tutorial-run.js）の代わりにはならない。
 
 const store = new Map();
@@ -99,6 +99,7 @@ ok('遊びこんだ記録があっても、目印が無ければ「まだ」', f
 // ── 出し方 ──
 fresh();
 ok('まだ：題名は通す', due('title', null) === false);
+ok('まだ：ホームは通す（設定も、ホームの中）', due('home', null) === false);
 ok('まだ：キーの割り当ては通す', due('keys', null) === false);
 ok('まだ：パッドの割り当ては通す', due('pad', null) === false);
 ok('まだ：更新履歴は通す', due('history', null) === false);
@@ -107,7 +108,7 @@ for (const s of ['select', 'prologue', 'chars', 'shop', 'editor', 'records', 'su
 ok('まだ：ステージ（共有されたステージなど）は回す', due('play', { from: 'shared' }) === true && due('play', { from: 'story', stageId: 's1' }) === true);
 ok('まだ：チュートリアルそのものは回さない', due('play', { from: 'tutorial' }) === false);
 flag.mark('skip');
-for (const s of ['title', 'select', 'chars', 'play']) ok(`済み：${s} は回さない`, due(s, s === 'play' ? { from: 'story' } : null) === false);
+for (const s of ['title', 'home', 'select', 'chars', 'play']) ok(`済み：${s} は回さない`, due(s, s === 'play' ? { from: 'story' } : null) === false);
 
 if (bad.length) {
   console.error(`チュートリアルの目印：${count} 項目のうち ${bad.length} 項目が合わない`);

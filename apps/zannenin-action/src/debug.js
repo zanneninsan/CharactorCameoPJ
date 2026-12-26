@@ -202,10 +202,10 @@ let inp = null, pads = null; // 入力（input.js）と、前の描画で押し�
 let forced = false; // ゲームオーバーにする一撃の間だけ true（無敵・倍率を通さない）
 
 // ---- 隠し操作 ----
-// 設定の段を開いている間だけ見る（menus.js）。どちらかで、「デバッグ」の行が出る。
+// 設定の段を開いている間だけ見る（src/settings.js）。どちらかで、「デバッグ」の行が出る。
 //   指・マウス：右上の版の番号（VER …）を、続けて7回押す（間が1秒あくと、数え直し）
 //   キー・パッド：左 左 右 右 左 右 の順に押す（設定の段では、左右は使っていない）
-const CODE = ['left', 'left', 'right', 'right', 'left', 'right'], VER_BOX = { x: W - 230, y: 60 };
+const CODE = ['left', 'left', 'right', 'right', 'left', 'right'], VER_BOX = { x: W - 420, y: 90 };
 let taps = 0, idle = 0, typed = 0;
 export function secretStep(app) {
   if (debug.shown) return false;
