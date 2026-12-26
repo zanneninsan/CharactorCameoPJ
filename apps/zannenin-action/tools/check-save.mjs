@@ -217,7 +217,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 
 // ── 物語の導入を見たキャラ（いまは使っていない欄。古い記録で落ちないことを見る） ──
 {
-  const seen = () => Object.keys(save.data.prologue).filter((k) => !k.startsWith('by:')); // by:… は、金貨と成績の持ち主の印（save.js の signOwner）
+  const seen = () => Object.keys(save.data.prologue).filter((k) => !k.startsWith('by:') && k !== 'raised:st'); // by:… は金貨と成績の持ち主の印、raised:st は済の印を起こし終えた印（どちらも save.js の signOwner）
   ok('導入の欄が無い古い記録も読める（だれも見ていない扱い）', save.importText(HEAD + b64(JSON.stringify({ lv: 9, exp: 3, cleared: { s1: true } }))) === true
     && seen().length === 0 && save.data.cleared.s1 === true);
   save.data.prologue.erise = true;
@@ -276,7 +276,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 
 // ── キャラごとの成績と金貨（2026-12-27 追加）──
 {
-  const { SAMPLES, STORY_IDS } = await import('./save-samples.mjs');
+  const { SAMPLES, STORY_IDS, split } = await import('./save-samples.mjs');
   const { CHARACTERS } = await import('../src/characters.js');
   const { recordClear, completion, charCompletion, storiesOf, storiesWhole, bestNote } = await import('../src/records.js');
   const { openPrizes } = await import('../src/gacha.js');
@@ -287,8 +287,11 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   const reload = () => { save.store(); save.load(); };
   setGrowChars(IDS);
 
+  // 実績（feats[キャラ].st）から起きるはずの、済の印。全体でだれも終えていない話は起きない
+  const stOf = (src, id, all = src.cleared) => Object.keys((src.feats && src.feats[id] && src.feats[id].st) || {}).filter((s) => all && all[s]).sort();
+  const clOf = (id) => Object.keys(save.runOf(id).cleared).sort();
   // 引き継ぎ：見本の1つずつ。owner：受けとるキャラ
-  const owners = { blank: 'zannenin', upTo3: 'zannenin', all: 'erise', growOnly: 'hanabi', oldest: 'erise', broken: 'zannenin' };
+  const owners = { blank: 'zannenin', upTo3: 'zannenin', all: 'erise', team: 'hanabi', growOnly: 'hanabi', oldest: 'erise', broken: 'zannenin' };
   for (const [name, make] of Object.entries(SAMPLES)) {
     const src = make(), id = owners[name], empty = name === 'blank' || name === 'broken', others = IDS.filter((x) => x !== id);
     boot(make());
@@ -296,7 +299,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
     ok(`引き継ぎ（${name}）：選んでいたキャラが、金貨・終えた話・成績を1つも減らさず受けとる`, r.coins === (empty ? 0 : src.coins) && Object.keys(cl).every((k) => r.cleared[k] === true) && n(r.cleared) === n(cl)
       && Object.keys(bs).every((k) => Object.entries(bs[k]).every(([f, v]) => r.best[k][f] === v)) && n(r.best) === n(bs));
     ok(`引き継ぎ（${name}）：窓（data.coins など）も、同じ物を指す`, save.data.coins === r.coins && save.data.cleared === save.data.by[id].cleared && save.data.best === save.data.by[id].best);
-    ok(`引き継ぎ（${name}）：ほかのキャラは、記録なし・0枚から`, others.every((x) => { const o = save.runOf(x); return o.coins === 0 && !n(o.cleared) && !n(o.best) && !o.ending; }));
+    ok(`引き継ぎ（${name}）：ほかのキャラは、済の印は実績のとおり、金貨とランクは0から`, others.every((x) => { const o = save.runOf(x); return o.coins === 0 && same(clOf(x), stOf(src, x)) && !n(o.best) && !o.ending; }));
     ok(`引き継ぎ（${name}）：知らせる相手は、渡す物があったときだけ`, save.data.told === (empty ? '' : id));
     ok(`引き継ぎ（${name}）：分ける前の控えが、もとのまま残る`, store.get(BEFORE) === J(src));
     const one = now(); reload(); const two = now(); save.load(); save.load();
@@ -310,7 +313,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   for (const id of IDS) {
     boot({ ...SAMPLES.upTo3(), char: id });
     const mine = save.runOf(id), rest = IDS.filter((x) => x !== id).map((x) => save.runOf(x));
-    ok(`引き継ぎ（${id} を選んでいる）：そのキャラだけが、全部受けとる`, mine.coins === 85 && storiesOf(id) === 3 && mine.best.s1.rank === 'A' && save.data.told === id && save.data.char === id && rest.every((r) => r.coins === 0 && !n(r.cleared) && !n(r.best)));
+    ok(`引き継ぎ（${id} を選んでいる）：そのキャラが全部受けとり、ほかは実績の済だけ`, mine.coins === 85 && storiesOf(id) === 3 && mine.best.s1.rank === 'A' && save.data.told === id && save.data.char === id && rest.every((r) => r.coins === 0 && !n(r.best)) && IDS.every((x) => x === id || same(clOf(x), stOf(SAMPLES.upTo3(), x))));
     const one = now(); reload(); ok(`引き継ぎ（${id} を選んでいる）：何度読んでも同じ`, now() === one);
   }
   // 共通の物は、引き継ぎで変わらない
@@ -319,6 +322,45 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   ok('エンディングを見た印は、受けとったキャラだけ', save.runOf('erise').ending === true && save.runOf('zannenin').ending === false);
   boot(SAMPLES.oldest());
   ok('もっと古い記録（第十八話が最後）：エンディングは、受けとったキャラが見た扱い', save.data.ending === true && save.data.char === 'erise' && save.runOf('hanabi').ending === false);
+
+  // 選んでいなかったキャラの済の印を、実績から起こす（2026-12-27 ユーザー指定「起こす」）
+  {
+    const all6 = ['rush', 's1', 's2', 's3', 's4', 's5', 's6'], raised = () => same([clOf('zannenin'), clOf('erise'), clOf('mahou')], [['s1', 's2', 's3', 's4', 's5'], ['s2'], []]);
+    boot(SAMPLES.team());
+    ok('済を起こす（分ける前の記録）：遊んだ全員に、自分で終えた話の済が付く', raised());
+    ok('済を起こす：選んでいたキャラの記録は、1つも変わらない', same(clOf('hanabi'), all6) && save.data.coins === 210 && same(save.data.best, SAMPLES.team().best));
+    ok('済を起こす：実績に済が無いキャラには、入れ物も作らない', !('mahou' in save.data.by) && !('niku' in save.data.by));
+    ok('済を起こす：ランク・時間・金貨・エンディングは起こさない', ['zannenin', 'erise'].every((x) => { const r = save.runOf(x); return r.coins === 0 && !n(r.best) && r.ending === false; }));
+    ok('済を起こす：だれも終えていない話は起こさない（全体の話の数は変わらない）', storiesWhole() === 6 && !save.runOf('erise').cleared.s7);
+    { const s = SAMPLES.team(), d = save.data; ok('済を起こす：共通の物は変わらない', same(d.medals, s.medals) && same(d.seals, s.seals) && same(d.dex, s.dex) && same(d.total, s.total) && same(d.feats, clean2(s).feats)); }
+    ok('済を起こす：キャラクターの札の「話」と、実績の板の「終えた話」の数がそろう', ['zannenin'].every((x) => storiesOf(x) === n(save.data.feats[x].st)));
+    // もう 0.23.2 で分けた記録
+    const sp = () => save.runOf('zannenin'); boot(split());
+    ok('済を起こす（0.23.2 で分けた記録）：いま選んでいるキャラにも、ほかのキャラにも付く', same(clOf('zannenin'), ['s1', 's2', 's3', 's4', 's5']) && same(clOf('erise'), ['s2', 's7']) && sp().coins === 12 && !n(sp().best) && save.data.told === '');
+    ok('済を起こす（0.23.2 で分けた記録）：引きついだキャラは変わらない', J(save.runOf('hanabi')) === J(split().by.hanabi));
+    { const t = HEAD + b64(J(split())), a = J(save.data.by); wipe(); save.reset(); ok('済を起こす：引っこしの文字から読んでも同じ', save.importText(t) === true && J(save.data.by) === a); }
+    // 1度だけ：消したあとは、読み直しても、引っこしても戻らない
+    for (const [name, make] of [['分ける前の記録', SAMPLES.team], ['0.23.2 で分けた記録', split]]) {
+      boot(make()); save.store(); delete save.data.by.zannenin; delete save.runOf('erise').cleared.s2; reload(); reload();
+      ok(`済を起こすのは1度だけ（${name}）：消した印は、読み直しても戻らない`, !clOf('zannenin').length && !clOf('erise').includes('s2') && n(save.data.feats.zannenin.st) === 5);
+      save.importText(save.exportText()); ok(`済を起こすのは1度だけ（${name}）：引っこしても戻らない`, !clOf('zannenin').length);
+    }
+    save.reset(); save.data.char = 'erise'; recordClear('s1', { time: 60, maxCombo: 5, kills: 3, coins: 2, hurt: 0, lives: 0, foes: 5, par: 80, diff: 'normal' }); save.store();
+    delete save.data.by.erise; save.data.by.hanabi = { coins: 0, cleared: { s1: true }, best: {}, ending: false }; reload();
+    ok('まっさらから始めた記録でも、消した印は戻らない', !clOf('erise').length && save.data.feats.erise.st.s1 === true);
+    // 開いたままの古い版との行き来
+    const keep = J(split()); boot(split()); save.store();
+    store.set(KEY, keep); save.load(); ok('起こす前から開いたままの 0.23.2 が書き戻しても、つぎに読むと同じ', same(clOf('zannenin'), ['s1', 's2', 's3', 's4', 's5']) && same(clOf('erise'), ['s2', 's7']));
+    boot(SAMPLES.team()); save.store(); const by0 = J(save.data.by);
+    store.set(KEY, J(SAMPLES.team())); save.load(); ok('分ける前から開いたままの古い版が書き戻しても、済の印は消えず、二重にもならない', J(save.data.by) === by0);
+    save.store(); { const { by, told, ...o } = JSON.parse(store.get(KEY)); void [by, told]; o.char = 'erise'; o.cleared.s8 = true; o.feats.erise.st.s8 = true; store.set(KEY, J(o)); save.load(); }
+    ok('古い版で、別のキャラが終えた話は、そのキャラの済にもなる', save.runOf('erise').cleared.s8 === true && save.runOf('hanabi').cleared.s8 === true && raised2() && whole(save.data).coins === 210);
+    function raised2() { return same(clOf('zannenin'), ['s1', 's2', 's3', 's4', 's5']); }
+    function clean2(s) { return JSON.parse(J(s)); }
+    boot({ ...SAMPLES.team(), feats: { zannenin: { st: { s1: 'x', s2: 1, rush: true, constructor: true } }, erise: { st: [true] }, hanabi: null } });
+    ok('済を起こす：おかしな実績・話でない物は起こさない', !clOf('zannenin').length && !clOf('erise').length && same(clOf('hanabi'), all6));
+    boot(SAMPLES.all()); ok('済を起こす：エンディングを見た印は、最後の話の済があっても起こさない', (() => { const s = SAMPLES.all(); s.feats.hanabi.st.s19 = true; boot(s); return save.runOf('hanabi').cleared.s19 === true && save.runOf('hanabi').ending === false; })());
+  }
 
   // ガチャ：だれかが終えた話の景品は、どのキャラでも出る
   boot(SAMPLES.all());

@@ -51,6 +51,7 @@ export default async function run(errors) {
     // 札の文：達成率は、全体の物とキャラごとの物がある（0.23.2）。「全員で1つ」と書くのは、全体のほうだけ
     const said = [], keep = {}; home.draw(new Proxy(keep, { get: (o, k) => (k === 'fillText' ? (s) => said.push(String(s)) : k in o ? o[k] : k === 'measureText' ? (s) => ({ width: String(s).length * 12 }) : () => ({ addColorStop() {} })) }));
     const one = said.filter((s) => s.includes('全員で1つ')); assert.equal(one.length, 1, '札に、共通のままの物の行が無い'); assert.match(one[0], /全体の達成率/, `札の「${one[0]}」が、キャラごとの達成率と合わない`);
+    assert.ok(said.some((s) => /^ほかのキャラは、終えた話の印だけ残り/.test(s)), '札に、ほかのキャラに残る物の行が無い');
     tick(3); window.tapk('Enter'); assert.ok(home.told, '出た直後の一押しで閉じた'); tick(60); press('shop'); assert.equal(app.sceneName, 'home', '札の下のボタンが押せた'); assert.ok(!home.told && !home.busy);
     app.go('title'); save.load(); app.go('home'); assert.ok(!home.told, '2度めも出た');
     assert.deepEqual([save.data.coins, home.info.done, home.info.all], [77, 2, 2]); save.data.char = 'hanabi'; app.go('home'); assert.deepEqual([save.data.coins, home.info.done, home.info.all], [0, 0, 2]);
