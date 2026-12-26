@@ -21,7 +21,7 @@ set('ClipboardItem', class { constructor(o) { this.o = o; } });
 URL.createObjectURL = () => 'blob:x'; URL.revokeObjectURL = () => {};
 const st = globalThis.setTimeout; set('setTimeout', (f, ms) => { const h = st(f, Math.min(ms, 5)); return h; });
 
-const { shareData, intentUrl, wrap, createShare, SHARE_URL } = await import('../src/share.js');
+const { shareData, intentUrl, wrap, createShare, SHARE_URL, SHARE_TAG } = await import('../src/share.js');
 const wait = () => new Promise((r) => st(r, 40));
 const P = (o = {}, s = {}, rec = {}) => ({ from: 'story', stageId: 's1', stats: { name: '第一話　下北沢の夕暮れ', time: 83, kills: 14, maxCombo: 22, diff: 'normal', ...s }, rec: { rank: 'S', score: 93, ...rec }, ...o });
 const app = { audio: { sfx() {} }, pointer: {}, padZone: null, btnZone: null };
@@ -66,6 +66,17 @@ test('行の分け方：入らない分は「…」', () => {
   const m = (t) => [...t].length;
   assert.deepEqual(wrap(m, 'あいうえお', 3, 2), ['あいう', 'えお']); assert.deepEqual(wrap(m, 'あいうえおかきく', 3, 2), ['あいう', 'えお…']); assert.deepEqual(wrap(m, '', 3, 2), []);
   assert.deepEqual(wrap(m, 'あいう、えお', 3, 2), ['あいう、', 'えお']); assert.deepEqual(wrap(m, 'あいう、', 3, 1), ['あい…']);
+});
+test('投稿の文の下見：ハッシュタグの途中で、行が折れない（投稿される文は変えない）', () => {
+  const m = (t) => [...t].length, tag = SHARE_TAG;
+  assert.deepEqual(wrap(m, `あいうえおかき ${tag}`, 14, 2, tag), ['あいうえおかき', tag]);           // 入りきらないので、前で替える
+  assert.deepEqual(wrap(m, `あい ${tag}`, 14, 2, tag), [`あい ${tag}`]);                             // 入るなら、続けて出す
+  assert.deepEqual(wrap(m, `𠮷いうえおかき ${tag}`, 14, 2, tag), ['𠮷いうえおかき', tag]);           // 2つ組の字があっても、場所がずれない
+  assert.deepEqual(wrap(m, 'あいうえお', 3, 2, tag), ['あいう', 'えお']);                             // タグの無い文は、いままでどおり
+  // 本物の文で、行の幅を変えていっても、タグはいつも1つの行の中（行が足りるとき）
+  const text = `投稿の文：${shareData(P(), 'x').text}`;
+  for (let w = m(tag) + 1; w <= m(text) + 2; w += 1) { const l = wrap(m, text, w, 9, tag); assert.equal(l.filter((x) => x.includes(tag)).length, 1, `幅 ${w}: ${l.join('／')}`); assert.equal(l.join('').replace(/\s/g, ''), text.replace(/\s/g, '')); }
+  assert.equal(new URL(intentUrl(shareData(P(), 'x'))).searchParams.get('text'), '「第一話 下北沢の夕暮れ」を S ランクでクリア！ #残念院さんACT');
 });
 test('指で使う端末：すぐ共有シート。PNG・文・URLが渡る', async () => {
   const s = await setup({ coarse: true }); s.start(); await wait();
