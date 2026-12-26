@@ -18,11 +18,18 @@ export const ICONS = [
   // 自機の、ふだんの顔（はじめから全員）
   ...CHARACTERS.map(face),
 ];
+// プレイヤーの顔として使わせないアイコン。ここに id を書くだけで外れる（ICONS の行と絵は、そのままでよい）。例：['face-nike']
+// 外すと：選べない・持っていない扱い。もう選んでいた人・そのキャラで遊んでいて何も選んでいない人は、既定の顔（iconOf）。ほかの人の板でも既定の顔（DEFAULT）で出る。
+// キャラを選ぶ段の顔（drawFace）は、プレイヤーの顔ではないので、変わらない
+export const OFF_ICONS = [];
+const DEFAULT = `face-${CHARACTERS[0].id}`, off = (id) => OFF_ICONS.includes(id), shown = (id) => (off(id) ? DEFAULT : id);
 const BY = new Map(ICONS.map((i) => [i.id, i]));
 const rowOf = (id) => BY.get(id) || null;
-export const validIcon = (id) => BY.has(id);
-export const iconNote = (id) => (seen(rowOf(id)) && rowOf(id).note) || '';
-export const iconName = (id) => (seen(rowOf(id)) ? rowOf(id).name : '？');
+export const validIcon = (id) => BY.has(id) && !off(id);
+const noteOf = (id) => (seen(rowOf(id)) && rowOf(id).note) || '';
+export const iconNote = (id) => noteOf(shown(id));
+export const faceNote = (charId) => noteOf(`face-${charId}`);
+export const iconName = (id) => (seen(rowOf(shown(id))) ? rowOf(shown(id)).name : '？');
 
 // need の見かた。景品の表（gacha-prizes.js）をここで読むと、景品の表がこの一覧を読んだときに輪になって起動で落ちるので、main.js が渡す。渡されるまでは、need つきは見せない
 let needOk = () => false;
@@ -30,13 +37,13 @@ export function setIconNeed(fn) { needOk = fn; }
 // その記録の人に、見せてよいアイコンか
 const seen = (r, d = save.data) => !!r && (!r.need || needOk(r.need, whole(d)));
 
-const owns = (r, d) => r.get === 'base' || (r.get === 'gacha' && d.gacha.got[`icon-${r.id}`] > 0);
+const owns = (r, d) => !off(r.id) && (r.get === 'base' || (r.get === 'gacha' && d.gacha.got[`icon-${r.id}`] > 0));
 // 持っているアイコン（表の並びのまま）
 export const ownedIcons = (d = save.data) => ICONS.filter((r) => owns(r, d) && seen(r, d));
-// 選んでいるアイコンの id。選んでいない・持っていない・知らない物なら、いま選んでいるキャラの顔
+// 選んでいるアイコンの id。選んでいない・持っていない・知らない・外した物なら、いま選んでいるキャラの顔（それも外してあれば DEFAULT）
 export function iconOf(d = save.data) {
   const r = rowOf(d.profile.icon);
-  return r && owns(r, d) && seen(r, d) ? r.id : `face-${charById(d.char).id}`;
+  return r && owns(r, d) && seen(r, d) ? r.id : shown(`face-${charById(d.char).id}`);
 }
 
 // 丸いアイコンを描く。(x, y) はまん中、size は直径。まだ読めていない・知らない・先に見せない物は、色の丸で出す（場面は止めない）
@@ -46,7 +53,10 @@ function load(r) { // 読めなかったら、3秒あけてから、もう一度
   if (assets.lazy[key(r)] || now - (tried.get(r.id) || 0) < 3000) return;
   tried.set(r.id, now); assets.loadLazy(key(r), r.img);
 }
-export function drawIcon(g, id, x, y, size, { ring = '#d4a72c' } = {}) {
+export const drawIcon = (g, id, x, y, size, o) => draw(g, shown(id), x, y, size, o);
+// キャラそのものの顔（キャラを選ぶ段など。プレイヤーの顔として外してあっても出す）
+export const drawFace = (g, charId, x, y, size, o) => draw(g, `face-${charId}`, x, y, size, o);
+function draw(g, id, x, y, size, { ring = '#d4a72c' } = {}) {
   const r = seen(rowOf(id)) ? rowOf(id) : null, im = r && assets.img(key(r)), R = size / 2;
   g.save();
   g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.fillStyle = '#3a2f4a'; g.fill();

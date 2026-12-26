@@ -16,7 +16,7 @@ import { save } from './save.js';
 import { cloud } from './cloud.js';
 import { BOARDS, fieldOf } from './rank-score.js';
 import { showName } from './profile.js';
-import { drawIcon, iconOf, iconNote } from './icons.js';
+import { drawIcon, drawFace, faceNote, iconOf, iconNote } from './icons.js';
 import { createScroll, inside } from './rank-scroll.js';
 
 const ROW = 52, X = 64, CARD = 332, BOTTOM = 672;
@@ -125,7 +125,7 @@ export function createRankScene(app) {
   function drawChars(g) {
     CHARACTERS.forEach((c, i) => {
       const b = charHit(i), x = b.x + b.w / 2, on = i === ci;
-      g.globalAlpha = on ? 1 : 0.6; drawIcon(g, `face-${c.id}`, x, b.y + 34, on ? 62 : 52, { ring: on ? '#ffd84a' : '#d4a72c' }); g.globalAlpha = 1;
+      g.globalAlpha = on ? 1 : 0.6; drawFace(g, c.id, x, b.y + 34, on ? 62 : 52, { ring: on ? '#ffd84a' : '#d4a72c' }); g.globalAlpha = 1;
       if (on && focus === 'chars') { g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(x, b.y + 34, 35, 0, Math.PI * 2); g.stroke(); }
       if (on) { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 15px ${DISP}`; g.fillStyle = '#ffd84a'; const half = g.measureText(c.name).width / 2; g.fillText(c.name, Math.max(X + half, Math.min(X + box().w - half, x)), b.y + 78); }
     });
@@ -194,7 +194,7 @@ export function createRankScene(app) {
       g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.font = `700 18px ${BODY}`; g.fillStyle = PALE; g.fillText(`${board().name}：${board().note}`, right(), 58);
       drawTabs(g); if (chars()) drawChars(g); drawList(g); drawCard(g);
       // いちばん下：権利の一言（公式の決まりで明記が要るゲストのアイコンが出ているとき）と、キーの案内
-      const notes = [...new Set([...(chars() ? CHARACTERS.map((c) => iconNote(`face-${c.id}`)) : []), ...(data ? data.rows.map((r) => iconNote(r.icon)) : []), iconNote(iconOf(save.data))].filter(Boolean))];
+      const notes = [...new Set([...(chars() ? CHARACTERS.map((c) => faceNote(c.id)) : []), ...(data ? data.rows.map((r) => iconNote(r.icon)) : []), iconNote(iconOf(save.data))].filter(Boolean))];
       g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = `700 14px ${BODY}`; g.fillStyle = DIM;
       if (notes.length) g.fillText(notes.join('・'), X, 702);
       if (!TOUCH_CAPABLE) { g.textAlign = 'right'; g.fillText(`← → ${focus === 'chars' ? 'キャラ' : '種類'}　↑ ↓ 送る${chars() && focus !== 'chars' ? '・キャラの段へ' : ''}`, X + box().w, 702); }
