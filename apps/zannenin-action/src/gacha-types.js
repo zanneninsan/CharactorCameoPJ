@@ -50,7 +50,7 @@ export const TYPES = {
     size: (p) => { const im = assets.img(p.data.img); return im ? { w: im.width, h: im.height } : { w: 3, h: 2 }; },
     draw(g, p, box) {
       const im = assets.img(p.data.img);
-      if (im) coverImg(g, im, box.x, box.y, box.w, box.h); else blank(g, box, 'よみこみ中');
+      if (im) coverImg(g, im, box.x, box.y, box.w, box.h); else blank(g, box, assets.lazy[p.data.img] ? 'よみこみ中' : '絵を読みこめなかった'); // 開きなおすと、もう一度読む
     },
     loadThumb,
     thumbReady: (p) => !!assets.img(thumbName(p)),

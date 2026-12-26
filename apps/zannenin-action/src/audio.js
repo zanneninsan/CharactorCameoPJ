@@ -9,6 +9,8 @@
 //
 // 注意：AudioContext へ触るのは unlock() の中（とその後）だけ。node で import しても例外を出さない。
 
+import { retry, QUICK } from './retry.js';
+
 const STORE_KEY = 'zanact.audio';
 const SFX_GAP = 0.03; // 同名SFXの連打を間引く間隔（秒）
 const LOOKAHEAD = 0.1; // BGMの先読み（秒）
@@ -889,8 +891,8 @@ function loadFile(entry) {
   if (entry.buffer) return Promise.resolve(entry.buffer);
   if (entry.loading) return entry.loading;
   if (!st.ctx || typeof fetch === 'undefined') return Promise.resolve(null);
-  const job = fetch(entry.url)
-    .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.arrayBuffer(); })
+  const job = retry(async (u) => { const res = await fetch(u); return res.ok ? res.arrayBuffer() : null; }, entry.url, QUICK)
+    .then((ab) => { if (!ab) throw new Error('読めない'); return ab; })
     .then((ab) => st.ctx.decodeAudioData(ab))
     // 読み込み中に曲が切り替わって手放されたあとなら、保持しない（返すだけ）
     .then((buf) => { if (entry.loading === job) entry.buffer = buf; return buf; })
