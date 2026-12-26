@@ -306,6 +306,13 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
     store.set(KEY, J(src)); store.delete(BY); save.load();
     ok(`引き継ぎ（${name}）：保存の前に止まっても、つぎに同じ結果`, now() === one);
   }
+  // どのキャラを選んでいても、そのキャラだけが受けとる（あとから参戦したノンも）
+  for (const id of IDS) {
+    boot({ ...SAMPLES.upTo3(), char: id });
+    const mine = save.runOf(id), rest = IDS.filter((x) => x !== id).map((x) => save.runOf(x));
+    ok(`引き継ぎ（${id} を選んでいる）：そのキャラだけが、全部受けとる`, mine.coins === 85 && storiesOf(id) === 3 && mine.best.s1.rank === 'A' && save.data.told === id && save.data.char === id && rest.every((r) => r.coins === 0 && !n(r.cleared) && !n(r.best)));
+    const one = now(); reload(); ok(`引き継ぎ（${id} を選んでいる）：何度読んでも同じ`, now() === one);
+  }
   // 共通の物は、引き継ぎで変わらない
   boot(SAMPLES.all());
   { const s = SAMPLES.all(), d = save.data; ok('引き継ぎ：共通の物（称号・金の印・図鑑・ガチャ・合計・色・博士）は変わらない', same(d.medals, s.medals) && same(d.seals, s.seals) && same(d.dex, s.dex) && same(d.gacha, s.gacha) && same(d.total, s.total) && same(d.colors, s.colors) && d.doctor && d.diff === 'hard'); }
