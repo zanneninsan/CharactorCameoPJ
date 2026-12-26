@@ -280,7 +280,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 {
   const { SAMPLES, STORY_IDS, split, swapped, dealt, kept: made } = await import('./save-samples.mjs');
   const { CHARACTERS } = await import('../src/characters.js');
-  const { recordClear, sealCount, SEAL_TOTAL, checkMedals, nextGoal, completion, charCompletion, storiesOf, storiesWhole, bestNote } = await import('../src/records.js');
+  const { recordClear, dexCount, sealCount, SEAL_TOTAL, checkMedals, nextGoal, completion, charCompletion, storiesOf, storiesWhole, bestNote } = await import('../src/records.js');
   const { openPrizes } = await import('../src/gacha.js');
   const IDS = CHARACTERS.map((c) => c.id), BY = 'zanact.save.by', BEFORE = 'zanact.save.before-by', HEIR = 'zanact.save.heir', SEALS = 'zanact.save.seals';
   const J = (v) => JSON.stringify(v), same = (a, b) => J(a) === J(b), n = (o) => Object.keys(o).length;
@@ -426,13 +426,15 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   {
     const T = 'niku', sorted = (v) => (v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
     const runs = () => J(IDS.map((x) => sorted(save.runOf(x)))), sum = () => { const { coins, cleared, best, ending, seals } = whole(save.data); return J(sorted({ coins, cleared, best, ending, seals })); };
-    const rest = () => { const { by, cleared, best, ending, told, moved, prologue, ...o } = JSON.parse(now()); void [by, cleared, best, ending, told, moved, prologue]; return J(o); };
+    const rest = () => { const { by, cleared, best, ending, seals, told, moved, prologue, ...o } = JSON.parse(now()); void [by, cleared, best, ending, seals, told, moved, prologue]; return J(o); };
     // 3人で遊んだ記録に、うでだめし・エンディング・自分の成績のあるキャラ（エリセの第二話）を足した物
     const rich = () => { const s = split(); s.by.hanabi.ending = true; s.by.erise = { coins: 40, cleared: { s2: true, t1: true }, best: { s2: { time: 33, maxCombo: 9, rank: 'S' }, t1: { time: 20, maxCombo: 2, rank: 'A' } }, ending: false }; return s; };
     const at22 = (rec) => { const s = rec(); boot(s); store.set(BEFORE, J(SAMPLES.team())); save.load(); };
 
+    // いまの形で、3人が、ちがう金の印を持っている（同じ印も重なる）
+    const three = () => { const s = made(); s.by.zannenin.seals = { s1: 1, s3: 4 }; delete s.prologue['raised:st']; return s; }; // 済は、読んだときに起こさせる
     // どの見本でも、だれを選んでも
-    for (const [name, make] of [['第三話まで', SAMPLES.upTo3], ['全部', SAMPLES.all], ['3人', SAMPLES.team], ['いちばん古い', SAMPLES.oldest], ['分けたあと', () => ({ ...split(), told: 'hanabi' })], ['分けたあと・自分の成績あり', () => ({ ...rich(), told: 'hanabi' })]]) {
+    for (const [name, make] of [['第三話まで', SAMPLES.upTo3], ['全部', SAMPLES.all], ['3人', SAMPLES.team], ['いちばん古い', SAMPLES.oldest], ['分けたあと', () => ({ ...split(), told: 'hanabi' })], ['分けたあと・自分の成績あり', () => ({ ...rich(), told: 'hanabi' })], ['いまの形・金の印を3人が持つ', three]]) {
       const gaps = [];
       for (const id of IDS) {
         boot(make()); const O = save.heir(), a = runs(), w = sum(), r = rest(), char = save.data.char, best = J(sorted(save.runOf(O).best)), seals = J(save.runOf(O).seals), mine = J(sorted(save.runOf(id).best)), had = J(save.runOf(id).seals);
@@ -448,6 +450,15 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
       }
       ok(`引きつぎ先を選びなおす（${name}）：だれを選んでも、合計とほかの欄は変わらず、読み直しても同じで、2回で元に戻る${gaps.length ? `　${gaps.slice(0, 4).join('／')}` : ''}`, !gaps.length);
     }
+    { // 3回つづけて入れかえる全部の道（だれからだれへでも）。財布・印の合わせは変わらず、だれかの印が消えも増えもせず、同じ道を戻ると元どおり
+      const gaps = [], bag = () => J(IDS.map((x) => J(sorted(save.runOf(x).seals))).sort()); let seen = 0;
+      for (const p of IDS) for (const q of IDS) for (const r of IDS) {
+        boot(three()); const a = runs(), w = sum(), g = bag(), from = ['hanabi', p, q, r]; seen += 1;
+        for (const id of from.slice(1)) { save.swapHeir(id); if (sum() !== w || bag() !== g || save.data.coins !== 282) gaps.push(from.join('→')); }
+        for (const id of from.slice(0, 3).reverse()) save.swapHeir(id);
+        if (runs() !== a) gaps.push(`${from.join('→')} の戻り`);
+      }
+      ok(`引きつぎ先：3回つづけて入れかえる全部の道（${seen}通り）で、財布と印の合わせは変わらず、同じ道を戻ると元どおり${gaps.length ? `　${gaps.slice(0, 4).join('／')}` : ''}`, seen === IDS.length ** 3 && !gaps.length); }
     boot(SAMPLES.team()); const w3 = sum(); for (const id of ['erise', T, 'zannenin', 'hanabi']) save.swapHeir(id);
     ok('引きつぎ先：3人以上をまわしても、合計は変わらず、印は最後に選んだキャラ', sum() === w3 && save.heir() === 'hanabi');
     boot(SAMPLES.team()); save.swapHeir('zannenin');
@@ -579,6 +590,37 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
       if (c === 289) { save.store(); const use = Math.min(100, tab.by ? tab.by[who].coins : tab.coins); open.coin(tab, -use); open.write(tab); save.load(); if (save.data.coins !== 289 - use) gaps.push(`${where}：古い版で使った金貨が戻る（${save.data.coins}）`); }
     }
     ok(`開いたままの古い版（0.22.9・0.23.3・0.23.5 × 選んでいるキャラ × 開いた時）が書き戻しても、金貨は増えず、印は消えず、引きつぎ先も戻らない（${seen}通り）${gaps.length ? `　${gaps.length}件 ${gaps.slice(0, 4).join('／')}` : ''}`, !gaps.length);
+    // 書いた文字を、いまの版が自分で読む：頭の写し（全員の印の合わせ・財布）を、選んでいるキャラの物として、もう一度数えない
+    { const gaps = [], look = () => J([save.data.coins, kept()]); let seen = 0;
+      for (const [name, make] of [...Object.entries(SAMPLES), ['split', split], ['swapped', swapped], ['dealt', deal], ['kept', made]]) for (const who of IDS) {
+        boot(make()); save.data.char = who; save.runOf('erise').seals.s4 = 2; if (who !== 'erise') { save.data.cleared.s1 = true; save.data.seals.s4 = 4; } save.data.coins += 3; save.store(); seen += 1;
+        const a = look(), t = save.exportText();
+        for (let i = 0; i < 3; i += 1) { save.load(); save.store(); } if (look() !== a) gaps.push(`${name}・${who}：保存と読み直し ${look()}（はずは ${a}）`);
+        wipe(); save.reset(); for (let i = 0; i < 3; i += 1) save.importText(i ? save.exportText() : t); if (look() !== a) gaps.push(`${name}・${who}：書き出しと読みこみ ${look()}（はずは ${a}）`);
+        boot(made()); save.importText(t); save.load(); if (look() !== a) gaps.push(`${name}・${who}：別の記録がある端末で読みこむ ${look()}（はずは ${a}）`);
+      }
+      ok(`書き出し→読みこみ・保存→読み直しで、財布もキャラごとの金の印も、1つも変わらない（${seen}通り）${gaps.length ? `　${gaps.length}件 ${gaps.slice(0, 3).join('／')}` : ''}`, !gaps.length); }
+    // 別の端末の古い版をはさむ：いまの版 → 古い版で読む → 古い版が書き出す → いまの版で読む。文字のほかの写し（BY・HEIR・SEALS）は無い
+    { const gaps = []; let seen = 0;
+      const alone = (s) => { wipe(); store.set(KEY, s); }, twoRuns = () => { boot(made()); save.data.moved = ''; };
+      for (const v of Object.keys(V)) for (const who of IDS) for (const add of [0, 7]) for (const room of ['まっさら', '別の記録がある']) {
+        twoRuns(); save.data.char = who; save.store(); const w = all(), where = `${v}・${who}・${add}・${room}`; seen += 1;
+        alone(store.get(KEY)); const tab = V[v].read(); if (V[v].sum(tab) !== 282) gaps.push(`${where}：古い版で開いた金貨 ${V[v].sum(tab)}`);
+        V[v].coin(tab, add); V[v].write(tab); const t = HEAD + b64(store.get(KEY));
+        wipe(); save.reset(); if (room !== 'まっさら') { boot(deal()); save.data.seals.s14 = 7; save.store(); }
+        const good = save.importText(t); for (let i = 0; i < 3; i += 1) { if (!good || save.data.coins !== 282 + add || all() !== w) gaps.push(`${where}：${i}回め 金貨 ${save.data.coins}（はずは ${282 + add}）・印 ${all()}`); reload(); }
+        if (save.heir() !== (v === '0.22.9' ? who : 'hanabi') || !only(save.heir(), S7)) gaps.push(`${where}：引きつぎ先が印を持っていない`); // 0.22.9 の文字は、分ける前の記録と同じ：選んでいたキャラが引きつぐ
+      }
+      ok(`別の端末の古い版（0.22.9・0.23.3・0.23.5）を通っても、財布は増えず、金の印の合わせは減らない（${seen}通り）${gaps.length ? `　${gaps.length}件 ${gaps.slice(0, 3).join('／')}` : ''}`, !gaps.length); }
+    // 全体の達成率と称号は、この形を読んだだけでは動かない。前の数え方（終えた話はだれか1人でも・金の印は頭の seals・図鑑・称号）と同じ
+    { const gaps = [], bits = (o) => Object.values(o || {}).reduce((x, v) => x + (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1), 0);
+      for (const [name, make] of [['split', split], ['swapped', swapped], ['dealt', deal], ['印が全部', () => ({ ...deal(), seals: Object.fromEntries(STORY_IDS.map((x) => [x, 7])), medals: { first: true, seal9: true, sealAll: true } })]]) for (const who of IDS) {
+        const s = { ...make(), char: who }, had = Object.keys(s.medals).sort().join(); boot(s);
+        const want = STORY_IDS.filter((x) => Object.values(s.by).some((r) => r.cleared[x])).length + bits(s.seals) + dexCount(save.data) + Object.keys(s.medals).length;
+        if (completion().got !== want || Object.keys(save.data.medals).sort().join() !== had) gaps.push(`${name}・${who}：${completion().got}（はずは ${want}）`);
+        checkMedals(); if ((bits(s.seals) >= 9) !== !!save.data.medals.seal9 || (bits(s.seals) >= SEAL_TOTAL) !== !!save.data.medals.sealAll) gaps.push(`${name}・${who}：金の印の称号`);
+      }
+      ok(`0.23.6 を読んだだけでは、全体の達成率も称号も動かない${gaps.length ? `　${gaps.slice(0, 4).join('／')}` : ''}`, !gaps.length); }
     // 古い版で「記録を消す」をしたとき
     boot({ ...deal(), told: 'hanabi' }); save.store(); { const o = { ...SAMPLES.blank(), seals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, told: '', prologue: { 'by:zannenin': true, 'raised:st': true }, by: { zannenin: { coins: 0, cleared: {}, best: {}, ending: false } } }; store.set(KEY, J(o)); store.set(BY, J({ by: o.by })); save.load(); }
     ok('0.23.2〜0.23.5 で記録を消したあとに読んでも、消した印は戻らない', !n(whole(save.data).seals) && save.data.coins === 0 && save.heir() === '' && save.data.moved === ''); reload(); ok('そのあと読み直しても同じ', !n(whole(save.data).seals) && store.get(HEIR) === '');
