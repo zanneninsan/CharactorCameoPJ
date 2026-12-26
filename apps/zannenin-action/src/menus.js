@@ -798,7 +798,7 @@ export function createDexScene(app) {
   const PIC = { x: PX, y: PY, w: PW, h: 172 }, LINK = { x: PX + 9, y: PY + 172 - 34, w: 144, h: 28 }; // 札は左下（右上は、スマホの全画面のボタンが重なる）
   const HIT = { x: PX, y: PY + 56, w: 196, h: 116 }; // 札を押せる範囲（スマホの横持ちで、実寸 44px 以上）
   const back = () => app.go('home', { at: 'dex' });
-  const linkOf = (i) => { const r = RIVALS[i - N]; return r && r.link && rivalStage(r.id, save.data) > 0 ? r.link : ''; };
+  const linkOf = (i) => { const r = RIVALS[i - N]; return (r && rivalStage(r.id, save.data) > 0 && rivalLink(r)) || null; };
   // キャラクターページを、別のタブで開く
   const openLink = () => {
     const at = seq;
