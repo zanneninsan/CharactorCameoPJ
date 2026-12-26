@@ -450,7 +450,7 @@ export function createDopa(w, app, { all = false } = {}) {
     comboWord(c, word) {
       if (!has('praise') || w.cutin.active || (banner && !banner.low)) return has('praise');
       const m = COMBO.filter(([n]) => n <= c).pop();
-      cur = { big: word + bang(tier()), sub: m ? m[2] : draw1('hype', HYPE), pri: 4, t: 0, tier: Math.max(1, tier()) };
+      cur = { big: word + (w.player.char.fx.comboMark ?? bang(tier())), sub: m ? m[2] : draw1('hype', HYPE), pri: 4, t: 0, tier: Math.max(1, tier()) };
       counted(1);
       return true;
     },

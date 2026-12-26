@@ -13,12 +13,13 @@ export const BODY = '"Zen Kaku Gothic New", "Yu Gothic UI", "Hiragino Sans", "No
 export const NUM = '"Cinzel", "Kaisei Tokumin", serif';
 export const HIT = '"Racing Sans One", "Reggae One", sans-serif';
 
-const FACES = ['800 20px "Kaisei Tokumin"', '400 20px "Reggae One"', '700 20px "Zen Kaku Gothic New"', '900 20px "Zen Kaku Gothic New"', '900 20px "Cinzel"', '400 20px "Racing Sans One"'];
+export const FACES = ['800 20px "Kaisei Tokumin"', '400 20px "Reggae One"', '700 20px "Zen Kaku Gothic New"', '900 20px "Zen Kaku Gothic New"', '900 20px "Cinzel"', '400 20px "Racing Sans One"'];
 
 // 書体を先に読み込む（canvas は、読み込み前に描くと端末の書体で描いてしまうため）。失敗しても進む。
-export async function loadFonts(timeoutMs = 8000) {
+// onEach：1つ済むたびに呼ぶ（読めなかったときも）
+export async function loadFonts(timeoutMs = 8000, onEach = () => {}) {
   if (!document.fonts || !document.fonts.load) return;
-  const all = Promise.all(FACES.map((f) => document.fonts.load(f, '満足Aa1').catch(() => null)));
+  const all = Promise.all(FACES.map((f) => document.fonts.load(f, '満足Aa1').catch(() => null).then(onEach)));
   await Promise.race([all, new Promise((r) => setTimeout(r, timeoutMs))]);
 }
 

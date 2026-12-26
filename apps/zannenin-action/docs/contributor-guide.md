@@ -202,6 +202,7 @@ G. 告知の絵（リンクを共有したときに出る絵）：
 | AIニケちゃん（公式の決まりがあり、「非公式ファンメイド」の明記が要る） | [docs/guests/nikechan.md](guests/nikechan.md) |
 | 大鹿ニク（実在の作り手ご本人。フリー素材） | [docs/guests/niku.md](guests/niku.md) |
 | 静見おと（ぬい＆いるか）（作者の返事がひととおりそろっている見本） | [docs/guests/oto.md](guests/oto.md) |
+| ノン（票と質問票の、全部の項目に返事がある見本。活動名とリンク3つ） | [docs/guests/non.md](guests/non.md) |
 | バニラ（まだ決まっていない事の書き方の見本） | [docs/guests/vanilla.md](guests/vanilla.md) |
 
 ## 6. AIエージェントへ
