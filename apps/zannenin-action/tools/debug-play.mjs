@@ -64,12 +64,12 @@ export default async function run(errors) {
   // キャラ別の記録：えらんだキャラだけが変わる。知らせの出し直しと、分ける前の記録へ戻す
   {
     const keep = now => JSON.stringify(now.by.zannenin), mine = keep(disk());
-    pick('キャラ別の記録'); pick('夜桜はなび'); pick('第三話まで'); pick('金貨 ＋1000');
-    assert.deepEqual([Object.keys(disk().by.hanabi.cleared), disk().by.hanabi.coins, keep(disk())], [['s1', 's2', 's3'], 1000, mine]);
+    pick('キャラ別の記録'); pick('夜桜はなび'); pick('第三話まで'); pick('金の印');
+    assert.deepEqual([Object.keys(disk().by.hanabi.cleared), Object.keys(disk().by.hanabi.seals).length, disk().by.hanabi.seals.s1, keep(disk())], [['s1', 's2', 's3'], STORIES, 7, mine]);
     pick('話のクリア'); assert.equal(Object.keys(disk().by.hanabi.cleared).length, STORIES); pick('話のクリア'); assert.equal(Object.keys(disk().by.hanabi.cleared).length, 0);
-    pick('エンディング'); assert.equal(disk().by.hanabi.ending, true); pick('金貨を 0'); assert.equal(disk().by.hanabi.coins, 0);
+    pick('エンディング'); assert.equal(disk().by.hanabi.ending, true); pick('金の印'); assert.deepEqual(disk().by.hanabi.seals, {});
     pick('このキャラの記録を'); pick('やめる'); assert.equal(disk().by.hanabi.ending, true); pick('このキャラの記録を'); pick('夜桜はなび'); assert.ok(!disk().by.hanabi); assert.equal(keep(disk()), mine);
-    pick('もどる'); pick('もどる'); pick('キャラごとになった知らせ'); assert.equal(disk().told, 'zannenin'); save.data.told = ''; save.store();
+    pick('もどる'); pick('もどる'); pick('キャラごとになった知らせ'); assert.deepEqual([disk().told, disk().moved], ['', 'zannenin']); save.data.moved = ''; save.store();
     const all = localStorage.getItem('zanact.save.v1');
     localStorage.setItem('zanact.save.before-by', JSON.stringify({ lv: 3, coins: 12, cleared: { s1: true }, char: '' })); pick('もどる'); pick('記録と解放');
     pick('キャラごとに分ける前'); pick('分ける前の記録へ戻す'); assert.deepEqual([disk().coins, disk().told, storiesOf('zannenin')], [12, 'zannenin', 1]);

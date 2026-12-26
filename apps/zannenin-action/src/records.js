@@ -43,7 +43,7 @@ const isStory = (id) => STAGES.some((s) => s.id === id); // うでだめし（ru
 const clearedCount = (d) => STAGES.filter((s) => d.cleared[s.id]).length;
 const allStages = (d, f) => STAGES.every((s) => d.best[s.id] && f(d.best[s.id]));
 
-// 金の印（かくし収集物）。話ごとに3つ、取った印はビットで持つ。
+// 金の印（かくし収集物）。話ごとに3つ、取った印はビットで持つ。キャラごとの物なので、d に記録そのものを渡すと、いま選んでいるキャラの数。全員の合わせは whole(記録) を渡す。
 const bits3 = (v) => (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1);
 export const SEAL_TOTAL = STAGES.length * 3;
 export const sealsOf = (stageId, d = save.data) => bits3(d.seals[stageId] || 0);
@@ -142,19 +142,20 @@ export function checkMedals(ctx = {}) {
 }
 export const medalCount = () => MEDALS.filter((m) => save.data.medals[m.id]).length;
 
-// 達成率（全体）。終えた話は、だれか1人でも終えていれば数える。キャラを替えても変わらない。
+// 達成率（全体）。終えた話と金の印は、だれか1人でも終えて（取って）いれば数える。キャラを替えても変わらない。
 // 終えた話・金の印・図鑑・称号を、どれも「1個」として数える（重みは仮）。pct は切り捨て（全部そろうまで 100 にならない）。
 export function completion(d = save.data) {
-  const got = clearedCount(whole(d)) + sealCount(d) + dexCount(d) + MEDALS.filter((m) => d.medals[m.id]).length;
+  const any = whole(d);
+  const got = clearedCount(any) + sealCount(any) + dexCount(d) + MEDALS.filter((m) => d.medals[m.id]).length;
   const all = STAGES.length + SEAL_TOTAL + DEX.length + MEDALS.length;
   return { got, all, pct: Math.floor((got / all) * 100) };
 }
 // 終えた話の数：全体（だれか1人でも）／そのキャラ
 export const storiesWhole = (d = save.data) => clearedCount(whole(d));
 export const storiesOf = (charId) => clearedCount(save.runOf(charId));
-// そのキャラの達成率。キャラごとに数える物だけ（終えた話と、実績）。どれも「1個」として数え、切り捨て（仮）
+// そのキャラの達成率。キャラごとに数える物だけ（終えた話・金の印・実績）。どれも「1個」として数え、切り捨て（仮）
 export function charCompletion(charId) {
-  const got = storiesOf(charId) + featCount(charId), all = STAGES.length + FEATS.length;
+  const got = storiesOf(charId) + sealCount(save.runOf(charId)) + featCount(charId), all = STAGES.length + SEAL_TOTAL + FEATS.length;
   return { got, all, pct: Math.floor((got / all) * 100) };
 }
 // うでだめしの一覧に添える文：いま選んでいるキャラの成績。無ければ、ほかのキャラのいちばん良い成績。どちらも無ければ ''
@@ -171,7 +172,7 @@ export function nextGoal(d = save.data, today = dailySeed()) {
   if (s) return `「${stageLevel(s.id).name}」を終える`;
   const all = whole(d);
   if (!(all.best.daily && all.best.daily.seed === today)) return 'きょうの「日替わりの道」を終える';
-  if (sealCount(d) < SEAL_TOTAL) return `金の印を集める（あと${SEAL_TOTAL - sealCount(d)}個）`;
+  if (sealCount(all) < SEAL_TOTAL) return `金の印を集める（あと${SEAL_TOTAL - sealCount(all)}個）`;
   if (dexCount(d) < DEX.length) return `図鑑をうめる（あと${DEX.length - dexCount(d)}種）`;
   if (!all.best.rush) return 'うでだめし「ボス連戦」を終える';
   const left = MEDALS.filter((m) => !d.medals[m.id]).length;

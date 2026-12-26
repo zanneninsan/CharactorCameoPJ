@@ -13,17 +13,17 @@
    "best.s1.hard": true,
    "medals.first": true,
    "total.kills": 812,
-   "seals.s2": 5,
    "dex.slime": 40,
    "feats.erise.kills": 500,
    "feats.erise.all": true,
    "skills.atkUp": 3,
    "ending": true,
-   "told": "erise"
+   "told": "erise",
+   "by.erise.seals.s2": 5
   },
   "run": {
    "erise": [
-    2222,
+    5,
     18
    ],
    "zannenin": [
