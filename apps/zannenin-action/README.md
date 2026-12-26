@@ -1460,12 +1460,15 @@ node tools/headless-duel.mjs --run tools/debug-play.mjs
 ```bash
 python tools/check-proportion.py niku           # 表と比べ絵を imagegen/proportion-out/ へ
 python tools/check-proportion.py niku --check   # めやすの外があれば、終了コード1
+python tools/check-proportion.py niku --parts    # 頭の大きさをそろえた比べ絵も出す（胴・脚・腕のつり合いを見る）
+python tools/check-proportion.py niku --prompt   # 指示文に入れる「体つきの比率」を、数字入りで書き出す
 ```
 
 - 頭（てっぺん〜あご）と、のばした背丈（頭＋あご→また→ひざ→かかと）を、画面に出る大きさで、立ち姿と比べる。印は目で付けて `tools/proportion-heads.json` に置いてある。手順・めやす・直し方の見分けは [docs/new-character-art-guide.md](docs/new-character-art-guide.md) の8章と9章。
 - **原因**：走りの絵だけ頭が大きく描かれていて（頭身5.7。立ち姿は6.9）、頭の大きさに合わせた倍率を掛けたため、体が立ち姿の86%に縮んでいた。しゃがみ・ダッシュ・やられ・ダウンは、頭だけが 115〜126% だった。
 - **直し方**：走りと、基本の動きの下段を描き直した（codex-imagegen。`prompts/niku-p-run3.md`・`niku-p-move2.md`）。打撃・打ち上げ・つなぎの、頭と体が同じだけずれていたコマは、`frameRel` で合わせた。当たりの箱・技の性能・速さは変えていない。
 - **結果**：走りの体は 86% → 99%（シートの中央）、頭身は 5.7 → 6.7。全コマが、立ち姿の ±12% に入った。
+- **ほかの6体**（残念院さん・魔法少女・エリセ・はなび・ニケ・バニラ。静見おとは、ぬいぐるみなので除く）も測って、印を入れた。ニク以外は、`--check` を通らない（まだ直していないため）。残念院さんの走り・基本の動き・蹴りは、`prompts/p-run-d.md`・`p-move-d.md`・`p-kick-d.md` で描き直した候補があり、入れるかどうかは未定。
 
 ## カットインを動画に差し替える
 
