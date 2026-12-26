@@ -90,12 +90,17 @@ def('document', {
   getElementById: () => element(), createElement: () => element(), querySelector: () => null, querySelectorAll: () => [],
   addEventListener() {}, removeEventListener() {}, documentElement: element(), body: element(), visibilityState: 'visible', hidden: false,
 });
+// --fail <正規表現>：道が当てはまるファイルを、読めないことにする（README「読み込みの失敗」。途中で window.__fail を替えてよい）
+globalThis.__fail = typeof args.fail === 'string' ? new RegExp(args.fail) : null;
+if (globalThis.__fail) { const real = setTimeout; def('setTimeout', (f, ms, ...a) => real(f, (ms || 0) / 10, ...a)); } // やり直しの間（src/retry.js）を、10分の1に縮める
+const lost = (rel) => !!globalThis.__fail && globalThis.__fail.test(rel);
 // 絵：大きさだけ持つ。PNG は実物の大きさを読む（JPEG は描くだけなので、決め打ち）。
 def('Image', class {
   set src(u) {
-    const f = path.join(ROOT, decodeURIComponent(String(u).split('?')[0]));
+    const rel = decodeURIComponent(String(u).split('?')[0]), f = path.join(ROOT, rel);
     let ok = false;
     try {
+      if (lost(rel)) throw new Error('fail');
       const fd = fs.openSync(f, 'r'); const b = Buffer.alloc(24); fs.readSync(fd, b, 0, 24, 0); fs.closeSync(fd);
       if (b.toString('latin1', 1, 4) === 'PNG') { this.width = b.readUInt32BE(16); this.height = b.readUInt32BE(20); } else { this.width = 1536; this.height = 1024; }
       this.naturalWidth = this.width; this.naturalHeight = this.height; this.complete = true; ok = true;
@@ -106,7 +111,8 @@ def('Image', class {
 // 読み込み：手元のファイルを読む。動画のカットインと音の一覧は「無い」ことにする（鳴らさない・流さない）。
 def('fetch', async (u) => {
   const rel = decodeURIComponent(String(u).split('?')[0]);
-  if (/cutins\.json$|audio\/manifest\.json$|version\.json$/.test(rel)) return { ok: false, status: 404, json: async () => null, text: async () => '' };
+  if (lost(rel)) return { ok: false, status: 503, json: async () => null, text: async () => '' };
+  if (/cutins\.json$|audio\/manifest\.json$/.test(rel)) return { ok: true, status: 200, json: async () => ({}), text: async () => '{}' }; // 中身が空の一覧（読めないことにすると、やり直しで待つ）
   try { const t = fs.readFileSync(path.join(ROOT, rel), 'utf8'); return { ok: true, status: 200, json: async () => JSON.parse(t), text: async () => t }; } catch { return { ok: false, status: 404, json: async () => null, text: async () => '' }; }
 });
 

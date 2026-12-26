@@ -4,14 +4,12 @@
 //   鍵   r1〜r4：そのレア度（★の数）が出るとき。many：10回まとめて。all：書いていない所ぜんぶ。どれも無ければ、機械の絵の演出
 //   値   ファイル名だけか、{ file, at：景品を出す時刻（秒。省くと、動画の終わり）, volume：音量（0〜1）, se：false で、景品が出た瞬間の効果音を鳴らさない, hot：[出す, 消す]（秒）。機械の両わきに、ゲームの側で「激熱」の字を出す（字は gacha-scene.js の drawHot）, cues：[[秒, 効果音の名前], …]。動画の動き（つまみ・カプセル）に合わせて、ゲームの効果音を鳴らす }
 import { W, H } from './level.js';
+import { fetchJson } from './retry.js';
 
 let map = {};
 export async function loadGachaVideos() {
-  try {
-    const r = await fetch('assets/gacha/videos.json', { cache: 'no-cache' });
-    const m = r.ok ? await r.json() : {};
-    map = m && typeof m === 'object' ? m : {};
-  } catch { map = {}; }
+  const m = await fetchJson('assets/gacha/videos.json', undefined, { cache: 'no-cache' }); // 読めなければ、機械の絵の演出
+  map = m && typeof m === 'object' ? m : {};
 }
 // 流す動画を選ぶ（top：出た中でいちばん上のレア度 0〜3、many：まとめて引いたか）。無ければ null
 export function pickGachaVideo(top, many, m = map) {

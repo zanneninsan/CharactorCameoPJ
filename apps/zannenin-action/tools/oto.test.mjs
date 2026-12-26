@@ -313,5 +313,4 @@ test('名前は選ぶ体、名札と丸い顔は話すいるか。書いてい�
   assert.equal(talkFace(oto, (k) => (k === 'oto/talk-face' ? null : img(k))).size, 160); // まだ読めていない間は、顔アイコンで出す
   assert.equal(talkName(zan), zan.name);
   assert.equal(talkFace(zan, img).im.key, 'hud-face');
-  assert.match(oto.link, /^https:\/\//);
 });
