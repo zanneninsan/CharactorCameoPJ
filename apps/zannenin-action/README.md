@@ -2168,6 +2168,32 @@ await trailerStep();               // 24秒ぶん進める。done が true に�
 - 自動操作は、右へ進んで近い敵をたたくだけ（穴は跳ぶ、木箱は壊す）。うまく進めない話は、`at` で始める場所をずらす
 - 曲を付ける例（映像は作り直さない）：`ffmpeg -i trailer-a.mp4 -i assets/audio/bgm-norm/title.mp3 -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -af "afade=t=out:st=67:d=3" -shortest trailer-a-bgm.mp4`
 
+### キャラ紹介PV（30秒・1920×1080・60fps）を撮る（2026-12-26 追加。構成・字・曲は仮）
+
+X に投稿する、1体ずつの紹介動画。上の紹介動画（自動操作で遊んで撮る）と違い、**台本どおりの入力で、1コマずつ撮る**ので、何度撮っても同じ絵になる。道具は `tools/char-pv/`（ゲーム本体からは読み込まない）。
+
+```bash
+# 0. ゲームのサーバーを立てておく（例：http://localhost:4998）。O は出力先（imagegen/ の下。git に入らない）
+O=imagegen/char-pv-out/vanilla
+# 1. 下見：20コマに1枚だけ、JPEG で出す
+node tools/char-pv/shoot.mjs --char vanilla --out $O --stride 20 --stills $O/look
+# 2. 本番：ショットごとに、画素を落とさない動画（RGB）で撮る。撮り直しは --only a1,b2（前の物は -old で残る）
+node tools/char-pv/shoot.mjs --char vanilla --out $O --jobs 3
+# 3. 効果音を組み立てる → 曲を小節の頭で継ぐ → つないで混ぜ、マスターと配る mp4 を書き出して調べる（2分ほど）
+node tools/char-pv/shoot.mjs --char vanilla --out $O --sound
+python tools/char-pv/bgm.py assets/audio/bgm-norm/rival.mp3 168 0.023 4-16,60-69 $O/bgm.wav
+bash tools/char-pv/finish.sh $O vanilla-pv-v1
+# 4. 切り替えと曲の拍のずれ、強い点滅の回数
+python tools/char-pv/beat.py $O/bgm.wav $O/shots
+python tools/char-pv/flash.py $O/vanilla-pv-v1.mp4
+```
+
+- **台本**は `tools/char-pv/<キャラのID>.js`。時刻は曲の小節で書く。指定の説明は `engine.js` の頭。舞台は `flat.js` の平らな床、敵は台本で置く。自機は傷を受けない。デバッグの表示・弾幕コメントは出ない
+- **バニラだけの下ごしらえ**：登場のムービーを1コマずつの絵にしておく。`mkdir -p imagegen/char-pv-out/work/fr-vanilla && ffmpeg -i assets/entry/vanilla.mp4 -an imagegen/char-pv-out/work/fr-vanilla/%04d.png`
+- **曲**（テンポと小節の頭は機械の推定。耳では確かめていない）：バニラ＝`rival`（上のとおり）、静見おと＝`bgm.py assets/audio/bgm-norm/harbor.mp3 148 0.231 14.5-16,8-16,48-57`。どちらもちょうど30.0秒
+- **決まり**：使うのは、ゲームの画面と、入っている絵・ムービーだけ（描き足し・変形をしない）。キャラごとの決まりは `docs/guests/`。飾り（`motes`）は、顔や体の上に出さない（`avoid`）。1コマ目は投稿の見本の絵になるので、名前と姿が見える絵にする
+- **はまった所**：空中で攻撃している間は、急降下が出ない（終わってから1回だけ押す）。ボスは体力が半分を切ると膜を張るので、撮るときは `boss.veilCd` を大きくする。技の途中で読みこむ絵は、止めた時間の中では間に合わないので `load` に書く
+
 ### 公開用のフォルダを作る
 
 ```bash
