@@ -44,6 +44,20 @@
 
 **正本から PR へ写すとき**は、`tools/art-refs`・`tools/pv`・`imagegen`・`_site`・記録・`__pycache__` を除く（`tools/art-refs` の一部は `.gitignore` に載っていない）。
 
+### 重い作業の前に（2026-12-26 追加。線の数字は仮）
+
+2026-12-26 ユーザー指定（「今の作業に影響のない範囲で、今後はあまりにも高負荷の作業をする前に確認を入れる仕組みを入れたいね」）。担当が何人も同時に動くので、1人の重い作業で PC 全体が止まる。
+
+- **重い作業**：PV・紹介動画の撮影と書き出し（`tools/char-pv/`、`tools/trailer.js` と `tools/frame-receiver.mjs`、`tools/make-gacha-video.py`、`tools/make-entry-video.sh`、`tools/make-gallery-video.sh`、動画を出す ffmpeg）、自動プレイの大きな回（`tools/headless-duel.mjs` の `--fuzz`・`--n` が100以上など）、声の評価の `--emotion`、4つ以上を並べる処理。画像生成（計算は外）と切り出しは入らない
+- **始める前に負荷を見る**：`node ~/.claude/skills/heavy-load-gate/scripts/load-check.mjs --config apps/zannenin-action/tools/heavy-gate.config.json`（読むだけ。1〜3秒）
+- **まず軽い形で**：並べる数は1から（`tools/char-pv/shoot.mjs` は、`--jobs 1` を書かないと3本になる）。軽くすれば済む物は、聞かずに軽い形で進める
+- **線を超えるなら、始める前にユーザーへ確かめる**：始める本数＋いま動いている重い処理が3本以上／CPU がもう80%以上／10GBを超える書きこみ、または書きこむ先の空きが15GB未満（C: は5GB未満）。担当のセッションでは、メインを通して確かめてよい
+- **検査も重なると重い**：1つずつは線の下でも、担当の人数ぶん重なると CPU を使い切る（2026-12-26、6人の検査が重なって100%）。`node --test` は `--test-concurrency=2` まで、検査どうしは並べず1本ずつ。`load-check` が「使い切っている」なら、空くのを待ってから始める
+- **メインは、依頼をずらす**：PC が混んでいるときは、担当への続きの依頼を一度に出さず、ずらす
+- ほかの担当の処理は、止めない・優先度を変えない
+
+道具は、この PC のユーザーのスキル `heavy-load-gate`（リポジトリには入っていない）。このゲームの型は [`tools/heavy-gate.config.json`](tools/heavy-gate.config.json)。重い道具を足したら、ここへ1件足す。
+
 ## 遊び方
 
 リポジトリの直下で次を実行して、表示されたアドレスをブラウザで開く。
