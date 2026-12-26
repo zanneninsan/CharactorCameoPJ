@@ -102,6 +102,7 @@ export function createAccountScene(app) {
     const r = await cloud.remove();
     if (r === 'again') { next = 'relogin'; tell(''); return ''; }
     if (r === 'expired') return NOTE.expired;
+    if (r === 'denied' && !cloud.removing) return 'クラウドに断られたので、まだ消していない。ページを読み直して、もう一度「消す」を押してください'; // 開いたままの古い版は、新しいルールに断られることがある
     if (r) return cloud.removing ? '最後まで消せなかった。通信できる所で、もう一度「消す」を押してください' : (LOGIN[r] || '消せなかった。時間をおいて、もう一度');
     tell('アカウントと、クラウドの記録を消した。この端末の記録は残っている');
     return '';

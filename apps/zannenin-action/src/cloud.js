@@ -291,9 +291,11 @@ export const cloud = {
     try {
       if (!(await wake())) return 'expired';
       if (!(await limit(api.fresh()))) return 'again';
+      const first = !meta.removing;
       meta.removing = true; remote = null; keepMeta();
       clearTimeout(timer); timer = 0;
-      await limit(api.erase(uid));
+      // ルールに断られたときは、束ごと断られていて、何も消えていない。「消している途中」のままにすると保存が止まるので、印を戻す（前の回で消えているかもしれないときは、戻さない）
+      await limit(api.erase(uid)).catch((e) => { if (first && why(e) === 'denied') { meta.removing = false; keepMeta(); } throw e; });
       await limit(api.removeUser());
     } catch (e) { console.warn('アカウントを消す:', (e && e.code) || e); return why(e); }
     stages.forget(); meta = blankMeta(); uid = ''; note = ''; keepMeta();
