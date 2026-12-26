@@ -10,7 +10,7 @@ const heard = {};
 const on = (n, f) => { (heard[n] ||= []).push(f); };
 let full = false; // 端末の保存がいっぱい
 const phone = (m) => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { if (full) throw new Error('いっぱい'); m.set(k, String(v)); }, removeItem: (k) => m.delete(k) });
-set('window', { addEventListener: on }); set('document', { addEventListener: on, visibilityState: 'visible' }); set('localStorage', phone(new Map()));
+set('window', { addEventListener: on, get localStorage() { return globalThis.localStorage; } }); set('document', { addEventListener: on, visibilityState: 'visible' }); set('localStorage', phone(new Map()));
 console.warn = () => {};
 
 await import('../src/characters.js');
@@ -25,7 +25,7 @@ const settle = async () => { for (let i = 0; i < 8; i += 1) await new Promise((r
 const pass = async (sec) => { for (let i = 0; i < sec; i += 1) { mock.timers.tick(1000); await settle(); } };
 // 端末を1台つくる。use で、その端末の前に座る（ページを開きなおしたのと同じ）
 function phoneOf(server, rec = {}, account) {
-  const m = new Map([['zanact.save.v1', JSON.stringify(cleanRecord(rec))]]), dev = server.device(account);
+  const m = new Map([['zanact.save.v1', JSON.stringify(cleanRecord(rec))], ['zanact.userLevels', '{"version":1,"levels":{}}'], ['zanact.editorDraft', 'null']]), dev = server.device(account);
   return { m, dev, async use() { set('localStorage', phone(m)); save.load(); cloud._use(dev.connect); await settle(); return this; }, saved: () => JSON.parse(m.get('zanact.save.v1')) };
 }
 const play = (fn) => { fn(save.data); save.store(); };
@@ -239,15 +239,19 @@ test('アプリの中のブラウザの見分け', () => {
 // ルールそのものは、ここでは動かせない（エミュレーターに JDK が要る）。書く側と、欄・上限・場所の名前がそろっているかだけを見る
 test('Firestore のルールと、書く側の欄・上限・場所がそろっている', async () => {
   const R = src('firebase/firestore.rules').replace(/\/\/.*/g, ''), F = src('src/cloud-firebase.js').replace(/\/\/.*/g, '');
-  assert.ok(R.includes(`match /${/COLLECTION = '(\w+)'/.exec(F)[1]}/{uid}`)); assert.ok(R.includes('request.auth.uid == uid')); assert.ok(R.includes(`d.data.size() <= ${DATA_MAX}`));
-  assert.ok(R.includes(`request.time.toMillis() - resource.data.at.toMillis() >= ${/WRITE_GAP = (\d+)/.exec(F)[1]};`)); assert.match(R, /allow update: [^;]*&& rested\(\);/);
+  for (const n of ['COLLECTION', 'STAGES']) assert.ok(R.includes(`match /${new RegExp(`${n} = '(\\w+)'`).exec(F)[1]}/{uid}`), n); assert.match(R, /function me\(uid\) \{\s*return request\.auth != null && request\.auth\.uid == uid;\s*\}/); assert.ok(R.includes(`d.data.size() <= ${DATA_MAX}`));
+  assert.ok(R.includes(`request.resource.data.rev == resource.data.rev + 1`)); assert.ok(R.includes(`request.time.toMillis() - resource.data.at.toMillis() >= ${/WRITE_GAP = (\d+)/.exec(F)[1]};`));
+  assert.equal((R.match(/allow update: if me\(uid\) && shapeOk\(request\.resource\.data\) && nextOk\(\);/g) || []).length, 2); assert.equal((R.match(/allow create: if me\(uid\) && shapeOk\(request\.resource\.data\) && request\.resource\.data\.rev == 1;/g) || []).length, 2);
+  // 自作ステージ：本数・1本の大きさ。10本ぶん、1つも抜けずに見ている
+  const { STAGE_MAX } = await import('../src/userlevels.js'), { STAGE_LEN } = await import('../src/cloud-stages.js');
+  assert.ok(R.includes(`list.size() <= ${STAGE_MAX}\n`) || R.includes(`list.size() <= ${STAGE_MAX}\r\n`)); assert.ok(R.includes(`list[i].size() <= ${STAGE_LEN})`)); assert.deepEqual([...R.matchAll(/textOk\(list, (\d+)\)/g)].map((m) => Number(m[1])), Array.from({ length: STAGE_MAX }, (_, i) => i));
   const lists = [...R.matchAll(/\[('[a-z]+'(?:, '[a-z]+')*)\]/g)].map((m) => m[1].replace(/'/g, '').split(', ').sort().join());
   const s = createServer(); await phoneOf(s, FAR).use(); await login(); await pass(20);
   const sum = Object.keys(outline(save.data)).sort().join(), body = Object.keys(s.docs['user-a']).sort().join();
-  assert.deepEqual(lists, [sum, sum, body, body]);
+  assert.deepEqual(lists, [sum, sum, body, body, 'at,rev,stages,v', 'at,rev,stages,v']);
   assert.match(VERSION, /^[0-9]{1,4}[.][0-9]{1,4}[.][0-9]{1,4}$/);
   // だれでも通る決まり・一覧の読み取りが無い
-  assert.ok(!/if true/.test(R)); assert.ok(!/allow[^;]*\b(list|read|write)\b/.test(R)); assert.equal((R.match(/allow /g) || []).length, 3); for (const l of R.match(/allow [^;]*;/g)) assert.ok(l.includes('if mine()'), l);
+  assert.ok(!/if true/.test(R)); assert.ok(!/allow[^;]*\b(list|read|write)\b/.test(R)); assert.equal((R.match(/allow /g) || []).length, 6); for (const l of R.match(/allow [^;]*;/g)) assert.ok(l.includes('if me(uid)'), l);
   // はみ出す数は、上限で切って送る
   const max = Object.fromEntries([...R.matchAll(/count\(s\.(\w+), (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
   for (const [k, v] of Object.entries(outline(cleanRecord({ coins: 1e15, grow: { zannenin: { lv: 1e9 } } })))) assert.ok(v <= max[k], k);
@@ -278,10 +282,10 @@ test('公開の用意：設定が空なら、プライバシーの下書きを�
   if (on) assert.ok(!/下書き|未定|noindex/.test(page), 'privacy.html が下書きのまま');
 });
 test('メールアドレス・名前・アイコンを、読まない・出さない・送らない', () => {
-  for (const f of ['cloud', 'cloud-firebase', 'account-scene']) { const t = src(`src/${f}.js`).split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'); assert.ok(!/\bemail\b|displayName|photoURL|providerData/.test(t), f); }
+  for (const f of ['cloud', 'cloud-firebase', 'cloud-stages', 'account-scene']) { const t = src(`src/${f}.js`).split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'); assert.ok(!/\bemail\b|displayName|photoURL|providerData/.test(t), f); }
 });
 for (const more of [[], ['--touch']]) test(`画面：本物のゲームで、ログインから消すまで${more.length ? '（タッチ）' : ''}`, async () => {
   const { execFile } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
   const out = await new Promise((done) => { execFile(process.execPath, ['tools/headless-duel.mjs', '--run', 'tools/account-play.mjs', ...more], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }, (e, a, b) => done(e ? `${a}\n${b}` : a)); });
-  assert.equal((out.match(/^ok /gm) || []).length, 11, out);
+  assert.equal((out.match(/^ok /gm) || []).length, 12, out);
 });

@@ -7,10 +7,12 @@
 //     f.other({ cleared: { s1: true }, coins: 500 }) で「別の端末が保存した」ことにできる。f.off() で、設定どおり（空なら何も無し）へ戻す。
 const fail = (code) => Object.assign(new Error(code), { code });
 const RULE_KEYS = ['data', 'dbg', 'sum', 'v'];
+const bodyOk = (b) => Object.keys(b).sort().join() === RULE_KEYS.join() && b.data.length <= 200000;
+const stagesOk = (b) => { const l = Object.values(b.stages); return Object.keys(b).sort().join() === 'stages,v' && l.length <= 10 && l.every((t) => typeof t === 'string' && t.length <= 90000); };
 
-export function createServer({ docs = {}, users = {}, onChange = () => {}, gap = 5000 } = {}) {
+export function createServer({ docs = {}, stages = {}, users = {}, onChange = () => {}, gap = 5000 } = {}) {
   const s = {
-    docs, users, log: [],
+    docs, stages, users, log: [],
     down: '',        // 空でなければ、読み書きがこのわけで失敗する（'unavailable' など）
     dropReply: 0,    // 書けたのに、返事が届かない回の数
     popup: '',       // 空でなければ、小窓がこのわけで失敗する
@@ -26,7 +28,19 @@ export function createServer({ docs = {}, users = {}, onChange = () => {}, gap =
         if (id !== undefined && (!st.uid || id !== st.uid)) throw fail('permission-denied');
       };
       const open = async (name) => { s.log.push(name); if (s.delay) await new Promise((r) => setTimeout(r, s.delay * 2)); if (s.popup) throw fail(`auth/${s.popup}`); };
-      const copy = (d) => ({ data: d.data, rev: d.rev, v: d.v, at: d.at });
+      const copy = (d) => JSON.parse(JSON.stringify(d));
+      const read = (name, box) => async (id) => { await go(name, id); return box[id] ? copy(box[id]) : null; };
+      const write = (name, box, ok) => async (id, body, base) => {
+        await go(name, id);
+        const cur = box[id];
+        if (!cur && base > 0) return { gone: true };
+        if (cur && cur.rev !== base) return { doc: copy(cur) };
+        if (!ok(body) || (cur && s.now() - cur.at < s.gap)) throw fail('permission-denied');
+        box[id] = { ...copy(body), rev: base + 1, at: s.now() };
+        onChange(s);
+        if (s.dropReply > 0) { s.dropReply -= 1; throw fail('unavailable'); }
+        return { rev: base + 1 };
+      };
       return Object.assign(st, {
         connect: async () => { s.log.push('connect'); if (s.down) throw new TypeError('読めない'); return st.api; },
         api: {
@@ -35,19 +49,9 @@ export function createServer({ docs = {}, users = {}, onChange = () => {}, gap =
           uid: () => st.uid,
           login: async () => { await open('login'); st.uid = st.account; st.fresh = true; users[st.uid] = true; onChange(s); return st.uid; },
           logout: async () => { s.log.push('logout'); st.uid = ''; onChange(s); },
-          read: async (id) => { await go('read', id); return docs[id] ? copy(docs[id]) : null; },
-          write: async (id, body, base) => {
-            await go('write', id);
-            const cur = docs[id];
-            if (!cur && base > 0) return { gone: true };
-            if (cur && cur.rev !== base) return { doc: copy(cur) };
-            if (Object.keys(body).sort().join() !== RULE_KEYS.join() || body.data.length > 200000 || (cur && s.now() - cur.at < s.gap)) throw fail('permission-denied');
-            docs[id] = { ...JSON.parse(JSON.stringify(body)), rev: base + 1, at: s.now() };
-            onChange(s);
-            if (s.dropReply > 0) { s.dropReply -= 1; throw fail('unavailable'); }
-            return { rev: base + 1 };
-          },
-          erase: async (id) => { await go('erase', id); delete docs[id]; onChange(s); },
+          read: read('read', docs), write: write('write', docs, bodyOk),
+          readStages: read('readStages', stages), writeStages: write('writeStages', stages, stagesOk),
+          erase: async (id) => { await go('erase', id); delete docs[id]; delete stages[id]; onChange(s); },
           fresh: async () => st.fresh,
           reauth: async () => { await open('reauth'); if (st.account !== st.uid) throw fail('auth/user-mismatch'); st.fresh = true; },
           removeUser: async () => { await go('removeUser'); if (!st.fresh) throw fail('auth/requires-recent-login'); delete users[st.uid]; st.uid = ''; onChange(s); },
@@ -65,7 +69,7 @@ export async function show(app, { delay = 400, gap = 5000 } = {}) {
   const { cloud } = await import('/src/cloud.js');
   let kept = {};
   try { kept = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* はじめから */ }
-  const server = createServer({ docs: kept.docs || {}, users: kept.users || {}, gap, onChange: (s) => localStorage.setItem(KEY, JSON.stringify({ docs: s.docs, users: s.users, uid: dev.uid })) });
+  const server = createServer({ docs: kept.docs || {}, stages: kept.stages || {}, users: kept.users || {}, gap, onChange: (s) => localStorage.setItem(KEY, JSON.stringify({ docs: s.docs, stages: s.stages, users: s.users, uid: dev.uid })) });
   const dev = server.device();
   dev.uid = kept.uid || ''; server.delay = delay;
   shown = { cloud, server, dev };

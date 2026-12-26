@@ -14,6 +14,7 @@ import { STAGES } from './levels.js';
 import { save } from './save.js';
 import { charById, colorOf } from './characters.js';
 import { cloud, inApp } from './cloud.js';
+import { STAGE_MAX } from './userlevels.js';
 import { whenReleased } from './dialog.js';
 import { openPage, pressedNow, forget, HINT_PRESS } from './share.js';
 
@@ -40,6 +41,15 @@ const NOTE = {
   big: '記録が大きすぎて、クラウドに保存できない',
   expired: 'ログインが切れた。もう一度ログインすると、つづきから保存する',
   gone: 'クラウドの記録は消されていた。この端末の記録は、そのまま',
+};
+// 自作ステージのほうの、気になる事（cloud.stages.note） → 出す文
+const STAGE_NOTE = {
+  net: NOTE.net,
+  denied: '作ったステージの保存を、クラウドに断られた。端末には残っている',
+  other: '作ったステージを、クラウドに保存できなかった。端末には残っている。あとで、もう一度ためす',
+  newer: 'クラウドのステージは、新しい版のゲームで保存された物。ページを読み直してください',
+  big: '大きすぎて、クラウドに保存できないステージがある。この端末だけに残っている',
+  full: 'この端末の保存がいっぱいなので、クラウドのステージを受け取れない',
 };
 
 export function createAccountScene(app) {
@@ -124,7 +134,7 @@ export function createAccountScene(app) {
     if (mode === 'erase') return [no, { label: 'アカウントと記録を消す', onPick: erase }];
     if (mode === 'relogin') return [no, { label: 'Google でログインし直して消す', onPick: () => popup(() => cloud.reauth(), (r) => { if (r) { tell(LOGIN[r] || LOGIN.other, r !== 'closed'); set('main'); } else erase(); }) }];
     const page = new URL('privacy.html', location.href).href;
-    const policy = { label: 'プライバシーポリシー', sub: '別のタブ', ext: page, onPick: () => { const mine = visit; openPage(page, () => live && mine === visit).then((t) => { if (t && live && mine === visit) tell(t, true); }); } };
+    const policy = { label: 'プライバシーポリシー', sub: '別のタブで開く', onPick: () => { const mine = visit; openPage(page, () => live && mine === visit).then((t) => { if (t && live && mine === visit) tell(t, true); }); } };
     const kept = keep ? [{ label: '選ばなかった記録へ戻す', sub: `${when(keep.at)} の控え`, onPick: () => ask('keep') }] : [];
     if (!cloud.on) {
       const first = ready === null ? { label: 'Google でログイン', sub: '準備中…', disabled: true }
@@ -136,7 +146,7 @@ export function createAccountScene(app) {
     return [
       // 選ぶまでは保存を止めているので、「いま保存する」の代わりに出す
       cloud.due() === 'ask' ? { label: 'どちらの記録を使うか選ぶ', onPick: () => { later = false; set('ask'); } }
-        : { label: 'いま保存する', sub: cloud.waiting ? 'まだの分がある' : '保存ずみ', onPick: () => wait('保存している…', async () => { const n = await cloud.saveNow(); if (!n && !cloud.waiting) tell('保存した'); return NOTE[n] || ''; }) },
+        : { label: 'いま保存する', sub: cloud.waiting ? 'まだの分がある' : '保存ずみ', onPick: () => wait('保存している…', async () => { const n = await cloud.saveNow(); const bad = NOTE[n] || STAGE_NOTE[cloud.stages.note] || ''; if (!bad && !cloud.waiting) tell('保存した'); return bad; }) },
       ...kept, policy,
       { label: 'ログアウト', sub: '記録は端末に残る', onPick: () => wait('ログアウトしている…', async () => { await cloud.logout(); tell('ログアウトした。記録は、この端末に残っている'); return ''; }) },
       idle, back,
@@ -202,17 +212,18 @@ export function createAccountScene(app) {
     else if (mode === 'keep') {
       const k = cloud.keep();
       if (k) list.push([`${when(k.at)} の控えへ戻す`, '#ffd84a', 24], [`控え：${k.sum.stages}話・レベル ${k.sum.lv}・金貨 ${k.sum.coins}`], [`いま：${cloud.outline().stages}話・レベル ${cloud.outline().lv}・金貨 ${cloud.outline().coins}`], [`いまの記録が、かわりに控えになる${cloud.on ? '。クラウドにも、戻した記録を保存する' : ''}`, DIM, 18]);
-    } else if (mode === 'erase') list.push(['アカウントと、クラウドの記録を消しますか？', RED, 22], ['消すと、元には戻せない。ほかの端末では、つづきを受け取れなくなる'], ['この端末の記録は残る', DIM, 18]);
+    } else if (mode === 'erase') list.push(['アカウントと、クラウドの記録・ステージを消しますか？', RED, 22], ['消すと、元には戻せない。ほかの端末では、つづきを受け取れなくなる'], ['この端末の記録とステージは残る', DIM, 18]);
     else if (mode === 'relogin') list.push(['もう一度ログインが要る', '#ffd84a', 24], ['消す前に、本人かどうかを確かめる。まだ、何も消していない'], ['配信中は注意：小窓に、メールアドレスが出ることがある', DIM, 18]);
     else if (cloud.on) {
-      const o = cloud.outline();
-      list.push(['● ログイン中', GREEN, 24], [cloud.at ? `最後に保存した時刻：${when(cloud.at)}` : 'まだ保存していない'], [`いまの記録：${o.stages}話・レベル ${o.lv}・金貨 ${o.coins}`]);
+      const o = cloud.outline(), s = cloud.stages;
+      list.push(['● ログイン中', GREEN, 24], [cloud.at ? `最後に保存した時刻：${when(cloud.at)}` : 'ゲームの記録は、まだ保存していない'], [`いまの記録：${o.stages}話・レベル ${o.lv}・金貨 ${o.coins}`], [`作ったステージ：${s.kept} / ${STAGE_MAX}本を保存${s.mine > s.kept ? `（この端末だけの物 ${s.mine - s.kept}本）` : ''}`]);
       if (cloud.removing) list.push(['消している途中で止まっている。「アカウントと記録を消す」を、もう一度押してください', RED, 18]);
       else if (NOTE[cloud.note]) list.push([NOTE[cloud.note], RED, 18]);
       else if (cloud.due() === 'ask') list.push(['別の端末で進んだ記録がある。どちらを使うか選ぶまで、保存を止めている', RED, 18]);
-      else list.push(['記録が変わると、自動で保存する。別の端末でログインすると、続きから遊べる', DIM, 18]);
+      else if (STAGE_NOTE[s.note]) list.push([STAGE_NOTE[s.note], RED, 18]);
+      else list.push(['記録とステージが変わると、自動で保存する。別の端末でログインすると、続きから遊べる', DIM, 18]);
     } else {
-      list.push(['ログインすると、記録をクラウドに保存できる。別の端末でも、続きから遊べる'], ['ログインしなくても、今までどおり遊べる', DIM, 18], ['配信中は注意：ログインの小窓に、メールアドレスが出ることがある', DIM, 18]);
+      list.push(['ログインすると、記録と、作ったステージをクラウドに保存できる。別の端末でも、続きから遊べる'], ['ログインしなくても、今までどおり遊べる', DIM, 18], ['配信中は注意：ログインの小窓に、メールアドレスが出ることがある', DIM, 18]);
       if (NOTE[cloud.note]) list.unshift([NOTE[cloud.note], RED, 18]);
       if (inApp(navigator.userAgent || '', !!navigator.standalone)) list.unshift([OPEN_OUT, RED, 18]);
       if (ready === false) list.unshift(['いまはつながらない。ゲームは、このまま遊べる', RED, 18]);
