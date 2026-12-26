@@ -281,6 +281,14 @@ test('消す途中で止まったら：上げ直さず、もう一度押すと�
   assert.equal(await cloud.remove(), 'net'); assert.equal(cloud.removing, true); play((d) => { d.coins = 9; }); await pass(90); assert.deepEqual(s.docs, {});
   a.dev.api.removeUser = gone; await a.use(); assert.equal(cloud.removing, true); assert.equal(await cloud.remove(), ''); assert.deepEqual(s.users, {});
 });
+test('消すのを、ルールに断られたとき：何も消えていないので、保存は続く。途中まで消えていたら、消している途中のまま', async () => {
+  const s = createServer(), a = phoneOf(s, FAR), refuse = async () => { throw Object.assign(new Error('x'), { code: 'permission-denied' }); }; await a.use(); await login(); await pass(10);
+  const { erase, removeUser } = a.dev.api; a.dev.api.erase = refuse;
+  assert.equal(await cloud.remove(), 'denied'); assert.equal(cloud.removing, false, '消している途中のままで、保存が止まる'); assert.equal(cloud.on, true); play((d) => { d.coins = 321; }); await pass(90); assert.equal(inCloud(s).coins, 321, '保存が止まった');
+  // 記録は消えて、アカウントだけ残った回のつぎに断られても、印は戻さない（戻すと、消した記録がまた上がる）
+  a.dev.api.erase = erase; a.dev.api.removeUser = async () => { throw new TypeError('x'); }; assert.equal(await cloud.remove(), 'net'); assert.equal(cloud.removing, true); a.dev.api.erase = refuse; assert.equal(await cloud.remove(), 'denied'); assert.equal(cloud.removing, true);
+  a.dev.api.erase = erase; a.dev.api.removeUser = removeUser; assert.equal(await cloud.remove(), ''); assert.deepEqual([s.docs, s.users], [{}, {}]);
+});
 test('別の端末で消されていた：作り直さずに、ログアウトする', async () => {
   const s = createServer(), a = phoneOf(s, NEAR); await a.use(); await login(); await pass(20);
   delete s.docs['user-a']; play((d) => { d.coins = 41; }); await pass(30);
