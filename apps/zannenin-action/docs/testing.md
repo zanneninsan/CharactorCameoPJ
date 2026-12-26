@@ -148,7 +148,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `foe-play.mjs` | 敵が坂や地面に埋まらないか（全話） | 22 | どの検査からも呼ばれていないだけ。埋まる・壁に入るは失敗になり、「穴へ落ちた」は数えるだけ（課題-023）。毎晩の、いちばん先の候補 |
 | `stage-fuzz.mjs 1 100` | ステージの検査の、探索と「行けない」の食い違い | 20面で47 | 短い版が `stage-check.test.mjs` に入っている。`src/stage-check.js`・`src/stage-bound.js` を直したとき |
 | `loading-look.mjs`（`measure`・`shots`・`video`） | 読み込み画面の、遅い回線での時間と見た目 | 形による | 人が見て決める。`index.html`・`src/main.js` の起動まわりを直したとき |
-| `rank-look.mjs` | ランキングとプロフィールの見た目（偽物の雲で、19の場面を写す） | 1つの大きさ約20 | 人が見て決める。画面を直したとき |
+| `rank-look.mjs` | ランキングとプロフィールの見た目（偽物の雲で、20の場面を写す） | 1つの大きさ約20 | 人が見て決める。画面を直したとき |
 | `check-character-art.py` | キャラの絵（ふち・緑残り・まつ毛・頭身） | 1体3 | Python と画像の部品が要る。絵を足した・直したとき |
 | `check-lash.py` | 残念院さんのまつ毛が黒くないか | 8 | 同じ |
 | `check-proportion.py` | ポーズごとの体の大きさ・頭身 | 1体1 | 同じ |

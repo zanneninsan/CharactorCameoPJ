@@ -2,7 +2,7 @@
 //
 // 決まり：
 //   ・載せるのは、ログインしていて、「載らない」にしていなくて、デバッグで書きかえていない記録だけ。どれかに当たれば、載せてあった物を消す
-//   ・送るのは、値が変わったときだけ。前に送ってから3分以上あける（ランキングを開いたとき・タブを隠したとき・消すときは、ルールの間だけ）
+//   ・送るのは、値が変わったときだけ。前に送ってから3分以上あける（ランキングを開いたとき・タブを隠したときは、ルールの間だけ。消すのは、待たない）
 //   ・「どちらの記録を使うか」が決まるまでは、送らない（消すのは、待たない）
 //   ・見られるのも、載るのも、ログインした人だけ（OPEN_TO_ALL）。ログインしていなければ、通信をしない
 //   ・読むのは、画面を開いたときだけ。1つの板は5分おぼえておき、その間は読み直さない（無料枠の読みとりを守るため）
@@ -46,7 +46,7 @@ export function createRankSync({ link, open, limit, why }) {
     if (st.no !== l.no) st = { ...blank(), no: l.no };
     const body = bodyOf(l.rec), sum = body ? hash(canon(body)) : 'none';
     if (sum === st.sent || (body && !l.ready)) return Promise.resolve();
-    const rest = st.at + (now || !body ? l.api.gap : GAP) - Date.now();
+    const rest = body || note ? st.at + (now || !body ? l.api.gap : GAP) - Date.now() : 0; // 消すのに、ルールの間は無い（失敗したあとだけ、間をあける）
     if (rest > 0) { if (!timer || now || !body) plan(Math.min(rest, GAP)); return Promise.resolve(); }
     stop();
     running = (async () => {
@@ -98,6 +98,9 @@ export function createRankSync({ link, open, limit, why }) {
     return { rows: placed(rest, field), mine: { ...me, score, rank: n + 1, over: n >= COUNT_MAX } };
   }
 
+  // 送っている物が終わるまで待ち、予定を捨てる（終わったあとに、つぎの分が続けて出ることがある）
+  async function settle() { stop(); while (running) { await running; stop(); } }
+
   return {
     get note() { return note; },
     start() { st = readState(); },
@@ -106,7 +109,16 @@ export function createRankSync({ link, open, limit, why }) {
     again() { if (st.sent) { st.sent = ''; st.was = ''; keep(); } },
     // アカウントを消した・別の端末で消されていた
     async forget() { stop(); if (running) await running; stop(); st = blank(); note = ''; boards = new Map(); keep(); },
-    settle: async () => { stop(); if (running) await running; stop(); },
+    settle,
+    // ログアウトの前に：載せない記録（「載らない」など）なのに、まだ消していなければ、消し終わるまで待つ。返り値：消えているか
+    gone: (no) => st.no === no && st.sent === 'none',
+    async clear() {
+      await settle();
+      const l = link();
+      if (!l || !l.no || bodyOf(l.rec)) return true;
+      note = ''; push(true); await settle();
+      return st.sent === 'none';
+    },
     clearBoards() { boards = new Map(); },
   };
 }

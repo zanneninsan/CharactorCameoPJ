@@ -151,7 +151,7 @@ export function createAccountScene(app) {
       // ランキングに載るか（src/cloud-rank.js）。記録に入るので、どの端末でも同じになる
       { label: `ランキングに載る：${save.data.profile.hide ? 'いいえ' : 'はい'}`, sub: '名前・成績の公開', onPick: () => { const on = save.data.profile.hide; cloud.rank.show(on); tell(on ? 'ランキングに載るようにした' : 'ランキングから消す。ほかの人には見えなくなる'); } },
       ...kept, policy,
-      { label: 'ログアウト', sub: '記録は端末に残る', onPick: () => wait('ログアウトしている…', async () => { await cloud.logout(); tell('ログアウトした。記録は、この端末に残っている'); return ''; }) },
+      { label: 'ログアウト', sub: '記録は端末に残る', onPick: () => wait('ログアウトしている…', async () => { const left = await cloud.logout(); tell(left ? 'ログアウトした。ランキングからは、まだ消えていない。つぎにログインしたときに消す' : 'ログアウトした。記録は、この端末に残っている', left); return ''; }) },
       idle, back,
     ];
   }

@@ -302,14 +302,18 @@ export const cloud = {
   // いま保存する（クラウドも見に行く）
   async saveNow() { clearTimeout(timer); timer = 0; if (running) await running; await both(); return note; },
   // ログアウト。上げていない分があれば、先に上げてみる。端末の記録は、そのまま残す
+  // 返り値：ランキングに載せない記録なのに、まだ消せていないか（圏外など。つぎにログインしたときに消える）
   async logout() {
     if (active() && !remote && dirty()) await sync();
     if (running) await running;
     await stages.flush(); stages.stop(); await rank.settle();
     if (naming) await naming;
+    let left = false;
+    if (meta.on && meta.no && !meta.removing && local() && (local().rec.profile.hide || local().rec.debugged) && !rank.gone(meta.no)) { try { left = !(await wake()) || !(await rank.clear()); } catch { left = true; } }
     clearTimeout(timer); timer = 0;
     meta.on = false; remote = null; note = ''; uid = ''; keepMeta();
     if (api) await api.logout().catch(() => {});
+    return left;
   },
   // アカウントとクラウドの記録を消す。端末の記録は残す。返り値：'' ＝ 消えた、'again' ＝ 先に reauth が要る（まだ何も消していない）
   async remove() {

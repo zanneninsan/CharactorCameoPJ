@@ -143,6 +143,25 @@ test('アカウントを消すと、ランキングも消える。ログアウ�
   await w(cloud.logout()); await pass(200); assert.ok(s.ranks[1]); assert.equal(cloud.rank.state, 'out');
   await login(); assert.equal(await w(cloud.remove()), ''); assert.deepEqual(Object.keys(s.ranks), ['1000']); await pass(300); assert.deepEqual(Object.keys(s.ranks), ['1000']);
 });
+test('「載らない」にした直後のログアウト：消してからログアウトする。消せなければ知らせて、つぎのログインで消す', async () => {
+  const ready = async () => { const s = createServer(), a = phoneOf(s, { coins: 9 }); await a.use(); await login(); play((d) => { d.coins = 10; }); await cloud.rank.open(); await settle(); assert.equal(s.ranks[1].coins, 10); return { s, a }; };
+  // 送ってから5秒たっていなくても、すぐ消える
+  let { s, a } = await ready(); cloud.rank.show(false); await settle(); assert.deepEqual(s.ranks, {}, 'すぐ消えない');
+  ({ s, a } = await ready()); cloud.rank.show(false); let p = cloud.logout(); await pass(20); assert.equal(await p, false); assert.deepEqual(s.ranks, {}); assert.equal(s.log.at(-1), 'logout');
+  // 点を送っている途中に「載らない」にして、ログアウト
+  ({ s, a } = await ready()); await pass(10); const w = a.dev.api.writeRank; let go; a.dev.api.writeRank = async (...x) => { await new Promise((r) => { go = r; }); return w(...x); };
+  play((d) => { d.coins = 11; }); cloud.rank.open(); await settle(); cloud.rank.show(false); p = cloud.logout(); await settle(); go(); await pass(20); assert.equal(await p, false); assert.deepEqual(s.ranks, {}, '送っていた分が残った');
+  // 圏外などで消せない
+  ({ s, a } = await ready()); const e = a.dev.api.eraseRank; a.dev.api.eraseRank = async () => { throw Object.assign(new Error('x'), { code: 'unavailable' }); }; cloud.rank.show(false); await settle();
+  p = cloud.logout(); await pass(20); assert.equal(await p, true, '消せなかったのに、知らせない'); assert.ok(s.ranks[1]); assert.equal(cloud.on, false);
+  a.dev.api.eraseRank = e; await login(); await pass(10); assert.deepEqual(s.ranks, {}, 'つぎのログインで消えない');
+  // 消せないまま開き直して、ログインを確かめる前に、ログアウト
+  ({ s, a } = await ready()); a.dev.api.eraseRank = async () => { throw Object.assign(new Error('x'), { code: 'unavailable' }); }; cloud.rank.show(false); await settle(); assert.ok(s.ranks[1]); a.dev.api.eraseRank = async (no) => { s.log.push('eraseRank'); delete s.ranks[no]; };
+  await a.use(); p = cloud.logout(); await pass(20); assert.equal(await p, false); assert.deepEqual(s.ranks, {}, '開き直したあとに残った');
+  await login();
+  // もう消えているときは、よけいな通信をしない
+  const n = s.log.filter((x) => x.startsWith('eraseRank')).length; p = cloud.logout(); await pass(20); assert.equal(await p, false); assert.equal(s.log.filter((x) => x.startsWith('eraseRank')).length, n);
+});
 test('開いたままの 0.24.0 の消し方：載っていない人は消せる。載っている人は、何も消えずに断られ、読み直せば消せる', async () => {
   const old = async (rec) => { const s = createServer(), a = phoneOf(s, { coins: 9, ...rec }); await a.use(); await login(); const now = a.dev.api.erase; a.dev.api.erase = a.dev.api.erase0240; return { s, a, now }; };
   let { s, a, now } = await old({ profile: { hide: true } }); assert.deepEqual(s.ranks, {}); assert.equal(await cloud.remove(), ''); assert.deepEqual([s.docs, s.members, s.users], [{}, {}, {}]);
