@@ -19,7 +19,7 @@ import { K, MK } from './ctltext.js';
 import { GAUGE_MAX } from './player.js';
 import { say as voiceSay } from './voice.js';
 import { charById } from './characters.js';
-import { NOTE, PRAISE, WORDS, CLAP, MISS, WAIT, CHAT, SEALS, FIN, LESSON_VOICES, praiseVoice, lessonVoice } from './tutorial-lines.js';
+import { NOTE, PRAISE, WORDS, CLAP, MISS, WAIT, PAD, CHAT, SEALS, FIN, LESSON_VOICES, praiseVoice, lessonVoice } from './tutorial-lines.js';
 import { createSpeaker } from './talk.js';
 
 const T = TILE;
@@ -66,7 +66,7 @@ const GROUPS = TOUCH_CAPABLE ? [
   ] },
 ] : [
   { kind: 'mouse', name: '操作', opts: [
-    { v: 'off', label: 'キーボード', note: '移動も動作も、キーで。ゲームパッドは、つなげばそのまま使える。' },
+    { v: 'off', label: 'キーボード', note: '移動も動作も、キーで。' },
     { v: 'aim', label: 'マウス', sub: 'カーソルの向き', note: '左クリックで攻撃、右クリックで弾。カーソルのある側へ出る。移動はキー。' },
     { v: 'keys', label: 'マウス', sub: '向きはキー', note: 'クリックで攻撃と弾。向きは、移動のキーで決める。' },
   ] },
@@ -91,7 +91,7 @@ const ms = (s) => `<kbd class="ms">${esc(s)}</kbd>`;
 
 // 案内に出す、動作ごとの押し方（HTML）。dev：'pad' のときは、ゲームパッドのボタンの名前で出す。
 function controls(dev) {
-  if (TOUCH_CAPABLE) {
+  if (TOUCH_CAPABLE && dev !== 'pad') {
     const few = touchOpt.few, pad = { stick: 'スティック', dpad: '十字キー', combo: 'スティックか十字' }[touchOpt.move];
     const sp = tb(few ? '技' : '必');
     return {
@@ -149,12 +149,14 @@ export function createTutorial(w, app, opt = {}) {
     missMsg: '', missT: 0, missLife: 0, missTone: 'miss', // 画面の札：やり直しの わけ（miss）と、進まないときの教祖のひとこと（wait）
     // 修了証に書く数（かかった秒数、ほめられた回数、割った的、跳んだ回数、やり直した回数）
     stat: { time: 0, praise: 0, steps: 0, targets: 0, jumps: 0, retries: 0 },
+    padSeen: false, padT: 0, // ゲームパッドを、このおけいこで触ったか。つながったときのひとことを出す残りの秒数
     waitT: 0, waitI: 0, chatT: 4, air: false, doneN: 0, finT: 0, gradT: 0, praise: '', praiseT: 0,
   };
   const TOAST = 2.7; // ほめ言葉を出している秒数（そのあと、次の課へ）。大げさに ほめるぶん、長め
   const SEAL_AT = 0.5; // 大きな字が出てから、はんこを押すまでの秒数
   const CLAP_SEC = 1.1; // 「＋88」を出しておく秒数
 const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
+  const PAD_SEC = 4; // パッドがつながったときの ひとことを出しておく秒数
   // 見ている人の弾幕コメント（設定で切ってあれば、流れない）
   const chat = (list, n = 2, spread = 1.2) => { if (list && w.danmaku && w.danmaku.say) w.danmaku.say(list, n, spread); };
   // 語り手は教祖。ほめ言葉の声は、残念院さんの声（遊んでいるキャラが だれでも）
@@ -341,7 +343,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   const LESSONS = [
     {
       id: 'pick', title: '操作をえらぶ', pick: true,
-      text: (c) => (c.kind === 'touch'
+      text: () => (TOUCH_CAPABLE
         ? '移動のしかたと、ボタンの数を、<b>下の札</b>で えらびましょう。いま出ているボタンで、そのまま動かせます。'
         : '遊び方を、<b>下の札</b>で えらびましょう。えらぶと、その場で切り替わります。そのまま動かして 試せます。'),
       hint: () => `おけいこの間は、いつでも 何度でも 切り替えられます。お急ぎの方は、右上の「${opt.first ? 'スキップ' : 'やめる'}」へ。`,
@@ -641,12 +643,22 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     if (tEl) tEl.classList.add('tut');
   }
   function pickScheme(kind, v) {
+    if (st.dev === 'pad') { st.dev = 'key'; render(); } // 札で えらんだら、案内も その形へ戻す（パッドを触れば、またパッドの名前になる）
     if (current(kind) === v) return;
     choose(kind, v);
     audio.sfx('ui_ok');
     if (opt.onScheme) opt.onScheme();
-    render();
-    sw.classList.remove('flash'); void sw.offsetWidth; sw.classList.add('flash');
+    render(); flash(sw);
+  }
+  // いまの操作の名前（札の「いまの操作」と、修了証）
+  const usingName = () => (st.dev === 'pad' ? 'ゲームパッド' : schemeName());
+  // 札をいちど光らせる（案内の中身が替わったしるし）
+  function flash(el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+  // ゲームパッドのボタンが、はじめて押された：ひとこと ほめて、案内が替わったことを知らせる
+  function padHello() {
+    st.padSeen = true; st.padT = PAD_SEC;
+    clap(CLAP.pad); chat(CHAT.pad, 6, 1.6);
+    audio.sfx('checkpoint'); fx.ring(p.x, p.y - p.h * 0.5, { r1: 240, life: 0.45, width: 10 }); fx.spark(p.x, p.y - p.h - 20, '#fff3c4', 14, 420);
   }
   function pressSkip() {
     // 押しまちがいで抜けないよう、2回押して決める
@@ -686,7 +698,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
       <div class="tg-paper">
         <p class="tg-top">満足教　操作のおけいこ</p>
         <h2>修了証</h2>
-        <p class="tg-to"><b>あなた</b> 殿<span>操作：${esc(schemeName())}</span></p>
+        <p class="tg-to"><b>あなた</b> 殿<span>操作：${esc(usingName())}</span></p>
         <p class="tg-body">あなたは、「立つ」に始まる 全${COUNTED}課を、<br><b>世界一 ていねいに</b> 修められました。<br>よって ここに、これを 証します。</p>
         <dl class="tg-stats">${rows.map(([k, v, n]) => `<div><dt>${k}</dt><dd>${esc(v)}<small>${n}</small></dd></div>`).join('')}</dl>
         <div class="tg-seals">${SEALS.map((c, i) => `<i style="animation-delay:${(0.5 + i * 0.09).toFixed(2)}s">${c}</i>${i === 8 ? '<b class="tg-brk"></b>' : ''}`).join('')}</div>
@@ -733,28 +745,34 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     const L = st.L, c = controls(st.dev);
     root.classList.toggle('pick', st.phase === 'pick');
     root.classList.toggle('free', st.phase === 'free');
+    root.classList.toggle('bypad', st.dev === 'pad');
     renderHead();
     let body = `<p class="tut-text">${L.text.call(L, c)}</p>`;
     const hint = L.hint ? L.hint.call(L, c) : '';
     if (L.pick || L.free) {
-      // えらんである形の説明
-      body += `<ul class="tut-notes">${schemeNotes().map((s) => `<li><b>${s.full}</b>${s.note}</li>`).join('')}</ul>`;
+      // えらんである形の説明（パッドを触っている間は、キーや画面のボタンの説明なので出さない）
+      if (c.kind !== 'pad') body += `<ul class="tut-notes">${schemeNotes().map((s) => `<li><b>${s.full}</b>${s.note}</li>`).join('')}</ul>`;
       // キーの一覧は、PC だけ（タッチは、画面のボタンに字が書いてある）
-      if (c.kind !== 'touch') body += `<dl class="tut-keys">${[['移動', c.lr], ['しゃがむ', c.down], ['ジャンプ', c.jump], ['攻撃', c.attack], ['弾', c.shot], ['ダッシュ', c.dash], ['必殺技', c.special], ['奥義', c.ultimate]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+      if (!TOUCH_CAPABLE) body += `<dl class="tut-keys">${[['移動', c.lr], ['しゃがむ', c.down], ['ジャンプ', c.jump], ['攻撃', c.attack], ['弾', c.shot], ['ダッシュ', c.dash], ['必殺技', c.special], ['奥義', c.ultimate]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
     }
     if (hint) body += `<p class="tut-hint">${hint}</p>`;
     // ※の注意書き（世界一ていねいなので、要らない注意も書く）
     if (NOTE[L.id]) body += `<p class="tut-aside">${esc(NOTE[L.id])}</p>`;
     root.querySelector('.tut-body').innerHTML = body;
     const key = c.kind === 'key' || c.kind === 'mouse' ? '<small>Enter</small>' : (c.kind === 'pad' ? `<small>${esc(padOpt.label(padOpt.get('pause').find((x) => x != null)))}</small>` : '');
-    root.querySelector('.tut-acts').innerHTML = L.pick ? `<button type="button" tabindex="-1" data-act="go" class="go">これで はじめる${key}</button>`
+    root.querySelector('.tut-acts').innerHTML = L.pick ? `${padLine()}<button type="button" tabindex="-1" data-act="go" class="go">これで はじめる${key}</button>`
       : (L.free ? `<button type="button" tabindex="-1" data-act="again">もういちど最初から</button><button type="button" tabindex="-1" data-act="go" class="go">修了式へ${key}</button>` : '');
     // 画面のボタン：いま習っている動作のボタンを光らせる（css/game.css の #touch.tut[data-need]）
     const tEl = document.getElementById('touch');
     if (tEl) tEl.dataset.need = c.kind === 'touch' ? needOf(L.id, c) : '';
-    sw.querySelector('.tut-now span').textContent = schemeName();
+    sw.querySelector('.tut-now span').textContent = usingName();
     for (const seg of sw.querySelectorAll('.tut-seg')) for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === current(seg.dataset.kind));
     layoutSoon();
+  }
+  // 「操作をえらぶ」の札の下、「これで はじめる」の左に出す、ゲームパッドの案内
+  function padLine() {
+    const on = st.dev === 'pad', size = TOUCH_CAPABLE ? 'short' : 'full';
+    return `<p class="tut-pad${on ? ' on' : ''}">${on ? PAD.on[size] : (st.padSeen ? PAD.back : PAD.ask[size])}</p>`;
   }
   let layRaf = 0;
   function layoutSoon() { if (!layRaf && typeof requestAnimationFrame === 'function') layRaf = requestAnimationFrame(() => { layRaf = 0; layout(); }); }
@@ -1000,6 +1018,19 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
       g.fillStyle = wait ? '#fff3c4' : '#ffd9d2'; g.fillText(st.missMsg, W / 2, my + 1);
       g.restore();
     }
+    // ゲームパッドがつながった：教祖のひとことと、案内が替わったこと（やり直しの わけ の、すぐ下）
+    if (st.padT > 0 && st.toast <= 0) {
+      const t = PAD_SEC - st.padT, a = Math.min(1, t / 0.12, st.padT / 0.3), y = 384 + 8 * (1 - Math.min(1, t / 0.12));
+      g.save();
+      g.globalAlpha = a; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const f1 = `800 26px ${DISP}`, f2 = `800 22px ${DISP}`;
+      g.font = f1; let bw = g.measureText(PAD.say[0]).width; g.font = f2; bw = Math.max(bw, g.measureText(PAD.say[1]).width) + 40; // 右のはしは、スマホ横持ちの「超」のボタンの手前まで
+      g.fillStyle = 'rgba(21,18,23,0.92)'; g.strokeStyle = '#ffd84a'; g.lineWidth = 2.5;
+      g.beginPath(); g.roundRect(W / 2 - bw / 2, y - 42, bw, 84, 16); g.fill(); g.stroke();
+      g.font = f1; g.fillStyle = '#ffd84a'; g.fillText(PAD.say[0], W / 2, y - 16);
+      g.font = f2; g.fillStyle = '#fff3c4'; g.fillText(PAD.say[1], W / 2, y + 20);
+      g.restore();
+    }
     if (st.toast > 0) {
       const t = TOAST - st.toast, k = Math.min(1, t / 0.14), a = Math.min(1, st.toast / 0.25);
       // うしろに後光（ゆっくり回る光の筋）
@@ -1062,11 +1093,16 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     if (st.skipArm > 0) { st.skipArm -= dt; if (st.skipArm <= 0) renderHead(); }
     // おけいこなので、体力は減らない
     if (p.hp < p.maxHp && p.state !== 'hurt') p.hp = Math.min(p.maxHp, p.hp + p.maxHp * dt * 0.8);
-    // 案内に出す名前：ゲームパッドを触ったらパッドの名前、キーを押したらキーの名前
-    if (!TOUCH_CAPABLE) {
-      const dev = input.padHeld && input.padHeld.length ? 'pad' : (input._keys && input._keys.size ? 'key' : st.dev);
-      if (dev !== st.dev) { st.dev = dev; render(); }
+    // 案内に出す名前：ゲームパッドを触ったらパッドの名前、キー（タッチ端末は、画面のボタンとスティック）を触ったら、そちらの名前
+    if (st.phase !== 'grad' && st.phase !== 'fin') {
+      const other = TOUCH_CAPABLE ? input._touch.size || input._stick.size : input._keys && input._keys.size;
+      const dev = input.padHeld && input.padHeld.length ? 'pad' : (other ? 'key' : st.dev);
+      if (dev !== st.dev) {
+        st.dev = dev; render(); flash(card); flash(sw);
+        if (dev === 'pad' && !st.padSeen) padHello();
+      }
     }
+    if (st.padT > 0 && st.toast <= 0) st.padT -= dt; // 「できた！」の大きな字が出ている間は、待つ
     st.layT -= dt; if (st.layT <= 0) { st.layT = 0.5; layoutSoon(); }
     // 修了式：修了証は、押すまで待つ。「完」は、時間で先へ進む
     if (st.phase === 'grad') { st.gradT -= dt; return; }

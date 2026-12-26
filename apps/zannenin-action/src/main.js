@@ -32,6 +32,7 @@ import { uiIdle } from './idle.js';
 import { tutorialDue } from './tutorial-flag.js';
 import { tutorialParams } from './tutorial.js';
 import { createQuickMenu } from './quickmenu.js';
+import { createPadNotice } from './pad-notice.js';
 import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
 import { createTrickScene } from './trick-scene.js';
 import { createGachaScene, createGachaBoxScene, createGachaListScene } from './gacha-scene.js';
@@ -132,6 +133,8 @@ const app = {
 window.__app = app; // 動作確認用
 // サブメニュー（キャラクター・難しさ・音量）。quick を書いた場面でだけ出る（src/quickmenu.js）
 const quick = createQuickMenu(app);
+// 「パッドが使えます」の知らせ（はじめてつながったときに1回だけ、ホームで。src/pad-notice.js）
+const padNotice = app.padNotice = createPadNotice(app);
 
 // タッチボタンの大きさ（縮小前）。css/game.css の .pad / .btns の幅・高さと合わせる。
 const PAD_W = 200, BTNS_W = 220, BTNS_H = 220;
@@ -361,7 +364,7 @@ function frame(now) {
     input.setContext(playing() ? 'play' : 'menu'); input.setTouchHide(touchHide());
     input.step();
     stepIdle(STEP);
-    try { if (!quick.update()) app.scene.update(STEP); } catch (e) { console.error(e); }
+    try { if (!quick.update()) app.scene.update(STEP); padNotice.update(STEP, quick.open); } catch (e) { console.error(e); }
     app.pointer.clicked = false; app.pointer.moved = false;
     acc -= STEP; n += 1;
   }
@@ -370,15 +373,15 @@ function frame(now) {
   g.setTransform(app.renderScale, 0, 0, app.renderScale, 0, 0);
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  try { app.scene.draw(g); quick.draw(g); debug.toc('draw'); debug.draw(g, app); } catch (e) { console.error(e); }
+  try { app.scene.draw(g); padNotice.draw(g); quick.draw(g); debug.toc('draw'); debug.draw(g, app); } catch (e) { console.error(e); }
 }
 
 // 動作確認用：タブが裏にあって描画が止まっているときでも、指定ステップ数だけ進めて描く
 window.__tick = (n = 1) => {
-  for (let i = 0; i < n; i += 1) { input.setContext(playing() ? 'play' : 'menu'); input.setTouchHide(touchHide()); input.step(); stepIdle(STEP); if (!quick.update()) app.scene.update(STEP); app.pointer.clicked = false; app.pointer.moved = false; }
+  for (let i = 0; i < n; i += 1) { input.setContext(playing() ? 'play' : 'menu'); input.setTouchHide(touchHide()); input.step(); stepIdle(STEP); if (!quick.update()) app.scene.update(STEP); padNotice.update(STEP, quick.open); app.pointer.clicked = false; app.pointer.moved = false; }
   g.setTransform(app.renderScale, 0, 0, app.renderScale, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  app.scene.draw(g); quick.draw(g); debug.draw(g, app);
+  app.scene.draw(g); padNotice.draw(g); quick.draw(g); debug.draw(g, app);
 };
 
 // 前に選んだ色ちがいの絵（解放済みの色を選んでいるときだけ。読めなければ、元の色で始まる）
