@@ -22,7 +22,8 @@ test('一覧の絵は、もとの PNG と写しの両方があり、大きさが
     const a = png(`assets/sprites/${key}${n}.png`), c = webp(`assets/sprites/${key}${n}.webp`);
     assert.deepEqual([c.w, c.h], [a.w, a.h], `${key}${n} の大きさ`);
     assert.equal(crypto.createHash('sha1').update(a.b).digest('hex').slice(0, 10), sum, `${key}${n}：PNG が変わっている。python tools/make-webp.py で作り直す`);
-    assert.ok(how === 'lossless' || (how >= 90 && how <= 100), `${key}${n} の品質 ${how}`);
+    const q = Number(String(how).replace(/^sharp/, ''));
+    assert.ok(how === 'lossless' || (q >= 90 && q <= 100), `${key}${n} の品質 ${how}`);
     assert.ok(c.b.length < a.b.length, `${key}${n}：写しのほうが重い`);
   }
 });

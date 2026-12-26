@@ -13,7 +13,7 @@
   <meta property="og:title" content="残念院さんアクション（仮）" />
   <meta property="og:description" content="残念院さんが主役の横スクロールアクション。ブラウザでそのまま遊べる、開発中の試作。" />
   <meta property="og:url" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/" />
-  <meta property="og:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.22.3" />
+  <meta property="og:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.22.4" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:type" content="image/jpeg" />
@@ -21,8 +21,116 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="残念院さんアクション（仮）" />
   <meta name="twitter:description" content="残念院さんが主役の横スクロールアクション。ブラウザでそのまま遊べる、開発中の試作。" />
-  <meta name="twitter:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.22.3" />
+  <meta name="twitter:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.22.4" />
   <link rel="icon" href="data:," />
+  <!-- 読みこみの見張り（README「読み込みの失敗」）。CSS かゲーム本体（モジュール）が1つでも読めないと、本体は何も動かせず真っ暗のままになる。
+       それをここで受けて、間をあけて読み直し、だめなら文と「もう一度」を出す。ほかのファイルに頼らないように、見た目も ここに直に書く。
+       CSS の失敗も拾えるように、CSS より前に置く。ふつうに始まれば、何も出さない。 -->
+  <script>
+    (function () {
+      var KEY = 'zanact.boot';       // 読み直した回数（このタブの間だけ覚える）
+      var WAITS = [1500, 4000];      // 自動で読み直すまでに空けるミリ秒。数が、読み直す回数
+      var CSS_WAITS = [500, 1500, 4000];
+      var SLOW = 20000;              // これだけ待っても始まらなければ、文を出す（読み込みは続ける）
+      var alive = false, over = false, box = null, el = {}, cssBusy = false, cssWait = [], tries = {};
+      var B = window.__boot = {
+        // プログラムが全部読めた（src/main.js の終わりで呼ぶ）
+        ok: function () { alive = true; if (!over) hide(); },
+        // 題名まで出せた。読み直した回数を忘れるのは、ここまで来てから（途中で止まるたびに、いつまでも読み直さないように）
+        done: function () { count(0); },
+        // ゲームの CSS（書体の置き場所もここ）のやり直しが済むのを待つ（やり直していなければ、すぐ）
+        css: function () { return new Promise(function (r) { if (cssBusy) cssWait.push(r); else r(); }); },
+        // kind：'net'（読めない）・'start'（読めたのに、始められない）
+        fail: function (kind) {
+          if (over) return;
+          over = true;
+          var n = count();
+          if (n < WAITS.length) again(n); else ask(kind);
+        }
+      };
+      // 覚えられない端末では、くり返しを止められないので、自動では読み直さない
+      function count(set) {
+        try {
+          if (set === 0) { sessionStorage.removeItem(KEY); return 0; }
+          if (set) { sessionStorage.setItem(KEY, set + ',' + Date.now()); return sessionStorage.getItem(KEY) ? set : 99; }
+          var m = (sessionStorage.getItem(KEY) || '').split(',');
+          return Date.now() - m[1] < 60000 ? +m[0] || 0 : 0;
+        } catch (e) { return 99; }
+      }
+      // 通信できないまま読み直すと、ブラウザの「開けません」の画面になってしまうので、先に確かめる
+      function reachable() {
+        if (!window.fetch) return Promise.resolve(true);
+        return fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok; }, function () { return false; });
+      }
+      function reload() {
+        var Z = window.__za;
+        if (Z && Z.latest && Z.apply) Z.apply(Z.latest); else location.reload(); // 新しい版が出ていれば、そちらへ
+      }
+      function again(n) {
+        show('読みこみなおしています', 'うまく読みこめなかったので、もう一度 ためしています。', '');
+        setTimeout(function () {
+          reachable().then(function (ok) {
+            if (ok && count(n + 1) < 99) reload();
+            else if (!ok && n + 1 < WAITS.length) again(n + 1);
+            else ask('net');
+          });
+        }, WAITS[n]);
+      }
+      function ask(kind) {
+        if (kind === 'start') show('ゲームを はじめられませんでした', 'もう一度 読みこんでも変わらないときは、\nブラウザを新しくしてから 開いてください。', 'もう一度');
+        else show('読みこみに 失敗しました', '通信の調子が悪いか、配信が混み合っているようです。\n少し待ってから、もう一度 読みこんでください。', 'もう一度');
+      }
+      function press() {
+        el.go.disabled = true; el.go.textContent = 'たしかめています…';
+        reachable().then(function (ok) {
+          if (ok) { count(0); reload(); return; }
+          el.go.disabled = false; el.go.textContent = 'もう一度';
+          el.msg.textContent = 'いまは つながりません。\n通信を たしかめて、少し待ってから もう一度 押してください。';
+        });
+      }
+      function make(tag, css) { var e = document.createElement(tag); e.style.cssText = css; return e; }
+      function show(title, msg, go) {
+        if (!box) {
+          box = make('div', 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;padding:16px;background:#151217;color:#fff3c4;text-align:center;font-family:"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;font-weight:700;line-height:1.7;cursor:auto');
+          box.setAttribute('role', 'alert');
+          el.title = make('div', 'font-size:clamp(20px,4vmin,32px);color:#ffd84a;margin-bottom:10px');
+          el.msg = make('div', 'font-size:clamp(14px,2.6vmin,20px);max-width:34em;white-space:pre-line');
+          el.go = make('button', 'margin-top:22px;min-width:200px;min-height:52px;padding:0 24px;border:2px solid #d4a72c;border-radius:8px;background:#2b222c;color:#fff3c4;font:inherit;font-size:18px;cursor:pointer;touch-action:manipulation');
+          el.go.type = 'button'; el.go.onclick = press;
+          box.appendChild(el.title); box.appendChild(el.msg); box.appendChild(el.go);
+        }
+        el.title.textContent = title; el.msg.textContent = msg; el.go.textContent = go; el.go.disabled = false;
+        el.go.style.display = go ? '' : 'none';
+        if (!box.parentNode) document.documentElement.appendChild(box);
+        if (go) el.go.focus();
+      }
+      function hide() { if (box && box.parentNode) box.parentNode.removeChild(box); }
+      // CSS は、読み直さずに、その場でやり直せる
+      function css(link) {
+        var base = link.getAttribute('data-src') || link.getAttribute('href'), n = tries[base] = (tries[base] || 0) + 1;
+        var must = /game\.css/.test(base); // 工房（ステージエディタ）の CSS は、無くても遊べる
+        if (must) cssBusy = true;
+        if (n > CSS_WAITS.length) { if (must) { cssDone(); if (!over) { over = true; ask('net'); } } return; }
+        setTimeout(function () {
+          var l = document.createElement('link');
+          l.rel = 'stylesheet'; l.setAttribute('data-src', base); l.href = base + (base.indexOf('?') < 0 ? '?' : '&') + 'r=' + Date.now();
+          l.onload = function () { if (must) cssDone(); window.dispatchEvent(new Event('resize')); };
+          link.parentNode.replaceChild(l, link);
+        }, CSS_WAITS[n - 1]);
+      }
+      function cssDone() { cssBusy = false; while (cssWait.length) cssWait.pop()(); }
+      var main = function (t) { return t && t.tagName === 'SCRIPT' && t.type === 'module'; };
+      // ファイルの失敗は、窓まで上がってこない（bubble しない）ので、下りの段で拾う
+      window.addEventListener('error', function (e) {
+        var t = e.target;
+        if (main(t)) B.fail('net');
+        else if (t && t.tagName === 'LINK' && t.rel === 'stylesheet') css(t);
+      }, true);
+      // 全部読めたのに、終わりまで動かなかった（中身の食いちがい・古いブラウザなど）
+      document.addEventListener('load', function (e) { if (main(e.target) && !alive) B.fail('start'); }, true);
+      setTimeout(function () { if (!alive && !over) show('読みこみに 時間がかかっています', '通信の調子が悪いか、配信が混み合っているようです。\nこのまま待つか、もう一度 読みこんでください。', 'もう一度'); }, SLOW);
+    })();
+  </script>
   <link rel="stylesheet" href="css/game.css" />
   <link rel="stylesheet" href="css/editor.css" />
 </head>
