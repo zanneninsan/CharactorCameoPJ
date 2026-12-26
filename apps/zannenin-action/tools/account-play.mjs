@@ -16,7 +16,7 @@ export default async function run(errors) {
   const sit = (rec) => { save.data = cleanRecord(rec); save.store(); localStorage.removeItem('zanact.cloud.v1'); localStorage.removeItem('zanact.cloud.backup'); };
 
   // 1. 設定が空のとき：行が無い
-  settings(); assert.ok(!row('アカウント')); const plain = labels().length; ok('設定が空なら、行が無い');
+  cloud._use(null, {}); settings(); assert.ok(!row('アカウント')); const plain = labels().length; ok('設定が空なら、行が無い');
 
   // 2. ログイン → 保存
   sit({ cleared: { s1: true }, coins: 40 });
@@ -61,5 +61,5 @@ export default async function run(errors) {
   // 7. 話の最中は、画面が移らない
   pick('Google でログイン'); await until(() => row('いま保存する'), '入れない'); await cloud.saveNow(); await fake.other({ cleared: { s1: true }, coins: 9 }); save.data.coins += 1; save.store(); await cloud.saveNow(); assert.equal(cloud.due(), 'ask');
   window.startS('s1', 5); tick(120); assert.equal(app.sceneName, 'play'); ok('遊んでいる最中は、出ない');
-  await fake.off(); settings(); assert.ok(!row('アカウント')); assert.deepEqual(errors, []);
+  await fake.off(); cloud._use(null, {}); settings(); assert.ok(!row('アカウント')); assert.deepEqual(errors, []);
 }

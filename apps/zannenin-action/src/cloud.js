@@ -329,11 +329,11 @@ export const cloud = {
   },
   outline: () => outline(local().rec),
 
-  // 点検・画面の確かめ用：雲の口を差し替える（tools/cloud.test.mjs・tools/cloud-fake.js）。null で、設定どおりに戻す
-  _use(fake) {
+  // 点検・画面の確かめ用：雲の口を差し替える（tools/cloud.test.mjs・tools/cloud-fake.js）。null で、設定どおりに戻す。config に {} を渡すと、設定が空のときの動きになる
+  _use(fake, config = FIREBASE) {
     clearTimeout(timer);
-    enabled = fake ? true : configured(FIREBASE);
-    connect = async () => (fake ? fake() : (await import('./cloud-firebase.js')).connect(FIREBASE));
+    enabled = fake ? true : configured(config);
+    connect = async () => (fake ? fake() : (await import('./cloud-firebase.js')).connect(config));
     api = null; loading = null; uid = ''; remote = null; note = ''; running = null; again = false; timer = 0; looked = 0; wrote = 0; save.onStore = null; stages.stop(); userStages.owner = ''; userStages.onChange = null;
     this.init();
   },

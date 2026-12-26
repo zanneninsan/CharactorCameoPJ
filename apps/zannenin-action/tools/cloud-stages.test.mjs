@@ -50,7 +50,7 @@ test('ログインすると端末のステージが上がり、別の端末で�
 });
 test('1本も無ければ、何も書かない。クラウドの設定が空なら、見張らない', async () => {
   const s = createServer(); await phoneOf(s).use(); await login(); await pass(60); assert.deepEqual(s.stages, {});
-  cloud._use(null); assert.equal(userStages.onChange, null); assert.ok(saveUserLevel(stage('ひとり'))); await pass(60); assert.deepEqual(s.stages, {});
+  cloud._use(null, {}); assert.equal(userStages.onChange, null); assert.ok(saveUserLevel(stage('ひとり'))); await pass(60); assert.deepEqual(s.stages, {});
 });
 test('保存・直し・削除が、もう1台へ伝わる', async () => {
   const s = createServer(), a = phoneOf(s), b = phoneOf(s);

@@ -34,9 +34,9 @@ const login = async () => { assert.equal(await cloud.prepare(), true); const r =
 const FAR = { cleared: { s1: true, s2: true, s3: true }, coins: 300 }, NEAR = { cleared: { s1: true }, coins: 40 };
 
 test('設定が空：行も見張りも無く、通信もしない。読み込みにも SDK が入らない', async () => {
-  assert.deepEqual(Object.values(FIREBASE), ['', '', '', '']); assert.equal(configured(FIREBASE), false);
+  assert.equal(configured(FIREBASE), true); assert.equal(configured({}), false);
   assert.equal(configured({ apiKey: 'a', authDomain: 'b', projectId: 'c', appId: ' ' }), false);
-  cloud._use(null);
+  cloud._use(null, {});
   assert.equal(cloud.enabled, false); assert.equal(save.onStore, null);
   cloud.visit(); save.store(); await pass(120);
   assert.equal(await cloud.prepare(), false); assert.equal(cloud.on, false); assert.equal(cloud.due(), ''); assert.equal(cloud.keep(), null); assert.equal(cloud.ready, false);
@@ -274,7 +274,7 @@ test('大鹿ニク（7体目）の成長も、進みとあらましに入る。�
   await b.use(); await login(); assert.equal(cloud.due(), 'ask'); assert.equal(cloud.sides().local.lv, 9);
   assert.equal(cloud.pick('local'), true); await pass(60); assert.equal(inCloud(s).grow.niku.lv, 9); assert.equal(inCloud(s).char, 'niku'); assert.equal(s.docs['user-a'].sum.lv, 9);
 });
-test('公開の用意：設定が空なら、プライバシーの下書きを公開へ写さず、更新履歴にも載せない。設定を入れるなら、仕上げて写す', async () => {
+test('公開の用意：設定が空なら、プライバシーポリシーを公開へ写さず、更新履歴にも載せない。設定を入れるなら、仕上げて写す', async () => {
   const { FIREBASE, configured } = await import('../src/cloud-config.js'), { HISTORY } = await import('../src/version.js');
   const on = configured(FIREBASE), page = src('privacy.html');
   assert.equal(/^\s*copyFile\('privacy\.html'\)/m.test(src('tools/make-site.mjs')), on);
