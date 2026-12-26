@@ -118,6 +118,34 @@ export default async function run(errors) {
   } finally { delete q.data.youtube; window.open = keep; }
   ok('YouTube');
 
+  // 9b. YouTube にだけある物（検査用の作り物。中身を差し替えて見る。絵のある物・無い物）：流さず、札で止まる。決定かボタンで開き、戻るで一覧へ
+  const real = {}, swap = (id, data) => { const p = prizeById(id); real[id] = p.data; p.data = data; return p; };
+  const mv = swap('mv-mahou', { youtube: 'https://youtu.be/dake-e', img: 'gallery/mv-mahou', url: 'assets/gallery/mv-mahou.jpg' }), song = swap('song-refrain', { youtube: 'https://youtu.be/dake-uta' });
+  window.open = (u) => { opened.push(u); return {}; }; opened.length = 0; app.go('gachalist', {}); tick(2);
+  const { assets } = await import('/src/assets.js'), lazy = assets.loadLazy, none = []; // 絵の無い物で、無い絵を読みにいかないか
+  assets.loadLazy = function (name, url, ...o) { if (!name || !url || /song-refrain/.test(url)) none.push(`${name} ${url}`); return lazy.call(this, name, url, ...o); };
+  const pick = (id) => { const i = GENRES.findIndex((g) => g.id === typeOf(prizeById(id)).genre); tap(...mid(tabHit(i))); Media.all = []; const k = list.order.findIndex((p) => p.id === id); assert.ok(k >= 0, `${id} が、ジャンルの一覧に無い`); for (let n = 0; n < k; n += 1) key('ArrowRight'); key('Enter'); };
+  try {
+    const n = genreCount('movie');
+    for (const [p, url] of [[mv, 'https://youtu.be/dake-e'], [song, 'https://youtu.be/dake-uta']]) {
+      opened.length = 0; pick(p.id); assert.equal(list.big, p, '札が出ない'); assert.equal(list.mov, null); assert.equal(Media.all.length, 0, '流す物が無いのに、流そうとした'); await settle(); assert.equal(opened.length, 0, '選んだだけで、外のページが開いた');
+      tick(20); key('Enter'); await settle(); assert.deepEqual(opened, [url], '決定で開かない'); assert.equal(list.big, p, '開いたあと、札が閉じる');
+      const r = list.tubeRect; assert.ok(r.hit.w >= 88 && r.hit.h >= 88 && r.hit.y + r.hit.h <= 645, 'ボタンが小さいか、下の字に掛かる'); tap(...mid(r)); await settle(); assert.equal(opened.length, 2, 'ボタンで開かない');
+      key('KeyV'); await settle(); assert.equal(opened.length, 3); key('Escape'); assert.equal(list.big, null); assert.equal(app.sceneName, 'gachalist'); await settle(); assert.equal(opened.length, 3, '戻るで開いた');
+      pick(p.id); tick(20); tap(640, 250); assert.equal(list.big, null, '絵を押しても、一覧へ戻らない'); await settle(); assert.equal(opened.length, 3, '絵を押して、外のページが開いた');
+    }
+    assert.equal(genreCount('movie'), n); assert.ok(genrePrizes('music').includes(song) && !genrePrizes('movie').includes(song));
+    // 引いたとき：1つ・10回まとめて・結果の画面の札。どれも落ちずに出て、先へ進む
+    const { drawGachaNote } = await import('/src/gacha-scene.js'), g = document.createElement('canvas').getContext('2d');
+    for (const ids of [['mv-mahou'], ['song-refrain'], Array.from({ length: 10 }, (_, i) => (i % 2 ? 'mv-mahou' : 'song-refrain'))]) {
+      let went = 0; const results = ids.map((id, i) => ({ id, isNew: !i, dup: !!i, coins: 40 }));
+      app.go('gacha', { results, fast: true, next: () => { went += 1; app.go('gachalist', {}); } }); await flush(); tick(60 * 3); assert.equal(app.scenes.gacha.phase, 'show', '引いた物が出ない'); key('Enter'); assert.equal(went, 1, '引いたあと、先へ進まない');
+      drawGachaNote(g, { mode: 'show', results }, 1);
+    }
+    assert.deepEqual(none, [], '無い絵を読みにいった');
+  } finally { for (const id of Object.keys(real)) prizeById(id).data = real[id]; window.open = keep; assets.loadLazy = lazy; }
+  ok('YouTube にだけある物');
+
   // 10. 全部集めた人：未所持は 0件
   for (const p of PRIZES) save.data.gacha.got[p.id] = 1; app.go('gachalist', {}); tap(...mid(tabHit(4))); assert.equal(list.order.length, 0); assert.equal(genreCount('rest'), '残り 0'); tick(5);
   assert.ok(tabRect(0).y >= 98); key('Escape'); assert.equal(app.sceneName, 'home'); ok('全部集めた人');

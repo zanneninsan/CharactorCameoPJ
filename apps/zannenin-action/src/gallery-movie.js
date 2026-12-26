@@ -1,9 +1,10 @@
 // コレクションから流す、ムービーと曲（全画面）。2026-12-25 追加（ユーザー指定：ガチャの景品にムービーを入れて、ギャラリーから再生できるように）。
-// 再生中に動かせる棒・一時停止・「YouTubeで見る」は 2026-12-27 追加（ユーザー指定）。秒数・並び・文は仮。
+// 再生中に動かせる棒・一時停止・「YouTubeで応援する」は 2026-12-27 追加（ユーザー指定）。秒数・並び・文は仮。
 // 呼ぶのは src/gacha-scene.js のコレクション。景品の data（src/gacha-prizes.js）を受け取る：
 //   video …… 動画。audio …… 音が別のファイルのとき（対バンの MV は、絵と音が別。無ければ、動画の音を鳴らす）。video が無ければ、曲だけ
 //   img …… 動画が無い・まだ映らないときの絵（assets の名前）。gain …… 音の大きさの倍率
-//   youtube …… YouTube の URL（あるときだけ、下の帯に「YouTubeで見る」が出る）
+//   youtube …… YouTube の URL（あるときだけ、下の帯に「YouTubeで応援する」が出る）
+//   video も audio も無い物（YouTube にだけある景品）は、ここへは来ない（gacha-scene.js が、大きな札を出す）
 // 決まり：
 //   - ファイルは、選ばれたときに読みはじめる（はじめの読み込みに入れない）
 //   - 人が押した直後でないと音を出せない端末がある。start() は押した流れの中で呼ぶ。それでも断られたら blocked になり、つぎに押したときに流す
@@ -35,9 +36,10 @@ const box = (x, w, y = 648, h = 52) => ({ x, y, w, h, hit: { x: x - 6, y: 628, w
 export const UI = {
   top: 520,                                                     // ここより下を押しても、帯をしまわない
   seek: { x0: 56, x1: W - 56, y: 586, hit: { x: 20, y: 538, w: W - 40, h: 88 } },
-  play: box(40, 172), close: box(W - 40 - 150, 150), tube: box(W - 40 - 150 - 18 - 330, 330),
+  play: box(40, 172), close: box(W - 40 - 150, 150), tube: box(W - 40 - 150 - 18 - 352, 352),
 };
-export const TUBE_LABEL = 'YouTubeで見る（外部サイト）';
+// YouTube を開くボタンの字（ユーザー指定、2026-12-27）。ゲームの中でも流せる物は、チャンネルを応援してくれる人へ向けた「応援する」。YouTube にだけある物は「見る」
+export const TUBE_LABEL = 'YouTubeで応援する（外部サイト）', WATCH_LABEL = 'YouTubeで見る（外部サイト）';
 const inside = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
 // 棒の上の x → 時刻（秒）
 export const timeAt = (x, len) => clamp01((x - UI.seek.x0) / (UI.seek.x1 - UI.seek.x0)) * len;

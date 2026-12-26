@@ -11,8 +11,9 @@
 //   size(prize)      …… 大きく見せるときの、縦横の比に使う大きさ { w, h }
 //   draw(g, prize, box, t) …… 大きく見せる（ガチャの結果と、コレクションの大きい表示）。box は size の比に合わせた枠
 //   thumb(g, prize, box, known) …… 小さく見せる（一覧・結果の画面・10回まとめて）。known=false は、影だけ
-//   play             …… true なら、コレクションで選ぶと全画面で流れる（src/gallery-movie.js。中身は prize.data）
-//   note             …… 引いたときに、名前の右に添えるひとこと（省いてよい）
+//   play             …… true なら、コレクションで選ぶと全画面で流れる（src/gallery-movie.js。中身は prize.data）。
+//                        流す物をゲームの中に置いていない景品（YouTube にだけある物）は、流さずに、大きな札を出す。見分けるのは下の canPlay
+//   note(prize)      …… 引いたときに、名前の右に添えるひとこと（省いてよい）
 // TYPES に無い種類（新しい版の記録が残っていたときなど）は、UNKNOWN が受け持つ（落とさず「？」で出す。ジャンルは無く、「全部」と「未所持」にだけ出る）。
 import { assets } from './assets.js';
 import { DISP, BODY } from './fonts.js';
@@ -81,10 +82,41 @@ function mark(g, b, text, r) {
   if (text === '▶') { g.beginPath(); g.moveTo(x - r * 0.32, y - r * 0.48); g.lineTo(x + r * 0.54, y); g.lineTo(x - r * 0.32, y + r * 0.48); g.closePath(); g.fill(); } else { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${Math.round(r * 1.3)}px ${BODY}`; g.fillText(text, x, y + r * 0.05); }
   g.restore();
 }
+// ゲームの中で流せるか。流す物（動画・曲）を置いていない、YouTube にだけある景品は false（2026-12-27 ユーザー指定：ゲームの中には置かず、YouTube がよいという人にも対応する）
+export const canPlay = (p) => !!typeOf(p).play && !!(p.data.video || p.data.audio);
+// 外のページで見る物の印（右上へ出る矢印つきの四角）を、枠の右下のすみに（左下は星、左上は「はじめて」、右上は「大満足」の字が出る）
+function away(g, b, r) {
+  const x = b.x + b.w - r - 7, y = b.y + b.h - r - 7, s = r * 1.05, l = x - s / 2, o = y - s / 2;
+  g.save(); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = 'rgba(12,8,14,0.86)'; g.fill(); g.lineWidth = Math.max(2, r * 0.11); g.strokeStyle = '#fff3c4'; g.stroke();
+  g.lineWidth = Math.max(2, s * 0.13); g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(l + s * 0.42, o + s * 0.16); g.lineTo(l + s * 0.06, o + s * 0.16); g.lineTo(l + s * 0.06, o + s * 0.94); g.lineTo(l + s * 0.84, o + s * 0.94); g.lineTo(l + s * 0.84, o + s * 0.58); g.stroke();
+  g.beginPath(); g.moveTo(l + s * 0.42, o + s * 0.58); g.lineTo(l + s * 0.96, o + s * 0.04); g.moveTo(l + s * 0.62, o + s * 0.04); g.lineTo(l + s * 0.96, o + s * 0.04); g.lineTo(l + s * 0.96, o + s * 0.38); g.stroke();
+  g.restore();
+}
+// 絵が届いていない物の、題名だけの札
+function titleCard(g, p, { x, y, w, h }) {
+  const bg = g.createLinearGradient(x, y, x + w, y + h); bg.addColorStop(0, '#4a1a2c'); bg.addColorStop(1, '#170b12');
+  g.save(); g.fillStyle = bg; g.fillRect(x, y, w, h);
+  const m = h * 0.07; g.strokeStyle = 'rgba(255,216,74,0.55)'; g.lineWidth = Math.max(1, h * 0.006); g.strokeRect(x + m, y + m, w - m * 2, h - m * 2);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const line = (text, size, font, cy, color) => { g.font = `${font[0]} ${size}px ${font[1]}`; const full = g.measureText(text).width, room = w - m * 4; if (full > room) g.font = `${font[0]} ${Math.max(size * 0.6, size * room / full)}px ${font[1]}`; g.fillStyle = color; g.fillText(text, x + w / 2, cy, room); };
+  line(p.name, h * 0.15, [800, DISP], y + h * 0.44, '#ffd84a'); line(p.who, h * 0.085, [700, BODY], y + h * 0.63, '#fff3c4');
+  g.restore();
+}
 const playable = (label, genre, sign) => ({
-  ...TYPES.still, label, genre, play: true, note: 'コレクションで、いつでも流せる',
-  draw(g, p, box, t) { TYPES.still.draw(g, p, box, t); mark(g, box, sign, 46); },
-  thumb(g, p, box, known) { TYPES.still.thumb(g, p, box, known); if (known) mark(g, box, sign, Math.min(24, box.h * 0.22)); },
+  ...TYPES.still, label, genre, play: true,
+  note: (p) => (canPlay(p) ? 'コレクションで、いつでも流せる' : 'コレクションから、YouTube で見られる'),
+  // 絵の無い物（YouTube にだけあって、絵が届いていない）は、読む物が無い
+  load: (p) => (p.data.img ? TYPES.still.load(p) : Promise.resolve(true)),
+  ready: (p) => !p.data.img || TYPES.still.ready(p),
+  size: (p) => (p.data.img ? TYPES.still.size(p) : { w: 16, h: 9 }),
+  loadThumb: (p) => (p.data.img ? loadThumb(p) : Promise.resolve(true)),
+  thumbReady: (p) => !p.data.img || TYPES.still.thumbReady(p),
+  draw(g, p, box, t) { if (p.data.img) TYPES.still.draw(g, p, box, t); else titleCard(g, p, box); if (canPlay(p)) mark(g, box, sign, 46); else away(g, box, 26); },
+  thumb(g, p, box, known) {
+    if (p.data.img) TYPES.still.thumb(g, p, box, known); else if (known) titleCard(g, p, box); else blank(g, box, '');
+    if (known) { if (canPlay(p)) mark(g, box, sign, Math.min(24, box.h * 0.22)); else away(g, box, Math.min(17, box.h * 0.16)); }
+  },
 });
 TYPES.movie = playable('ムービー', 'movie', '▶');
 TYPES.song = playable('曲', 'music', '♪');

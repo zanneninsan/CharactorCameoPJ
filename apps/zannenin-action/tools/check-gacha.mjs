@@ -6,7 +6,7 @@
 //   レア度 ………… 確率の合計が100か、どの段にも景品があるか、上の段ほど出にくく、かぶりの金貨が多いか
 //   引いた結果 …… 確率どおりに出るか（乱数を決めて数える）、条件（need）つきの景品が、満たす前に出ない・数に入らないか、かぶり→金貨、チケット、引けるステージ・引けないステージ、
 //                  くり返しもらう種類、知らない種類・知らない id でも落ちないか
-//   コレクションのジャンル …… どの種類にも genre があるか、数え方（条件つきの物を数えない・どれか1つにだけ入る・未所持の残り）、YouTube の欄（data.youtube）の形
+//   コレクションのジャンル …… どの種類にも genre があるか、数え方（条件つきの物を数えない・どれか1つにだけ入る・未所持の残り）、YouTube の欄（data.youtube）の形、YouTube にだけある物の書き方
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
 const { PRIZES, RARITY, NEEDS, needMet, needFill, prizeById, youtubeOf } = await import('../src/gacha-prizes.js');
-const { TYPES, GENRES, typeOf } = await import('../src/gacha-types.js');
+const { TYPES, GENRES, typeOf, canPlay } = await import('../src/gacha-types.js');
 const { MODES, gachaMode, nextGachaMode, setGachaRng, rollPrize, gachaForClear, goResult, useTickets, openPrizes, ownedPrizes, genrePrizes, genreCount } = await import('../src/gacha.js');
 const { save } = await import('../src/save.js');
 const { STAGES } = await import('../src/levels.js');
@@ -29,6 +29,16 @@ const inSite = (p) => siteSrc.includes(`copyDir('${p.split('/').slice(0, 2).join
 // 動画（mp4・H.264）の細かさの段（レベル。42＝4.2）。高すぎると、端末のハードウェアで再生できない・四角いノイズが出る。読めなければ 0
 const h264Level = (p) => { const b = fs.readFileSync(path.join(root, p)), i = b.indexOf('avcC'); return i < 0 ? 0 : b[i + 7]; };
 
+// YouTube にだけある物（movie・song で、video・audio を書いていない物）の、だめな所。絵は、リポジトリに置いた物だけ（無くてもよい）
+function awayBad(p) {
+  const d = p.data, l = [];
+  if (!youtubeOf(p)) l.push('流すファイル（video・audio）も、YouTube の URL も無い');
+  if (!d.img !== !d.url) l.push('絵は、img（名前）と url（ファイル）の両方を書く（無ければ、どちらも書かない）');
+  if (d.url && !d.url.startsWith('assets/')) l.push(`絵は、リポジトリに置いた物だけ（外から読みこまない）: ${d.url}`);
+  if (d.gain !== undefined || d.frame !== undefined) l.push('gain・frame は、ゲームの中で流す物だけの欄');
+  return l;
+}
+
 // 景品の表
 const ids = new Set();
 for (const p of PRIZES) {
@@ -41,7 +51,8 @@ for (const p of PRIZES) {
   ok(!!p.name && !!p.who, `${p.id}: 名前か、添え字が無い`);
   ok(p.data.youtube === undefined || !!youtubeOf(p), `${p.id}: YouTube の欄は、https の youtube.com か youtu.be だけ: ${p.data.youtube}`);
   // ムービーと曲：流すファイルがそろっていて、公開用のフォルダへ写す場所にあるか
-  if (typeOf(p).play) {
+  if (typeOf(p).play && !canPlay(p)) { for (const m of awayBad(p)) ok(false, `${p.id}: ${m}`); if (p.data.url) ok(inSite(p.data.url), `${p.id}: 公開用のフォルダへ写していない: ${p.data.url}（tools/make-site.mjs）`); }
+  if (canPlay(p)) {
     const d = p.data;
     ok(p.type !== 'movie' || !!d.video, `${p.id}: ムービーなのに、動画（data.video）が無い`);
     ok(p.type !== 'song' || (!!d.audio && !d.video), `${p.id}: 曲は、音（data.audio）だけを持つ`);
@@ -55,6 +66,13 @@ for (const p of PRIZES) {
     ok(here(`assets/gacha/th/${p.id}.jpg`), `${p.id}: 一覧用の小さい絵が無い（python tools/make-gacha-art.py）`);
     ok(!/ending/.test(p.data.url), `${p.id}: エンディングの絵は、景品に入れない（先に見せない決まり）`);
   }
+}
+// YouTube にだけある物の書き方（作り物で見る。表には書いていない）
+{
+  const y = 'https://youtu.be/kensa', of = (data) => awayBad({ type: 'movie', data }).length;
+  ok(!canPlay({ type: 'movie', data: { youtube: y } }) && !canPlay({ type: 'song', data: { youtube: y } }) && canPlay({ type: 'song', data: { audio: 'a.mp3', youtube: y } }) && !canPlay({ type: 'still', data: { video: 'a.mp4' } }), 'ゲームの中で流せる物の見分け方が違う');
+  ok(of({ youtube: y }) === 0 && of({ youtube: y, img: 'gallery/x', url: 'assets/gallery/x.jpg' }) === 0, 'YouTube にだけある物の、正しい書き方が通らない');
+  for (const d of [{}, { youtube: 'https://example.com/x' }, { youtube: y, img: 'gallery/x' }, { youtube: y, url: 'assets/gallery/x.jpg' }, { youtube: y, img: 'x', url: 'https://i.ytimg.com/vi/x/0.jpg' }, { youtube: y, gain: 1 }]) ok(of(d) > 0, `YouTube にだけある物の、だめな書き方が通る: ${JSON.stringify(d)}`);
 }
 for (const f of fs.readdirSync(path.join(root, 'assets/gacha/th'))) ok(ids.has(f.replace(/\.jpg$/, '')), `assets/gacha/th/${f}: 景品の表に無い絵が残っている`);
 const used = new Set(PRIZES.flatMap((p) => [p.data.url, p.data.video, p.data.audio]));
