@@ -21,6 +21,8 @@ export function homeLayout({ allDone = false } = {}) {
     { key: 'shop', x: 1042, y: 416, w: 222, h: 172 },
     // 下の列
     ...row.map((key, i) => ({ key, x: M + i * (w + GAP), y: 600, w, h: TAP })),
+    // 上の帯の左（「題名へ」の右の空き）。下の列は、これ以上ふやすと字が詰まる
+    { key: 'credits', x: 116, y: 8, w: 92, h: TAP },
   ];
 }
 

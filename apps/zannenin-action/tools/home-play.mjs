@@ -33,7 +33,7 @@ export default async function run(errors) {
   for (let i = 0; i < 400 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
 
   // 2. 全部の行き先へ、キーで行って戻る／じかに押して行って戻る。戻ると、カーソルは同じ所
-  const DEST = { news: 'history', pick: 'select', challenge: 'challenge', shop: 'shop', chars: 'chars', gacha: 'gachabox', list: 'gachalist', dex: 'dex', medals: 'medals', prologue: 'prologue', user: 'userlevels', editor: 'editor' };
+  const DEST = { credits: 'credits', news: 'history', pick: 'select', challenge: 'challenge', shop: 'shop', chars: 'chars', gacha: 'gachabox', list: 'gachalist', dex: 'dex', medals: 'medals', prologue: 'prologue', user: 'userlevels', editor: 'editor' };
   app.scenes.editor = { enter() {}, exit() {}, update() {}, draw() {} }; // 工房は、画面の部品（DOM）が要るので、ここでは入る所まで（中はブラウザで見る）
   for (const how of ['キー', '指']) for (const [key, scene] of Object.entries(DEST)) {
     if (how === 'キー') { walk(key); window.tapk('Enter'); } else press(key);
@@ -47,7 +47,7 @@ export default async function run(errors) {
   // 3. 設定：開く → もどる。中から開いた画面は、設定の同じ行へ戻る
   const pick = (label) => { const m = window.__menu; m.index = m.items.findIndex((i) => i.label === label); assert.ok(m.index >= 0, label); window.tapk('Enter'); };
   walk('settings'); window.tapk('Enter'); assert.ok(home.busy); assert.equal(app.sceneName, 'home');
-  for (const [row, scene, up] of [['更新履歴', 'history'], ['操作の設定', '', [['キーの割り当て', 'keys'], ['パッドの割り当て', 'pad']]]]) {
+  for (const [row, scene, up] of [['更新履歴', 'history'], ['クレジット', 'credits'], ['操作の設定', '', [['キーの割り当て', 'keys'], ['パッドの割り当て', 'pad']]]]) {
     pick(row);
     for (const [r, s] of up || [[row, scene]]) { if (up) pick(r); assert.equal(app.sceneName, s); tick(5); window.tapk('Escape'); assert.equal(app.sceneName, 'home'); assert.ok(home.busy, `${s} から、設定へ戻らない`); assert.equal(window.__menu.items[window.__menu.index].label, r); }
     if (up) window.tapk('Escape');

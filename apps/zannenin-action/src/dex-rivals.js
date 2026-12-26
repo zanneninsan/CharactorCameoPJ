@@ -12,7 +12,9 @@
 //   won …… 図鑑に載る前の古い記録で「もう勝った」とみなす印（best か cleared の、話・ステージのID）
 //   where・act・tip・word・hint …… 文。1行は全角17字。where・word は1行、act・tip・hint は2行まで
 //   face …… 絵の中の、顔のまん中の横の位置（0〜1。小さい札は、ここを中心に切り取る）
-//   link …… キャラクターページ（ある人だけ。会ったあとに、絵の上の札から開ける。作者名は書かない）
+//   キャラクターページへのリンクは、ここに書かず src/credits.js（出してよい場所が dex の物。会ったあとに、絵の上の札から開ける）
+import { creditOf } from './credits.js';
+
 export const RIVALS = [
   {
     id: 'boss5', name: 'エリセ・ヴーガ', color: '#6ff0ea', art: 'erise', face: 0.5, won: { best: 'special1' },
@@ -20,7 +22,6 @@ export const RIVALS = [
     act: '音符の弾と連撃で攻め、守りもうまい。体力が半分になると、覚醒する。',
     tip: '重い一撃で、守りをくずす。奥義は、ためている間にたたいて止める。',
     word: 'アンコールは、何度でも。',
-    link: 'https://zanneninsan.github.io/CharactorCameoPJ/erise-vooga/',
   },
   {
     id: 'boss6', name: '夜桜はなび', color: '#ffb7d5', art: 'hanabi', face: 0.47, won: { best: 'special2' },
@@ -59,4 +60,6 @@ export function setRivals(stage, d) {
 export function rivalsFromOld(d) {
   for (const { id, won } of RIVALS) if ((won.best && d.best[won.best]) || (won.cleared && d.cleared[won.cleared] === true)) { d.met[id] = true; d.dex[id] = d.dex[id] || 1; }
 }
+// 図鑑の札から開くページ（{ label, url }。出してよい物が無ければ null）。art は、キャラの id と同じ
+export const rivalLink = (r) => creditOf('character', r.art, 'dex').links[0] || null;
 export const rivalArt = (r) => ({ name: `dex/${r.art}`, url: `assets/ui/dex/${r.art}.jpg` });
