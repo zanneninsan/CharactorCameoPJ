@@ -16,6 +16,8 @@
 2. クレジットの票（2章）と、使い方の了承の質問票（3章）を埋める。作りはじめる前か、遅くとも作品と一緒に渡す
 3. 作って、検査して、渡す（1章のそれぞれの手引き。AIエージェントに任せるなら、6章も渡す）
 
+キャラクターを作るときの順番は「票を渡す → 大きさと性能の型を一緒に決める（発注書の3章）→ 絵を描く」。大きさと性能の型は、声をかけてくれた人（依頼主）と決める。その前に、絵を全部描かない。
+
 ## 読む文書（この順に）
 
 - [キャラクター・ストーリー・ステージを提供してくれる人へ](https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/contributor-guide.md): 1つめの文書。はじめに全部読む。提供の流れ、クレジットの票、使い方の了承の質問票、AIエージェントへの決まり、返すときの形
@@ -26,7 +28,7 @@
 くわしい読む順番（1つめの文書の6章から）：
 
 1. 「キャラクター・ストーリー・ステージを提供してくれる人へ」（全部）
-2. 作る物の手引き1つ：キャラクター＝[発注書](https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/new-character-art-guide.md)の1〜10章／ストーリー＝1つめの文書の1-2と [`src/prologue-lines.js`](https://raw.githubusercontent.com/zanneninsan/CharactorCameoPJ/main/apps/zannenin-action/src/prologue-lines.js) の頭の説明／ステージ＝[ステージ作りの手引き](https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/stage-authoring-for-agents.md)
+2. 作る物の手引き1つ：キャラクター＝[発注書](https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/new-character-art-guide.md)の1〜10章／ストーリー＝1つめの文書の1-2と [`src/prologue-lines.js`](https://raw.githubusercontent.com/zanneninsan/CharactorCameoPJ/main/apps/zannenin-action/src/prologue-lines.js) の頭の説明（ファイルに直接書くときだけ）／ステージ＝[ステージ作りの手引き](https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/stage-authoring-for-agents.md)
 3. リポジトリに直接入れる（PRを出す）ときだけ：発注書の12章と、[README](https://raw.githubusercontent.com/zanneninsan/CharactorCameoPJ/main/apps/zannenin-action/README.md) の「作業の進め方」
 
 文の中の `src/…`・`docs/…`・`tools/…`・`prompts/…`・`assets/…`・README（`README.md`）の中身は、https://raw.githubusercontent.com/zanneninsan/CharactorCameoPJ/main/apps/zannenin-action/ のうしろに、その名前を続けると取れる。

@@ -56,8 +56,10 @@ export function readGuide() {
   const toc = must([...md.matchAll(/^## (.+)$/gm)].map((m) => m[1]), '章の見出し');
   const order = must(section(md, '読む順番', 3).split('\n').filter((l) => /^\d+\. /.test(l)), '6章の「読む順番」');
   const reply = must(/^### (渡すときの返事の形)$/m.exec(md), '「渡すときの返事の形」')[1];
+  // キャラクターだけの順番：1-1章の「順番は、**…**」（全部描いてから票を渡すと、描き直しになるため、索引と渡す文にも出す）
+  const drawOrder = must(/^順番は、\*\*(.+?)\*\*/m.exec(section(md, '1-1', 3)), '1-1章の「順番は、」')[1];
   const docs = [MAIN, ...new Set(things.map((t) => t.doc).filter((d) => d !== MAIN))].map((rel) => ({ rel, title: titleOf(read(rel), rel), url: SITE + rel, blob: BLOB + APP + rel, for: things.filter((t) => t.doc === rel && rel !== MAIN).map((t) => t.name) }));
-  return { title, summary, steps, things, toc, order, reply, docs };
+  return { title, summary, steps, things, toc, order, reply, drawOrder, docs };
 }
 
 // 公開用の写し：相対リンクを、絶対の URL に書きかえる。一緒に公開する md へは公開サイトの、ほかはリポジトリの、中身がそのまま取れる URL にする
@@ -105,6 +107,7 @@ function handover(g) {
     '■ もうある物（絵・設定・文など）：',
     '',
     '作りはじめる前に、クレジットの票と、使い方の了承の質問票を、わたしに聞いて埋めてください。かわりに答えを決めないでください。',
+    `キャラクターを作るときの順番は「${g.drawOrder}」です。大きさと性能の型は、声をかけてくれた人と決めるので、その前に絵を全部描かないでください。`,
     `できた物は、1 の文書の「${g.reply}」に合わせて、わたしに返してください。`,
     '票とできた物は、わたしから、声をかけてくれた制作チームの人へ返します。公開の場所には書かないでください。',
   ].join('\n');
@@ -126,6 +129,8 @@ ${g.things.map((t) => `- ${t.name}${t.note ? `（${t.note}）` : ''}：${t.form}
 
 ${g.steps.map((t, i) => `${i + 1}. ${plain(t)}`).join('\n')}
 
+キャラクターを作るときの順番は「${g.drawOrder}」。大きさと性能の型は、声をかけてくれた人（依頼主）と決める。その前に、絵を全部描かない。
+
 ## 読む文書（この順に）
 
 - [${g.docs[0].title}](${g.docs[0].url}): 1つめの文書。はじめに全部読む。提供の流れ、クレジットの票、使い方の了承の質問票、AIエージェントへの決まり、返すときの形
@@ -134,7 +139,7 @@ ${g.things.filter((t) => t.doc === MAIN).map((t) => `- （${t.name}は、別の�
 
 くわしい読む順番（1つめの文書の6章から）：
 
-${abs(g.order.join('\n')).replace('この文書（全部）', `「${g.docs[0].title}」（全部）`).replaceAll('この文書の', '1つめの文書の').replace(/`(src\/[\w./-]+)`/g, (m, f) => `[${m}](${RAW}${APP}${f})`).replace(/README(?= の)/, `[README](${RAW}${APP}README.md)`)}
+${abs(g.order.join('\n')).replace('この文書（全部）', `「${g.docs[0].title}」（全部）`).replaceAll('この文書の', '1つめの文書の').replace(' の頭の説明', ' の頭の説明（ファイルに直接書くときだけ）').replace(/`(src\/[\w./-]+)`/g, (m, f) => `[${m}](${RAW}${APP}${f})`).replace(/README(?= の)/, `[README](${RAW}${APP}README.md)`)}
 
 ${WHERE}
 
