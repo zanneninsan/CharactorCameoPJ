@@ -9,7 +9,7 @@ export default async function run(errors) {
   const { itemAt } = await import('/src/home-layout.js');
   const { news } = await import('/src/news.js');
   const { HOME_LINES } = await import('/src/home-lines.js');
-  const { CHARACTERS } = await import('/src/characters.js');
+  const { CHARACTERS, colorsOf } = await import('/src/characters.js');
   const { assets } = await import('/src/assets.js');
   const app = window.__app, tick = window.__tick, home = app.scenes.home;
   const ok = (name) => console.log(`ok ${name}`);
@@ -83,14 +83,25 @@ export default async function run(errors) {
   }
   save.data.char = ''; ok('ひとこと');
 
-  // キャラの大きさ：コマの間の比は、ゲームの中（playerScale）と同じ。全体の大きさの差は2%まで。コマごとの倍率（frameRel）を足しても同じ
-  const { homeScale } = await import('/src/home.js'), { playerScale } = await import('/src/player.js');
+  // キャラの大きさ：全キャラが、ゲームの中（playerScale）の同じ倍（HOME_ZOOM）で立つ。差は2%まで。コマの間の比は、コマごとの倍率（frameRel）を足しても同じ
+  const { homeScale, homeSheets, bubbleAt, HOME_ZOOM, BUBBLE, FEET } = await import('/src/home.js'), { playerScale } = await import('/src/player.js');
   for (const c0 of CHARACTERS) for (const more of [{}, { frameRel: { 'p-idle': { 0: 0.9, 2: 1.1 } } }]) {
     const c = { ...c0, skey: c0.key, ...more }, sh = assets.sheet(`${c.key}p-idle`), near = (a, b, d, what) => assert.ok(Math.abs(a / b - 1) < d, `${c.id}：${what}（${a} と ${b}）`);
-    for (let f = 0; f < sh.n; f += 1) near(homeScale(c, sh, 500, f) / homeScale(c, sh, 500), playerScale('p-idle', c, f) / playerScale('p-idle', c), 1e-9, `${f}コマ目の比`);
-    if (!more.frameRel) near(homeScale(c, sh, c.standH), playerScale('p-idle', c), 0.02, '全体の大きさ');
+    for (let f = 0; f < sh.n; f += 1) near(homeScale(c, sh, f) / homeScale(c, sh), playerScale('p-idle', c, f) / playerScale('p-idle', c), 1e-9, `${f}コマ目の比`);
+    if (more.frameRel) continue;
+    near(homeScale(c, sh), playerScale('p-idle', c) * HOME_ZOOM, 0.02, '全体の大きさ');
+    // 頭は上の帯（y 96 まで）に入らず、足もとは台の上（絵の足の線から2px まで）。息と跳ねの前の、置いた形で見る。色ちがいも同じ
+    for (const name of [`${c.key}p-idle`, ...colorsOf(c).map((x) => `${x.key}p-idle`)]) {
+      await assets.loadHome(name); const s = assets.sheet(name); assert.ok(s, name);
+      s.bbox.forEach((b, f) => { const k = homeScale(c, s, f), top = FEET.y + (b.y - s.ay) * k, foot = (b.y + b.h - s.ay) * k;
+        assert.ok(top >= 96, `${name} ${f}：頭が、上の帯に入る（${top}）`); assert.ok(Math.abs(foot) <= 2, `${name} ${f}：足もとが、台から ${foot} ずれる`); });
+      // 吹き出し（名札は上へ20、しっぽは左へ20）：上の帯・右の列・下の列に掛からない。しっぽの先は、頭と腰の間の高さで、体のすぐ右
+      const p = bubbleAt(c, s), b = s.bbox[0], k = homeScale(c, s), tall = b.h * k, tip = p.y + BUBBLE.tail - (FEET.y - tall), gap = p.x - 20 - (FEET.x + (b.x + b.w - s.ax) * k);
+      assert.ok(p.y - 20 >= 96 && p.x + BUBBLE.w <= 812 && p.y + BUBBLE.h <= 600, `${name}：吹き出しが、ほかの物に掛かる（${p.x}, ${p.y}）`);
+      assert.ok(tip > 0 && tip < tall / 2 && gap > -10 && gap < 60, `${name}：吹き出しが、顔から離れている（高さ ${tip}、間 ${gap}）`);
+    }
   }
-  ok('キャラの大きさ');
+  assert.deepEqual(homeSheets(CHARACTERS[0]), [`${CHARACTERS[0].key}p-idle`]); ok('キャラの大きさと、吹き出しの位置');
 
   // 6. サブメニュー：札（押せる範囲は、見た目より広い）と、必殺技のキー。開いている間は、ホームが動かない
   app.go('home'); tick(5); assert.equal(itemAt(home.items, { x: 640, y: 14 }), null); tap(640, 14); assert.equal(window.__menu.items[0].label, 'キャラクター'); const at = home.cur;
