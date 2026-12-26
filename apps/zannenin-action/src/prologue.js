@@ -18,7 +18,7 @@ import { warmEntryFor } from './entry.js';
 import { charById, currentChar, hiddenChar } from './characters.js';
 import { playerScale, idleFrame, runFrame } from './player.js';
 import { panelsOf, panelTime, hasTale, TALES, SHOP } from './prologue-lines.js';
-import { QUIET, COARSE, inside, skipBox, drawTalkFoot, createSpeaker } from './talk.js';
+import { QUIET, COARSE, inside, skipBox, drawTalkFoot, createSpeaker, talkName } from './talk.js';
 import { save } from './save.js';
 import { doctorDue, warmDoctor } from './dopa-doctor.js';
 
@@ -284,7 +284,7 @@ export function createPrologueScene(app) {
     const x = 92, ink = 'rgba(14,10,20,0.95)';
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     g.fillStyle = '#d4a72c'; g.fillRect(66, BOX_Y + 6, 4, 126);
-    g.font = `800 23px ${DISP}`; tracking(g, 3); outlined(g, p.name || charOf(p).name, x, BOX_Y + 26, p.color || '#ffd84a', 5, ink); tracking(g, 0);
+    g.font = `800 23px ${DISP}`; tracking(g, 3); outlined(g, p.name || talkName(charOf(p)), x, BOX_Y + 26, p.color || '#ffd84a', 5, ink); tracking(g, 0);
     g.font = `700 38px ${BODY}`;
     p.text.forEach((s, n) => {
       const a = ease((pt - 0.15 - n * 0.55) / 0.4), y = BOX_Y + 78 + n * 54;
