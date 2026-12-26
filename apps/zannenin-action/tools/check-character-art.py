@@ -39,14 +39,19 @@ MUST = ['p-move', 'p-run', 'p-attack', 'p-attack2', 'p-attack3', 'p-special']
 WHITE_LASH = {'zannenin', 'mahou'}
 HEADS = ROOT / 'tools' / 'proportion-heads.json'
 
-JS = "import { CHARACTERS } from './src/characters.js'; console.log(JSON.stringify(CHARACTERS.map((c) => [c.id, c.key, c.name])));"
+JS = "import { CHARACTERS } from './src/characters.js'; console.log(JSON.stringify(CHARACTERS.map((c) => [c.id, c.key, c.name, c.sheets || []])));"
 
 
 def characters():
     r = subprocess.run(['node', '--input-type=module', '-e', JS], cwd=ROOT, capture_output=True, encoding='utf-8')
     if r.returncode:
         sys.exit(f'キャラの一覧を読めない\n{r.stderr}')
-    return {c[0]: {'key': c[1], 'name': c[2]} for c in json.loads(r.stdout)}
+    return {c[0]: {'key': c[1], 'name': c[2], 'sheets': c[3]} for c in json.loads(r.stdout)}
+
+
+def missing(c, names):
+    """無いとゲームで選べない絵のうち、無い物。共通の6枚と、キャラ定義の sheets（optSheets は無くても遊べるので見ない）。"""
+    return [n for n in dict.fromkeys(MUST + c['sheets']) if n not in names]
 
 
 def tool(name, *args):
@@ -83,7 +88,7 @@ def check_char(cid, c, heads, webp, pool):
     lash = pool.submit(tool, 'check-lash.py', *map(str, sheets)) if cid in WHITE_LASH else None
     prop = pool.submit(tool, 'check-proportion.py', cid, '--check', '--tag', 'check') if heads.get(cid) else None
     rows = list(pool.map(look, sheets))
-    bad = [f'{n}：無い' for n in MUST if n not in {f.stem for f in sheets}] + [b for r in rows for b in r['bad']]
+    bad = [f'{n}：無い' for n in missing(c, {f.stem for f in sheets})] + [b for r in rows for b in r['bad']]
     res['コマ'] = ('NG', '、'.join(bad)) if bad else ('ok', f'{len(sheets)}枚')
     try:
         rules = [r for r in files.rules_for(sheets[0]) if r[1] in ('never', 'ask')]

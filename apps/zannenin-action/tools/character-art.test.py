@@ -192,6 +192,19 @@ class RealTable(unittest.TestCase):
             with self.assertRaises(files.Refused, msg=ng):
                 files.guard(APP / ng, mode='line')
 
+    def test_check_tool_wants_each_characters_own_sheets(self):
+        # キャラ定義の sheets（はなびの札など）が欠けると、ゲームで選べない。optSheets（p-trans）は無くても遊べる
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('check_character_art', APP / 'tools/check-character-art.py')
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        chars = m.characters()
+        have = {f.stem for f in (APP / 'assets/sprites/hanabi').glob('p-*.png')}
+        self.assertEqual(m.missing(chars['hanabi'], have - {'p-trans'}), [])
+        self.assertEqual(m.missing(chars['hanabi'], have - {'p-card', 'p-run'}), ['p-run', 'p-card'])
+        for cid, c in chars.items():
+            self.assertEqual(m.missing(c, {f.stem for f in (APP / 'assets/sprites' / (c['key'] or '')).glob('p-*.png')}), [], cid)
+
     def test_check_tool_rejects_unknown(self):
         r = subprocess.run([sys.executable, str(APP / 'tools/check-character-art.py'), 'dareka'], capture_output=True, encoding='utf-8')
         self.assertNotEqual(r.returncode, 0)
