@@ -187,12 +187,19 @@ export function createHomeScene(app) {
     const c = info.c, name = homeSheets(c).find((n) => assets.sheet(n)), sh = name && assets.sheet(name);
     const size = SIZE[0] + (SIZE[1] - SIZE[0]) * Math.max(0, Math.min(1, (c.standH - TALL[0]) / (TALL[1] - TALL[0])));
     if (!sh) {
-      // 絵が届くまで：光の人影と「よみこみ中」
-      const k = 0.35 + 0.15 * Math.sin(t * 3);
-      g.save(); g.globalAlpha = k; g.fillStyle = PALE;
-      g.beginPath(); g.arc(FEET.x, FEET.y - size + 74, 58, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.roundRect(FEET.x - 62, FEET.y - size + 142, 124, size - 142, [60, 60, 16, 16]); g.fill();
-      g.globalAlpha = 1; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 20px ${DISP}`;
+      // 絵が届くまで：台から立ちのぼる光の柱と「よみこみ中」
+      const top = FEET.y - size, half = 150;
+      g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.75 + 0.25 * Math.sin(t * 2.4);
+      for (let i = 0; i < 60; i += 1) { // 左右へ薄れる、縦の帯を並べる
+        const x = -half + i * 5, a = Math.cos(((x + 2.5) / half) * (Math.PI / 2)) ** 2 * 0.42;
+        const gr = g.createLinearGradient(0, top, 0, FEET.y); gr.addColorStop(0, 'rgba(255,243,196,0)'); gr.addColorStop(1, `rgba(255,243,196,${a})`);
+        g.fillStyle = gr; g.fillRect(FEET.x + x, top, 5, size);
+      }
+      for (let i = 0; i < 14; i += 1) { // のぼる光の粒
+        const u = (t * 0.22 + i * 0.37) % 1, x = FEET.x + Math.sin(i * 2.4) * 104;
+        g.globalAlpha = Math.sin(u * Math.PI) * 0.9; g.fillStyle = PALE; g.beginPath(); g.arc(x, FEET.y - u * size * 0.9, 2 + (i % 3), 0, Math.PI * 2); g.fill();
+      }
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 20px ${DISP}`;
       outlined(g, 'よみこみ中', FEET.x, FEET.y - size / 2, '#ffd84a', 5);
       g.restore(); return;
     }
