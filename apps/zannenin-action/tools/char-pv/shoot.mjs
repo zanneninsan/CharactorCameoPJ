@@ -1,6 +1,7 @@
 // キャラ紹介PVを撮る。表示なしの Edge（か Chrome）で撮影台（index.html）を開き、ショットごとに ffmpeg へ流す。
 // 先にゲームのサーバーを立てておく（tools/serve.mjs）。依存パッケージは無い（Node 22 以上・ffmpeg・Edge か Chrome）。
-//   node tools/char-pv/shoot.mjs --char vanilla --out <フォルダ> [--base http://localhost:4998] [--jobs 3] [--only a,b]
+//   node tools/char-pv/shoot.mjs --char vanilla --out <フォルダ> [--base http://localhost:4998] [--jobs 1] [--only a,b]
+//     --jobs は同時に撮る数。書かなければ1本ずつ。3にすると PC の CPU を使い切るので、ふやすのは負荷を見てから人が決める
 //     → <フォルダ>/shots/<ショット>.mkv（H.264 の高画質。色は間引かない。30秒ぶんで約0.2GB。--lossless で画素を落とさない RGB＝約3GB）、<ショット>.json（鳴った効果音）。すでにある物は撮らない（撮り直すときは --only で名指しすると、前の物を -old へよけて撮る）
 //   --stride 15 --stills <フォルダ>   15コマに1枚だけ JPEG で出す（下見。動画は作らない）
 //   --sound                          全ショットの効果音を、<フォルダ>/se.wav に組み立てる（ショットを撮り終えてから）
@@ -13,7 +14,7 @@ import path from 'node:path';
 const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : d; };
 const flag = (n) => process.argv.includes(`--${n}`);
 const char = arg('char', 'vanilla'), out = path.resolve(arg('out', '.')), base = arg('base', 'http://localhost:4998');
-const jobs = Number(arg('jobs', '3')), only = arg('only')?.split(','), stride = Number(arg('stride', '1')), stills = arg('stills');
+const jobs = Number(arg('jobs', '1')), only = arg('only')?.split(','), stride = Number(arg('stride', '1')), stills = arg('stills');
 const exe = arg('browser') || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find((p) => fs.existsSync(p));
 if (!exe) { console.error('Edge か Chrome が見つからない（--browser）'); process.exit(2); }
 const ENC = flag('lossless') ? ['-c:v', 'libx264rgb', '-qp', '0', '-preset', 'ultrafast'] : ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv444p', '-c:v', 'libx264', '-preset', 'fast', '-crf', '8', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
