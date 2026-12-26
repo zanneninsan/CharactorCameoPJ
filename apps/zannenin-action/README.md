@@ -50,7 +50,7 @@
 
 - **重い作業**：PV・紹介動画の撮影と書き出し（`tools/char-pv/`、`tools/trailer.js` と `tools/frame-receiver.mjs`、`tools/make-gacha-video.py`、`tools/make-entry-video.sh`、`tools/make-gallery-video.sh`、動画を出す ffmpeg）、自動プレイの大きな回（`tools/headless-duel.mjs` の `--fuzz`・`--n` が100以上など）、声の評価の `--emotion`、4つ以上を並べる処理。画像生成（計算は外）と切り出しは入らない
 - **始める前に負荷を見る**：`node ~/.claude/skills/heavy-load-gate/scripts/load-check.mjs --config apps/zannenin-action/tools/heavy-gate.config.json`（読むだけ。1〜3秒）
-- **まず軽い形で**：並べる数は1から（`tools/char-pv/shoot.mjs` は、`--jobs 1` を書かないと3本になる）。軽くすれば済む物は、聞かずに軽い形で進める
+- **まず軽い形で**：並べる数は1から（`tools/char-pv/shoot.mjs` は、`--jobs` を書かなければ1本ずつ）。軽くすれば済む物は、聞かずに軽い形で進める
 - **線を超えるなら、始める前にユーザーへ確かめる**：始める本数＋いま動いている重い処理が3本以上／CPU がもう80%以上／10GBを超える書きこみ、または書きこむ先の空きが15GB未満（C: は5GB未満）。担当のセッションでは、メインを通して確かめてよい
 - **検査も重なると重い**：1つずつは線の下でも、担当の人数ぶん重なると CPU を使い切る（2026-12-26、6人の検査が重なって100%）。`node --test` は `--test-concurrency=2` まで、検査どうしは並べず1本ずつ。`load-check` が「使い切っている」なら、空くのを待ってから始める
 - **メインは、依頼をずらす**：PC が混んでいるときは、担当への続きの依頼を一度に出さず、ずらす
