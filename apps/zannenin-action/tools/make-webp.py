@@ -7,6 +7,7 @@
 使い方（apps/zannenin-action で）:
   python tools/make-webp.py niku                       作る（品質95）。src/webp-sheets.js の一覧も書き直す
   python tools/make-webp.py niku --lossless p-idle     その絵だけ、劣化なしで作る（いくつでも並べられる）
+  python tools/make-webp.py nike --sharp               全部を、色のにじみを抑えた作り方で作る（--sharp p-idle のように、絵を選んでもよい）
   python tools/make-webp.py niku --compare             作ってから、PNG と並べた比べ絵を imagegen/webp-compare/ に出す
   python tools/make-webp.py --estimate mahou erise     何も書かずに、替えたときの重さの見込みだけを出す（zannenin＝接頭辞なし）
 
@@ -17,8 +18,11 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import re
+import subprocess
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -30,7 +34,7 @@ LIST = ROOT / 'src' / 'webp-sheets.js'
 OUT = ROOT / 'imagegen' / 'webp-compare'
 MARK = 'export const WEBP_SHEETS = '
 HEAD = """// WebP で読む動きの絵の一覧。tools/make-webp.py が書く（手で直さない）。ここに無い絵は PNG で読む。
-// 絵の接頭辞（characters.js の key・色ちがいの key）→ 絵の名前 → [作り方（品質の数字か 'lossless'）, もとの PNG の要約]
+// 絵の接頭辞（characters.js の key・色ちがいの key）→ 絵の名前 → [作り方（品質の数字・'sharp95'＝色のにじみを抑えた品質95・'lossless'）, もとの PNG の要約]
 """
 
 
@@ -43,7 +47,26 @@ def sheets(char):
     return sorted(folder(char).glob('p-*.png'))
 
 
+# 色のにじみを抑える作り方（sharp YUV）。ふつうの作り方は、色を2×2画素ごとにまとめるので、暗い面の上の小さな明るい色（AIニケちゃんの
+# 「AI」のピンなど）がくすむ。Pillow からは選べないので、サイトの組み立てで使っている Node の sharp（リポジトリの package.json）で作る。
+SHARP = """import { createRequire } from 'node:module';
+const sharp = createRequire(process.argv[1])('sharp'), a = [];
+for await (const c of process.stdin) a.push(c);
+process.stdout.write(await sharp(Buffer.concat(a)).webp({ quality: +process.argv[2], alphaQuality: 100, effort: 6, smartSubsample: true }).toBuffer());"""
+
+
+def encode_sharp(im, quality):
+    buf = io.BytesIO()
+    im.save(buf, 'PNG', compress_level=1)
+    r = subprocess.run(['node', '--input-type=module', '-e', SHARP, str(ROOT / 'package.json'), str(quality)], input=buf.getvalue(), capture_output=True)
+    if r.returncode:
+        raise RuntimeError('Node の sharp で作れない（リポジトリの直下で npm ci）：' + r.stderr.decode('utf-8', 'replace')[-400:])
+    return r.stdout
+
+
 def encode(im, how):
+    if str(how).startswith('sharp'):
+        return encode_sharp(im, int(how[5:]))
     buf = io.BytesIO()
     # exact：透明な画素の色も保つ（縮めて描くときに、ふちへにじむ色が変わらないように）。method=6：いちばん小さくなる作り方
     opt = {'lossless': True, 'quality': 100} if how == 'lossless' else {'quality': how, 'alpha_quality': 100}
@@ -102,49 +125,60 @@ def compare(char, name, png, webp, kinds, zoom=3):
         im.save(OUT / f'compare-{char}-{name}-{tone}.png')
 
 
+def work(job):
+    """1枚ぶん（別のプロセスで動く）。返すのは、もとの重さ・写しの重さ・劣化なしの重さ・一覧に書く中身・表示する行。"""
+    char, name, how, estimate, side = job
+    f = folder(char) / f'{name}.png'
+    raw = f.read_bytes()
+    png = Image.open(io.BytesIO(raw)).convert('RGBA')
+    out = encode(png, how)
+    other = len(encode(png, 'lossless')) if estimate else 0
+    got = Image.open(io.BytesIO(out)).convert('RGBA')
+    top, p999, mean, alpha = diff(png, got)
+    line = (f'{char}/{name}\t{how}\t{len(raw):>8} → {len(out):>8}（{len(out) / len(raw):.0%}）\t'
+            f'差 最大{top:.0f} 99.9%の所{p999:.0f} 平均{mean:.2f}\tアルファ {"同じ" if alpha else "ちがう"}')
+    if not estimate and side:
+        compare(char, name, png, out, [(f'PNG {len(raw) // 1024}KB', png), (f'{how} {len(out) // 1024}KB', got)])
+    return dict(name=name, sizes=(len(raw), len(out), other), row=[how, hashlib.sha1(raw).hexdigest()[:10]],
+                ok=alpha and got.size == png.size, out=out, line=line)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('chars', nargs='+', help='キャラのフォルダの名前（zannenin は接頭辞なし）')
+    ap.add_argument('chars', nargs='+', help='キャラのフォルダの名前（zannenin は接頭辞なし。色ちがいは erise-2p のように）')
     ap.add_argument('--quality', type=int, default=95)
     ap.add_argument('--lossless', nargs='*', default=[], metavar='絵の名前')
+    ap.add_argument('--sharp', nargs='*', metavar='絵の名前', help='色のにじみを抑えて作る（名前を省くと全部）')
     ap.add_argument('--compare', action='store_true')
     ap.add_argument('--estimate', action='store_true')
+    ap.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) // 2), help='並べて作る数（省くと、CPU の数の半分）')
     a = ap.parse_args()
     print(f'libwebp {features.version("webp")}')
     data = read_list()
-    for char in a.chars:
-        files = sheets(char)
-        names = [f.stem for f in files]
-        if not files:
-            sys.exit(f'{char}：動きの絵（p-*.png）が無い')
-        if set(a.lossless) - set(names):
-            sys.exit(f'{char}：--lossless の名前が無い：{", ".join(sorted(set(a.lossless) - set(names)))}')
-        total, rows = [0, 0, 0], {}
-        for f in files:
-            raw = f.read_bytes()
-            png = Image.open(io.BytesIO(raw)).convert('RGBA')
-            how = 'lossless' if f.stem in a.lossless else a.quality
-            out = encode(png, how)
-            other = encode(png, 'lossless') if a.estimate or a.compare else b''
-            got = Image.open(io.BytesIO(out)).convert('RGBA')
-            top, p999, mean, alpha = diff(png, got)
-            print(f'{char}/{f.stem}\t{how}\t{len(raw):>8} → {len(out):>8}（{len(out) / len(raw):.0%}）\t'
-                  f'差 最大{top:.0f} 99.9%の所{p999:.0f} 平均{mean:.2f}\tアルファ {"同じ" if alpha else "ちがう"}')
-            total = [total[0] + len(raw), total[1] + len(out), total[2] + len(other)]
+    with ProcessPoolExecutor(a.jobs) as pool:
+        for char in a.chars:
+            names = [f.stem for f in sheets(char)]
+            if not names:
+                sys.exit(f'{char}：動きの絵（p-*.png）が無い')
+            sharp = names if a.sharp == [] else a.sharp or []
+            if set(a.lossless + sharp) - set(names):
+                sys.exit(f'{char}：--lossless・--sharp の名前が無い：{", ".join(sorted(set(a.lossless + sharp) - set(names)))}')
+            how = {n: 'lossless' if n in a.lossless else f'sharp{a.quality}' if n in sharp else a.quality for n in names}
+            done = []
+            for r in pool.map(work, [(char, n, how[n], a.estimate, a.compare) for n in names]):
+                print(r['line'], flush=True)
+                done.append(r)
+            total = [sum(r['sizes'][i] for r in done) for i in range(3)]
+            print(f'{char}\t合計 {total[0] / 1e6:.2f}MB → {total[1] / 1e6:.2f}MB' + (f'（劣化なしなら {total[2] / 1e6:.2f}MB）' if total[2] else ''), flush=True)
             if a.estimate:
                 continue
-            if not alpha or got.size != png.size:
-                sys.exit(f'{char}/{f.stem}：切り抜き（アルファ）か大きさが、もとの PNG とちがう。書かずに止める')
-            f.with_suffix('.webp').write_bytes(out)
-            rows[f.stem] = [how, hashlib.sha1(raw).hexdigest()[:10]]
-            if a.compare:
-                compare(char, f.stem, png, out, [(f'PNG {len(raw) // 1024}KB', png), (f'{how} {len(out) // 1024}KB', got),
-                                                 (f'lossless {len(other) // 1024}KB', Image.open(io.BytesIO(other)).convert('RGBA'))])
-        print(f'{char}\t合計 {total[0] / 1e6:.2f}MB → {total[1] / 1e6:.2f}MB' + (f'（劣化なしなら {total[2] / 1e6:.2f}MB）' if total[2] else ''))
-        if rows:
-            data['' if char == 'zannenin' else f'{char}/'] = rows
-    if not a.estimate:
-        write_list(data)
+            bad = [r['name'] for r in done if not r['ok']]
+            if bad:
+                sys.exit(f'{char}：切り抜き（アルファ）か大きさが、もとの PNG とちがう。{char} は何も書かずに止める：{", ".join(bad)}')
+            for r in done:
+                (folder(char) / f"{r['name']}.webp").write_bytes(r['out'])
+            data['' if char == 'zannenin' else f'{char}/'] = {r['name']: r['row'] for r in done}
+            write_list(data)
 
 
 if __name__ == '__main__':

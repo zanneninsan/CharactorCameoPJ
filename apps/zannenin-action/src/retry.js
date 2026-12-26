@@ -3,7 +3,7 @@
 export const WAITS = [500, 1500, 4000]; // やり直すまでに空けるミリ秒。数が、やり直す回数
 export const QUICK = [400, 1200];       // 題名の前に読む物・音（待たせすぎないように、早めにあきらめる）
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let mark = 0;
+let mark = Date.now(); // 開くたびに変わる数から（1から始めると、前に開いたときの失敗の控えに、また当たる）
 
 // once(url)：1回読んで、読めた物を返す（読めなければ、空を返すか投げる）。全部だめなら null
 export async function retry(once, url, waits = WAITS) {

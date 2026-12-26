@@ -27,6 +27,9 @@ export function stampIndex(html, build) {
   return ok ? out : null;
 }
 
+// 中身の要約を付けて読む物（src/assets.js の kept）：絵と、動きの絵・文字の絵の切り出し
+export const isSummed = (rel) => /^assets\/.*\.(png|jpe?g|webp)$/.test(rel) || /^assets\/(sprites|ui)\/.*\.json$/.test(rel);
+
 export function buildActionSite(outDir) {
   const out = path.resolve(outDir);
   if (out === root || root.startsWith(out + path.sep)) throw new Error('出力先がゲームのフォルダ自身（またはその親）です。別の場所を指定してください。');
@@ -36,6 +39,7 @@ export function buildActionSite(outDir) {
 
   let count = 0, bytes = 0;
   const sums = []; // 写したファイルと、その中身の要約（目印を作るのに使う）
+  const artSums = {}; // 絵の置き場所 → 中身の要約（src/asset-sums.js に書く）
   function copyFile(rel) {
     const src = path.join(root, rel);
     if (!fs.existsSync(src)) { console.warn('見つからない:', rel); return; }
@@ -43,7 +47,9 @@ export function buildActionSite(outDir) {
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     const buf = fs.readFileSync(src);
     fs.writeFileSync(dst, buf);
-    sums.push(`${rel}\0${crypto.createHash('sha1').update(buf).digest('hex')}`);
+    const sum = crypto.createHash('sha1').update(buf).digest('hex');
+    sums.push(`${rel}\0${sum}`);
+    if (isSummed(rel)) artSums[rel] = sum.slice(0, 10);
     count += 1; bytes += buf.length;
   }
   function copyDir(rel, filter = () => true) {
@@ -82,6 +88,9 @@ export function buildActionSite(outDir) {
     const m = JSON.parse(fs.readFileSync(path.join(root, manifestRel), 'utf8'));
     for (const kind of ['sfx', 'bgm', 'voice']) for (const url of Object.values(m[kind] || {})) copyFile(url);
   }
+
+  // 絵ごとの中身の要約を、空の src/asset-sums.js と置きかえる（変わっていない絵を、公開のたびに落とし直させないため）
+  fs.writeFileSync(path.join(out, 'src', 'asset-sums.js'), `// tools/make-site.mjs が書いた（絵の置き場所 → 中身の要約）\nexport const ASSET_SUMS = ${JSON.stringify(Object.fromEntries(Object.entries(artSums).sort(([a], [b]) => (a < b ? -1 : 1))))};\n`);
 
   // バージョン番号を上げたのに、OGPの絵を作り直していないとき（index.html の絵のURLが前の番号のまま）は知らせる。公開は止めない。
   if (!fs.readFileSync(path.join(root, 'index.html'), 'utf8').includes(`assets/ui/ogp.jpg?v=${VERSION}"`)) console.warn(`OGPの絵のURLが、いまの番号（${VERSION}）になっていない。python tools/make-ogp.py を実行する。`);
