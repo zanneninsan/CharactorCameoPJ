@@ -1,11 +1,13 @@
 rules_version = '2';
 
 // 残念院さんアクション：クラウド保存のルール（README「アカウントとクラウド保存」）。
-// 決まり：自分の文書だけ読み書きできる。欄は決まった物だけで、大きさと形に上限がある。書きかえは、前の保存から5秒以上あける。ここに書いていない場所は、だれも読み書きできない。
-// saves＝記録、stages＝自作ステージ（1人に1つの文書で、10本まで）、members＝アカウントID（登録した順の番号）、counters/members＝最後に配った番号。
+// 決まり：自分の文書だけ読み書きできる（ランキングを読むことだけは、だれでもできる）。欄は決まった物だけで、大きさと形に上限がある。書きかえは、前の保存から5秒以上あける。ここに書いていない場所は、だれも読み書きできない。
+// saves＝記録、stages＝自作ステージ（1人に1つの文書で、10本まで）、members＝アカウントID（登録した順の番号）、counters/members＝最後に配った番号、
+// ranks＝ランキング（1人に1つの文書。だれでも読める。名前はアカウントID で、uid は出さない）。
 // 書く側は src/cloud.js（大きさの上限 DATA_MAX・あらまし outline）と src/cloud-stages.js（1本の大きさの上限 STAGE_LEN。本数は src/userlevels.js の STAGE_MAX）と
-// src/cloud-firebase.js（場所の名前・rev の進め方・書く間の下限 WRITE_GAP）。
-// 食いちがいは node --test tools/cloud.test.mjs が見る。変えたら、Firebase のコンソールへ、もう一度反映する。
+// src/cloud-firebase.js（場所の名前・rev の進め方・書く間の下限 WRITE_GAP）と、
+// ランキングは src/rank-score.js（点数の上限 RANK_CAP）・src/profile.js（名前の長さ NAME_UNITS）・src/cloud-rank.js（1回に読む数 COUNT_MAX）。
+// 食いちがいは node --test tools/cloud.test.mjs と tools/rank.test.mjs が見る。変えたら、Firebase のコンソールへ、もう一度反映する。
 service cloud.firestore {
   match /databases/{database}/documents {
     function me(uid) {
@@ -80,7 +82,10 @@ service cloud.firestore {
             || (exists(/databases/$(database)/documents/counters/members) && d.no == get(/databases/$(database)/documents/counters/members).data.n + 1))
           && getAfter(/databases/$(database)/documents/counters/members).data.n == d.no;
       }
-      allow get, delete: if me(uid);
+      allow get: if me(uid);
+      // ランキングに載っている間は、番号だけを消せない（一緒に消す）。番号が無くなると、載っている物を、だれも消せなくなるため
+      allow delete: if me(uid)
+        && (resource == null || !existsAfter(/databases/$(database)/documents/ranks/$(string(resource.data.no))));
       allow create: if me(uid) && noOk(request.resource.data);
     }
     match /counters/members {
@@ -93,6 +98,52 @@ service cloud.firestore {
       allow get: if request.auth != null;
       allow create: if request.auth != null && givenOk(request.resource.data) && request.resource.data.n == 1;
       allow update: if request.auth != null && givenOk(request.resource.data) && request.resource.data.n == resource.data.n + 1;
+    }
+
+    // ランキング：文書の名前は、自分のアカウントID（members の no）だけ。点数は本人の申告で、ここで見るのは、形と、ありえない大きさだけ（気軽なランキング）。
+    // 載せたくない人がいるとき（ひどい名前など）は、コンソールで、その人の members の文書に mute（true）を足し、ranks の文書を消す。
+    match /ranks/{no} {
+      function member() {
+        return get(/databases/$(database)/documents/members/$(request.auth.uid)).data;
+      }
+      function count(v, max) {
+        return v is int && v >= 0 && v <= max;
+      }
+      // i 番目が無いか、レベル（2〜50）か
+      function lvAt(list, i) {
+        return list.size() <= i || (list[i] is int && list[i] >= 2 && list[i] <= 50);
+      }
+      // キャラごとのレベル。キャラの名前は見ない（足すたびに、ここを直さなくてよいように）。16人まで
+      function lvOk(m) {
+        return m is map && m.size() <= 16
+          && (m.size() == 0 || m.keys().join(',').matches('[a-z0-9-]{1,32}(,[a-z0-9-]{1,32})*'))
+          && lvAt(m.values(), 0) && lvAt(m.values(), 1) && lvAt(m.values(), 2) && lvAt(m.values(), 3)
+          && lvAt(m.values(), 4) && lvAt(m.values(), 5) && lvAt(m.values(), 6) && lvAt(m.values(), 7)
+          && lvAt(m.values(), 8) && lvAt(m.values(), 9) && lvAt(m.values(), 10) && lvAt(m.values(), 11)
+          && lvAt(m.values(), 12) && lvAt(m.values(), 13) && lvAt(m.values(), 14) && lvAt(m.values(), 15);
+      }
+      function rankOk(d) {
+        return d.keys().hasOnly(['name', 'icon', 'lvAll', 'lv', 'coins', 'clears', 'feats', 'coll', 'at', 'v'])
+          && d.keys().hasAll(['name', 'icon', 'lvAll', 'lv', 'coins', 'clears', 'feats', 'coll', 'at', 'v'])
+          && d.name is string && d.name.size() <= 40
+          && d.icon is string && d.icon.matches('[a-z0-9-]{1,32}')
+          && count(d.lvAll, 800) && lvOk(d.lv)
+          && count(d.coins, 1000000000) && count(d.clears, 9999999)
+          && count(d.feats, 1000) && count(d.coll, 5000)
+          && d.at == request.time
+          && d.v is string && d.v.matches('[0-9]{1,4}[.][0-9]{1,4}[.][0-9]{1,4}');
+      }
+      function writeOk() {
+        return request.auth != null
+          && string(member().no) == no && member().get('mute', false) != true
+          && rankOk(request.resource.data);
+      }
+
+      // 1回に読める数に上限を置く。順位は「自分より上の人」を数えるので、ふだんの30件より大きい
+      allow list: if request.query.limit <= 1000;
+      allow create: if writeOk();
+      allow update: if writeOk() && request.time.toMillis() - resource.data.at.toMillis() >= 5000;
+      allow delete: if request.auth != null && string(member().no) == no;
     }
   }
 }

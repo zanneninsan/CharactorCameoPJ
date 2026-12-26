@@ -1,0 +1,136 @@
+// ランキング（src/rank-score.js・src/cloud-rank.js・firebase/firestore.rules の ranks）の点検。使い方：node --test tools/rank.test.mjs
+// 雲は偽物（tools/cloud-fake.js）。本物の Firebase には、つながない。ルールそのものは、ここでは動かせないので、数と欄の食いちがいだけを見る。
+import test, { mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1.8e12 });
+const set = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+const phone = (m) => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) });
+const heard = {}, on = (n, f) => { (heard[n] ||= []).push(f); };
+set('window', { addEventListener: on, get localStorage() { return globalThis.localStorage; } }); set('document', { addEventListener: on, visibilityState: 'visible' }); set('localStorage', phone(new Map()));
+console.warn = () => {};
+
+const { CHARACTERS } = await import('../src/characters.js');
+const { save, cleanRecord, LV_MAX } = await import('../src/save.js');
+const { cloud } = await import('../src/cloud.js');
+const { TOP, COUNT_MAX } = await import('../src/cloud-rank.js');
+const { RANK_CAP, BOARDS, FEATS_ALL, COLL_ALL, scoreOf, scoreIn, fieldOf, placed, pct } = await import('../src/rank-score.js');
+const { NAME_UNITS } = await import('../src/profile.js');
+const { FEATS } = await import('../src/feats.js');
+const { PRIZES } = await import('../src/gacha-prizes.js');
+const { createServer } = await import('./cloud-fake.js');
+const src = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+
+const settle = async () => { for (let i = 0; i < 12; i += 1) await new Promise((r) => setImmediate(r)); };
+const pass = async (sec) => { for (let i = 0; i < sec; i += 1) { mock.timers.tick(1000); await settle(); } };
+function phoneOf(server, rec = {}, account) {
+  const m = new Map([['zanact.save.v1', JSON.stringify(cleanRecord(rec))]]), dev = server.device(account);
+  return { m, dev, async use() { set('localStorage', phone(m)); save.load(); cloud._use(dev.connect); await settle(); return this; } };
+}
+const play = (fn) => { fn(save.data); save.store(); };
+const login = async () => { assert.equal(await cloud.prepare(), true); const r = await cloud.login(); await settle(); await pass(20); return r; };
+const row = (no, o = {}) => [no, { name: `人${no}`, icon: 'face-non', lvAll: 9, lv: {}, coins: 0, clears: 0, feats: 0, coll: 0, v: '0.25.0', at: 0, ...o }];
+const crowd = (n, f) => Object.fromEntries(Array.from({ length: n }, (_, i) => row(1000 + i, f(i))));
+
+test('6種の点数（作り物の記録で）', () => {
+  assert.deepEqual(BOARDS.map((b) => b.id), ['lvAll', 'lv', 'coins', 'clears', 'feats', 'coll']);
+  const zero = scoreOf(cleanRecord({})); assert.deepEqual(zero, { lvAll: CHARACTERS.length, lv: {}, coins: 0, clears: 0, feats: 0, coll: 0 });
+  const [p, q] = PRIZES;
+  const rec = cleanRecord({ char: 'erise', grow: { zannenin: { lv: 7 }, erise: { lv: 12 } }, by: { zannenin: { coins: 100 }, erise: { coins: 23 } }, coins: 23, total: { clears: 8 }, gacha: { got: { [p.id]: 3, [q.id]: 1, nakunatta: 2 } }, feats: { erise: { st: { s1: true }, boss: 1 }, zannenin: { st: { s1: true } } } });
+  const s = scoreOf(rec);
+  assert.equal(s.lvAll, 7 + 12 + CHARACTERS.length - 2); assert.deepEqual(s.lv, { zannenin: 7, erise: 12 }); assert.equal(s.coins, 123); assert.equal(s.clears, 8); assert.equal(s.coll, 2, '同じ景品は1つ、無くなった景品は数えない');
+  assert.equal(s.feats, 3, '全キャラの合計'); assert.ok(s.feats <= FEATS_ALL); assert.equal(FEATS_ALL, FEATS.length * CHARACTERS.length); assert.equal(COLL_ALL, PRIZES.length);
+  const big = scoreOf(cleanRecord({ grow: Object.fromEntries(CHARACTERS.map((c) => [c.id, { lv: 1e9 }])), coins: 1e15, total: { clears: 1e15 } }));
+  assert.equal(big.lvAll, LV_MAX * CHARACTERS.length); assert.ok(big.coins <= RANK_CAP.coins && big.clears <= RANK_CAP.clears);
+  assert.ok(FEATS_ALL <= RANK_CAP.feats && COLL_ALL <= RANK_CAP.coll && CHARACTERS.length <= RANK_CAP.chars, '上限が、いまの数より小さい。ルールも一緒に上げる');
+  assert.equal(pct(999, 1000), '99.9%'); assert.equal(pct(9999, 10000), '99.9%'); assert.equal(pct(5, 5), '100.0%'); assert.equal(pct(9, 5), '100.0%');
+  assert.deepEqual(BOARDS[2].text(1234567), ['1,234,567', '枚']);
+});
+test('順位：同じ点数は同じ順位。0点とこわれた値は出さない', () => {
+  const l = placed([{ no: 4, coins: 5 }, { no: 2, coins: 9 }, { no: 3, coins: 9 }, { no: 5, coins: 0 }, { no: 6, coins: 'x' }, { no: 7 }], 'coins');
+  assert.deepEqual(l.map((r) => [r.no, r.rank]), [[2, 1], [3, 1], [4, 3]]);
+  assert.equal(scoreIn({ lv: { oto: 4 } }, fieldOf(BOARDS[1], 'oto')), 4); assert.equal(scoreIn({ lv: null }, 'lv.oto'), 0);
+});
+test('ルールと、書く側の数・欄がそろっている', async () => {
+  const R = /match \/ranks\/\{no\} \{[\s\S]*?\n    \}/.exec(src('firebase/firestore.rules').replace(/\/\/.*/g, ''))[0].replace(/\r/g, '');
+  const s = createServer(); await phoneOf(s, { coins: 5 }).use(); await login();
+  const keys = Object.keys(s.ranks[1]).sort(), lists = [...R.matchAll(/\[('\w+'(?:, '\w+')+)\]/g)].map((m) => m[1].replace(/'/g, '').split(', ').sort());
+  assert.deepEqual(lists, [keys, keys]);
+  for (const k of ['lvAll', 'coins', 'clears', 'feats', 'coll']) assert.ok(R.includes(`count(d.${k}, ${RANK_CAP[k]})`), k);
+  assert.ok(R.includes(`list[i] >= 2 && list[i] <= ${RANK_CAP.lv}`)); assert.ok(R.includes(`m.size() <= ${RANK_CAP.chars}`));
+  assert.deepEqual([...R.matchAll(/lvAt\(m\.values\(\), (\d+)\)/g)].map((m) => Number(m[1])), Array.from({ length: RANK_CAP.chars }, (_, i) => i));
+  assert.ok(R.includes(`d.name.size() <= ${NAME_UNITS}`)); assert.ok(R.includes(`request.query.limit <= ${COUNT_MAX};`)); assert.ok(TOP <= COUNT_MAX);
+  const gap = /WRITE_GAP = (\d+)/.exec(src('src/cloud-firebase.js'))[1]; assert.ok(R.includes(`resource.data.at.toMillis() >= ${gap};`));
+  // 書く・消すのは自分の番号だけ。だれでも読めるのは一覧だけで、数の上限つき
+  assert.ok(!/if true/.test(R)); const allow = R.match(/allow [^;]*;/g); assert.equal(allow.length, 4);
+  assert.deepEqual(allow.map((l) => l.replace(/:[\s\S]*/, '')), ['allow list', 'allow create', 'allow update', 'allow delete']);
+  for (const l of allow.slice(1)) assert.ok(/writeOk\(\)/.test(l) || (l.includes('request.auth != null') && l.includes('string(member().no) == no')), l);
+  assert.ok(/function writeOk\(\) \{[^}]*request\.auth != null[^}]*string\(member\(\)\.no\) == no[^}]*mute[^}]*rankOk/.test(R));
+});
+test('設定が空：入口も通信も出ない。ログインしていない人は、開くまで何も読まず、開いても書かない', async () => {
+  cloud._use(null, {}); play((d) => { d.coins += 1; }); await pass(400);
+  assert.equal(cloud.enabled, false); assert.equal(cloud.rank.state, 'out'); assert.equal(await cloud.rank.open(), false); await assert.rejects(cloud.rank.board('coins'));
+  const s = createServer({ ranks: crowd(3, (i) => ({ coins: 10 + i })) }); await phoneOf(s, { coins: 50 }).use(); cloud.visit(); play((d) => { d.coins += 1; }); await pass(400);
+  assert.deepEqual(s.log, []); assert.equal(await cloud.rank.open(), true); const b = await cloud.rank.board('coins');
+  assert.deepEqual(b.rows.map((r) => r.no), [1002, 1001, 1000]); assert.equal(b.mine, null); await pass(400); assert.deepEqual(s.log, ['connect', 'ranks']); assert.equal(cloud.rank.state, 'out');
+});
+test('ログインすると、自動で載る。送るのは変わったときだけで、3分あける。開いたときは待たない', async () => {
+  const s = createServer(), a = phoneOf(s, { coins: 40, profile: { name: 'たろう', icon: 'face-oto' } }); await a.use(); await login();
+  assert.equal(cloud.rank.state, ''); const r = s.ranks[1]; assert.equal(r.name, 'たろう'); assert.equal(r.icon, 'face-oto'); assert.equal(r.coins, 40);
+  assert.ok(!JSON.stringify(s.ranks).includes('user-a'), 'uid が出ている');
+  const n = () => s.log.filter((x) => x === 'writeRank').length; assert.equal(n(), 1); await pass(600); assert.equal(n(), 1, '変わっていないのに送った');
+  play((d) => { d.coins = 41; }); await pass(30); assert.equal(s.ranks[1].coins, 41); play((d) => { d.coins = 42; }); await pass(120); assert.equal(s.ranks[1].coins, 41, '3分あけていない'); await pass(60); assert.equal(s.ranks[1].coins, 42); assert.equal(n(), 3);
+  play((d) => { d.coins = 44; }); await cloud.rank.open(); await pass(10); assert.equal(s.ranks[1].coins, 44);
+  // ページを開き直しても、送った覚えは残る
+  const k = n(); await a.use(); await cloud.prepare(); cloud.visit(); await pass(300); assert.equal(n(), k);
+});
+test('名前の無い人・使えない名前は、空で送る。デバッグで書きかえた記録は載せず、載っていた物は消す', async () => {
+  const s = createServer(); await phoneOf(s, { coins: 1, profile: { name: '死ね' } }).use(); await login(); assert.equal(s.ranks[1].name, '');
+  play((d) => { d.debugged = true; }); await pass(200); assert.deepEqual(s.ranks, {}); assert.equal(cloud.rank.state, 'debug');
+  const t = createServer(); await phoneOf(t, { coins: 1, debugged: true }).use(); await login(); await pass(200); assert.deepEqual(t.ranks, {});
+});
+test('載らないにすると、すぐ消える。別の端末でも載らない。戻すと、また載る', async () => {
+  const s = createServer(), a = phoneOf(s, { coins: 9 }); await a.use(); await login(); assert.ok(s.ranks[1]);
+  cloud.rank.show(false); assert.equal(cloud.rank.state, 'hide'); await pass(6); assert.deepEqual(s.ranks, {}); await pass(30);
+  const b = phoneOf(s, { coins: 9 }); await b.use(); await login(); if (cloud.due() === 'take') cloud.take(); await pass(300); assert.equal(save.data.profile.hide, true); assert.deepEqual(s.ranks, {});
+  // こちらの記録を選んでも、知らないうちに載らない
+  const c = phoneOf(s, { coins: 77, cleared: { s1: true } }); await c.use(); await login(); assert.equal(cloud.due(), 'ask'); await pass(300); assert.deepEqual(s.ranks, {}); cloud.pick('local'); await pass(300); assert.equal(save.data.profile.hide, true); assert.deepEqual(s.ranks, {});
+  cloud.rank.show(true); await pass(10); assert.equal(s.ranks[1].coins, 77);
+});
+test('どちらの記録を使うか選ぶまでは、送らない。選んだほうの値になる', async () => {
+  const s = createServer(); await phoneOf(s, { coins: 300, cleared: { s1: true, s2: true } }).use(); await login();
+  await phoneOf(s, { coins: 40, cleared: { s1: true } }).use(); await login(); await pass(300); assert.equal(cloud.rank.state, 'wait'); assert.equal(s.ranks[1].coins, 300);
+  cloud.pick('local'); await pass(200); assert.equal(s.ranks[1].coins, 40);
+});
+test('アカウントを消すと、ランキングも消える。ログアウトでは残る', async () => {
+  const s = createServer({ ranks: crowd(1, () => ({ coins: 3 })) }), a = phoneOf(s, { coins: 9 }); await a.use(); await login(); assert.ok(s.ranks[1]);
+  const w = async (p) => { await pass(8); return p; };
+  await w(cloud.logout()); await pass(200); assert.ok(s.ranks[1]); assert.equal(cloud.rank.state, 'out');
+  await login(); assert.equal(await w(cloud.remove()), ''); assert.deepEqual(Object.keys(s.ranks), ['1000']); await pass(300); assert.deepEqual(Object.keys(s.ranks), ['1000']);
+});
+test('自分の順位：上位の中、同点、上位の外、数える上限の外', async () => {
+  const at = async (coins, ranks) => { const s = createServer({ ranks }); await phoneOf(s, { coins }).use(); await login(); const b = await cloud.rank.board('coins'); return { ...b, s }; };
+  const far = crowd(60, (i) => ({ coins: 1000 - i })); // 1000〜941枚
+  let b = await at(995.5 | 0, { ...far }); assert.equal(b.rows.length, TOP); assert.equal(b.mine.rank, 6); assert.deepEqual(b.rows.filter((r) => r.coins === 995).map((r) => r.rank), [6, 6]); assert.ok(b.rows.some((r) => r.me));
+  b = await at(5000, { ...far }); assert.equal(b.mine.rank, 1); assert.equal(b.rows.length, TOP);
+  b = await at(950, { ...far }); assert.equal(b.rows.length, TOP); assert.ok(!b.rows.some((r) => r.me)); assert.equal(b.mine.rank, 51); assert.equal(b.mine.over, false); assert.equal(b.s.log.filter((x) => x === 'rankAbove').length, 1);
+  await cloud.rank.board('coins'); assert.equal(b.s.log.filter((x) => x === 'rankAbove').length, 1, 'もう一度数えた'); assert.equal(b.s.log.filter((x) => x === 'ranks').length, 1, '5分たっていないのに読み直した');
+  b = await at(1, crowd(COUNT_MAX + 5, (i) => ({ coins: 5000 - i }))); assert.equal(b.mine.over, true);
+  b = await at(0, { ...far }); assert.equal(b.mine, null, '0点の人には順位が無い');
+  b = await at(3, {}); assert.equal(b.mine.rank, 1); assert.equal(b.rows.length, 1);
+});
+test('読めない・断られるとき：失敗を投げるだけで、つながれば読める。記録の保存は止まらない', async () => {
+  const s = createServer(), a = phoneOf(s, { coins: 4 }); await a.use(); a.dev.api.writeRank = async () => { throw Object.assign(new Error('x'), { code: 'permission-denied' }); };
+  await login(); assert.equal(cloud.note, ''); assert.equal(cloud.rank.note, 'denied'); assert.equal(JSON.parse(s.docs['user-a'].data).coins, 4);
+  s.down = 'unavailable'; await assert.rejects(cloud.rank.board('coins')); s.down = ''; assert.equal((await cloud.rank.board('coins')).mine.rank, 1);
+});
+test('ほかの人の行がこわれていても、落ちない', async () => {
+  const s = createServer({ ranks: { 5: { coins: 9, lv: { oto: 'x' } }, 6: { coins: 'x', name: 3 }, abc: { coins: 8 }, ...crowd(1, () => ({ coins: 7, name: '運営' })) } }); await phoneOf(s).use(); await cloud.rank.open();
+  assert.deepEqual((await cloud.rank.board('coins')).rows.map((r) => r.no), [5, 1000]);
+});
+for (const more of [[], ['--touch']]) test(`画面：本物のゲームで、見る・ログインする・名前を決める・載らないにする${more.length ? '（タッチ）' : ''}`, async () => {
+  const { execFile } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+  const out = await new Promise((done) => { execFile(process.execPath, ['tools/headless-duel.mjs', '--run', 'tools/rank-play.mjs', ...more], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }, (e, a, b) => done(e ? `${a}\n${b}` : a)); });
+  assert.equal((out.match(/^ok /gm) || []).length, 7, out);
+});

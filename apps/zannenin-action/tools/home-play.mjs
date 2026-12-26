@@ -33,7 +33,7 @@ export default async function run(errors) {
   for (let i = 0; i < 400 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
 
   // 2. 全部の行き先へ、キーで行って戻る／じかに押して行って戻る。戻ると、カーソルは同じ所
-  const DEST = { credits: 'credits', news: 'history', pick: 'select', challenge: 'challenge', shop: 'shop', chars: 'chars', gacha: 'gachabox', list: 'gachalist', dex: 'dex', medals: 'medals', prologue: 'prologue', user: 'userlevels', editor: 'editor' };
+  const DEST = { credits: 'credits', profile: 'profile', rank: 'rank', news: 'history', pick: 'select', challenge: 'challenge', shop: 'shop', chars: 'chars', gacha: 'gachabox', list: 'gachalist', dex: 'dex', medals: 'medals', prologue: 'prologue', user: 'userlevels', editor: 'editor' };
   app.scenes.editor = { enter() {}, exit() {}, update() {}, draw() {} }; // 工房は、画面の部品（DOM）が要るので、ここでは入る所まで（中はブラウザで見る）
   for (const how of ['キー', '指']) for (const [key, scene] of Object.entries(DEST)) {
     if (how === 'キー') { walk(key); window.tapk('Enter'); } else press(key);

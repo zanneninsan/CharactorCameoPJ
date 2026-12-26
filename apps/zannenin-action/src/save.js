@@ -155,7 +155,7 @@ function fresh() {
   });
   VIEWS.add(d);
   // told：分ける前の記録を引きついだキャラのID。ホームで1度知らせたら '' に戻す（src/home.js）
-  return Object.assign(d, { grow: {}, by: {}, told: '', char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, doctor: false, entry: {}, met: {} });
+  return Object.assign(d, { grow: {}, by: {}, told: '', char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, doctor: false, entry: {}, met: {}, profile: { name: '', icon: '', hide: false } });
 }
 
 // 読み込んだ記録を、1つずつ確かめて取り込む（欄が欠けている・型が違う記録でも起動できるように）。知らない欄は捨てる。
@@ -250,6 +250,9 @@ function clean(src) {
     // 登場のムービーを見たキャラ（キャラのID → true。src/entry.js）。この欄の無い古い記録は「見ていない」
     const en = obj(src.entry);
     for (const k of Object.keys(en).slice(0, 16)) if (en[k] === true && k !== '__proto__') d.entry[k.slice(0, 32)] = true;
+    // プレイヤー名（決まりは src/profile.js。ここでは落とさず、使う所で確かめる）・アイコンの id（src/icons.js）・ランキングに載らない印。欄の無い古い記録は、どれも空
+    const pf = obj(src.profile);
+    d.profile = { name: typeof pf.name === 'string' ? pf.name.slice(0, 40) : '', icon: typeof pf.icon === 'string' && /^[a-z0-9-]{1,32}$/.test(pf.icon) ? pf.icon : '', hide: pf.hide === true };
     // デバッグで書きかえたことのある記録の印（src/debug.js の write が付ける。付いていない記録には、この欄そのものが無い）
     if (src.debugged === true) d.debugged = true;
   }
@@ -342,6 +345,7 @@ export const save = {
       // 記録らしい形（レベルの数字がある）だけ受ける
       if (!src || typeof src !== 'object' || Array.isArray(src) || !Number.isFinite(Number(src.lv)) || Number(src.lv) < 1) return false;
       const next = clean(src);
+      if (this.data.profile.hide) next.profile.hide = true; // ランキングに「載らない」は、記録を入れかえても残す
       try { localStorage.setItem(BACKUP_KEY, JSON.stringify(this.data)); } catch { /* 控えを置けなくても読み込む */ }
       this.data = next; this.store();
       return true;
@@ -368,8 +372,8 @@ export const save = {
     this.data = clean(b); this.store();
     return true;
   },
-  // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）は残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
-  reset() { const { char, diff, gacha: { mode, fast } } = this.data; this.data = fresh(); Object.assign(this.data, { char, diff }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },
+  // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）と、プロフィールは残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
+  reset() { const { char, diff, profile, gacha: { mode, fast } } = this.data; this.data = fresh(); Object.assign(this.data, { char, diff, profile: { ...profile } }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },
   diff() { return DIFFS.find((x) => x.id === this.data.diff) || DIFFS[1]; },
   // いま選んでいるキャラが覚えている技の数（全キャラ共通の技は、だれか1人が覚えていれば 1）。
   skill(id) { return skillIn(this.data, this.data, id); },

@@ -1,0 +1,73 @@
+// プレイヤー名（src/profile.js）とアイコン（src/icons.js）の点検。使い方：node --test tools/profile.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+
+const m = new Map();
+globalThis.localStorage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+const { CHARACTERS } = await import('../src/characters.js');
+const { save, cleanRecord } = await import('../src/save.js');
+const { checkName, cleanName, showName, idText, letters, NAME_MAX, NAME_UNITS } = await import('../src/profile.js');
+const { ICONS, validIcon, iconName, ownedIcons, iconOf, setIconNeed } = await import('../src/icons.js');
+const file = (f) => new URL(`../${f}`, import.meta.url);
+const ZWJ = String.fromCodePoint(0x200D), FAMILY = ['👨', '👩', '👧', '👦'].join(ZWJ);
+
+test('名前の長さ：見た目の10文字まで。絵文字・組み合わせの字も1文字', () => {
+  assert.equal(NAME_MAX, 10);
+  assert.equal(cleanName('あいうえおかきくけこ'), 'あいうえおかきくけこ'); assert.equal(cleanName('あいうえおかきくけこさ'), ''); assert.match(checkName('あいうえおかきくけこさ').bad, /10文字まで（いま 11文字）/);
+  assert.equal(cleanName('😀'.repeat(10)), '😀'.repeat(10)); assert.equal(cleanName('😀'.repeat(11)), '');
+  assert.equal(cleanName(`${FAMILY}と🇯🇵`), `${FAMILY}と🇯🇵`); assert.equal(cleanName(FAMILY.repeat(4)), '', `長さ（${NAME_UNITS}）を超える`);
+  assert.equal(cleanName('か\u3099き'), 'がき', '濁点を1文字にそろえる');
+});
+test('分ける仕組みの無いブラウザでも、同じ数になる', () => {
+  for (const s of ['あいう', '😀👍🏽', FAMILY, '🇯🇵🇺🇸', 'か\u3099x', '❤️', 'ABC 123', '葛󠄀']) assert.equal(letters(s, null).length, letters(s).length, s);
+});
+test('空白と、見えない字', () => {
+  assert.equal(cleanName('　 たろう \n'), 'たろう'); assert.equal(cleanName('た　 ろう'), 'た ろう'); assert.deepEqual(checkName(''), { name: '', bad: '' });
+  assert.match(checkName('　 ').bad, /空白だけ/);
+  for (const c of [0x00, 0x07, 0x0A, 0x1B, 0x7F, 0xAD, 0x200B, 0x200D, 0x200E, 0x202E, 0x2028, 0x2060, 0x2066, 0x3164, 0xFEFF, 0xFFA0, 0x2800, 0xE000, 0xD800]) assert.equal(cleanName(`あ${String.fromCodePoint(c)}い`), '', c.toString(16));
+  assert.equal(cleanName(`a${ZWJ}b`), ''); assert.equal(cleanName(`😀${ZWJ}`), ''); assert.equal(cleanName('\uFE0F'), ''); assert.equal(cleanName(`a${'\u0301'.repeat(8)}`), '', '字の上に積み重ねる');
+  for (const v of [null, undefined, 5, {}, ['あ']]) assert.equal(cleanName(v), '');
+});
+test('使えない言葉。言いかえ（全角・かたかな・記号をはさむ）でも止まり、ふつうの言葉は止まらない', () => {
+  for (const s of ['運営', '公式です', 'ａｄｍｉｎ', 'Ad.min', 'ｼﾈ', 'シネ', '死 ね', 'ち・ん・こ', 'チンコ', 'レイプ', 'ID 000123', 'GM']) assert.equal(cleanName(s), '', s);
+  for (const s of ['パチンコすき', 'プレイプレイ', 'たろう', 'シネマ', 'ゴジラ', 'ちょんまげ', 'えたーなる', 'Modern', 'GMO', 'がいじん', 'ミッキー', 'ABCDEFGHIJ', '♪おと♪', '残念', '12345', '한국어', 'Zoë']) assert.equal(cleanName(s), s, s);
+});
+test('画面に出す名前：無い・使えないなら、アカウントID', () => {
+  assert.equal(idText(123), '000123'); assert.equal(showName('たろう', 5), 'たろう'); assert.equal(showName('', 123), 'ID 000123'); assert.equal(showName('死ね', 1), 'ID 000001'); assert.equal(showName('', 0), 'ななし');
+});
+test('アイコンの表：id は重ならず、景品の id にしても記録に入る長さ。絵は 256×256 の WebP', () => {
+  assert.equal(new Set(ICONS.map((i) => i.id)).size, ICONS.length);
+  for (const i of ICONS) {
+    assert.match(i.id, /^[a-z0-9-]{1,26}$/); assert.ok(i.name && ['base', 'gacha'].includes(i.get)); assert.equal(i.img, `assets/icons/${i.id}.webp`);
+    assert.ok(existsSync(file(i.img)), i.img); const b = readFileSync(file(i.img)); assert.ok(b.length < 40000, `${i.img} が重い`);
+    assert.equal(b.toString('latin1', 0, 4) + b.toString('latin1', 8, 12), 'RIFFWEBP');
+    const kind = b.toString('latin1', 12, 16), size = kind === 'VP8X' ? [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1] : kind === 'VP8 ' ? [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff] : [(b.readUInt32LE(21) & 0x3fff) + 1, ((b.readUInt32LE(21) >> 14) & 0x3fff) + 1];
+    assert.deepEqual(size, [256, 256], i.img);
+  }
+  for (const c of CHARACTERS) assert.ok(validIcon(`face-${c.id}`), `${c.id} の顔が無い`);
+  assert.ok(!ICONS.some((i) => /upa/i.test(i.id)) || ICONS.filter((i) => /upa/i.test(i.id)).every((i) => i.need), 'うーぱは、会うまで見せない');
+  assert.match(readFileSync(file('tools/make-site.mjs'), 'utf8'), /copyDir\('assets\/icons'\)/, '公開へ写していない');
+});
+test('選んだアイコン：持っていない・知らない物は、いまのキャラの顔', () => {
+  const d = cleanRecord({ char: 'erise' });
+  assert.equal(iconOf(d), 'face-erise'); d.profile.icon = 'face-oto'; assert.equal(iconOf(d), 'face-oto'); d.profile.icon = 'nanika'; assert.equal(iconOf(d), 'face-erise');
+  assert.equal(ownedIcons(d).length, ICONS.filter((i) => i.get === 'base').length); assert.equal(iconName('nanika'), '？');
+});
+test('先に見せない・ガチャのアイコン（作り物の行で）', () => {
+  const row = { id: 'zz-gacha', name: 'ひみつ', img: 'x', get: 'gacha' }, need = { id: 'zz-need', name: 'ひみつ', img: 'x', get: 'base', need: 'cond' };
+  ICONS.push(row, need);
+  try {
+    const d = cleanRecord({}), has = (r) => ownedIcons(d).includes(r);
+    assert.deepEqual([has(row), has(need)], [false, false]);
+    d.gacha.got['icon-zz-gacha'] = 1; assert.equal(has(row), true);
+    setIconNeed((n, all) => n === 'cond' && all.coins >= 0); assert.equal(has(need), true);
+  } finally { ICONS.length -= 2; setIconNeed(() => false); }
+});
+test('記録：欄の無い古い記録でも空で読める。変な値は落とす。消しても残り、読み込んでも「載らない」は残る', () => {
+  assert.deepEqual(cleanRecord({ lv: 3 }).profile, { name: '', icon: '', hide: false });
+  assert.deepEqual(cleanRecord({ profile: { name: 5, icon: '../x', hide: 'yes', no: 1 } }).profile, { name: '', icon: '', hide: false });
+  assert.deepEqual(cleanRecord({ profile: { name: 'あ', icon: 'face-non', hide: true } }).profile, { name: 'あ', icon: 'face-non', hide: true });
+  save.data = cleanRecord({ coins: 5, profile: { name: 'あ', icon: 'face-non', hide: true } }); save.reset();
+  assert.equal(save.data.coins, 0); assert.deepEqual(save.data.profile, { name: 'あ', icon: 'face-non', hide: true });
+});

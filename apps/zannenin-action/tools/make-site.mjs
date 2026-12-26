@@ -74,6 +74,7 @@ export function buildActionSite(outDir) {
   copyDir('assets/sprites', (n, rel) => !originals.has(rel));
   copyDir('assets/bg');
   copyDir('assets/ui');
+  copyDir('assets/icons');
   copyDir('assets/erise-live');
   copyDir('assets/entry');
   copyDir('assets/gacha', (n) => !n.startsWith('_'));
