@@ -1,0 +1,24 @@
+{
+ "v": "0.1.0",
+ "date": "2026-12-17",
+ "about": "いちばん初めの公開。成長は1つだけで、欄は6つ",
+ "expect": {
+  "data": {
+   "coins": 345,
+   "exp": 120,
+   "char": "",
+   "diff": "normal",
+   "cleared.s2": true,
+   "best.s1.time": 71.2,
+   "skills.doubleJump": 1,
+   "skills.hpUp": 2,
+   "ending": false
+  },
+  "lv": {
+   "zannenin": 9,
+   "erise": 9,
+   "vanilla": 9
+  }
+ },
+ "save": "{\"lv\":9,\"exp\":120,\"coins\":345,\"skills\":{\"doubleJump\":1,\"launcher\":1,\"hpUp\":2},\"cleared\":{\"s1\":true,\"s2\":true},\"best\":{\"s1\":{\"time\":71.2,\"maxCombo\":18},\"s2\":{\"time\":95.4,\"maxCombo\":22}}}"
+}

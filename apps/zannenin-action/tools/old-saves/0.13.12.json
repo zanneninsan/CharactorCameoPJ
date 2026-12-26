@@ -1,0 +1,27 @@
+{
+ "v": "0.13.12",
+ "date": "2026-12-25",
+ "about": "成長がキャラごとの版。二人を別々に育てた人",
+ "expect": {
+  "data": {
+   "coins": 777,
+   "exp": 101,
+   "char": "mahou",
+   "diff": "easy",
+   "cleared.s3": true,
+   "skills.dive": 1,
+   "grow.zannenin.skills.atkUp": 2
+  },
+  "skill": {
+   "doubleJump": 1,
+   "dive": 1,
+   "atkUp": 0
+  },
+  "lv": {
+   "mahou": 27,
+   "zannenin": 12,
+   "nike": 1
+  }
+ },
+ "save": "{\"lv\":27,\"exp\":101,\"skills\":{\"dive\":1},\"coins\":777,\"grow\":{\"zannenin\":{\"lv\":12,\"exp\":33,\"skills\":{\"doubleJump\":1,\"atkUp\":2}},\"mahou\":{\"lv\":27,\"exp\":101,\"skills\":{\"dive\":1}}},\"cleared\":{\"s1\":true,\"s2\":true,\"s3\":true},\"best\":{},\"char\":\"mahou\",\"diff\":\"easy\",\"medals\":{},\"total\":{\"kills\":0,\"coins\":0,\"clears\":0,\"daily\":0},\"seals\":{},\"dex\":{},\"feats\":{},\"colors\":{},\"prologue\":{}}"
+}

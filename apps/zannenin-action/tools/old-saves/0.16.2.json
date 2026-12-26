@@ -1,0 +1,24 @@
+{
+ "v": "0.16.2",
+ "date": "2026-12-25",
+ "about": "ガチャ・図鑑の相手役が入った版",
+ "expect": {
+  "data": {
+   "coins": 4321,
+   "char": "nike",
+   "cleared.s19": true,
+   "ending": true,
+   "doctor": true,
+   "gacha.tickets": 6,
+   "gacha.got.mv-mahou": 2,
+   "gacha.mode": "stock",
+   "met.erise": true,
+   "met.upa": true
+  },
+  "lv": {
+   "nike": 44,
+   "zannenin": 1
+  }
+ },
+ "save": "{\"lv\":44,\"exp\":0,\"skills\":{\"doubleJump\":1},\"coins\":4321,\"grow\":{\"nike\":{\"lv\":44,\"exp\":0,\"skills\":{\"doubleJump\":1}}},\"cleared\":{\"s1\":true,\"s2\":true,\"s3\":true,\"s4\":true,\"s5\":true,\"s6\":true,\"s7\":true,\"s8\":true,\"s9\":true,\"s10\":true,\"s11\":true,\"s12\":true,\"s13\":true,\"s14\":true,\"s15\":true,\"s16\":true,\"s17\":true,\"s18\":true,\"s19\":true},\"best\":{},\"char\":\"nike\",\"diff\":\"normal\",\"medals\":{},\"total\":{\"kills\":0,\"coins\":0,\"clears\":0,\"daily\":0},\"seals\":{},\"dex\":{},\"feats\":{},\"colors\":{},\"gacha\":{\"tickets\":6,\"got\":{\"mv-mahou\":2},\"mode\":\"stock\",\"fast\":false},\"prologue\":{},\"ending\":true,\"doctor\":true,\"met\":{\"erise\":true,\"upa\":true}}"
+}
