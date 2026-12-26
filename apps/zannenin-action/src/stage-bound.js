@@ -12,7 +12,7 @@
 // - 色・門・鍵の扉は、いまの状態から始める。その色の玉に弾が届きうる（壁は無いものとする）・ふみ板を踏みうる・鍵に触れうるなら、有るとも無いとも見る
 // 数えない物（言い切る文に、その断りを付ける）：ダッシュ・空中ダッシュ・技・必殺技・ふわり降下・敵に当たって飛ばされる勢い
 import { tileAt, ENT_DEFS } from './level.js';
-import { SLOPES, UNSTEADY, COLOR_KEYS, isColorTile, moverAt, moverSec } from './stage-parts.js';
+import { SLOPES, UNSTEADY, COMEBACK, COLOR_KEYS, isColorTile, moverAt, moverSec } from './stage-parts.js';
 import { slideKind } from './slopes.js';
 
 const T = 64, SY = 8, FR = 5;           // 縦の点の間（px）、1回に進めるコマ数
@@ -122,26 +122,34 @@ export function createBound(level, { seeds, st, door, maxLocks, double = false, 
     if (!o) continue;
     const len = Math.hypot(o.dx, o.dy) * T * (o.mode.startsWith('circle') ? Math.PI * 2 : 1), n = Math.max(1, Math.ceil(len / 24)), r = { on: false, at: Array.from({ length: n + 1 }, (_, i) => moverAt(o, i / n)), hw: (T * o.wid - 10) / 2 + LOOSE.footW / 2 };
     rides.push(r);
-    for (const [x, y] of r.at) zone(x - r.hw, x + r.hw, y - 24, y + 24, () => { if (r.on) return; r.on = true; for (const [ax, ay] of r.at) { for (let a = -r.hw; a <= r.hw + S; a += S) for (let b = -16; b <= 16; b += SY) seed(ax + a, ay + b, -JUMP, 1); if ([-24, 0, 24].some((b) => shaky(ax, ay + b))) safe(ax); } });
+    for (const [x, y] of r.at) zone(x - r.hw, x + r.hw, y - 24, y + 24, () => { if (r.on) return; r.on = true; for (const [ax, ay] of r.at) { for (let a = -r.hw; a <= r.hw + S; a += S) for (let b = -16; b <= 16; b += SY) seed(ax + a, ay + b, -JUMP, 1); if ([-24, 0, 24].some((b) => shaky(ax, ay + b) || lid(ax, ay + b))) safe(ax); } });
   }
-  // 穴に落ちると、最後に立っていた所へ戻される。ただし、そこの足もとの真ん中が固くないとき（床の端に立っていた・その床が消えた）は、いちばん近い列の、いちばん上の地面へ移される（play.js の safeSpot）
+  // 穴に落ちると、最後に立っていた所へ戻される。ただし、そこの足もとの真ん中が固くないとき（床の端に立っていた・その床が消えた）と、体の所に固いマスが現れているときは、近い列から順に、上から探した地面へ移される（play.js の safeSpot）。
+  // 選ばれるのは、体の所に何も無く、あとから現れる物も無い地面。それがどこにも無いときだけ、ほかの地面。だから、まちがいなく選ばれる地面（sure）に当たるまでの、全部の地面を数える
+  // 体の所：足もとの上3マスぶん（どのキャラの背も、これより低い。stage-check.test.mjs が見る）
   const safeDone = new Set(), chAt = (x, y) => tileAt(level, x, y);
   function safe(x) {
     const c = Math.max(0, Math.min(W - 1, Math.floor(x / T)));
     if (safeDone.has(c)) return;
     safeDone.add(c);
+    let stuck = false;
     for (let d = 0; d < W; d += 1) {
       let sure = false;
       for (const q of d ? [c - d, c + d] : [c]) if (q >= 0 && q < W) for (let y = 1; y < level.h; y += 1) {
         const ch = chAt(q, y), up = chAt(q, y - 1);
         if (!'#~GB'.includes(ch) || '#~'.includes(up)) continue;
         const top = SLOPES[up], ok = seed((q + 0.5) * T, y * T - (top ? T * (top[0] + top[1]) / 2 : 0), -JUMP, 1);
-        if (!ok) out.lost = true; // 頭が天井に埋まる所へ戻される：どこへ押し出されるか分からない
-        if ('#~'.includes(ch) && ('.=^'.includes(up) || top)) { sure = true; break; }
+        if (!ok) stuck = true;
+        if ('#~'.includes(ch) && bodyRows((q + 0.5) * T, y * T - (top ? T * (top[0] + top[1]) / 2 : 0), (a, b) => !'.=^'.includes(chAt(a, b)) && !slope(a, b))) { sure = true; break; }
       }
       if (sure) return;
     }
+    if (stuck) out.lost = true; // 頭が天井に埋まる所しか無いかもしれない：どこへ押し出されるか分からない
   }
+  // (x, y) に立つ体の所（真ん中の1列）に、bad なマスが1つも無いか
+  function bodyRows(x, y, bad) { const q = Math.floor(x / T); for (let r = Math.floor((y - 3 * T + 1) / T); r < Math.floor((y + 2) / T); r += 1) if (bad(q, r)) return false; return true; }
+  // (x, y) に立ったあとで、体の所に、固いマスが現れうるか
+  const lid = (x, y) => [-HALF, HALF].some((a) => !bodyRows(Math.max(0, Math.min(W * T - 1, x + a)), y, (q, r) => COMEBACK.includes(chAt(q, r)) && kind(q, r) === 2));
   // (x, y) に立ったあとで穴に落ちると、よそへ移されうるか
   function shaky(x, y) {
     const r = Math.floor((y + 2) / T), cols = [-HALF, HALF].map((a) => Math.floor((x + a) / T));
@@ -182,7 +190,7 @@ export function createBound(level, { seeds, st, door, maxLocks, double = false, 
     const i = c % nx, j = (c - i) / nx;
     for (let a = Math.max(0, i - COY); a <= Math.min(nx - 1, i + COY); a += 1) for (let b = j; b <= Math.min(ny - 1, j + 2); b += 1) put(a + b * nx, 1, -JUMP);
     const x = colX(i), y = rowY(j), q = tx[i], r = Math.floor(y / T);
-    if ((stand[c] & 1 && shaky(x, y)) || (stand[c] & 2 && (slope(q, r) || slope(q, r - 1)) && !'#~'.includes(chAt(q, slope(q, r) ? r + 1 : r)))) safe(x);
+    if ((stand[c] & 1 && (shaky(x, y) || lid(x, y))) || (stand[c] & 2 && (lid(x, y - 20) || lid(x, y + 20))) || (stand[c] & 2 && (slope(q, r) || slope(q, r - 1)) && !'#~'.includes(chAt(q, slope(q, r) ? r + 1 : r)))) safe(x);
   }
   const R = 2 * K + 1, box = new Uint8Array(R * 64), stack = new Int32Array(R * 64);
   function grow(c, l) {

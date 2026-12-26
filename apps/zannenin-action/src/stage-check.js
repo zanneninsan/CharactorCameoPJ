@@ -611,12 +611,13 @@ export function createReach(level, opt = {}) {
     const stay = onPlate ? whenOf(still, n) : when, off = (q) => { under.forEach((p) => { q.t[3 + p.c] = p.f; }); return q; };
     for (const h of es.shots) if (h.f <= patience && !(stay && stay[0].f < h.f) && (n.kind !== 's' || room(flip(c, h.o), n.x, n.y))) push(n, off(toggled(later(still, h.f), h.o, 6 + h.early + Math.max(0, 14 - h.f))), l, { act: 'shot', shot: h.act, orb: h.o, f: h.f }, h.f + 6);
   }
-  // 穴に落ちた：直前の、ゆるがない地面へ戻る（落ちるまでに取った鍵・開けた扉・切り替えた玉は、そのまま残る）。わざと落ちる道は遅いので、かかる時間を大きく見る
+  // 穴に落ちた：直前の、ゆるがない地面へ戻る（そこに、いま固いマスが現れていれば、よそへ移されるので、戻れることにしない。落ちるまでに取った鍵・開けた扉・切り替えた玉は、そのまま残る）。わざと落ちる道は遅いので、かかる時間を大きく見る
   const steady = (n) => n.kind === 's' && !`=G${UNSTEADY}`.includes(tileAt(level, Math.floor(n.x / T), Math.floor((n.y + 2) / T)));
   function fell(l, s, e) {
     let a = l;
     while (a && !steady(a.node)) a = a.from;
-    if (a) for (const n of settle(ctxAt(later(s, 60)), a.node)) push(n, later(s, 60), l, { act: 'pit', f: 60, via: e, rec: e.rec }, 900);
+    const c = ctxAt(later(s, 60));
+    if (a && free(c, a.node.x, a.node.y)) for (const n of settle(c, a.node)) push(n, later(s, 60), l, { act: 'pit', f: 60, via: e, rec: e.rec }, 900);
   }
   // when：時間で戻る色が切れていく順（その色が関わる物が、近くにあるとき）。色が変わらないものとして計算した動き e が、時間切れをまたぐなら使えない（またぐ動きは、edgesOf の when で計算し直す）
   const REACT = 6; // 着地してから次に動くまでの間（コマ）。時間で変わる物を、着いた瞬間に続けて動く前提で「行ける」と言わない
