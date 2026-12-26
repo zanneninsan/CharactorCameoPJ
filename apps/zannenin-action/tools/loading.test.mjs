@@ -43,7 +43,9 @@ test('箱の書体は、端末の物に決めてある', () => {
 function page({ w = 1280, h = 720, coarse = false, reduced = false } = {}) {
   const on = {}, timers = [], p = { timers, watch: null };
   const home = { firstChild: null, removeChild() { el.parentNode = null; }, insertBefore(x) { x.parentNode = home; } };
-  const el = p.el = { className: '', vars: {}, parentNode: home, firstChild: { appendChild(x) { p.say = x; } }, style: { setProperty(k, v) { el.vars[k] = v; } } };
+  const lit = [{ style: {} }, { style: {} }, { style: {} }];
+  p.k = () => { const [a, b] = [lit[1], lit[2]].map((x) => (x.style.transform ? Number(/\((-?[\d.e-]+)%/.exec(x.style.transform)[1]) : null)); if (a === null) return 0; assert.ok(Math.abs(a + b) < 1e-9); return Math.round((1 - a / 100) * 1e6) / 1e6; }; // 灯りの高さから読んだ進み
+  const el = p.el = { className: '', querySelectorAll: () => lit, parentNode: home, firstChild: { appendChild(x) { p.say = x; } }, style: {} };
   const win = p.win = { innerWidth: w, innerHeight: h, document: { getElementById: () => el, createElement: () => ({}) }, setTimeout: (f, ms) => timers.push({ f, ms }), clearTimeout: (n) => { if (n) timers[n - 1].f = () => {}; }, addEventListener: (t, f) => { on[t] = f; }, matchMedia: (q) => ({ matches: /coarse/.test(q) ? coarse : reduced }),
     PerformanceObserver: class { constructor(f) { p.watch = (names) => f({ getEntries: () => names.map((name) => ({ name })) }); } observe() {} disconnect() {} } };
   win.window = win; vm.runInNewContext(code, win); p.resize = () => on.resize();
@@ -51,7 +53,7 @@ function page({ w = 1280, h = 720, coarse = false, reduced = false } = {}) {
 }
 
 test('棒は、届いた数だけ進み、戻らない。ゲーム本体のファイルの数は、実の数と合っている', () => {
-  const p = page(), L = p.win.__load, k = () => p.el.vars['--k'] || 0;
+  const p = page(), L = p.win.__load, k = p.k;
   p.watch(['http://x/css/game.css', 'http://x/version.json']); assert.equal(k(), 0);
   p.watch(['http://x/src/main.js', 'http://x/src-0123456789/vanilla/a.js?x']); const a = k(); assert.ok(a > 0 && a < L.HEAD);
   p.watch(Array.from({ length: 500 }, (_, i) => `http://x/src/${i}.js`)); assert.equal(k(), L.HEAD); // 数えすぎても、受け持ちを超えない
@@ -84,7 +86,7 @@ test('しまい方：CSS の動きに頼らず、時間で外す。次の画面�
 });
 
 test('題名のあとの待ちの画面でも、同じ絵を出し直せる。進みは 0 から。しまう途中でも、消えない', () => {
-  const p = page(), L = p.win.__load, k = () => p.el.vars['--k'];
+  const p = page(), L = p.win.__load, k = p.k;
   L.set(1); L.off(true); L.show(0.2, 'あ'); assert.equal(p.el.className, 'on'); assert.equal(p.say.textContent, 'あ'); assert.equal(k(), 0.2);
   for (const t of p.timers) t.f(); assert.ok(p.el.parentNode); // 前の「外す」が残っていて、消してしまわない
   L.show(0.5, 'あ'); assert.equal(k(), 0.5); L.off(); p.timers.at(-1).f(); assert.equal(p.el.parentNode, null);

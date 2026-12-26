@@ -71,6 +71,8 @@ def outline(text):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) > 2 or (len(sys.argv) > 1 and sys.argv[1].startswith('-')):
+        raise SystemExit(__doc__)  # --help などを、文と取りちがえて書きこまない
     page = os.path.join(ROOT, 'index.html')
     with open(page, encoding='utf-8', newline='') as fh:
         html = fh.read()
