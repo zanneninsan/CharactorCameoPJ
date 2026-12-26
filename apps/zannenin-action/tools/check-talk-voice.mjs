@@ -2,7 +2,7 @@
 // 使い方：node tools/check-talk-voice.mjs
 // 見る所：画面の文と、録った台詞（tools/voice-lines.mjs）が同じか、音声があるか、余った声が無いか、声の無い人の行に声が付いていないか。
 //         一押しで次の台詞へ進むか、押しっぱなし・連打で流れないか、送ると前の声が止まるか、言い終わるまで待つか、ポーズで止まって言い直すか、
-//         「とばす」で終わるか、ボイスの音量 0 で鳴らないか。小話は check-prologue.mjs が見る。
+//         「とばす」で終わるか、ボイスの音量 0 で鳴らないか。キャラ専用の声が、はじめの読み込みに入っていないか。小話は check-prologue.mjs が見る。
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -12,9 +12,9 @@ const { VOICE_LATER } = await import('../src/prologue-lines.js');
 const { dialogue } = await import('../src/erise-live.js');
 const { DOCTOR_SETS } = await import('../src/doctor-lines.js');
 const { LESSON_VOICES } = await import('../src/tutorial-lines.js');
-const { TALK_HEAD, createTalk, createSpeaker } = await import('../src/talk.js');
+const { TALK_HEAD, lateVoice, createTalk, createSpeaker } = await import('../src/talk.js');
 const { VOICED } = await import('../src/prologue-lines.js');
-const { CHARACTERS } = await import('../src/characters.js');
+const { CHARACTERS, voiceOwner } = await import('../src/characters.js');
 const { audio: realAudio } = await import('../src/audio.js');
 const { VOICE_LINES } = await import('./voice-lines.mjs');
 
@@ -38,6 +38,10 @@ for (const c of [...CHARACTERS, { id: 'だれでもない', name: '？' }]) {
 }
 for (const [key, list] of Object.entries(DOCTOR_SETS)) list.forEach((p, i) => voiced(`博士 ${key} ${i + 1}`, true, p.voice, p.text.join('')));
 for (const [text, name] of LESSON_VOICES) voiced(`おけいこ「${text}」`, true, name, text);
+// はじめの読み込みに入る声：残念院さんと魔法少女が使う物だけ。ほかのキャラ専用の声は、名前を「<キャラのID>_」で始める（main.js・voice.js の warmVoice）
+const early = new Set(CHARACTERS.filter((c) => ['zannenin', 'mahou'].includes(c.id)).flatMap((c) => Object.values(c.voice).flat()));
+for (const name of Object.keys(files)) if (!early.has(name)) ok(`声 ${name} が、はじめの読み込みに入らない（名前の頭が、tale_・talk_・キャラのID のどれか）`, lateVoice(name));
+for (const c of CHARACTERS) if (c.voice) for (const name of Object.values(c.voice).flat()) ok(`${c.id} の声 ${name} が、はじめに読む声か、そのキャラの専用の声`, early.has(name) || voiceOwner(name) === c);
 for (const id of VOICE_LATER) ok(`${id}：声の台詞が入ったので、VOICE_LATER（src/prologue-lines.js）から消す`, CHARACTERS.some((c) => c.id === id) && !VOICE_LINES.some((l) => l.id.startsWith(`${TALK_HEAD}upa_${id}_`)));
 for (const l of VOICE_LINES) if (l.id.startsWith(TALK_HEAD)) ok(`声 ${l.id} が、どこかで使われている`, used.has(l.id));
 

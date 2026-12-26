@@ -45,6 +45,9 @@ const KIND = {
   foe_call: { pri: 4 }, foe_regen: { pri: 4 }, foe_shift2: { pri: 5 }, foe_shift3: { pri: 5 }, foe_ult: { pri: 5 },
   foe_stop: { pri: 5 }, foe_dizzy: { pri: 3, polite: true }, foe_win: { pri: 5, delay: 0.7 }, foe_down: { pri: 5, delay: 0.2 },
 };
+// そのキャラ専用の声（<キャラのID>_…）を読みはじめる。はじめには読まないので、選んでいるキャラは音の登録のとき（main.js）、
+// ほかは、キャラクターの画面で そのキャラの絵を読むとき（menus.js）と、遊びはじめるとき（play.js）に呼ぶ。2度めからは何もしない。
+export const warmVoice = (c) => { if (c) audio.loadVoices?.(`${c.id}_`); };
 const lastPick = new Map(); // 場面 -> 前に選んだ声（同じ声が続かないように）
 
 // c：キャラ（characters.js の1件）。key：場面（'atk'、'hurt'、'combo20' など）。鳴らしたら true。
