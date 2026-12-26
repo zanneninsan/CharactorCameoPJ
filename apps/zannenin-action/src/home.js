@@ -175,8 +175,8 @@ export function createHomeScene(app) {
     g.fillStyle = 'rgba(30,24,30,0.98)'; g.beginPath(); g.roundRect(x, y, w, h, 14); g.fill(); g.strokeStyle = GOLD; g.lineWidth = 3; g.stroke();
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     g.font = `800 30px ${DISP}`; tracking(g, 2); outlined(g, 'クリアの記録と金貨が、キャラごとになりました', W / 2, y + 62, '#ffd84a', 6); tracking(g, 0);
-    [[`これまでの記録と金貨は、「${told.name}」が引きつぎました。`, '#fff', 24], ['ほかのキャラは、記録なし・金貨0枚から始まります。', PALE, 21], ['話は、いままでどおり、どのキャラでも全部選べます。', PALE, 21],
-      ['達成率・称号・図鑑・金の印・ガチャは、全員で1つのままです。', PALE, 21]].forEach(([s, col, fs], i) => { g.font = `700 ${fs}px ${BODY}`; g.fillStyle = col; g.fillText(s, W / 2, y + 126 + i * 46, w - 60); });
+    [[`これまでの記録と金貨は、「${told.name}」が引きつぎました。`, '#fff', 24], ['ほかのキャラは、終えた話の印だけ残り、ランクと金貨は、はじめからです。', PALE, 21], ['話は、いままでどおり、どのキャラでも全部選べます。', PALE, 21],
+      ['全体の達成率・称号・図鑑・金の印・ガチャは、全員で1つのままです。', PALE, 21]].forEach(([s, col, fs], i) => { g.font = `700 ${fs}px ${BODY}`; g.fillStyle = col; g.fillText(s, W / 2, y + 126 + i * 46, w - 60); });
     const by = y + h - 104, f = g.createLinearGradient(0, by, 0, by + 66); f.addColorStop(0, '#ffe27a'); f.addColorStop(1, '#c4901a');
     g.fillStyle = f; g.beginPath(); g.roundRect(W / 2 - 150, by, 300, 66, 12); g.fill();
     g.fillStyle = INK; g.font = `800 28px ${DISP}`; g.textBaseline = 'middle'; g.fillText('わかった', W / 2, by + 35);

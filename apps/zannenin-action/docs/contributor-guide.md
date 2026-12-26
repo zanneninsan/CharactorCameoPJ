@@ -234,7 +234,7 @@ G. 告知の絵（リンクを共有したときに出る絵）：
 | キャラクターの絵 | 発注書の8章の点検項目（目で見る）。切り出して確かめるなら9章。頭身は `python tools/check-proportion.py <ID> --check`（終了コード0。めやすは仮） |
 | ストーリー | 1行の字数と、行・コマの数（1-2の表）。ファイルに書いたなら `node tools/check-prologue.mjs`、`node tools/check-upa-talk.mjs`、`node tools/check-talk-voice.mjs`、`node --test tools/home.test.mjs`、画面に出す字をふやしたら `python tools/build-fonts.py` |
 | ステージ | `node tools/stage-check.mjs ファイル.json`（「だめな所」が無く、ゴールまで行ける） |
-| PRを出すとき（全部に共通） | `node tools/check-coverage.mjs`、`node --test tools/*.test.mjs`、リポジトリのルートで `npm.cmd run check:encoding` |
+| PRを出すとき（全部に共通） | `node tools/check-coverage.mjs`、リポジトリのルートで `npm.cmd run check:encoding`。**キャラクターを足す PR は**、`node tools/run-checks.mjs`（画面なしの検査の全部。約3分）も1回。どの PR で何を回すかの決まりは [testing.md](testing.md) |
 
 声の要る行をふやしたら、`check-prologue.mjs`・`check-talk-voice.mjs` が「声が無い」と知らせる。声は作らず、`VOICE_LATER` に ID を足して、PRに書く。
 

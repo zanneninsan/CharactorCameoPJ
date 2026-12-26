@@ -1,7 +1,7 @@
 // 進行状況（レベル、経験値、金貨、覚えた技、クリア記録）の保存。
 //
 // 成長（レベル・経験値・布教所で授かった技と強化）は、キャラごとに持つ（2026-12-24 ユーザー指定）。
-//   記録の形：data.grow[キャラのID] = { lv, exp, skills }。金貨・クリア記録・称号・図鑑などは、全キャラ共通のまま。
+//   記録の形：data.grow[キャラのID] = { lv, exp, skills }。クリアの成績と金貨も、いまはキャラごと（すぐ下）。称号・図鑑などは、全キャラ共通のまま。
 //   data.lv・data.exp・data.skills は「いま選んでいるキャラの成長」を指す窓で、読み書きとも data.grow へ届く。
 //   保存した文字にも、この3つは入る（いま選んでいるキャラの値）。開いたままの古い版のゲームが読んでも、レベル1に戻らないようにするため。
 //   grow の無い記録（キャラごとに分ける前の記録）は、その成長を全キャラへ写す（今あそんでいる人の成長を、一旦全キャラへ）。
@@ -11,7 +11,9 @@
 //   記録の形：data.by[キャラのID] = { coins, cleared, best, ending }。称号・金の印・図鑑・ガチャ・合計などは、全キャラ共通のまま。
 //   data.coins・data.cleared・data.best・data.ending は、成長と同じく「いま選んでいるキャラの物」を指す窓。
 //   全キャラを合わせて見るときは whole(data)（終えた話は「だれか1人でも」、成績は話ごとにいちばん良い物、金貨は合計）。
-//   by の無い記録（分ける前の記録）は、そのとき選んでいるキャラだけに渡す。ほかのキャラは、記録なし・0枚から（成長とは違う）。
+//   by の無い記録（分ける前の記録）は、そのとき選んでいるキャラだけに渡す（成長とは違う）。
+//   ほかのキャラには、実績の記録（feats[キャラ].st。2026-12-23 の 0.7.7 から）に残っている「自分で終えた話」の済の印だけを起こす（2026-12-27 ユーザー指定。raiseCleared）。
+//   ランク・時間・金貨・エンディングを見た印は、もとの記録に「だれの物か」が無いので起こさない。
 import { rivalsFromOld } from './dex-rivals.js';
 
 const KEY = 'zanact.save.v1';
@@ -95,6 +97,12 @@ export function whole(d) {
   if (!d.by) return d;
   const m = mergeRuns(Object.values(d.by));
   return Object.create(d, Object.fromEntries(Object.keys(m).map((k) => [k, { value: m[k], enumerable: true }])));
+}
+// 実績に残っている「そのキャラが終えた話」を、そのキャラの済の印に起こす。足すだけで、減らさない・ほかの欄には触らない。
+// 全体でだれも終えていない話は起こさない（消した印が戻らないように。全体の数・称号・ガチャの中身も、これで変わらない）
+function raiseCleared(d) {
+  const all = whole(d).cleared;
+  for (const id of Object.keys(d.feats)) for (const s of Object.keys(d.feats[id].st)) if (/^s\d+$/.test(s) && all[s] === true) runOf(d, id).cleared[s] = true;
 }
 // 引きつぐ元（分ける前の記録の成長）を、まだ成長を持たない全キャラへ写して、片づける。キャラの一覧を知ってから行う。
 function settle(d) {
@@ -233,6 +241,8 @@ function clean(src) {
     // 物語の導入を見たキャラ（キャラのID → true）。0.14.1 からは毎回流すので使っていない。古い記録のために、欄だけ残す
     const pr = obj(src.prologue);
     for (const k of Object.keys(pr).slice(0, 16)) if (pr[k] === true && k !== '__proto__') d.prologue[k.slice(0, 32)] = true;
+    // 済の印を起こすのは1度だけ：分ける前の記録か、まだ起こしていない（0.23.2 が書いた）記録のとき。起こしたあとは signOwner が印を付ける
+    if (!isObj(src.by) || d.prologue[RAISED] !== true) raiseCleared(d);
     signOwner(d);
     // ザンネーン博士（ドパモードのおすすめ。src/dopa-doctor.js）を見たか。この欄の無い古い記録は「見ていない」
     d.doctor = src.doctor === true;
@@ -259,8 +269,10 @@ const fromB64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c)
 const BY_KEY = 'zanact.save.by';
 // 頭の coins などが、だれの物かの印。使わなくなった欄 prologue に { 'by:キャラのID': true } の形で置く（古い版は、この欄を中身を見ずに残して書き戻す）
 const OWNER = 'by:';
+// 済の印を、実績から起こし終えた印（raiseCleared）。同じ理由で prologue に置く。どの記録にも付ける（これが無いと、あとで消した印が、読むたびに戻る）
+const RAISED = 'raised:st';
 function signOwner(d) {
-  const o = { [OWNER + growKey(d)]: true };
+  const o = { [OWNER + growKey(d)]: true, [RAISED]: true };
   for (const k of Object.keys(d.prologue)) if (!k.startsWith(OWNER)) o[k] = true;
   d.prologue = o;
 }
@@ -284,7 +296,9 @@ function revive(src) {
   // 終えた話は足し合わせ、成績は良いほう、金貨は多いほう
   const now = clean({ by: { [owner]: { coins: src.coins, cleared: src.cleared, best: src.best, ending: src.ending } } }).by[owner];
   const was = clean({ by: { [owner]: k.by[owner] } }).by[owner];
-  return { ...src, told: '', by: { ...k.by, [owner]: { ...mergeRuns([was, now]), coins: Math.max(was.coins, now.coins) } } };
+  // 起こし終えた印は外して渡す：古い版で、別のキャラが終えた話（実績には、そのキャラの物として入る）も、もう1度起こす
+  const { [RAISED]: raised, ...prologue } = isObj(src.prologue) ? src.prologue : {}; void raised;
+  return { ...src, told: '', prologue, by: { ...k.by, [owner]: { ...mergeRuns([was, now]), coins: Math.max(was.coins, now.coins) } } };
 }
 
 export const LV_MAX = 50; // レベルの上限（経験値で上がるのは、ここまで）

@@ -1,0 +1,30 @@
+# 残念院さんアクション：遊ぶ人の記録（セーブ）を守る検査。PR の時点で回すのは、これだけ（ほかは公開のあとの見回り）。
+# マージを止める設定にはしていない。くわしくは apps/zannenin-action/docs/testing.md
+name: Zannenin action save check
+
+on:
+  pull_request:
+    paths:
+      - "apps/zannenin-action/src/**"
+      - "apps/zannenin-action/tools/**"
+      - ".github/workflows/zannenin-action-save.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Save checks
+        working-directory: apps/zannenin-action
+        run: node tools/run-checks.mjs --group save

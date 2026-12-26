@@ -2,7 +2,7 @@
 // 名前・条件・数は、すべて仮。
 //
 // 称号（records.js の MEDALS）は記録ぜんたいのもの。こちらは、どのキャラで遊んだかを分けて数える。
-// 中身はどのキャラも同じ一覧で、数え方だけがキャラ別。達成率（records.js の completion）には入れない。
+// 中身はどのキャラも同じ一覧で、数え方だけがキャラ別。全体の達成率（records.js の completion）には入れない。そのキャラの達成率（charCompletion）には入れる。
 // 数えるのは、ステージを終えたとき（records.js の recordClear・recordSurvival）。自作ステージは数えない。
 //
 // 記録の形：save.data.feats[キャラのID] = { st: { 終えた話のID: true }, kills, combo, boss, s, nd, hard, sp }

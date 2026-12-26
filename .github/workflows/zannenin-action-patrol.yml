@@ -1,0 +1,118 @@
+# 残念院さんアクション：公開のあとの自動の見回り。公開は止めない。失敗したら Issue を作る。
+# くわしくは apps/zannenin-action/docs/testing.md
+name: Zannenin action patrol
+
+on:
+  workflow_run:
+    workflows: ["Deploy GitHub Pages"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 続けて公開したときは、最後の分だけを見る（とりやめになった公開の知らせで、動いている見回りを止めない）
+concurrency:
+  group: zannenin-action-patrol-${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  # node のテストと点検（画面なし）。手引きのリンク先など、ゲームのフォルダの外も見るので、一部だけの取り出しにはしない
+  checks:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Checks
+        working-directory: apps/zannenin-action
+        run: node tools/run-checks.mjs --retry --out "$RUNNER_TEMP/checks.json"
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: patrol-checks
+          path: ${{ runner.temp }}/checks.json
+          retention-days: 14
+
+  # 公開先のゲームを、本物のブラウザで開く
+  smoke:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # 公開のあとに動いたときだけ、公開先がこのコミットの物になっているかまで見る（手で動かしたときは、公開先のいまの版を見る）
+      - name: Smoke (after deploy)
+        if: github.event_name == 'workflow_run'
+        working-directory: apps/zannenin-action
+        run: |
+          node tools/make-site.mjs "$RUNNER_TEMP/site"
+          node tools/site-smoke.mjs --built "$RUNNER_TEMP/site" --sha "$SHA" --out "$RUNNER_TEMP/smoke/smoke.json" --shots "$RUNNER_TEMP/smoke"
+      - name: Smoke (manual)
+        if: github.event_name != 'workflow_run'
+        working-directory: apps/zannenin-action
+        run: node tools/site-smoke.mjs --out "$RUNNER_TEMP/smoke/smoke.json" --shots "$RUNNER_TEMP/smoke"
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: patrol-smoke
+          path: ${{ runner.temp }}/smoke
+          retention-days: 14
+
+  # 失敗したときだけ、Issue を書く（書く権限は、ここにだけ渡す）
+  report:
+    needs: [checks, smoke]
+    if: ${{ !cancelled() && (needs.checks.result == 'failure' || needs.checks.result == 'cancelled' || needs.smoke.result == 'failure' || needs.smoke.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+          sparse-checkout: |
+            apps/zannenin-action/src
+            apps/zannenin-action/tools
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download results
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: patrol-*
+          path: ${{ runner.temp }}/results
+      - name: Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HEAD_SHA: ${{ env.SHA }}
+          JOBS: '{"checks":"${{ needs.checks.result }}","smoke":"${{ needs.smoke.result }}"}'
+        run: node apps/zannenin-action/tools/patrol-issue.mjs --dir "$RUNNER_TEMP/results" --jobs "$JOBS"

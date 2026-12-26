@@ -48,6 +48,10 @@ export default async function run(errors) {
   { const was = JSON.stringify(save.data);
     save.data = JSON.parse(JSON.stringify({ lv: 5, coins: 77, cleared: { s1: true, s2: true }, best: {}, char: 'erise' })); save.store();
     app.go('title'); tick(5); assert.ok(!home.told); app.go('home'); assert.equal(home.told.id, 'erise'); assert.ok(home.busy && !home.quick());
+    // 札の文：達成率は、全体の物とキャラごとの物がある（0.23.2）。「全員で1つ」と書くのは、全体のほうだけ
+    const said = [], keep = {}; home.draw(new Proxy(keep, { get: (o, k) => (k === 'fillText' ? (s) => said.push(String(s)) : k in o ? o[k] : k === 'measureText' ? (s) => ({ width: String(s).length * 12 }) : () => ({ addColorStop() {} })) }));
+    const one = said.filter((s) => s.includes('全員で1つ')); assert.equal(one.length, 1, '札に、共通のままの物の行が無い'); assert.match(one[0], /全体の達成率/, `札の「${one[0]}」が、キャラごとの達成率と合わない`);
+    assert.ok(said.some((s) => /^ほかのキャラは、終えた話の印だけ残り/.test(s)), '札に、ほかのキャラに残る物の行が無い');
     tick(3); window.tapk('Enter'); assert.ok(home.told, '出た直後の一押しで閉じた'); tick(60); press('shop'); assert.equal(app.sceneName, 'home', '札の下のボタンが押せた'); assert.ok(!home.told && !home.busy);
     app.go('title'); save.load(); app.go('home'); assert.ok(!home.told, '2度めも出た');
     assert.deepEqual([save.data.coins, home.info.done, home.info.all], [77, 2, 2]); save.data.char = 'hanabi'; app.go('home'); assert.deepEqual([save.data.coins, home.info.done, home.info.all], [0, 0, 2]);
@@ -84,7 +88,7 @@ export default async function run(errors) {
   app.go('home'); assert.ok(!home.items.some((i) => i.key === 'pick')); walk('story'); window.tapk('Enter'); assert.equal(app.sceneName, 'select');
   save.data.cleared = keep; app.go('home'); ok('ものがたりのカード');
 
-  // 5. ひとこと：キャラを押すと替わる。8体とも出る
+  // 5. ひとこと：キャラを押すと替わる。どのキャラでも、全部の文が出る
   for (const c of CHARACTERS) {
     await assets.loadChar(c.key); save.data.char = c.id; app.go('home'); tick(20);
     const said = new Set(); for (let i = 0; i < 12; i += 1) { const was = home.line; press('char'); tick(30); assert.notEqual(home.line, was, `${c.id}：押しても替わらない`); said.add(home.line); }
