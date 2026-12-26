@@ -2,7 +2,7 @@
 import { W } from './level.js';
 import { POP, BODY } from './fonts.js';
 import { VOICED } from './prologue-lines.js';
-import { TALK_HEAD, TALK_HINT, QUIET, createTalk, skipBox, drawTalkFoot } from './talk.js';
+import { TALK_HEAD, TALK_HINT, QUIET, createTalk, skipBox, drawTalkFoot, talkName, talkFace } from './talk.js';
 
 const songs = ['FRAME011', '薄明Refrain', 'ワガママナアンコール'];
 const tint = ['#6bfff2', '#d6afff', '#ffb5d4'];
@@ -174,7 +174,7 @@ const exchanges = {
 const has = (id) => id !== 'common' && Object.prototype.hasOwnProperty.call(exchanges, id);
 // 場面ごとの [出る時刻, 話す人, 台詞, 声の名前（声の無い人の行は、空）]
 export function dialogue(player) {
-  const me = player.id === 'erise' ? 'エリセ（あなた）' : player.name;
+  const me = player.id === 'erise' ? 'エリセ（あなた）' : talkName(player);
   const [open, awake, encore, after] = has(player.id) ? exchanges[player.id] : exchanges.common;
   const scenes = [
     [[0, 'エリセ', open[0]], [3.4, me, open[1]], [7, 'エリセ', open[2]]],
@@ -358,11 +358,10 @@ export function createEriseLive(audio, img, player) {
       text(g,phase === 4 ? 'AFTER LIVE     /     終演後' : last && t<9.1?'LIVE   /   FINISH':'LIVE   /   0'+phase+'    '+songs[phase-1],50,43,24,color);
       if (line) {
         const [since,who,words] = line;
-        const side = who === 'エリセ' ? 'erise/' : player.key;
-        const face = who === '客席' || last && who === 'エリセ' ? null : img(side+'hud-face');
+        const pic = who === '客席' || last && who === 'エリセ' ? null : talkFace(who === 'エリセ' ? { key: 'erise/' } : player, img), face = pic && pic.im;
         const x = face ? 191 : 70;
         g.globalAlpha = clamp((t-since)*6);
-        if (face) { g.save(); g.beginPath(); g.arc(114,574,56,0,Math.PI*2); g.clip(); const cs = face.width/2, frame = phase === 4 && since === 0 ? 2 : phase === 1 && who === 'エリセ' ? 1 : 0; g.drawImage(face,(frame%2)*cs,Math.floor(frame/2)*cs,cs,cs,58,518,112,112); g.restore(); }
+        if (face) { g.save(); g.beginPath(); g.arc(114,574,56,0,Math.PI*2); g.clip(); const cs = pic.size, frame = phase === 4 && since === 0 ? 2 : phase === 1 && who === 'エリセ' ? 1 : 0; g.drawImage(face,(frame%2)*cs,Math.floor(frame/2)*cs,cs,cs,58,518,112,112); g.restore(); }
         text(g,who,x,549,26,color);
         text(g,words,x,613,37,'white','left',1200-x);
       }

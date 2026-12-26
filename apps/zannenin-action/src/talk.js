@@ -15,6 +15,13 @@ const REST = 0.5;             // 言い終わってから、次へ進むまで�
 const LONGEST = 14;           // 声を待つ上限（音が止まっている端末で、先へ進まなくならないように）
 const BEFORE = 1.2;           // 前から鳴っている声（クリアの声など）が済むのを、はじめの台詞が待つ上限
 
+// 選んだキャラが話すときの、名札と丸い顔。talkName・talkFace（1枚の顔の絵）を書いたキャラは、それで出す（自機と話す人が別のとき。おと＝話すのは いるか）
+export const talkName = (c) => c.talkName || c.name;
+export function talkFace(c, img) {
+  const own = c.talkFace && img(c.key + c.talkFace), im = own || img(`${c.key}hud-face`);
+  return im ? { im, size: own ? im.width : im.width / 2 } : null;
+}
+
 export const COARSE = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 export const inside = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
 const SKIP = { y: H - 52, w: 132, h: 36 };

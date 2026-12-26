@@ -449,7 +449,7 @@ export function createCharsScene(app) {
   const openColors = (c) => colorsOf(c).filter((col) => colorOpen(c, col));
   const picked = (c) => colorsOf(c).find((x) => x.id === pick[c.id]) || null;
   const COL = { x: 300, w: 336, h: 30 }; // 色の行（押すと、色を進める）。上端は、描くときに決まる
-  let colY = -1;
+  let colY = -1, linkY = -1; // linkY：キャラクターページの札の上端（link を書いた、色ちがいの無いキャラだけ）
   // メニューと説明の札を、縦に並べる（札をメニューに重ねない）。キャラが増えたら行を詰め、それでも入らなければ行を送る（5体までは、送らずに全部の行が見える）
   const MENU_Y = 140, PANEL_END = 662, GAP = 12;
   const panelH = (c) => { const n = (c.traits || []).length; return 106 + n * 28 + (n ? 10 : 0) + 34; };
@@ -523,6 +523,12 @@ export function createCharsScene(app) {
         const p = app.pointer;
         const px = panelDx(c);
         if (p.clicked && colY >= 0 && p.x >= COL.x + px && p.x <= COL.x + px + COL.w && p.y >= colY && p.y <= colY + COL.h && cycle(c, 1)) p.clicked = false;
+        // キャラクターページを、別のタブで開く（図鑑の相手役の札と同じ）。押せる範囲は、スマホの指に合わせて上下に広げる
+        if (p.clicked && linkY >= 0 && p.x >= COL.x + px && p.x <= COL.x + px + COL.w && p.y >= linkY - 16 && p.y <= linkY + COL.h + 16) {
+          p.clicked = false; app.audio.sfx('ui_ok');
+          const here = () => app.sceneName === 'chars' && last === c;
+          openPage(c.link, here).then((why) => { if (here() && why) note = why; });
+        }
       }
       menu.update(app.input);
     },
@@ -532,7 +538,7 @@ export function createCharsScene(app) {
       menu.draw(g);
       const it = menu.items[menu.index];
       const c = it && it.c;
-      colY = -1;
+      colY = linkY = -1;
       if (c) {
         // 立ち姿（ゲームの中と同じ背丈の比で見せる）。色ちがいを見ているときは、その色
         const ready = assets.charReady(c.key);
@@ -575,6 +581,12 @@ export function createCharsScene(app) {
         } else if (c.notice) {
           // ことわり書き（非公式のファンメイドであることなど。キャラの書き方の notice）。色ちがいの無いキャラだけ、同じ場所に出す
           g.fillStyle = 'rgba(255,243,196,0.8)'; g.font = `700 15px ${BODY}`; g.fillText(c.notice, COL.x - 60, ry);
+        } else if (c.link) {
+          linkY = ry - 21;
+          g.fillStyle = 'rgba(21,18,23,0.86)'; g.fillRect(COL.x, linkY, COL.w, COL.h);
+          g.strokeStyle = c.color || '#d4a72c'; g.lineWidth = 1.5; g.strokeRect(COL.x, linkY, COL.w, COL.h);
+          g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText('キャラページを開く', COL.x + COL.w / 2, ry);
+          g.textAlign = 'left';
         }
         g.restore();
       }

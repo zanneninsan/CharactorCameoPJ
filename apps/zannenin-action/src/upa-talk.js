@@ -12,7 +12,7 @@
 import { W } from './level.js';
 import { BODY } from './fonts.js';
 import { VOICED, VOICE_LATER } from './prologue-lines.js';
-import { TALK_HEAD, TALK_HINT, createTalk, skipBox, drawTalkFoot } from './talk.js';
+import { TALK_HEAD, TALK_HINT, createTalk, skipBox, drawTalkFoot, talkName, talkFace } from './talk.js';
 
 export const UPA = 'うーぱ';
 export const EXCHANGES = {
@@ -233,16 +233,16 @@ export function createUpaTalk(audio, img, player, key = 'upa/') {
     const line = lines[talk.i];
     if (line) {
       const [since, who, words, faceNo] = line, upa = who === 'upa';
-      const face = img(`${upa ? key : player.key}hud-face`), frame = upa ? faceNo : 0, x = face ? 191 : 70;
+      const pic1 = talkFace(upa ? { key } : player, img), face = pic1 && pic1.im, frame = upa ? faceNo : 0, x = face ? 191 : 70;
       g.globalAlpha = clamp((t - since) * 6);
       if (face) {
-        const cs = face.width / 2;
+        const cs = pic1.size;
         g.save(); g.beginPath(); g.arc(114, 574, 56, 0, Math.PI * 2); g.clip();
         g.drawImage(face, (frame % 2) * cs, Math.floor(frame / 2) * cs, cs, cs, 58, 518, 112, 112);
         g.restore();
         g.strokeStyle = upa ? color : '#fff3c4'; g.lineWidth = 3; g.beginPath(); g.arc(114, 574, 56, 0, Math.PI * 2); g.stroke();
       }
-      text(g, upa ? UPA : player.name, x, 549, 26, upa ? color : '#fff3c4');
+      text(g, upa ? UPA : talkName(player), x, 549, 26, upa ? color : '#fff3c4');
       text(g, words, x, 613, 37, '#fff', 'left', 1200 - x);
       g.globalAlpha = 1;
     }

@@ -8,6 +8,8 @@ import { buildMoves, createPlayer } from '../src/player.js';
 import { save, skillsOf } from '../src/save.js';
 import { oto } from '../src/oto/character.js';
 import { BUS_RATES, busRate } from '../src/oto/ride.js';
+import { drawPair } from '../src/oto/poses.js';
+import { talkFace, talkName } from '../src/talk.js';
 
 const sprite = name => new URL('../assets/sprites/oto/' + name, import.meta.url);
 const sheet = name => JSON.parse(readFileSync(sprite(name + '.json'), 'utf8'));
@@ -267,4 +269,49 @@ test('おとだけの強化は、布教所とデバッグが見る一覧に、�
   assert.equal(skillsOf(oto).at(-1).id, 'otoBus');
   assert.equal(skillsOf(CHARACTERS[0]).some(s => s.id === 'otoBus'), false);
   assert.equal(skillsOf(null).length, skillsOf(CHARACTERS[0]).length);
+});
+
+test('足もとの2動作とシャチの6つの姿は、コマ数・配置・実画像の大きさが合う', () => {
+  for (const [name, n, rows] of [['p-oto-low', 2, 1], ['p-ruka-strike', 6, 2]]) {
+    const s = sheet(name), png = readFileSync(sprite(name + '.png'));
+    assert.equal(s.n, n, name);
+    assert.equal(s.cols * rows, n, name);
+    assert.equal(s.bbox.length, n, name);
+    assert.ok(s.bbox.every((b) => b.w > 0 && b.h > 0), name);
+    assert.equal(png.readUInt32BE(16), s.cw * s.cols, name);
+    assert.equal(png.readUInt32BE(20), s.ch * rows, name);
+  }
+});
+
+test('足払いとすべりこみは、それぞれの絵で描く。シャチは技ごとの姿で飛び、済んだらもどる姿になる', t => {
+  const { p } = setup(t), moves = buildMoves(oto, charStats(oto));
+  const cells = [];
+  t.mock.method(assets, 'sheet', (key) => ({ ...sheet(key.slice(4)), img: key }));
+  t.mock.method(assets, 'img', () => null);
+  const g = new Proxy({}, {
+    get: (o, k) => (k in o ? o[k] : k === 'drawImage' ? (img, sx, sy) => { const s = sheet(img.slice(4)); cells.push(`${img.slice(4)}:${Math.floor(sx / s.cw) + Math.floor(sy / s.ch) * s.cols}`); } : () => {}),
+    set: (o, k, v) => { o[k] = v; return true; },
+  });
+  const low = (id) => { cells.length = 0; Object.assign(p, { moveId: id, move: moves[id], moveT: .1, crouch: true, animT: 0 }); drawPair(g, p, [null, null], false); return cells; };
+  assert.ok(low('csweep').includes('p-oto-low:0'));
+  assert.ok(low('dslide').includes('p-oto-low:1'));
+  const ruka = (id, age) => { cells.length = 0; Object.assign(p, { moveId: '', move: null, crouch: false }); drawPair(g, p, [null, { who: 1, id, age, x: 0, y: 0, dir: 1 }], false); return cells.find((c) => c.startsWith('p-ruka-strike')); };
+  assert.equal(ruka('up', .1), 'p-ruka-strike:0');
+  assert.equal(ruka('a4', .2), 'p-ruka-strike:1');
+  assert.equal(ruka('a4', .3), 'p-ruka-strike:2');
+  assert.equal(ruka('through', .1), 'p-ruka-strike:3');
+  assert.equal(ruka('a4', .05), 'p-ruka-strike:4');
+  assert.equal(ruka('csweep', .1), 'p-ruka-strike:5');
+});
+
+test('名前は選ぶ体、名札と丸い顔は話すいるか。書いていないキャラは今までどおり', () => {
+  const zan = CHARACTERS.find((c) => c.id === 'zannenin'), img = (key) => ({ key, width: 320 });
+  assert.equal(oto.name, '静見おと（ぬい＆いるか）');
+  assert.equal(talkName(oto), 'おと（いるか）');
+  assert.equal(talkFace(oto, img).im.key, 'oto/talk-face');
+  assert.equal(talkFace(oto, img).size, 320);
+  assert.equal(talkFace(oto, (k) => (k === 'oto/talk-face' ? null : img(k))).size, 160); // まだ読めていない間は、顔アイコンで出す
+  assert.equal(talkName(zan), zan.name);
+  assert.equal(talkFace(zan, img).im.key, 'hud-face');
+  assert.match(oto.link, /^https:\/\//);
 });

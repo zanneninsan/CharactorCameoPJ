@@ -46,9 +46,8 @@ export function createPartner(p, world, save) {
   const effects = createWater(p);
   const shots = [null, null];
   let carry = false, count = 0, serial = 0;
-  for (const key of ['together', ...(duo ? ['ready', 'ruka'] : [])]) {
-    assets.loadLazy('oto/' + key, 'assets/ui/oto/' + key + '.webp');
-  }
+  assets.loadLazy('oto/together', 'assets/ui/oto/together.webp');
+  if (duo) assets.loadSheet('oto/p-ruka-strike');
 
   function clear() {
     shots.fill(null); carry = false; count = 0;

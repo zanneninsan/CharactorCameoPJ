@@ -9,22 +9,41 @@ function sprite(g, name, i, height) {
     b.w, b.h, -w/2, -height/2, w, height);
 }
 
+const LOW_X = [168, 98]; // 足払い・すべりこみの絵の中で、ぬいの足もと（p.x）に置く横の位置
+
+// シャチの6つの姿：0 上突き・1 横突き・2 もどり・3 飛びこみ・4 構え・5 足払い。
+// 絵によって頭の大きさがちがうので、頭がそろう高さをコマごとに持つ（画面で見て決めた）。
+const RUKA_H = [135, 96, 92, 100, 112, 104];
+const HOLD = new Set(['a1', 'a2', 'a3', 'a4', 'csweep']); // 届いた所で止まる技。当たりが済んだら、ぬいの方へもどる
+
+function ruka(g, q, angle, ready, back) {
+  let i = 1, tilt = 0;
+  if (back) i = 2;
+  else if (ready) i = 4;
+  else if (q.id === 'up' || q.id === 'airUp') { i = 0; tilt = .1 - angle; }
+  else if (q.id === 'through' || q.id === 'airThrough') { i = 3; tilt = -.67; }
+  else if (q.id === 'csweep') i = 5;
+  if (back) g.scale(-1, 1); // ぬいの方（うしろ）を向いて もどる
+  g.rotate(tilt);
+  sprite(g, 'p-ruka-strike', i, RUKA_H[i]);
+}
+
 function flight(g, q) {
   const up = ['dup','adup'].includes(q.id), down = q.id === 'through' || q.id === 'airThrough';
   const rise = q.id === 'up' || q.id === 'airUp';
   const angle = up ? -.46 : down ? .42 : rise ? -.95 : 0;
   const ready = q.id === 'a4' && q.age < .09;
-  g.save(); g.translate(q.x, q.y); g.scale(q.dir, 1);
+  const back = q.who && HOLD.has(q.id) ? Math.max(0, q.age - .26) : 0;
+  g.save(); g.translate(q.x - q.dir * back * 260, q.y); g.scale(q.dir, 1);
   g.globalAlpha *= Math.min(1, (.44 - q.age) * 12);
   g.rotate(angle);
-  g.fillStyle = q.who ? '#ff627f87' : '#40deff92';
-  g.beginPath(); g.moveTo(-135, 14); g.quadraticCurveTo(-65,-26,-8,-19);
-  g.lineTo(-14, 23); g.quadraticCurveTo(-81,-4,-135,14); g.fill();
-  const img = q.who && assets.img(ready ? 'oto/ready' : 'oto/ruka');
-  if (img) {
-    const h = ready ? 112 : 96, w = h * img.width / img.height;
-    g.drawImage(img, -w * .52, -h/2, w, h);
-  } else if (up || rise || down || q.id === 'csweep') {
+  if (!back) {
+    g.fillStyle = q.who ? '#ff627f87' : '#40deff92';
+    g.beginPath(); g.moveTo(-135, 14); g.quadraticCurveTo(-65,-26,-8,-19);
+    g.lineTo(-14, 23); g.quadraticCurveTo(-81,-4,-135,14); g.fill();
+  }
+  if (q.who && assets.sheet('oto/p-ruka-strike')) ruka(g, q, angle, ready, back > 0);
+  else if (up || rise || down || q.id === 'csweep') {
     g.rotate(up || rise ? .67 : down ? -.67 : 0);
     sprite(g, 'p-oto-strike', down ? 3 : q.id === 'csweep' ? 5 : 1, 108);
   } else sprite(g, 'p-oto-swim', ready ? 2 : 4, 90);
@@ -76,9 +95,11 @@ function body(g, p, img, i, shade, sweep) {
     g.scale(.72, .72);
     g.drawImage(img, 3*372, 3*338, 372, 338, -104, -279, 372, 338);
   } else {
-    // 足払いとすべりこみは、立ち絵を寝かせて代える（専用の絵は、まだ無い）
-    g.translate(sweep ? -59 : 36, -54); g.rotate(sweep ? -1.4 : 1.5);
-    sprite(g, 'p-move', 2, 151);
+    // 足払い：前はいるかが払い、ぬいは後ろへぽてっと倒れて頭突き（足もとを軸に、起きた姿から倒れる）。すべりこみ：頭から前へ
+    const s = assets.sheet('oto/p-oto-low'), i = sweep ? 0 : 1, k = .67; // ほかの動きの絵と同じ縮尺
+    const fall = sweep ? Math.max(0, 1 - p.moveT / .06) : 0;
+    g.rotate(.7 * fall * fall);
+    if (s) g.drawImage(s.img, i * s.cw, 0, s.cw, s.ch, -LOW_X[i] * k, -s.ay * k, s.cw * k, s.ch * k);
   }
   g.restore();
 }

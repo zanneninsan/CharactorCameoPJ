@@ -42,7 +42,9 @@ export function waterBand(g, img, opt, progress, fade) {
   g.lineTo(1280, 435); g.lineTo(0, 480); g.closePath();
   g.strokeStyle = '#83eeff'; g.lineWidth = 5; g.stroke(); g.clip();
   g.fillStyle = '#192341'; g.fillRect(0, 150, 1280, 350);
-  g.drawImage(img, 513 + 55*(1-progress), opt.videoKey === 'oto/special' ? -89 : 28, 911, 607);
+  const [x, y, w] = opt.place;
+  g.drawImage(img, x + 55*(1-progress), y, w, w*img.height/img.width);
+  // 左は技名を載せる色面。絵の左の端は、この下に隠れる
   const tint = g.createLinearGradient(0, 0, 750, 0);
   tint.addColorStop(0, '#10486a'); tint.addColorStop(.62, '#152b4d'); tint.addColorStop(1, '#18274700');
   g.fillStyle = tint; g.fillRect(0, 150, 750, 350);

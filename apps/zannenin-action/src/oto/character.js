@@ -4,8 +4,10 @@ import { waterBand } from './water.js';
 import { BUS_RATES } from './ride.js';
 
 export const oto = {
-  id: 'oto', name: '静見おと（ぬい）', key: 'oto/',
-  stills: ['cutin-defeat', 'title-kv', 'result-over'],
+  // キャラクターページ：作者の希望の1つだけ（クレジットも、このリンクだけ）。小話と掛け合いで話すのは いるか。ぬいは全編で無言・無表情（docs/guests/oto.md）
+  id: 'oto', name: '静見おと（ぬい＆いるか）', key: 'oto/', talkName: 'おと（いるか）', talkFace: 'talk-face',
+  link: 'https://zanneninsan.github.io/CharactorCameoPJ/shizumi-oto/',
+  stills: ['cutin-defeat', 'title-kv', 'result-over', 'talk-face'],
   lateStills: ['ending'],
   blurb: 'ぬいから、いるかおとが飛び出す。',
   // 道場のぬいの実寸を基準にする。被弾は体の芯だけ、座りの高さは5番から算出。
@@ -15,9 +17,9 @@ export const oto = {
   shotH: { nen: 160, tarako: 135 },
   rel: {
     'p-move': 1, 'p-run': 1, 'p-attack': 1, 'p-attack2': 1, 'p-attack3': 1, 'p-special': 1,
-    'p-idle': 1, 'p-trans': 1, 'p-oto-swim': 1, 'p-oto-strike': 1,
+    'p-idle': 1, 'p-trans': 1, 'p-oto-swim': 1, 'p-oto-strike': 1, 'p-oto-low': 1,
   },
-  sheets: ['p-idle', 'p-oto-swim', 'p-oto-strike'],
+  sheets: ['p-idle', 'p-oto-swim', 'p-oto-strike', 'p-oto-low'],
   optSheets: ['p-trans'],
   anim: { idle: { sheet: 'p-idle', fps: 7 }, trans: { sheet: 'p-trans' } },
   stats: { airAtk: 3, melee: .90 },
@@ -30,8 +32,10 @@ export const oto = {
     desc: '奥義で海の仲間が来る確率アップ。\n' + BUS_RATES.join(' → ') + ' ％',
   }],
   cutin: {
-    beam: { title: '波しぶき', bandY: .6, drawBand: waterBand }, pillar: { title: '潮の柱', bandY: .48, drawBand: waterBand },
-    tea: { title: 'ひと休み', bandY: .37, drawBand: waterBand },
+    // place：帯に置く絵の [左, 上, 幅]。顔と手（ひと休みはカップも）が帯に入り、左の技名に重ならない所
+    beam: { title: '波しぶき', place: [180, -94, 1180], drawBand: waterBand },
+    pillar: { title: '潮の柱', place: [250, -37, 1180], drawBand: waterBand },
+    tea: { title: 'ひと休み', place: [330, -13, 1080], drawBand: waterBand },
     // 左側のぬいといるかに、技名が重ならない幅にする。
     ultimate: { title: '放課後くじら便', fullY: .42, titleMaxW: 850 },
   },
