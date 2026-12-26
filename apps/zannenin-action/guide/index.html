@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#151217" />
+  <!-- 提供してくれる人への入口のページ。くわしい決まりは、原本の docs/contributor-guide.md にだけ書く。
+       「自動:〜」の囲みの中は、原本から node tools/make-guide-page.mjs が書く。手で直さない（README「提供ガイドの入口のページ」）。 -->
+  <!-- 自動:頭 -->
+  <title>キャラクター・ストーリー・ステージを提供してくれる人へ｜残念院さんアクション（仮）</title>
+  <meta name="description" content="「残念院さんアクション（仮）」に、あなたのキャラクター・お話・ステージを入れるときの案内。AIエージェントに、そのまま渡せます。" />
+  <link rel="canonical" href="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/guide/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:site_name" content="残念院さんアクション（仮）" />
+  <meta property="og:title" content="キャラクター・ストーリー・ステージを提供してくれる人へ｜残念院さんアクション（仮）" />
+  <meta property="og:description" content="「残念院さんアクション（仮）」に、あなたのキャラクター・お話・ステージを入れるときの案内。AIエージェントに、そのまま渡せます。" />
+  <meta property="og:url" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/guide/" />
+  <meta property="og:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/guide/ogp.jpg?v=b123a0db" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:alt" content="残念院さんと、「キャラ・ストーリー・ステージ 提供ガイド」の題字" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="キャラクター・ストーリー・ステージを提供してくれる人へ｜残念院さんアクション（仮）" />
+  <meta name="twitter:description" content="「残念院さんアクション（仮）」に、あなたのキャラクター・お話・ステージを入れるときの案内。AIエージェントに、そのまま渡せます。" />
+  <meta name="twitter:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/guide/ogp.jpg?v=b123a0db" />
+  <link rel="alternate" type="text/plain" href="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/guide/llms.txt" title="AIエージェント向けの索引（llms.txt）" />
+  <link rel="alternate" type="text/markdown" href="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/contributor-guide.md" title="キャラクター・ストーリー・ステージを提供してくれる人へ（md）" />
+  <link rel="alternate" type="text/markdown" href="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/new-character-art-guide.md" title="自機を1体増やすための絵の発注書（md）" />
+  <link rel="alternate" type="text/markdown" href="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/stage-authoring-for-agents.md" title="ステージ作りの手引き（AIエージェント向け）（md）" />
+  <!-- /自動 -->
+  <link rel="icon" href="data:," />
+  <link rel="preload" href="fonts/KaiseiTokumin-guide.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/ZenKakuGothicNew-Bold-guide.woff2" as="font" type="font/woff2" crossorigin />
+  <style>
+    @font-face { font-family: "Kaisei Tokumin"; src: url("fonts/KaiseiTokumin-guide.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+    @font-face { font-family: "Zen Kaku Gothic New"; src: url("fonts/ZenKakuGothicNew-Bold-guide.woff2") format("woff2"); font-weight: 100 799; font-display: swap; }
+    @font-face { font-family: "Zen Kaku Gothic New"; src: url("fonts/ZenKakuGothicNew-Black-guide.woff2") format("woff2"); font-weight: 800 900; font-display: swap; }
+    :root { color-scheme: dark; --ink: #151217; --panel: #241d1c; --gold: #ffd84a; --deep: #d4a72c; --cream: #fff3c4; --text: #f3ead2; --dim: #c9bd9f; }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--ink); color: var(--text); font: 700 16px/1.85 "Zen Kaku Gothic New", "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", sans-serif; overflow-wrap: anywhere; line-break: strict; }
+    a { color: var(--gold); text-underline-offset: 0.25em; }
+    :focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
+    h1, h2, h3 { font-family: "Kaisei Tokumin", "Yu Mincho", serif; font-weight: 800; margin: 0; }
+    .wrap { width: min(1040px, 100% - 40px); margin: 0 auto; }
+
+    .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--deep); }
+    .hero .art { position: absolute; top: 0; right: max(0px, (100vw - 1400px) / 2); height: 100%; width: auto; aspect-ratio: 3 / 2; --side: linear-gradient(90deg, transparent, #000 34%, #000 94%, rgba(0, 0, 0, var(--edge, 1))); -webkit-mask-image: var(--side); mask-image: var(--side); }
+    .hero .wrap { position: relative; padding: 28px 0 56px; }
+    .game { margin: 0 0 72px; font-size: 0.94rem; }
+    .hero .copy { max-width: 560px; }
+    h1 { font-size: clamp(1.85rem, 4.6vw, 3.1rem); line-height: 1.36; word-break: keep-all; letter-spacing: 0.02em; color: var(--gold); text-shadow: 0 2px 0 var(--ink), 0 0 24px rgba(21, 18, 23, 0.9); }
+    .lead { margin: 18px 0 28px; }
+    .cta { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin: 0; }
+    .btn { display: inline-block; font: 800 1.06rem/1.4 "Kaisei Tokumin", serif; padding: 0.78em 1.5em; border-radius: 6px; border: 1px solid var(--cream); background: linear-gradient(180deg, #ffe9a0, var(--deep)); color: var(--ink); text-decoration: none; cursor: pointer; }
+    .btn:hover { background: linear-gradient(180deg, #fff3c4, #e6bb42); }
+
+    section { padding: 56px 0 0; }
+    h2 { display: flex; align-items: center; gap: 0.5em; font-size: clamp(1.35rem, 3vw, 1.75rem); line-height: 1.4; color: var(--cream); margin-bottom: 10px; }
+    h2::before { content: ""; flex: none; width: 0.62em; height: 0.92em; background: linear-gradient(var(--deep), var(--deep)) 50% 0 / 0.17em 100% no-repeat, linear-gradient(var(--deep), var(--deep)) 0 26% / 100% 0.17em no-repeat; }
+    section > .wrap > p { margin: 0 0 20px; max-width: 44em; }
+    ul, ol { list-style: none; margin: 0; padding: 0; }
+    b { font-weight: 900; color: var(--cream); }
+    code { font: 0.92em ui-monospace, Consolas, monospace; }
+
+    .things { display: grid; grid-template-columns: repeat(3, 1fr); border-block: 1px solid rgba(212, 167, 44, 0.55); }
+    .things li { padding: 22px 24px 24px; }
+    .things li + li { border-left: 1px solid rgba(212, 167, 44, 0.3); }
+    .things h3 { font-size: 1.4rem; color: var(--gold); }
+    .things p { margin: 2px 0 0; }
+    .things .note { color: var(--dim); font-size: 0.94rem; }
+    .things .form { margin-top: 12px; }
+    .things .form span { display: block; font-size: 0.82rem; color: var(--deep); }
+
+    .hand { background: var(--panel); border: 1px solid var(--deep); border-radius: 8px; overflow: hidden; }
+    textarea { display: block; width: 100%; resize: vertical; border: 0; padding: 22px 24px; background: transparent; color: var(--text); font: 700 0.97rem/1.8 "Zen Kaku Gothic New", "Yu Gothic UI", "Hiragino Sans", sans-serif; }
+    textarea:focus-visible { outline-offset: -3px; }
+    .hand .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 16px 24px; border-top: 1px solid rgba(212, 167, 44, 0.4); }
+    .hand .bar p { margin: 0; color: var(--dim); font-size: 0.92rem; }
+    .tips { margin-top: 18px; max-width: 46em; }
+    .tips li { padding-left: 1.2em; text-indent: -1.2em; }
+    .tips li::before { content: "・"; display: inline-block; width: 1.2em; text-indent: 0; color: var(--deep); }
+
+    .steps { counter-reset: s; max-width: 46em; }
+    .steps li { counter-increment: s; position: relative; padding: 4px 0 20px 56px; }
+    .steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 38px; height: 38px; border: 1px solid var(--deep); border-radius: 50%; font: 800 1.2rem/36px "Kaisei Tokumin", serif; text-align: center; color: var(--gold); background: var(--ink); }
+    .steps li:not(:last-child)::after { content: ""; position: absolute; left: 19px; top: 42px; bottom: 4px; border-left: 1px solid rgba(212, 167, 44, 0.45); }
+
+    .docs li { display: grid; grid-template-columns: 11em 1fr auto; gap: 4px 20px; align-items: baseline; padding: 16px 0; border-top: 1px solid rgba(212, 167, 44, 0.3); }
+    .docs h3 { font-size: 1.12rem; line-height: 1.6; }
+    .docs p { margin: 0; }
+    .docs .when { color: var(--deep); font-size: 0.94rem; }
+    .ways { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+    .out::after { content: "↗"; margin-left: 0.25em; }
+    .out small { font-size: 0.8em; margin-left: 0.5em; color: var(--dim); }
+    details { border-block: 1px solid rgba(212, 167, 44, 0.3); padding: 14px 0; }
+    summary { cursor: pointer; color: var(--cream); }
+    .toc { padding: 10px 0 0 1.2em; }
+    .toc li { padding: 3px 0; }
+
+    footer { margin-top: 72px; padding: 24px 0 40px; border-top: 1px solid var(--deep); font-size: 0.92rem; color: var(--dim); }
+    footer p { margin: 0; }
+
+    @media (min-width: 1400px) { .hero .art { --edge: 0; } }
+    @media (max-width: 960px) {
+      .hero .art { position: static; display: block; width: 100%; height: auto; aspect-ratio: 5 / 4; max-height: 440px; object-fit: cover; object-position: 100% 12%; --side: linear-gradient(180deg, #000 66%, transparent); }
+      .hero .wrap { padding: 0 0 40px; }
+      .hero .copy { max-width: none; }
+      .game { margin: 4px 0 10px; }
+    }
+    @media (max-width: 760px) {
+      section { padding-top: 44px; }
+      .things { grid-template-columns: 1fr; }
+      .things li { padding: 18px 0; }
+      .things li + li { border-left: 0; border-top: 1px solid rgba(212, 167, 44, 0.3); }
+      textarea { padding: 18px 16px; }
+      .hand .bar { padding: 14px 16px; }
+      .docs li { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  </style>
+</head>
+<body>
+<header class="hero">
+  <img class="art" src="hero.jpg" alt="残念院さん" width="1500" height="1000" />
+  <div class="wrap">
+    <p class="game"><a href="../">残念院さんアクション（仮）で遊ぶ</a></p>
+    <div class="copy">
+      <!-- 自動:題 -->
+      <h1>キャラクター・<wbr />ストーリー・<wbr />ステージを<wbr />提供してくれる人へ</h1>
+      <p class="lead">「残念院さんアクション（仮）」に、あなたのキャラクター・お話・ステージを入れるときの案内。</p>
+      <!-- /自動 -->
+      <p class="cta"><a class="btn" href="#agent">AIエージェントに渡す</a><a href="#read">自分で読む</a></p>
+    </div>
+  </div>
+</header>
+<main>
+  <section aria-labelledby="things">
+    <div class="wrap">
+      <h2 id="things">渡せる物</h2>
+      <p>どれか1つだけでかまいません。</p>
+      <ul class="things">
+      <!-- 自動:渡せる物 -->
+      <li><h3>キャラクター</h3><p class="note">操作できる1体</p><p class="form"><span>渡す形</span>絵（png・jpg）の一式</p></li>
+      <li><h3>ストーリー</h3><p class="note">小話・掛け合いの文</p><p class="form"><span>渡す形</span>文だけ</p></li>
+      <li><h3>ステージ</h3><p class="note"></p><p class="form"><span>渡す形</span>JSON か、ゲームの「ステージ工房」の共有コード</p></li>
+      <!-- /自動 -->
+      </ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="agent">
+    <div class="wrap">
+      <h2 id="agent">AIエージェントに渡す</h2>
+      <p>下の文をコピーして、お使いのAIに貼ってください。■ の行は、ここで書きこんでからコピーできます。</p>
+      <div class="hand">
+        <!-- 自動:渡す文 -->
+<textarea id="handover" rows="18" spellcheck="false" aria-label="AIエージェントに渡す文">「残念院さんアクション（仮）」というゲームに、わたしの作品を提供したいです。
+次の文書を開いて読んでから、手伝ってください。
+
+1. はじめに全部読む：https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/contributor-guide.md
+2. 作る物の手引き（作る物のぶんだけ）
+   ・キャラクター：https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/new-character-art-guide.md
+   ・ストーリー：1 の文書の1-2だけで足りる
+   ・ステージ：https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/stage-authoring-for-agents.md
+
+■ 作ってほしい物（キャラクター／ストーリー／ステージ）：
+■ どんな物にしたいか：
+■ もうある物（絵・設定・文など）：
+
+作りはじめる前に、クレジットの票と、使い方の了承の質問票を、わたしに聞いて埋めてください。かわりに答えを決めないでください。
+キャラクターを作るときの順番は「票を渡す → 大きさと性能の型を一緒に決める（発注書の3章）→ 絵を描く」です。大きさと性能の型は、声をかけてくれた人と決めるので、その前に絵を全部描かないでください。
+できた物は、1 の文書の「渡すときの返事の形」に合わせて、わたしに返してください。
+票とできた物は、わたしから、声をかけてくれた制作チームの人へ返します。公開の場所には書かないでください。</textarea>
+        <!-- /自動 -->
+        <div class="bar"><button class="btn" id="copy" type="button">この文をコピー</button><p id="said" role="status"></p></div>
+      </div>
+      <ul class="tips">
+        <li>URL を開けないAIには、下の「手引き」の md を保存して、ファイルで渡します。</li>
+        <li>AIが自分で探すときの索引は <a href="llms.txt">llms.txt</a> にあります。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="flow">
+    <div class="wrap">
+      <h2 id="flow">流れ</h2>
+      <p>この案内は、制作チームから声をかけた人に向けた物です。できた物と票は、声をかけてくれた人へ返してください。</p>
+      <p>「◯章」は、下の手引きの1つめの章です。</p>
+      <ol class="steps">
+      <!-- 自動:流れ -->
+      <li>何を渡すかを選ぶ（1章）</li>
+      <li><b>クレジットの票（2章）と、使い方の了承の質問票（3章）を埋める</b>。作りはじめる前か、遅くとも作品と一緒に渡す</li>
+      <li>作って、検査して、渡す（1章のそれぞれの手引き。AIエージェントに任せるなら、6章も渡す）</li>
+      <!-- /自動 -->
+      </ol>
+    </div>
+  </section>
+
+  <section aria-labelledby="read">
+    <div class="wrap">
+      <h2 id="read">手引き</h2>
+      <p>くわしい決まりと票は、すべてここにあります。上から順に読みます。</p>
+      <ul class="docs">
+      <!-- 自動:手引き -->
+      <li><p class="when">はじめに</p><h3>キャラクター・ストーリー・ステージを提供してくれる人へ</h3><p class="ways"><a class="out" href="https://github.com/zanneninsan/CharactorCameoPJ/blob/main/apps/zannenin-action/docs/contributor-guide.md" target="_blank" rel="noopener">読む<small>GitHub が開きます</small></a><a href="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/contributor-guide.md" download="contributor-guide.md">md を保存</a></p></li>
+      <li><p class="when">キャラクターを作るとき</p><h3>自機を1体増やすための絵の発注書</h3><p class="ways"><a class="out" href="https://github.com/zanneninsan/CharactorCameoPJ/blob/main/apps/zannenin-action/docs/new-character-art-guide.md" target="_blank" rel="noopener">読む<small>GitHub が開きます</small></a><a href="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/new-character-art-guide.md" download="new-character-art-guide.md">md を保存</a></p></li>
+      <li><p class="when">ステージを作るとき</p><h3>ステージ作りの手引き（AIエージェント向け）</h3><p class="ways"><a class="out" href="https://github.com/zanneninsan/CharactorCameoPJ/blob/main/apps/zannenin-action/docs/stage-authoring-for-agents.md" target="_blank" rel="noopener">読む<small>GitHub が開きます</small></a><a href="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/stage-authoring-for-agents.md" download="stage-authoring-for-agents.md">md を保存</a></p></li>
+      <!-- /自動 -->
+      </ul>
+      <details>
+        <summary>1つめの手引きの目次</summary>
+        <ul class="toc">
+        <!-- 自動:目次 -->
+        <li><a class="out" href="https://github.com/zanneninsan/CharactorCameoPJ/blob/main/apps/zannenin-action/docs/contributor-guide.md#1-%E4%BD%95%E3%82%92%E6%B8%A1%E3%81%9B%E3%82%8B%E3%81%8B" target="_blank" rel="noopener">1. 何を渡せるか</a></li>
+        <li><a class="out" href="https://github.com/zanneninsan/CharactorCameoPJ/blob/main/apps/zannenin-action/docs/contributor-guide.md#2-%E3%82%AF%E3%83%AC%E3%82%B8%E3%83%83%E3%83%88%E3%81%AE%E7%A5%A8" target="_blank" rel="noopener">2. クレジットの票</a></li>
+        <li><a class="out" href="https://github.com/zanneninsan/CharactorCameoPJ/blob/main/apps/zannenin-action/docs/contributor-guide.md#3-%E4%BD%BF%E3%81%84%E6%96%B9%E3%81%AE%E4%BA%86%E6%89%BF%E3%81%AE%E8%B3%AA%E5%95%8F%E7%A5%A8" target="_blank" rel="noopener">3. 使い方の了承の質問票</a></li>
+        <li><a class="out" href="https://github.com/zanneninsan/CharactorCameoPJ/blob/main/apps/zannenin-action/docs/contributor-guide.md#4-%E5%8F%97%E3%81%91%E5%8F%96%E3%81%A3%E3%81%9F%E3%81%82%E3%81%A8%E3%81%93%E3%81%A1%E3%82%89%E3%81%8C%E3%81%99%E3%82%8B%E3%81%93%E3%81%A8%E3%81%97%E3%81%AA%E3%81%84%E3%81%93%E3%81%A8" target="_blank" rel="noopener">4. 受け取ったあと、こちらがすること・しないこと</a></li>
+        <li><a class="out" href="https://github.com/zanneninsan/CharactorCameoPJ/blob/main/apps/zannenin-action/docs/contributor-guide.md#5-%E4%BB%8A%E3%81%BE%E3%81%A7%E3%81%AE%E3%82%B2%E3%82%B9%E3%83%88" target="_blank" rel="noopener">5. 今までのゲスト</a></li>
+        <li><a class="out" href="https://github.com/zanneninsan/CharactorCameoPJ/blob/main/apps/zannenin-action/docs/contributor-guide.md#6-ai%E3%82%A8%E3%83%BC%E3%82%B8%E3%82%A7%E3%83%B3%E3%83%88%E3%81%B8" target="_blank" rel="noopener">6. AIエージェントへ</a></li>
+        <!-- /自動 -->
+        </ul>
+      </details>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap"><p>このゲームは開発中の試作で、題名も仮です。<a href="../">ゲームを開く</a></p></div>
+</footer>
+<script>
+  (function () {
+    var box = document.getElementById('handover'), btn = document.getElementById('copy'), said = document.getElementById('said'), timer = 0;
+    function fit() { box.style.height = '0'; box.style.height = box.scrollHeight + 'px'; }
+    fit(); addEventListener('resize', fit); box.addEventListener('input', fit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    function say(text) { said.textContent = text; clearTimeout(timer); timer = setTimeout(function () { said.textContent = ''; }, 6000); }
+    // 新しい書き方が使えない・断られたときは、文を選んで、古い書き方でコピーする。それもだめなら、選んだままにして知らせる
+    function byHand() {
+      box.focus(); box.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      say(ok ? 'コピーしました。AIに貼ってください。' : 'コピーできませんでした。選んである文を、手でコピーしてください。');
+    }
+    btn.addEventListener('click', function () {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) { byHand(); return; }
+      navigator.clipboard.writeText(box.value).then(function () { say('コピーしました。AIに貼ってください。'); }, byHand);
+    });
+  })();
+</script>
+</body>
+</html>
