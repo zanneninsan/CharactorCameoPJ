@@ -351,7 +351,7 @@ export const cloud = {
     clearTimeout(timer);
     enabled = fake ? true : configured(config);
     connect = async () => (fake ? fake() : (await import('./cloud-firebase.js')).connect(config));
-    api = null; loading = null; uid = ''; remote = null; note = ''; running = null; naming = null; again = false; timer = 0; looked = 0; wrote = 0; save.onStore = null; stages.stop(); userStages.owner = ''; userStages.onChange = null;
+    api = null; loading = null; uid = ''; remote = null; note = ''; running = null; naming = null; again = false; timer = 0; looked = 0; wrote = 0; save.onStore = null; stages.stop(); userStages.owner = ''; userStages.onChange = null; userStages.onDrop = null;
     this.init();
   },
 };

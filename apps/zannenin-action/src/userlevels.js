@@ -57,6 +57,7 @@ export const userStages = {
   owner: '',       // ログイン中のアカウントの番号。していなければ空
   stamp: 0,        // 書きかわるたびに増える（一覧の画面が、作り直すかを見る）
   onChange: null,  // 人が保存・削除したときの知らせ
+  onDrop: null,    // 別のアカウントに保存してある物を、この端末から消したときの知らせ（アカウントの番号, id）
   open: false,     // 工房を開いているか
   mine,
   // 端末にある物 { id: 中身 }。しまってある所が無い・壊れているときは null（人が全部消したときとは、分ける）
@@ -117,17 +118,21 @@ export const hasRoom = () => entries(readStore()).filter(mine).length < STAGE_MA
 // id 省略で新規。戻り値は id（localStorage へ書けなかったときもメモリには残るので id を返す）。上限まで持っていて、新しく足せないときは空の文字。
 export function saveUserLevel(level, id) {
   const store = readStore();
-  const useId = id && typeof id === 'string' ? id : newId(), old = store.levels[useId];
+  // 別のアカウントに保存してある物を直して保存したら、もとの1本はそのまま残し、いまの人の新しい1本にする（同じ番号のままだと、前の人のクラウドへ混ざる）
+  const kept = id && typeof id === 'string' ? store.levels[id] : null, fork = !!kept && !mine(kept);
+  const useId = id && typeof id === 'string' && !fork ? id : newId(), old = fork ? null : kept;
   if (!old && !hasRoom()) return '';
   store.levels[useId] = makeEntry(useId, toSerialized(level), Date.now());
-  if (old && old.acct && mine(old)) store.levels[useId].acct = old.acct; // 別のアカウントの物を直して保存したら、いまの人の物になる
+  if (old && old.acct) store.levels[useId].acct = old.acct;
   changed(store);
   return useId;
 }
 
 export function deleteUserLevel(id) {
   const store = readStore();
-  if (!store.levels[id]) return;
+  const old = store.levels[id];
+  if (!old) return;
+  if (!mine(old) && userStages.onDrop) userStages.onDrop(old.acct, id);
   delete store.levels[id];
   changed(store);
 }

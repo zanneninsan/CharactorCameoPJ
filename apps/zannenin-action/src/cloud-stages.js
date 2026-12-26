@@ -7,7 +7,8 @@
 //       片方で消して、もう片方で直した → 直したほうを残す
 //   ・上限からはみ出した分は、消さずに、この端末だけに残す（空きができたら上がる）
 //   ・工房で編集中の1本は、クラウドで変わっていても、入れかえない（保存したときに、両方で直した扱いになる）
-//   ・同じ端末で別のアカウントに保存してある物（entry.acct）は、いまの人のクラウドへ混ぜない
+//   ・同じ端末で別のアカウントに保存してある物（entry.acct）は、いまの人のクラウドへ混ぜない。直して保存すると、いまの人の新しい1本になる（userlevels.js）
+//   ・合わせた覚え（seen など）は、アカウントごとに取っておく（others）。戻ってきたときに、別の端末で消した物・直した物を見分けるため
 import { userStages, STAGE_MAX } from './userlevels.js';
 import { canon, hash } from './cloud-hash.js';
 import { VERSION } from './version.js';
@@ -28,18 +29,28 @@ function unpack(id, text) { // 読めなければ null
   } catch { /* 読めない */ }
   return null;
 }
-const blank = (uid = '') => ({ uid, rev: 0, seen: {}, sent: {} });
+const OTHERS = 4; // 覚えておく、ほかのアカウントの数
+const blank = (uid = '', others = []) => ({ uid, rev: 0, seen: {}, sent: {}, others });
+const okBase = (s) => !!s && typeof s.uid === 'string' && Number.isInteger(s.rev) && !!s.seen && !!s.sent;
 function load() {
-  try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && typeof s.uid === 'string' && Number.isInteger(s.rev) && s.seen && s.sent) return s; } catch { /* はじめから */ }
+  try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (okBase(s)) return { ...s, others: Array.isArray(s.others) ? s.others.filter(okBase) : [] }; } catch { /* はじめから */ }
   return blank();
 }
 
 export function createStageSync({ link, wake, limit, why, newer, gone }) {
-  let st = blank();   // uid・rev：だれの、何番と合わせたか。seen：そのときの中身の要約。sent：最後に送ろうとした中身（返事が届かないときのため）
+  let st = blank();   // uid・rev：だれの、何番と合わせたか。seen：そのときの中身の要約。sent：最後に送ろうとした中身（返事が届かないときのため）。others：ほかのアカウントの、同じ物（新しい順）
+  let back = false;   // ほかのアカウントから戻ってきて、まだ見に行っていないか
   let cur = null;     // いま分かっているクラウドの中身 { rev, at, v, list }
   let running = null, again = false, timer = 0, wrote = 0, pending = false, note = '';
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* 覚えられなくても、この回のうちは動く */ } };
   const shape = (d) => (d ? { rev: d.rev, at: d.at || 0, v: d.v, list: d.stages && typeof d.stages === 'object' ? { ...d.stages } : {} } : null);
+  // だれの覚えを使うかを替える。いままでの分は、しまっておく
+  function change(uid) {
+    const { others, ...now } = st, had = others.find((o) => o.uid === uid);
+    const rest = [...(now.uid ? [now] : []), ...others.filter((o) => o.uid !== uid)].slice(0, OTHERS);
+    st = had ? { ...had, others: rest } : blank(uid, rest);
+    back = !!had; cur = null;
+  }
   function plan(ms) { clearTimeout(timer); timer = setTimeout(() => { timer = 0; sync(); }, ms); }
 
   // 3つを見くらべる。端末に入れる分は、その場で入れる。返り値：{ next, marks, write, big }。端末に書けなければ null
@@ -92,11 +103,13 @@ export function createStageSync({ link, wake, limit, why, newer, gone }) {
     let c = link();
     if (!c) return;
     const { api, uid } = c, still = () => { c = link(); return !!c && c.uid === uid; };
-    if (st.uid !== uid) { st = blank(uid); cur = null; }
+    if (st.uid !== uid) change(uid);
     if (look || !cur || Object.keys(st.sent).length) {
       const d = shape(await limit(api.readStages(uid)));
       if (!still()) return;
+      if (!d && back) st = blank(uid, st.others); // 前に入っていたときの分は、もう無い。はじめから
       if (!d && st.rev > 0) { gone(); return; } // 別の端末で、アカウントごと消されていた
+      back = false;
       cur = d || { rev: 0, at: 0, v: VERSION, list: {} };
     }
     for (let i = 0; i < 8; i += 1) {
@@ -149,14 +162,16 @@ export function createStageSync({ link, wake, limit, why, newer, gone }) {
       return { kept: all.filter((e) => e.acct && e.acct === userStages.owner).length, mine: all.length, note };
     },
     start() {
-      st = load(); cur = null; running = null; note = ''; pending = false; again = false; wrote = 0;
+      st = load(); cur = null; back = false; running = null; note = ''; pending = false; again = false; wrote = 0;
       userStages.onChange = () => { if (!userStages.owner) return; pending = true; if (running) again = true; else if (!timer) plan(Math.max(WAIT, wrote + GAP - Date.now())); };
+      // 別のアカウントの物を端末から消しても、その人のクラウドからは消さない（覚えを外すと、戻ったときに受け取り直す）
+      userStages.onDrop = (uid, id) => { const o = st.uid === uid ? st : st.others.find((x) => x.uid === uid); if (o) { delete o.seen[id]; delete o.sent[id]; keep(); } };
     },
     // 上げていない分があれば、いま上げる
     flush() { return pending || running ? sync() : Promise.resolve(); },
     // 止める。動いている途中なら、終わるのを待てる
     stop() { clearTimeout(timer); timer = 0; pending = false; again = false; note = ''; return running || Promise.resolve(); },
     // アカウントが消えた：合わせた覚えと、端末のステージの印を外す（ステージは、端末に残る）
-    forget() { const { uid } = st; this.stop(); st = blank(); cur = null; keep(); if (uid) userStages.claim(uid, () => false); },
+    forget() { const { uid } = st; this.stop(); st = blank('', st.others); cur = null; back = false; keep(); if (uid) userStages.claim(uid, () => false); },
   };
 }

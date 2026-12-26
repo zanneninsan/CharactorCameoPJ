@@ -122,6 +122,20 @@ test('同じ端末で別のアカウント：前の人のステージは混ざ�
   a.dev.account = 'user-b'; await login(); assert.equal(s.stages['user-b'], undefined); assert.equal(hasRoom(), true); saveUserLevel(stage('乙')); await pass(30); assert.deepEqual(inCloud(s, 'user-b'), ['乙']); assert.equal(inCloud(s).length, 10); assert.equal(listUserLevels().length, 11);
   out = cloud.logout(); await pass(10); await out; a.dev.account = 'user-a'; await login(); await pass(30); assert.equal(inCloud(s).length, 10); assert.ok(!inCloud(s).includes('乙'));
 });
+test('同じ端末で別のアカウント：前の人の物を直しても消しても、前の人のクラウドは変わらない', async () => {
+  const s = createServer(), a = phoneOf(s), swap = async (who) => { const p = cloud.logout(); await pass(10); await p; a.dev.account = who; await login(); await pass(30); };
+  await a.use(); await login(); const x = saveUserLevel(stage('甲')), y = saveUserLevel(stage('甲2')); await pass(30); await swap('user-b');
+  const z = saveUserLevel(stage('乙が直した'), x); assert.notEqual(z, x); assert.deepEqual(names(), ['乙が直した', '甲', '甲2']); assert.equal(saveUserLevel(stage('乙が直した2'), z), z); deleteUserLevel(y); await pass(30); assert.deepEqual(inCloud(s, 'user-b'), ['乙が直した2']);
+  const n = writes(s); await swap('user-a'); assert.equal(writes(s), n); assert.deepEqual(inCloud(s), ['甲', '甲2']); assert.deepEqual(names(), ['乙が直した2', '甲', '甲2']); assert.equal(loadUserLevel(x).name, '甲');
+  await swap('user-b'); assert.equal(writes(s), n); for (let i = 1; i < 10; i += 1) saveUserLevel(stage(`乙${i}`)); assert.equal(saveUserLevel(stage('あふれ'), x), '', '10本持っているのに、前の人の物から増やせた'); assert.equal(loadUserLevel(x).name, '甲');
+});
+test('別のアカウントに入っているあいだに、もう1台で消した・直した：戻ったら、そのとおりになる', async () => {
+  const s = createServer(), a = phoneOf(s), b = phoneOf(s), swap = async (who) => { const p = cloud.logout(); await pass(10); await p; a.dev.account = who; await login(); await pass(30); };
+  await a.use(); await login(); const x = saveUserLevel(stage('一')), y = saveUserLevel(stage('二')); await pass(30); await swap('user-b'); saveUserLevel(stage('乙')); await pass(30);
+  await b.use(); await login(); deleteUserLevel(x); saveUserLevel(stage('二の直し'), y); await pass(30);
+  await a.use(); await swap('user-a'); assert.deepEqual(inCloud(s), ['二の直し']); assert.deepEqual(names(), ['乙', '二の直し']);
+  await swap('user-b'); delete s.stages['user-a']; await swap('user-a'); assert.equal(cloud.on, true); assert.deepEqual(inCloud(s), ['二の直し'], '前の分が無くなっていたら、はじめから');
+});
 test('ログアウトの前に上げきる。ログアウト中の直しは、つぎのログインで上がる', async () => {
   const s = createServer(), a = phoneOf(s); await a.use(); await login(); const x = saveUserLevel(stage('一')); const out = cloud.logout(); await pass(10); await out; assert.deepEqual(inCloud(s), ['一']);
   const n = s.log.length; saveUserLevel(stage('留守'), x); await pass(90); assert.equal(s.log.length, n); await login(); assert.deepEqual(inCloud(s), ['留守']); assert.deepEqual(names(), ['留守']);
