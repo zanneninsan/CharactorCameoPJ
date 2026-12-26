@@ -18,7 +18,7 @@ import { createMenu, btnEdge } from './ui.js';
 import { whenReleased } from './dialog.js';
 
 export const SHARE_URL = 'https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/';
-export const SHARE_TAG = '#残念院さんアクション';
+export const SHARE_TAG = '#残念院さんACT'; // ユーザー決定（2026-12-27）。ACT は半角の大文字
 export const CARD = { w: 1200, h: 675 };
 // PC でも、使えるなら共有シートをすぐ開くか。いまは開かない（Windows の共有の窓に X が並ぶとは限らず、コピーの道へ行けなくなるため）
 const SHEET_FIRST_ON_PC = false;
