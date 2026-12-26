@@ -4,6 +4,7 @@
 //   コマ i は (i%cols*cw, floor(i/cols)*ch, cw, ch)。各コマの基準点（足もと中央）は (ax, ay)。
 // 軽い写し（.webp。tools/make-webp.py が作る）がある絵は、webp-sheets.js の一覧に載っている。載っていない絵は .png を読む。
 import { WEBP_SHEETS } from './webp-sheets.js';
+import { ASSET_SUMS } from './asset-sums.js';
 
 const SHEETS = [
   'p-run', 'p-move', 'p-attack', 'p-attack2', 'p-attack3', 'p-special',
@@ -55,11 +56,18 @@ const CHAR_IMAGES = ['hud-face', 'cutin-special', 'cutin-pillar', 'cutin-tea', '
 // 持っているキャラだけが読む絵（characters.js の stills に名前を書く。main.js が charExtra へ写す）。
 // 例：'result-over'（ゲームオーバーの画面の絵）。無いキャラは、ゲームの側で代わりの見せ方をする。
 
-// 絵を差し替えたら、この文字を変える（ブラウザに古い絵が残らないようにするため）
+// 絵を差し替えたら、この文字を変える（ブラウザに古い絵が残らないようにするため。公開版では、下の kept が絵ごとの要約に置きかえる）
 const ASSET_VER = '20261226-niku3';
 
 // 動きの絵の置き場所。key は絵の接頭辞（'' や 'niku/'）、n は絵の名前
 const sheetUrl = (key, n) => `assets/sprites/${key}${n}.${WEBP_SHEETS[key] && WEBP_SHEETS[key][n] ? 'webp' : 'png'}`;
+
+// 公開版では、絵ごとの中身の要約（asset-sums.js。tools/make-site.mjs が書く）を ?v= に付け、手元の控えを、期限が切れていても
+// 確かめ直さずに使う（force-cache）。中身が変われば URL が変わるので、古い絵は残らない。GitHub Pages は、公開のたびに
+// 全ファイルの日時が新しくなり、確かめ直すと、変わっていない絵まで落とし直しになるため（README「変わっていない絵を落とし直さない」）。
+const sumOf = (url) => ASSET_SUMS[url.split('?')[0]] || '';
+const kept = (url) => (sumOf(url) ? `${url.split('?')[0]}?v=${sumOf(url)}` : url);
+const cacheOf = (url) => (sumOf(url) ? { cache: 'force-cache' } : undefined);
 
 function loadImageOnce(url) {
   return new Promise((resolve) => {
@@ -69,19 +77,28 @@ function loadImageOnce(url) {
     im.src = url;
   });
 }
-// 回線の調子で1回失敗しても、もう1回だけ試す
-async function loadImage(url) {
-  return (await loadImageOnce(url)) || loadImageOnce(`${url}&r=1`);
-}
-async function loadJsonOnce(url) {
+// 控えから読む。<img> は控えの使い方を選べないので、fetch で受け取ってから絵にする
+async function loadImageKept(url) {
   try {
-    const r = await fetch(url);
+    const r = await fetch(kept(url), cacheOf(url));
+    if (!r.ok) return null;
+    const own = URL.createObjectURL(await r.blob());
+    try { return await loadImageOnce(own); } finally { URL.revokeObjectURL(own); }
+  } catch { return null; }
+}
+// 回線の調子で1回失敗しても、もう1回だけ試す（2回目は控えを使わない、ふつうの読み方）
+async function loadImage(url) {
+  return (await (sumOf(url) ? loadImageKept(url) : loadImageOnce(url))) || loadImageOnce(`${kept(url)}&r=1`);
+}
+async function loadJsonOnce(url, opt) {
+  try {
+    const r = await fetch(url, opt);
     if (!r.ok) return null;
     return await r.json();
   } catch { return null; }
 }
 async function loadJson(url) {
-  return (await loadJsonOnce(url)) || loadJsonOnce(`${url}&r=1`);
+  return (await loadJsonOnce(kept(url), cacheOf(url))) || loadJsonOnce(`${kept(url)}&r=1`);
 }
 
 export const assets = {
