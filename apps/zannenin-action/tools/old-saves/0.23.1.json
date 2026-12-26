@@ -1,0 +1,48 @@
+{
+ "v": "0.23.1",
+ "date": "2026-12-27",
+ "about": "クリアの記録と金貨を、キャラごとに分ける直前。残念院さんも育てて、ノンを選んでいる人",
+ "expect": {
+  "data": {
+   "coins": 640,
+   "exp": 77,
+   "char": "non",
+   "diff": "hard",
+   "cleared.s5": true,
+   "best.s5.time": 88.5,
+   "best.s5.hard": true,
+   "best.rush.rank": "B",
+   "ending": false,
+   "doctor": true,
+   "gacha.tickets": 3,
+   "gacha.got.mv-mahou": 1,
+   "met.erise": true,
+   "entry.non": true,
+   "seals.s2": 3,
+   "total.clears": 12,
+   "grow.zannenin.skills.pillar": 1,
+   "told": "non"
+  },
+  "skill": {
+   "doubleJump": 1,
+   "airDash": 1,
+   "pillar": 0
+  },
+  "run": {
+   "non": [
+    640,
+    5
+   ],
+   "zannenin": [
+    0,
+    0
+   ]
+  },
+  "lv": {
+   "non": 21,
+   "zannenin": 14,
+   "erise": 1
+  }
+ },
+ "save": "{\"lv\":21,\"exp\":77,\"skills\":{\"airDash\":1},\"coins\":640,\"grow\":{\"zannenin\":{\"lv\":14,\"exp\":0,\"skills\":{\"doubleJump\":1,\"pillar\":1}},\"non\":{\"lv\":21,\"exp\":77,\"skills\":{\"airDash\":1}}},\"cleared\":{\"s1\":true,\"s2\":true,\"s3\":true,\"s4\":true,\"s5\":true},\"best\":{\"s5\":{\"time\":88.5,\"maxCombo\":33,\"rank\":\"A\",\"hard\":true,\"score\":7200},\"rush\":{\"time\":210,\"maxCombo\":60,\"rank\":\"B\"}},\"char\":\"non\",\"diff\":\"hard\",\"medals\":{},\"total\":{\"kills\":420,\"coins\":1500,\"clears\":12,\"daily\":1},\"seals\":{\"s2\":3},\"dex\":{},\"feats\":{},\"colors\":{},\"gacha\":{\"tickets\":3,\"got\":{\"mv-mahou\":1},\"mode\":\"show\",\"fast\":false},\"prologue\":{},\"ending\":false,\"doctor\":true,\"entry\":{\"non\":true},\"met\":{\"erise\":true}}"
+}

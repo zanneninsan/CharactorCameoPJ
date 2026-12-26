@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const TOOLS = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(TOOLS, '..');
 
 // 遊ぶ人の記録に関わる物。合わせて1分以内に保つ（PR のたびに回るため）。
-export const SAVE_GROUP = ['check-save.mjs', 'old-saves.test.mjs', 'cloud.test.mjs', 'debug.test.mjs', 'check-dex.mjs', 'check-gacha.mjs', 'check-tutorial.mjs', 'userlevels.test.mjs'];
+export const SAVE_GROUP = ['check-save.mjs', 'old-saves.test.mjs', 'cloud.test.mjs', 'debug.test.mjs', 'home.test.mjs', 'check-dex.mjs', 'check-gacha.mjs', 'check-tutorial.mjs', 'userlevels.test.mjs'];
 // まとめて回す物から外す物と、その理由（同じ物で通ったり落ちたりする物など）。外したら docs/testing.md の表にも書く。
 export const SKIP = {};
 const LIMIT = 5 * 60 * 1000; // 1本の上限。超えたら止めて、失敗にする

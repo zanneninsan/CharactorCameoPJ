@@ -13,7 +13,18 @@
    "gacha.got.mv-mahou": 2,
    "gacha.mode": "stock",
    "met.erise": true,
-   "met.upa": true
+   "met.upa": true,
+   "told": "nike"
+  },
+  "run": {
+   "nike": [
+    4321,
+    19
+   ],
+   "zannenin": [
+    0,
+    0
+   ]
   },
   "lv": {
    "nike": 44,

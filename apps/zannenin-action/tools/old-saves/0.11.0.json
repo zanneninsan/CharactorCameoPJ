@@ -18,7 +18,18 @@
    "feats.erise.kills": 500,
    "feats.erise.all": true,
    "skills.atkUp": 3,
-   "ending": true
+   "ending": true,
+   "told": "erise"
+  },
+  "run": {
+   "erise": [
+    2222,
+    18
+   ],
+   "zannenin": [
+    0,
+    0
+   ]
   },
   "lv": {
    "erise": 31,

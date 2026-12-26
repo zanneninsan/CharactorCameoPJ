@@ -50,7 +50,23 @@ async function toHome(p, store) {
 // ホームより先の絵がそろうまで待つ。ゲームがやり直しをあきらめたら（heavyFailed）、そこで落とす
 async function heavy(p) { await p.until('window.__app.heavyReady || window.__app.heavyFailed', 120000, 'ホームより先の絵がそろわない'); if (!(await p.ev('window.__app.heavyReady'))) throw new Error('ホームより先の絵がそろわない（ゲームがやり直しをあきらめた）'); }
 async function press(p, key) { const at = await p.ev(`S.item('${key}')`); if (!at) throw new Error(`ホームに「${key}」が無い`); await p.click(...at); }
-async function painted(p, what) { await sleep(250); const n = await p.ev('S.colors()'); if (n < 6) throw new Error(`${what}：画面がほとんど一色（色の種類 ${n}）`); }
+// 分ける前の記録を引きついだ人へ、ホームで1度だけ出る札（src/home.js の told）。出ている間は、行き先を押せない。
+// id：受けとったキャラ（出ないはずなら ''）。出た直後の一押し（0.5秒）は受けないので、間を置いて押す
+async function told(p, id) {
+  const now = "(window.__app.scenes.home.told || { id: '' }).id", got = await p.ev(now);
+  if (got !== id) throw new Error(`引きついだ知らせの札が「${got}」（はずは「${id}」）`);
+  if (!id) return;
+  for (let i = 0; i < 6 && (await p.ev(now)); i += 1) { await sleep(700 + i * 400); await p.click(...(await p.ev('S.at(640, 700)'))); await sleep(200); }
+  if (await p.ev(now)) throw new Error('引きついだ知らせの札が、押しても閉じない');
+  await p.ev("window.__app.go('title')"); await sleep(500); await p.tap('Enter');
+  await p.until(`${scene} === 'home'`, 10000, '札を閉じて題名へ戻ったあと、ホームへ進まない');
+  if (await p.ev(now)) throw new Error('引きついだ知らせの札が、2度めも出た');
+}
+// 画面が、本当に見えているか。読み込み画面（index.html の #load）は押す操作を通すので、上に残っていても、ほかの項目は通ってしまう
+async function painted(p, what) {
+  await p.until("!document.getElementById('load')", 5000, `${what}：読み込み画面が、しまわれずに残っている`); await sleep(250);
+  const n = await p.ev('S.colors()'); if (n < 6) throw new Error(`${what}：画面がほとんど一色（色の種類 ${n}）`);
+}
 
 const steps = [];
 const step = (name, run) => steps.push({ name, run });
@@ -67,6 +83,7 @@ for (const s of oldSaves()) step(`昔の記録：${s.v} の記録を読んで、
   const gaps = await p.ev(`S.mod('save.js').then(({ save }) => (${saveGaps})(save, ${JSON.stringify(s.expect)}))`);
   if (gaps.length) throw new Error(`記録が変わった：${gaps.join('／')}`);
   await heavy(p); await painted(p, 'ホーム');
+  await told(p, s.expect.data.told);
   const id = await p.ev("Promise.all([S.mod('characters.js'), S.mod('assets.js')]).then(([c, a]) => c.currentChar(a.assets).id)");
   if (id !== (s.expect.data.char || 'zannenin')) throw new Error(`選んでいたキャラでなく「${id}」になった`);
 });

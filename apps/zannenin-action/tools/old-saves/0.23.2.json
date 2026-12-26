@@ -1,0 +1,41 @@
+{
+ "v": "0.23.2",
+ "date": "2026-12-27",
+ "about": "クリアの記録と金貨が、キャラごとの版。二人で別々に進めた人（知らせの札は、もう閉じた）",
+ "expect": {
+  "data": {
+   "coins": 55,
+   "char": "hanabi",
+   "told": "",
+   "best.s1.rank": "C",
+   "ending": false,
+   "by.zannenin.best.s1.rank": "S",
+   "by.zannenin.ending": true,
+   "doctor": true,
+   "gacha.tickets": 4
+  },
+  "skill": {
+   "doubleJump": 1
+  },
+  "run": {
+   "hanabi": [
+    55,
+    2
+   ],
+   "zannenin": [
+    300,
+    19
+   ],
+   "erise": [
+    0,
+    0
+   ]
+  },
+  "lv": {
+   "hanabi": 8,
+   "zannenin": 16,
+   "erise": 1
+  }
+ },
+ "save": "{\"lv\":8,\"exp\":0,\"skills\":{},\"coins\":55,\"cleared\":{\"s1\":true,\"s2\":true},\"best\":{\"s1\":{\"time\":99.5,\"maxCombo\":12,\"rank\":\"C\"}},\"ending\":false,\"grow\":{\"zannenin\":{\"lv\":16,\"exp\":0,\"skills\":{\"doubleJump\":1}},\"hanabi\":{\"lv\":8,\"exp\":0,\"skills\":{}}},\"by\":{\"zannenin\":{\"coins\":300,\"cleared\":{\"s1\":true,\"s2\":true,\"s3\":true,\"s4\":true,\"s5\":true,\"s6\":true,\"s7\":true,\"s8\":true,\"s9\":true,\"s10\":true,\"s11\":true,\"s12\":true,\"s13\":true,\"s14\":true,\"s15\":true,\"s16\":true,\"s17\":true,\"s18\":true,\"s19\":true},\"best\":{\"s1\":{\"time\":45.5,\"maxCombo\":40,\"rank\":\"S\"}},\"ending\":true},\"hanabi\":{\"coins\":55,\"cleared\":{\"s1\":true,\"s2\":true},\"best\":{\"s1\":{\"time\":99.5,\"maxCombo\":12,\"rank\":\"C\"}},\"ending\":false}},\"told\":\"\",\"char\":\"hanabi\",\"diff\":\"normal\",\"medals\":{},\"total\":{\"kills\":0,\"coins\":0,\"clears\":0,\"daily\":0},\"seals\":{},\"dex\":{},\"feats\":{},\"colors\":{},\"gacha\":{\"tickets\":4,\"got\":{},\"mode\":\"show\",\"fast\":false},\"prologue\":{\"by:hanabi\":true},\"doctor\":true,\"entry\":{},\"met\":{}}"
+}

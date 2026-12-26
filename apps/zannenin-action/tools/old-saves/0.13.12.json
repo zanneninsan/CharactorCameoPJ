@@ -10,12 +10,23 @@
    "diff": "easy",
    "cleared.s3": true,
    "skills.dive": 1,
-   "grow.zannenin.skills.atkUp": 2
+   "grow.zannenin.skills.atkUp": 2,
+   "told": "mahou"
   },
   "skill": {
    "doubleJump": 1,
    "dive": 1,
    "atkUp": 0
+  },
+  "run": {
+   "mahou": [
+    777,
+    3
+   ],
+   "zannenin": [
+    0,
+    0
+   ]
   },
   "lv": {
    "mahou": 27,

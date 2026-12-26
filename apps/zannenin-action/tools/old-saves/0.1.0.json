@@ -12,7 +12,18 @@
    "best.s1.time": 71.2,
    "skills.doubleJump": 1,
    "skills.hpUp": 2,
-   "ending": false
+   "ending": false,
+   "told": "zannenin"
+  },
+  "run": {
+   "zannenin": [
+    345,
+    2
+   ],
+   "erise": [
+    0,
+    0
+   ]
   },
   "lv": {
    "zannenin": 9,

@@ -1,7 +1,7 @@
 {
  "v": "0.22.10",
  "date": "2026-12-27",
- "about": "この見本を作ったときの版",
+ "about": "バニラを選び、全話を終えた人",
  "expect": {
   "data": {
    "coins": 5150,
@@ -15,7 +15,18 @@
    "entry.vanilla": true,
    "seals.s1": 7,
    "total.clears": 150,
-   "skills.hpUp": 5
+   "skills.hpUp": 5,
+   "told": "vanilla"
+  },
+  "run": {
+   "vanilla": [
+    5150,
+    19
+   ],
+   "zannenin": [
+    0,
+    0
+   ]
   },
   "lv": {
    "vanilla": 50,

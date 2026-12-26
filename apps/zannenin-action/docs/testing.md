@@ -11,7 +11,7 @@
 ## 決まり
 
 - **不具合を直す PR には、その不具合を見つける検査を1つ足す。** 足したら、直しを一時的に外して、落ちる事まで見る。検査にできない物（実機・耳・見た目の好み）は、理由を PR に書く
-- **PR の前に担当が手で回すのは、触った所に関わる検査だけでよい**（下の表で引く）。全部は、公開のあとに GitHub が回す。例外は `src/save.js`・`src/cloud.js`・`src/debug.js`・`src/tutorial-flag.js`・`src/userlevels.js` など記録に触った PR で、`node tools/run-checks.mjs --group save`（約10秒）を通してから出す
+- **PR の前に担当が手で回すのは、触った所に関わる検査だけでよい**（下の表で引く）。全部は、公開のあとに GitHub が回す。例外は `src/save.js`・`src/records.js`・`src/cloud.js`・`src/debug.js`・`src/tutorial-flag.js`・`src/userlevels.js` など記録に触った PR で、`node tools/run-checks.mjs --group save`（約15秒）を通してから出す
 - **うその失敗を残さない。** 同じ物で通ったり落ちたりする検査は、`tools/run-checks.mjs` の `SKIP` へ理由つきで移し、下の表に「不安定」と書く。直ったら戻す
 - 新しい検査は `tools/` に `*.test.mjs` か `check-*.mjs` の名前で置けば、見回りが自動で拾う。下の表に1行足す（足し忘れると `patrol.test.mjs` が落ちる）
 - 記録の形を変えた版では、その版で書いた記録の見本を `tools/old-saves/` に1つ足す（前の見本は消さない）
@@ -24,7 +24,7 @@
 node tools/run-checks.mjs                       # 画面なしの検査を全部、1本ずつ（この PC で約3分）
 node tools/run-checks.mjs --group save          # 記録を守る物だけ
 node tools/run-checks.mjs --only home,credits   # 名前で選ぶ
-node tools/site-smoke.mjs                       # 公開先を、表示なしの Edge か Chrome で開く（約2分、約80MB を落とす）
+node tools/site-smoke.mjs                       # 公開先を、表示なしの Edge か Chrome で開く（約2分半、約160MB を落とす）
 node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写しのフォルダ   # 手元のサーバー（tools/serve.mjs）を、選んで
 ```
 
@@ -33,10 +33,10 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 `.github/workflows/zannenin-action-patrol.yml`。公開（Deploy GitHub Pages）が成功すると動く。GitHub の Actions の画面の「Run workflow」で、手でも動く。
 
 - **画面なしの検査**（`checks`）：`tools/run-checks.mjs --retry`
-- **公開先を開く検査**（`smoke`）：`tools/site-smoke.mjs`。見る物は次のとおり。どの項目でも、コンソールのエラー・止まった例外・読めなかったファイルが1件でもあれば失敗
+- **公開先を開く検査**（`smoke`）：`tools/site-smoke.mjs`。見る物は次のとおり。どの項目でも、コンソールのエラー・止まった例外・読めなかったファイルが1件でもあれば失敗。画面が一色のまま・読み込み画面（#load）がしまわれずに残っているのも失敗
   - 版：`version.json` と `index.html` の目印が、そのコミットを組んだ物と同じか（中身から作る目印なので、版の番号を上げない公開でも分かる）。配り終わるまで最長5分待つ。手で動かしたときは、公開先の中でそろっているかだけを見る
   - はじめての人：題名 → ホーム → 操作のおけいこ
-  - 昔の版の記録：`tools/old-saves/` の見本を入れて開き、レベル・金貨・クリア・選んだキャラなどが残っているか
+  - 昔の版の記録：`tools/old-saves/` の見本を入れて開き、レベル・金貨・クリア・選んだキャラなどが残っているか。キャラごとに分ける前（0.23.1 まで）の記録では、選んでいたキャラだけが金貨とクリアを受けとり、ホームの知らせの札が1度だけ出て、押すと閉じるか
   - ホームの行き先：並んでいるボタンを全部押して、開いて、戻る（足したボタンは自動で入る）。設定・クレジット・更新履歴・キャラクター・布教所・コレクション・話えらびは、無くなっても失敗
   - 全キャラの第一話：ホームのカード → 小話・登場のムービー → 第一話。そのキャラで始まったか、数秒走って攻撃しても止まらないか
 - 落ちた物は、1回だけやり直す。2回とも落ちたら失敗。1回目だけの失敗は、実行の記録に「1回目は失敗」と残る（続くようなら、不安定か、本当にときどき起きる不具合）
@@ -64,10 +64,11 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 
 | 検査 | 守っている物 | 秒 | ブラウザ | GitHub | いつ |
 | --- | --- | --- | --- | --- | --- |
-| `check-save.mjs` | 記録の読み書き・引っこし・キャラごとの成長・こわれた記録 | 0.1 | 要らない | 動く | PR |
-| `old-saves.test.mjs` | 昔の5つの版が書いた記録を、いまの版が読めるか | 0.2 | 要らない | 動く | PR |
+| `check-save.mjs` | 記録の読み書き・引っこし・キャラごとの成長と、クリア・金貨・こわれた記録・古い版が書き戻したとき（見本は `save-samples.mjs`） | 0.1 | 要らない | 動く | PR |
+| `old-saves.test.mjs` | 7つの版（0.1.0〜0.23.2）が書いた記録を、いまの版が読めるか。分ける前の記録は、選んでいたキャラだけが受けとるか | 0.2 | 要らない | 動く | PR |
 | `cloud.test.mjs` | クラウド保存（偽物の雲で、2台の端末のやりとり）とアカウントの画面 | 2.4 | 要らない | 動く | PR |
 | `debug.test.mjs` | デバッグが記録を汚さない・元へ戻せる・切なら何も変えない | 4.7 | 要らない | 動く | PR |
+| `home.test.mjs` | ホームの並び・押せる大きさ・全部の行き先・キャラの大きさ、記録がキャラごとになった知らせの札 | 1.5 | 要らない | 動く | PR |
 | `check-dex.mjs` | 図鑑の相手役の表と、会った・勝ったの記録 | 0.2 | 要らない | 動く | PR |
 | `check-gacha.mjs` | ガチャの景品の表・ファイル・出方・かぶりの金貨・記録 | 2.0 | 要らない | 動く | PR |
 | `check-tutorial.mjs` | おけいこの済みの目印と、出す場面 | 0.1 | 要らない | 動く | PR |
@@ -90,7 +91,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `entry.test.mjs` | 登場のムービーを出す・出さない、動画の形 | 0.4 | 要らない | 動く | 公開後 |
 | `gallery.test.mjs` | コレクションの並び・再生の帯・YouTube の URL | 7.4 | 要らない | 動く | 公開後 |
 | `guide.test.mjs` | 提供ガイドのページが、手引きの md と合っているか | 0.2 | 要らない | 動く | 公開後 |
-| `home.test.mjs` | ホームの並び・押せる大きさ・全部の行き先・キャラの大きさ | 1.5 | 要らない | 動く | 公開後 |
+| `loading.test.mjs` | 読み込み画面の大きさの上限・動かす物の決まり・置く順番・進みの棒・しまい方 | 0.3 | 要らない | 動く | 公開後 |
 | `minimap.test.mjs` | 広域マップの位置と、ほかの表示との重なり | 1.8 | 要らない | 動く | 公開後 |
 | `oto.test.mjs` | 静見おとの技・交代・絵の読み方 | 5.8 | 要らない | 動く | 公開後 |
 | `pad.test.mjs` | ゲームパッドの案内と知らせ | 2.0 | 要らない | 動く | 公開後 |
@@ -107,7 +108,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 
 | 検査 | 守っている物 | 秒 | ブラウザ | GitHub | いつ |
 | --- | --- | --- | --- | --- | --- |
-| `site-smoke.mjs` | 上の「公開のあとの見回り」に書いた物 | 約105 | Chrome か Edge | 動く | 公開後 |
+| `site-smoke.mjs` | 上の「公開のあとの見回り」に書いた物 | 約140 | Chrome か Edge | 動く | 公開後 |
 
 ### 本物のゲームを画面なしで動かす台本
 
@@ -139,6 +140,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `stage-play.mjs --stage 話 --char 全員` | 話をスタートからゴールまで | 1話1人 約3 | 全キャラ×全話で長い。毎晩の候補 |
 | `foe-play.mjs` | 敵が坂や地面に埋まらないか（全話） | 22 | どの検査からも呼ばれていないだけ。埋まる・壁に入るは失敗になり、「穴へ落ちた」は数えるだけ（課題-023）。毎晩の、いちばん先の候補 |
 | `stage-fuzz.mjs 1 100` | ステージの検査の、探索と「行けない」の食い違い | 20面で47 | 短い版が `stage-check.test.mjs` に入っている。`src/stage-check.js`・`src/stage-bound.js` を直したとき |
+| `loading-look.mjs`（`measure`・`shots`・`video`） | 読み込み画面の、遅い回線での時間と見た目 | 形による | 人が見て決める。`index.html`・`src/main.js` の起動まわりを直したとき |
 | `check-character-art.py` | キャラの絵（ふち・緑残り・まつ毛・頭身） | 1体3 | Python と画像の部品が要る。絵を足した・直したとき |
 | `check-lash.py` | 残念院さんのまつ毛が黒くないか | 8 | 同じ |
 | `check-proportion.py` | ポーズごとの体の大きさ・頭身 | 1体1 | 同じ |
