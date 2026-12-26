@@ -532,7 +532,8 @@ export default [
     },
     // 弾の出る高さ（p-special の1・2番の、口元のマイクの高さ。足もとから、1倍のときのピクセル）
     // crouch（しゃがみ撃ち）と beam（必殺技1の光の高さ）は、書いたキャラだけに効く項目（src/player.js）
-    shotH: { nen: 145, tarako: 131, crouch: 71, beam: 148 },
+    // crouch はマイクの高さ（71）より低い。71 だと、弾がスライムの上を通りすぎる（tools/stage-check.test.mjs が、低い弾の高さの枠を見る）
+    shotH: { nen: 145, tarako: 131, crouch: 56, beam: 148 },
     // 足払いの構えを、しゃがみの絵にする（標準の構えは腰が高く、一瞬立ち上がって見える）。当たりと速さは標準のまま
     moves: { csweep: { seq: [[0, 4, 'p-move'], [0.05, 3]] } },
     sheets: ['p-idle'],
