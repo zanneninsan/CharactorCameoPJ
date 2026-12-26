@@ -7,7 +7,7 @@
     "build": "node scripts/build.mjs",
     "build:with-videos": "node scripts/build.mjs --download-drive-videos",
     "dev": "node scripts/dev-server.mjs",
-    "check": "node scripts/check-encoding.mjs && node scripts/check-scripture.mjs && node scripts/build.mjs --check",
+    "check": "node scripts/check-encoding.mjs && node scripts/check-scripture.mjs && node apps/zannenin-action/tools/make-guide-page.mjs --check && node scripts/build.mjs --check",
     "check:scripture": "node scripts/check-scripture.mjs",
     "scripture:view": "node scripts/serve-scripture.mjs",
     "scripture:pdf": "node scripts/print-scripture.mjs",

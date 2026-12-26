@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { VERSION, VERSION_DATE } from '../src/version.js';
 import { WEBP_SHEETS } from '../src/webp-sheets.js';
+import { guideFiles } from './make-guide-page.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -106,6 +107,15 @@ export function buildActionSite(outDir) {
     fs.cpSync(path.join(out, 'src'), path.join(out, `src-${build}`), { recursive: true });
     fs.writeFileSync(path.join(out, 'version.json'), `${JSON.stringify({ build, v: VERSION, date: VERSION_DATE })}\n`);
     stampedOk = true;
+  }
+
+  // 提供してくれる人への入口のページ（guide/）と、原本の md の写し（docs/）。ゲームではないので、目印（build）には入れない
+  // （手引きを直しただけで、遊んでいる人に「新しい版があります」と出さないため）
+  for (const f of guideFiles()) {
+    const dst = path.join(out, f.rel);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    if (!fs.existsSync(dst)) count += 1, bytes += Buffer.byteLength(f.data);
+    fs.writeFileSync(dst, f.data);
   }
 
   // GitHub Pages で _ で始まるフォルダなどをそのまま配るための印
