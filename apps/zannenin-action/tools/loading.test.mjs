@@ -34,6 +34,11 @@ test('見張り → 読み込み画面 → CSS → ゲーム本体 の順。公�
   }
 });
 
+// 箱が body の書体（css/game.css）を受け継ぐと、字が無くても、書体のファイルを先に落とし始めて、本体が動きだすのが遅れる（4G 相当で1.7秒）
+test('箱の書体は、端末の物に決めてある', () => {
+  assert.match(css, /#load\{[^}]*font:0\/0 serif/);
+});
+
 // 読み込み画面のスクリプトだけを、代用品のページで動かす
 function page({ w = 1280, h = 720, coarse = false, reduced = false } = {}) {
   const on = {}, timers = [], p = { timers, watch: null };
