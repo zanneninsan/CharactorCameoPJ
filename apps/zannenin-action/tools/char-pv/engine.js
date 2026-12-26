@@ -6,11 +6,14 @@
 //   bpm, bars        長さは bars 小節（4拍子）。時刻はすべて「小節」で書き、コマへ丸める
 //   char             キャラの ID、imgs / frames：使う絵と、動画から取り出したコマの連番
 //   shots            [{ id, at, len, game | draw, … }]。at・len は小節。すき間なく並べる
-//     game: { stage | level(L), clear, setup(G), keys:[[秒, 'KeyX', 秒数]], step(t, G), pre: 秒, cam:[[秒, 倍率, x, y]], flash }
+//     game: { char, with, stage | level(L), clear, setup(G), keys:[[秒, 'KeyX', 秒数]], step(t, G), pre: 秒, cam:[[秒, 倍率, x, y]], flash }
+//       char：このショットだけ、別のキャラで動かす（ID。省くと台本の char）。with：相手役（boss5・boss6）などで画面に出る、ほかのキャラの ID（絵を先に読む）
+//       skip：[[秒, 回数], …] その時刻で、撮らずにゲームを進める（カットインの絵から爆発まで、のような間を詰める）
 //       flash：画面の白い光の上限（0〜1）。効くのは2コマ目からで、光り始めの1コマは元の強さで写る。点滅の回数は、書き出したあと flash.py で確かめる
 //       時刻はショットの頭が0。負の時刻は、撮らずに進める助走（pre 秒ぶん）
 //     draw(g, t, P)  ゲームを使わない画（一枚絵・動画のコマ・締め）
-//   chat             配信風のコメント欄 { events: [[小節, 種類, 人数, ばらけ秒]], shouts: [[小節, 字, 色]], hide: [[小節, 小節], …], drop: [外す文] }
+//   chat             配信風のコメント欄 { events: [[小節, 種類, 人数, ばらけ秒]], shouts: [[小節, 字, 色]], hide: [[小節, 小節], …], drop: [外す文], lines: { 種類: [文] } }
+//       種類に 'erise:ultimate' のように ID を付けると、そのキャラのコメントが出る。lines：台本で足す・差し替える文
 //       ゲームのコメント欄（src/danmaku.js の配信風）を、PVを通して1つだけ動かし、左上に大きめに重ねる。カットで空にならず、寄りでも切れない
 //   over(g, T, P)    全体に重ねる字と効果（T は小節）
 //   se               自分で足す効果音 [{ at: 小節, name, vol, rate }]
@@ -112,6 +115,8 @@ async function openChat() {
   const DM = await import('/src/danmaku.js'), CH = await import('/src/characters.js');
   DM.danmakuOpt.mode = 'chat';
   const own = Object.fromEntries(Object.entries(CH.CHARACTERS.find((c) => c.id === PV.char).danmaku).map(([k, v]) => [k, v.filter((s) => !(PV.chat.drop || []).includes(s))]));
+  for (const [, type] of PV.chat.events || []) { const [id, k] = type.split(':'); if (k) { const v = CH.CHARACTERS.find((c) => c.id === id).danmaku?.[k]; if (v) own[type] = v.filter((x) => !(PV.chat.drop || []).includes(x)); } }
+  Object.assign(own, PV.chat.lines);
   chat = DM.createDanmaku(1280, own); chatF = -CHAT.warm * FPS;
   seeded(() => chat.emit('start', 7, CHAT.warm - 0.4));
 }
@@ -150,11 +155,16 @@ async function boot() {
   const imp = (p) => w.eval(`import('${p}')`);
   const [L, SM, CH, A, D, DM, DP] = await Promise.all(['levels', 'save', 'characters', 'assets', 'debug-menu', 'danmaku', 'dopa'].map((n) => imp(`/src/${n}.js`)));
   DP.dopaOpt.on = false; DM.danmakuOpt.mode = 'chat'; // 演出はノーマル、コメントは配信風
-  await A.assets.loadChar(CH.CHARACTERS.find((c) => c.id === PV.char).key);
-  CH.setChar(PV.char); SM.save.data.lv = 12; D.learnAll();
+  // キャラを替える。育ち（レベル・技）はキャラごとなので、そのキャラで始めるときの記録を作っておく
+  const live = SM.save.data, starts = {}, load = async (id) => { if (!await A.assets.loadChar(CH.CHARACTERS.find((c) => c.id === id).key)) throw new Error(`キャラの絵を読めない: ${id}`); };
+  const use = async (id, others = []) => {
+    for (const x of [id, ...others]) await load(x);
+    if (!starts[id]) { SM.save.data = live; CH.setChar(id); live.lv = 12; D.learnAll(); starts[id] = JSON.stringify(live); }
+    G.start = starts[id]; SM.save.data = JSON.parse(G.start); G.C = CH.currentChar(A.assets);
+  };
   const canvas = w.document.getElementById('game'), down = new Set();
   const ev = (t, c) => w.dispatchEvent(new w.KeyboardEvent(t, { code: c, bubbles: true }));
-  G = { w, app: w.__app, start: JSON.stringify(SM.save.data), canvas, L, D, A, CH, DM, save: SM.save, C: CH.currentChar(A.assets), T: TILE,
+  G = { w, app: w.__app, start: '', use, canvas, L, D, A, CH, DM, save: SM.save, C: null, T: TILE,
     get W() { return w.__app.scene.world; }, get P() { return w.__app.scene.world.player; },
     kd: (c) => { if (!down.has(c)) { down.add(c); ev('keydown', c); } }, ku: (c) => { if (down.has(c)) { down.delete(c); ev('keyup', c); } }, up: () => { for (const c of [...down]) G.ku(c); },
     // 足もとの高さ（列 tx の、いちばん上の地面。from 行より下で探す）
@@ -162,6 +172,7 @@ async function boot() {
     // 自機を置く。敵は foes：[[種類, 自機からの横, 高さ], …]
     put: (tx, face = 1) => { const p = G.P, wd = G.W; p.x = tx * TILE + 32; p.y = G.floor(tx); p.vx = p.vy = 0; p.facing = face; wd.camX = clamp(p.x - wd.viewW * 0.4, 0, wd.level.w * TILE - wd.viewW); wd.camY = Math.max(0, p.y - wd.viewH * 0.72); },
     foes: (list) => list.map(([t, dx, up = 0, hp]) => { const wd = G.W, p = G.P, x = p.x + dx, e = wd.spawnEnemy(t, x, (G.floor(Math.floor(x / TILE)) ?? p.y) - up); if (e && hp) { e.maxHp = hp; e.hp = hp; } return e; }) };
+  await use(PV.char);
 }
 const events = []; let clock = null;
 function* playShot(s) {
@@ -184,6 +195,7 @@ function* playShot(s) {
   for (let i = -pre; i < n; i += 1) {
     for (const [a, c, d] of keys) { if (i === a + d) G.ku(c); if (i === a) G.kd(c); }
     o.step?.(i / 60, G, i);
+    for (const [a, c] of o.skip || []) if (i === Math.round(a * 60)) w.__tick(c);
     clock = i >= 0 ? start + i / 60 : null;
     size(); w.__tick(1); clock = null;
     if (o.flash != null) G.W.fx.flashAlpha = Math.min(G.W.fx.flashAlpha, o.flash); // 画面の白い光を、絵が見えるくらいに抑える。光り始めの1コマは、もう描き終わっているので元の強さで写る（当たりの強さとして残す）。効くのは2コマ目から
@@ -207,6 +219,7 @@ window.pvShoot = async (id, url, stride = 1) => {
   const s = PV.shots.find((x) => x.id === id);
   await openChat();
   if (s.game && !G) await boot();
+  if (s.game) await G.use(s.game.char || PV.char, s.game.with);
   for (const k of s.game?.load || []) { // ゲームが、技の最中に読みこむ絵。止まった時間の中では間に合わないので、先に読む
     const A = G.A.assets; A.loadLazy(k[0], k[1]);
     for (let i = 0; i < 200 && !A.img(k[0]); i += 1) await new Promise((r) => setTimeout(r, 50));

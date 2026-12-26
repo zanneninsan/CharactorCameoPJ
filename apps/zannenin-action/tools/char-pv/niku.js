@@ -2,13 +2,13 @@
 // 演出はノーマル、コメントは配信風で撮る（2026-12-26 ユーザー指定）
 import { flat } from './flat.js';
 
-const INK = '#17122e', YE = ['#fffef0', '#ffe95a', '#f5b400'], BL = ['#ffffff', '#d3dbff', '#8099ff'];
-const GO = ['#17122e', '#3a3f86', '#6f8cff', '#ffffff', '#f2e030', '#f5b400'];
-const lv = (theme, o) => () => flat(theme, o);
-const drop = (t, list) => (now, G, i) => { if (i === Math.round(t * 60)) G.foes(list); };
-const row = (type, xs, hp, up = 0) => xs.map((x) => [type, x, up, hp]);
-const tap = (from, n, gap, c = 'KeyX') => Array.from({ length: n }, (_, i) => [from + i * gap, c, 0.04]);
-const calm = (G) => { G.W.bossBanner = 0; G.W.msg = null; G.W.lvToast = 0; if (G.W.boss) G.W.boss.veilCd = 9; };
+export const INK = '#17122e', YE = ['#fffef0', '#ffe95a', '#f5b400'], BL = ['#ffffff', '#d3dbff', '#8099ff'];
+export const GO = ['#17122e', '#3a3f86', '#6f8cff', '#ffffff', '#f2e030', '#f5b400'];
+export const lv = (theme, o) => () => flat(theme, o);
+export const drop = (t, list) => (now, G, i) => { if (i === Math.round(t * 60)) G.foes(list); };
+export const row = (type, xs, hp, up = 0) => xs.map((x) => [type, x, up, hp]);
+export const tap = (from, n, gap, c = 'KeyX') => Array.from({ length: n }, (_, i) => [from + i * gap, c, 0.04]);
+export const calm = (G) => { G.W.bossBanner = 0; G.W.msg = null; G.W.lvToast = 0; if (G.W.boss) G.W.boss.veilCd = 9; };
 
 export default {
   char: 'niku', bpm: 170, bars: 21.25,
@@ -94,7 +94,7 @@ function panels(g, t, P) {
   [['c1', 0.92], ['c2', 0.2], ['c3', 0.94]].forEach(([k, fx], i) => { const u = P.ease((t + 0.12 - i * beat / 2) / 0.2); if (u <= 0) return;
     P.cover(P.imgs[k], { box: [i * w + 5, (1 - u) * (i % 2 ? -1080 : 1080), w - 10, 1080], z: 1.02 + 0.06 * t, fx, fy: 0.3 }); });
 }
-function end(g, t, P) {
+export function end(g, t, P, ver = '0.21.1') {
   P.cover(P.imgs.kv, { z: 1.02 + 0.03 * t, fx: 0.8, fy: 0.1 });
   const gr = g.createLinearGradient(0, 0, 1920, 0); gr.addColorStop(0, 'rgba(16,10,40,0.82)'); gr.addColorStop(0.5, 'rgba(16,10,40,0.5)'); gr.addColorStop(0.64, 'rgba(16,10,40,0)'); g.fillStyle = gr; g.fillRect(0, 0, 1920, 1080);
   P.motes(t, { cols: ['#f2e030', '#8099ff', '#fff'], avoid: [1080, 1920] });
@@ -105,5 +105,5 @@ function end(g, t, P) {
   const q = { x: X, font: P.F.body, fill: '#ffeeb0', edge: INK, lw: 14, from: 'up', stagger: 0, k: (t - 0.4) / 0.3 };
   P.text('zanneninsan.github.io/', { ...q, y: 865, size: 66 });
   P.text('CharactorCameoPJ/zannenin/action/', { ...q, y: 955, size: 66 });
-  P.text('ver 0.21.1', { x: 1880, y: 1050, size: 30, font: P.F.body, fill: '#fff', edge: INK, lw: 7, align: 'right', stagger: 0, k: (t - 0.45) / 0.3 });
+  P.text(`ver ${ver}`, { x: 1880, y: 1050, size: 30, font: P.F.body, fill: '#fff', edge: INK, lw: 7, align: 'right', stagger: 0, k: (t - 0.45) / 0.3 });
 }
