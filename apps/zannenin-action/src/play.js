@@ -10,6 +10,7 @@ import { createGimmicks } from './gimmicks.js';
 import { assets, drawFrame } from './assets.js';
 import { createFx, MINCHO, drawNote, drawGem, drawCard, drawWindow } from './fx.js';
 import { drawPaperBall, drawPlan } from './niku-art.js';
+import { drawMissile } from './vanilla/art.js';
 import { drawDefeatCutin, RESPAWN_DELAY } from './defeat.js';
 import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
@@ -1143,6 +1144,10 @@ export function createPlayScene(app) {
         drawPaperBall(g, 0, 0, 44, s.rot); // 丸めた紙（大鹿ニク）
       } else if (skin === 'plan') {
         drawPlan(g, 0, 0, 44, Math.sin(s.rot * 0.7) * 0.3 + Math.atan2(s.vy, Math.abs(s.vx)) * Math.sign(s.vx || 1)); // 企画書（大鹿ニク）
+      } else if (skin === 'missile') {
+        // 人参のミサイル（バニラ）。手もとから出て、すっと持ち上がってから、まっすぐ飛ぶ（当たりは、はじめから s.y の高さ）
+        const up = p.crouch || Math.abs(s.vy) > Math.abs(s.vx) * 0.5 ? 0 : 24 * Math.max(0, 1 - s.rot / 1.4), two = s.kind === 'tarako';
+        drawMissile(g, 0, up, two ? 38 : 50, Math.atan2(s.vy, s.vx) - Math.sign(s.vx || 1) * up * 0.012, two ? p.char.fx.shot2Color : p.char.fx.shot1Color, s.rot / 10);
       } else if (skin === 'window') {
         // お知らせの小窓の弾（AIニケちゃん）。少し揺れながら、ゆっくり飛ぶ。弾2は、ばつ印の窓。
         const two = s.kind === 'tarako', col = two ? p.char.fx.shot2Color : p.char.fx.shot1Color;

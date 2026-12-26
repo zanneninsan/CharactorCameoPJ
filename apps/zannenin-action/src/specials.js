@@ -4,6 +4,7 @@
 //   type：beam（光線）／volley（追いかける結晶の一斉射）／sonic（自分を中心に広がる声の輪）／fan（貫いて戻ってくるカードの扇）
 //         pillar（光の柱）／ascend（打ち上げて、しばらく空を飛ぶ）／stage（その場に照明の舞台を置く）／firework（打ち上げ花火。火の粉が降りつづく）
 //         blast（自分ごと大爆発。体力を self の割合だけ失う）／rain（倒れた自分たちが、空から降ってくる）
+//         airstrike（前の敵の上へ、ミサイルを順に落とす。当たった所で、まわりごと爆発する）
 //   learn：{ max, step }。傷を受けるたびに、攻撃が step ずつ上がる（max 回まで。やられても、その話の間は残る）
 //   tea：{ heal 回復する割合, buff 飲んだあとに付く効果, sec 効果の秒数 }。buff を並び（['calm', 'charge']）にすると、その中からどれか1つ（引くまで分からない）
 // 効果の名前は、キャラごとに差し替えられる（characters.js の buffNames）。
@@ -15,6 +16,7 @@ import { TILE } from './level.js';
 import { DISP } from './fonts.js';
 import { debug } from './debug.js';
 import { drawPhoto, drawPress } from './niku-art.js';
+import { drawMissile, burst } from './vanilla/art.js';
 
 export const BUFFS = {
   calm: { name: '満足の境地', color: '#ffd84a' },        // 受ける傷が半分、ひるまない、連撃が切れない
@@ -49,6 +51,7 @@ export function createSpecials(p, world, C, S, K) {
   let learned = 0;
   let sootT = 0;      // 爆発のあと、頭から煙が出ている残り秒
   let logs = null;    // 降ってくる「過去の自分」の、残りの数と間隔
+  let raid = null;    // 爆撃：残りの数と間隔、向き、落とす所
   const nameOf = (id) => (C.buffNames && C.buffNames[id]) || BUFFS[id].name;
   // 技を出している間の一時的な値
   const cs = { ph: 0, n: 0, tick: 0 };
@@ -113,18 +116,38 @@ export function createSpecials(p, world, C, S, K) {
         world.breakTiles({ x: s.x - 6, y: s.y - 6, w: 12, h: 12 });
         // 戻ってくる弾は、行きに壁へ当たると、そこから戻る
         if (s.ret != null) { if (!s.back) { s.back = true; s.set = new Set(); s.vx *= -0.3; s.vy *= -0.3; fx.spark(s.x, s.y, s.color, 4); } }
-        else { s.dead = true; fx.spark(s.x, s.y, s.color, 5); if (s.skin === 'self') { fx.debris(s.x, s.y, '#8a86a0', 4); audio.sfx('land', { vol: 0.4 }); } continue; }
+        else { s.dead = true; fx.spark(s.x, s.y, s.color, 5); if (s.boom) explode(s); else if (s.skin === 'self') { fx.debris(s.x, s.y, '#8a86a0', 4); audio.sfx('land', { vol: 0.4 }); } continue; }
       }
       const rect = { x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 };
       const n = world.hitEnemies(rect, { dmg: s.dmg, kb: s.kb || [160, -140], stun: s.stun || 0.4, special: true, heavy: !!s.heavy, quiet: !!s.quiet, chip: !!s.chip, dir: Math.sign(s.vx) || p.facing }, s.set);
       if (n > 0) {
         if (s.skin === 'self') { fx.ring(s.x, s.y, { r1: 70, life: 0.2, color: s.color, width: 6 }); fx.windows(s.x, s.y, 2, s.color, Math.sign(s.vx) || 1); }
+        else if (s.boom) explode(s); else if (s.skin === 'missile') burst(fx, s.x, s.y, 60, s.color);
         else if (s.skin === 'photo') fx.photos(s.x, s.y, 2, Math.sign(s.vx) || 1); else if (s.skin === 'card') fx.cards(s.x, s.y, 2, s.body || s.color, Math.sign(s.vx) || 1, '#fffaf0'); else fx.gems(s.x, s.y, 4, s.color, Math.sign(s.vx) || 1);
         if (!s.pierce) s.dead = true;   // 貫く弾（pierce）は、当たっても消えない（同じ相手には、行きと戻りで1回ずつ）
       }
       world.hitShots(rect);
     }
     shards = shards.filter((s) => !s.dead);
+  }
+
+  // 爆撃のミサイルが、はじける。じかに当たった相手には、二度は当てない
+  function explode(s) {
+    burst(fx, s.x, s.y, s.boom, s.color); fx.shake(5, 0.15); audio.sfx('explode', { vol: 0.35 });
+    const rect = { x: s.x - s.boom, y: s.y - s.boom, w: s.boom * 2, h: s.boom * 2 };
+    world.hitEnemies(rect, { dmg: s.dmg, kb: [260, -460], stun: 0.7, special: true, heavy: true, radial: s.x, dir: p.facing }, s.set);
+    world.hitShots(rect);
+  }
+  // ミサイルを1発、ねらった所のななめ上から落とす
+  function dropMissile() {
+    const c = slot('pillar'), i = raid.i; raid.i += 1;
+    // 前にいる相手へ、近い順に1発ずつ。いなければ、前へ歩くように落とす
+    const near = world.enemies.filter((e) => { if (e.dead || e.tut) return false; const d = (centerOf(e)[0] - p.x) * raid.dir; return d > -90 && d < (c.reach || 700) && Math.abs(e.y - p.y) < 520; })
+      .sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x));
+    const tg = near.length ? near[i % near.length] : null, [ex, ey] = tg ? centerOf(tg) : [raid.x + raid.dir * (130 + i * 78), p.y];
+    const drop = 620, lean = 0.36, x = ex + (tg ? (Math.random() - 0.5) * 60 : 0), y = Math.min(p.y, ey) - drop, v = 1500;
+    shard({ x: x - raid.dir * (ey - y) * lean, y, vx: raid.dir * v * lean, vy: v, life: 1.1, dmg: c.dmg || 15, r: 22, size: 66, skin: 'missile', sky: true, heavy: true, boom: c.r || 95, kb: [200, -420], stun: 0.6, color: i % 2 ? col2 : col1 });
+    audio.sfx('shot', { vol: 0.35 });
   }
 
   // おともの結晶の位置（胸のまわりを、横長の輪で回る。z < 0 は体の後ろ）
@@ -179,7 +202,7 @@ export function createSpecials(p, world, C, S, K) {
         // 前へ、扇に広げて撃ち出す（すぐ、近い相手へ曲がっていく）
         const a = ((i % 6) / 5 - 0.5) * 1.7 + (Math.random() - 0.5) * 0.2 - 0.12;
         shard({ x: p.x + p.facing * 64 * K, y: p.y - 150 * K, vx: p.facing * Math.cos(a) * 560, vy: Math.sin(a) * 560,
-          home: 10, acc: 2800, vmax: 1300, delay: 0.1, life: 1.8, dmg: c.dmg || 16, r: 18, size: 46, heavy: true, color: i % 2 ? '#ffffff' : col1 });
+          home: 10, acc: 2800, vmax: 1300, delay: 0.1, life: 1.8, dmg: c.dmg || 16, r: 18, size: 46, heavy: true, skin: c.skin, color: i % 2 ? (c.skin ? col2 : '#ffffff') : col1 });
         audio.sfx('shot', { vol: 0.45 });
       }
       if (t < 0.18 + n * 0.045 + 0.22) return false;
@@ -334,6 +357,17 @@ export function createSpecials(p, world, C, S, K) {
       p.vx = 0; p.vy = 0;
       return true;
     },
+    // ミサイル爆撃：手を上げて呼ぶと、前の敵の上へ、ミサイルが n 発、順に落ちる
+    airstrike(dt, t) {
+      const c = slot('pillar');
+      p.sheet = 'p-special'; p.frame = 4;
+      if (cs.ph === 0 && t >= 0.12) {
+        cs.ph = 1; audio.sfx('special_hit'); fx.shake(8, 0.3); fx.flash('#ffe9d2', 0.3, 0.2);
+        fx.ring(p.x, p.y - 210 * K, { r1: 180, life: 0.32, color: col1, width: 14 });
+        raid = { n: c.n || 8, tick: 0.1, dir: p.facing, x: p.x, i: 0 };
+      }
+      return t >= 0.6;
+    },
     // 過去ログ大放出：これまで倒れた自分たちが、空から降ってくる。学習が進んでいるほど、数が多い（n ＋ 学習×per）
     rain(dt, t) {
       const c = slot('pillar');
@@ -397,7 +431,7 @@ export function createSpecials(p, world, C, S, K) {
       if (learned > 0) out.push({ id: 'learn', name: '学習', color: LEARN_COLOR, t: learned, max: cfg.learn.max, count: `${learned}/${cfg.learn.max}` });
       return out;
     },
-    clear() { for (const id of Object.keys(buffs)) delete buffs[id]; shards = []; stage = null; bloom = null; shell = null; logs = null; sootT = 0; },
+    clear() { for (const id of Object.keys(buffs)) delete buffs[id]; shards = []; stage = null; bloom = null; shell = null; logs = null; raid = null; sootT = 0; },
 
     // 毎コマ（やられ・必殺技の最中も進む）
     update(dt, flying) {
@@ -449,6 +483,10 @@ export function createSpecials(p, world, C, S, K) {
       if (logs) {
         logs.tick -= dt;
         while (logs && logs.tick <= 0) { logs.tick += 0.075; dropLog(); logs.n -= 1; if (logs.n <= 0) logs = null; }
+      }
+      if (raid) {
+        raid.tick -= dt;
+        while (raid && raid.tick <= 0) { raid.tick += 0.1; dropMissile(); raid.n -= 1; if (raid.n <= 0) raid = null; }
       }
       if (sootT > 0) {
         sootT -= dt;
@@ -566,6 +604,7 @@ export function createSpecials(p, world, C, S, K) {
           }
           continue;
         }
+        if (s.skin === 'missile') { drawMissile(g, s.x, s.y, s.size * 1.1, Math.atan2(s.vy, s.vx), s.color, s.t); continue; }
         if (s.skin === 'photo') { drawPhoto(g, s.x, s.y, s.size * 1.25, s.t * (s.spin || 12) * 0.35, 1, s.color === col1 ? 0 : 1); continue; }
         if (s.skin === 'card') {
           // カード：回りながら飛ぶ。後ろへ光の尾

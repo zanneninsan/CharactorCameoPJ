@@ -71,6 +71,7 @@ const live = (id, type, r, i, who, data) => { const { name, audio, gain } = live
 const media = [
   live('mv-encore', 'movie', 3, 2, 'エリセ・ヴーガのMV', { video: 'assets/erise-live/encore.mp4', frame: 74, img: 'gallery/mv-encore', url: 'assets/gallery/mv-encore.jpg' }),
   { id: 'mv-mahou', type: 'movie', r: 3, w: MEDIA_W, need: 'mahou', name: '変身ムービー 全編', who: '魔法少女 残念院さん', data: { video: 'assets/gallery/mahou-full.mp4', gain: 1.4, frame: 31.2, img: 'gallery/mv-mahou', url: 'assets/gallery/mv-mahou.jpg' } },
+  { id: 'mv-vanilla', type: 'movie', r: 2, w: MEDIA_W, need: 'vanilla', name: '登場ムービー 全編', who: 'バニラ', data: { video: 'assets/entry/vanilla.mp4', gain: 1.0, frame: 20.5, img: 'gallery/mv-vanilla', url: 'assets/gallery/mv-vanilla.jpg' } },
   live('song-frame', 'song', 2, 0, 'エリセ・ヴーガの曲', { img: 'erise/title-kv', url: 'assets/ui/erise/title-kv.jpg' }),
   live('song-refrain', 'song', 2, 1, 'エリセ・ヴーガの曲', { img: 'erise/cutin-special', url: 'assets/ui/erise/cutin-special.jpg' }),
 ];
@@ -81,6 +82,7 @@ export const NEEDS = {
   taiban: { ok: (d) => d.met.boss5 === true || !!d.best.special1, fill: (d) => { d.met.boss5 = true; } },
   // 魔法少女の変身を見たか、魔法少女でステージを終えたことがある
   mahou: { ok: (d) => d.entry.mahou === true || !!d.feats.mahou, fill: (d) => { d.entry.mahou = true; } },
+  vanilla: { ok: (d) => d.entry.vanilla === true || !!d.feats.vanilla, fill: (d) => { d.entry.vanilla = true; } },
 };
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export const needMet = (need, d) => !need || (own(NEEDS, need) ? NEEDS[need].ok(d) : own(d.cleared, need) && !!d.cleared[need]);
