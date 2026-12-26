@@ -142,7 +142,9 @@ group('絵', CHARACTERS);
 row('six', '動きの絵 6枚', (c) => need(SIX.flatMap((n) => sheet(c.key, n))));
 row('idle', '待機 p-idle', (c) => need(sheet(c.key, 'p-idle')) || (c.sheets?.includes('p-idle') && c.anim?.idle ? '' : '絵はあるが、sheets・anim.idle に書いていない'));
 row('trans', '動きのつなぎ p-trans', (c) => need(sheet(c.key, 'p-trans')) || (c.optSheets?.includes('p-trans') && c.anim?.trans ? '' : '絵はあるが、optSheets・anim.trans に書いていない'));
-row('extra', '追加の動きの絵', (c) => (c.sheets?.length ? need(c.sheets.flatMap((n) => sheet(c.key, n))) : null));
+// 「あれば使う絵」（optSheets）のうち、つなぎは上の行で見る。ほかの物（エリセの p-note など）は、欠けても動くが、ここで知らせる
+const extras = (c) => [...(c.sheets || []), ...(c.optSheets || []).filter((n) => n !== 'p-trans')];
+row('extra', '追加の動きの絵', (c) => (extras(c).length ? need(extras(c).flatMap((n) => sheet(c.key, n))) : null));
 row('rel', '絵ごとの倍率 rel', noRel);
 row('face', '顔 hud-face', (c) => need([`assets/ui/${c.key}hud-face.jpg`]));
 row('cutin', 'カットイン 4枚', (c) => need(CUTS.map((n) => `assets/ui/${c.key}${n}.jpg`)));
@@ -407,7 +409,7 @@ NAME.all = '全体';
     [/^待機/, (c) => !!c.anim?.idle], [/つなぎ/, (c) => !!c.anim?.trans], [/result-clear/, (c) => ex(c, 'result-clear')], [/result-over/, (c) => ex(c, 'result-over')],
     [/cutin-defeat/, (c) => ex(c, 'cutin-defeat')], [/title-kv/, (c) => ex(c, 'title-kv')], [/`ending`/, (c) => ex(c, 'ending')],
     [/^色ちがい/, (c) => colorsOf(c).length > 0], [/^声/, (c) => !!c.voice], [/^弾幕/, (c) => !!c.danmaku], [/^ボスとして/, (c) => foes.has(c.id)],
-    [/^技の動きを増やす/, (c) => (c.sheets || []).some((n) => n !== 'p-idle' && n !== 'p-glide')],
+    [/^技の動きを増やす/, (c) => extras(c).some((n) => n !== 'p-idle' && n !== 'p-glide')],
     ...(CHARACTERS.some((c) => c.entry) ? [[/^登場のムービー/, (c) => !!c.entry]] : []),
   ];
   group('ガイドの早見表', CHARACTERS);
