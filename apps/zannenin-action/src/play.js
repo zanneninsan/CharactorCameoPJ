@@ -1818,7 +1818,7 @@ export function createPlayScene(app) {
       tut ? { label: params.first ? 'スキップして はじめる' : 'やめる', onPick: () => leaveTutorial(params.first ? 'skip' : 'quit') }
         : { label: params.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => exitToCaller() },
     ];
-    // タッチで9行になると（ドパ＋デバッグ）、指で押すには細いので、7行ずつ送る
+    // タッチで9行以上になると（ドパ・デバッグ・マップなどの行が重なったとき）、指で押すには細いので、7行ずつ送る
     const long = TOUCH_UI && items.length > 8, fit = long ? { lineH: 50, maxRows: 7, nav: 'side' } : (items.length > 6 ? { lineH: Math.floor(350 / items.length) } : {});
     pauseMenu = createMenu(app, items, { x: W / 2 - 200, y: items.length > 4 ? 214 : 240, w: 400, ...fit, onCancel: () => setPaused(false) });
     if (at) pauseMenu.index = Math.max(0, items.findIndex((i) => i.label === at));
