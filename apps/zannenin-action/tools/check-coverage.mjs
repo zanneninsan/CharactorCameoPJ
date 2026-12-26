@@ -53,9 +53,7 @@ const ASK = {
   'color:vanilla': '色ちがいを作ってよいか・だれが作るかを、作者へ確かめている（docs/guests/vanilla.md）',
   'color:non': '作ってよいと返事がある（docs/guests/non.md）。作るかを、まだ決めていない',
   'talk-voice:non': 'うーぱの行（6行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
-  'tales:non': 'ノン専用の小話を書くか（いまは、声の付いた共通の文）',
-  'turns:non': 'ノン専用のひとことを書くか（いまは、共通の文）',
-  'tales-guru:non': '専用の小話を書くときに、残念院さんの行も足す',
+  'tales-voice:non': 'うーぱと残念院さんの相づち（小話14行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
   'tales-voice:niku': 'うーぱと残念院さんの相づち（小話14行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
   'talk-voice:niku': 'うーぱの行（6行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
 };
