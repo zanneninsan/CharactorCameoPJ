@@ -200,8 +200,8 @@ export function createPrologueScene(app) {
     for (const e of tale.foes || []) { const sh = assets.sheet(e.sheet); if (sh) { shade(e.x, e.h * 0.4); drawFrame(g, e.sheet, e.frame, e.x, y + 4 + (e.dy || 0), e.h / sh.ch); } }
     const f = k < 1 ? runFrame(c, (TO - FROM) * k * 0.92) : idleFrame(c, pt - WALK);
     shade(x, 62);
-    drawFrame(g, c.skey + f.sheet, f.frame, x, y + 4, playerScale(f.sheet, c) * 1.22, false);
-    if (pal) { const b = idleFrame(pal, pt); shade(560, 62); drawFrame(g, pal.skey + b.sheet, b.frame, 560, y + 4, playerScale(b.sheet, pal) * 1.22, true); }
+    drawFrame(g, c.skey + f.sheet, f.frame, x, y + 4, playerScale(f.sheet, c, f.frame) * 1.22, false);
+    if (pal) { const b = idleFrame(pal, pt); shade(560, 62); drawFrame(g, pal.skey + b.sheet, b.frame, 560, y + 4, playerScale(b.sheet, pal, b.frame) * 1.22, true); }
     g.restore();
     if (p.card) {
       const a = ease((pt - 0.7) / 0.5);
@@ -217,7 +217,7 @@ export function createPrologueScene(app) {
     drawSpot(g, q);
     g.fillStyle = 'rgba(20,10,30,0.34)'; g.fillRect(-80, -80, W + 160, H + 160);
     g.fillStyle = 'rgba(20,10,24,0.4)'; g.beginPath(); g.ellipse(430, ground + 3, 84, 12, 0, 0, Math.PI * 2); g.fill();
-    drawFrame(g, who.skey + f.sheet, f.frame, 430, ground + 5, playerScale(f.sheet, who) * 1.22 * big, false);
+    drawFrame(g, who.skey + f.sheet, f.frame, 430, ground + 5, playerScale(f.sheet, who, f.frame) * 1.22 * big, false);
     drawDrain(g, 800, ground + 12, pt);
     g.restore();
   }
