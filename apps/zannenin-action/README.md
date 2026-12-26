@@ -52,6 +52,8 @@
 - **始める前に負荷を見る**：`node ~/.claude/skills/heavy-load-gate/scripts/load-check.mjs --config apps/zannenin-action/tools/heavy-gate.config.json`（読むだけ。1〜3秒）
 - **まず軽い形で**：並べる数は1から（`tools/char-pv/shoot.mjs` は、`--jobs 1` を書かないと3本になる）。軽くすれば済む物は、聞かずに軽い形で進める
 - **線を超えるなら、始める前にユーザーへ確かめる**：始める本数＋いま動いている重い処理が3本以上／CPU がもう80%以上／10GBを超える書きこみ、または書きこむ先の空きが15GB未満（C: は5GB未満）。担当のセッションでは、メインを通して確かめてよい
+- **検査も重なると重い**：1つずつは線の下でも、担当の人数ぶん重なると CPU を使い切る（2026-12-26、6人の検査が重なって100%）。`node --test` は `--test-concurrency=2` まで、検査どうしは並べず1本ずつ。`load-check` が「使い切っている」なら、空くのを待ってから始める
+- **メインは、依頼をずらす**：PC が混んでいるときは、担当への続きの依頼を一度に出さず、ずらす
 - ほかの担当の処理は、止めない・優先度を変えない
 
 道具は、この PC のユーザーのスキル `heavy-load-gate`（リポジトリには入っていない）。このゲームの型は [`tools/heavy-gate.config.json`](tools/heavy-gate.config.json)。重い道具を足したら、ここへ1件足す。
