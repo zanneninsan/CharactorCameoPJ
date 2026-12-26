@@ -9,12 +9,17 @@
   python tools/check-proportion.py niku --mark          頭の印を付けるための、目盛り入りの拡大図を出す（1シート1枚）
   python tools/check-proportion.py niku --tag before    出すファイルの名前に、しるしを付ける（直す前・あとの比べに）
   python tools/check-proportion.py niku --check         めやすを外れたコマがあれば、終了コード1（採用の前の検査）
+  python tools/check-proportion.py zannenin --prompt    生成の指示文に入れる「体つきの比率」を、設定画と立ち姿の実測から書き出す
+  python tools/check-proportion.py niku --parts         頭の大きさをそろえて並べた絵を出す（体のつり合いを見る。しゃがみも比べられる）
 
 印は、自動では当てにならないので、--mark の図を目で見て tools/proportion-heads.json に書く。
 値は、そのコマの切り出しの中の位置（左上からの画素）で、head は [てっぺんx, y, あごx, y]、body は [またx, y, ひざx, y, かかとx, y]。
   - てっぺんは髪の丸みの頂点（飛び出した毛・耳・飾り・帽子は入れない）。頭が傾いた絵は、傾きに沿って測る。
   - また は、両脚の付け根の合わさる所。ひざ・かかとは、まっすぐに近いほうの脚で、すねの幅のまん中と、靴底のかかと寄り。
   - 顔が隠れる、脚が手前・奥へ曲がって短く見える（しゃがみなど）、額で隠れるなど、測れないコマは null。
+  - "limb"（任意）は [肩x, y, ひじx, y, 手首x, y, ひざx, y, かかとx, y]。body を測れないしゃがみ・ダウンなどで、腕とすねの長さを比べるために付ける。
+    見えない部分は、その2点・3点を null にする。比べる元として、立ち姿（p-idle か p-move の1コマ目）にも必ず付ける。
+  - キャラの "_settei" は {"tou": 設定画の頭身}。設定画の全身（頭のてっぺん〜かかと）÷ 頭（てっぺん〜あご）。
   - ゲームで出ないコマ（ほかの絵に差し替えた技など）は、番号（0から）を "unused" に書くと、合否に入らない。
   - 絵を切り出し直して大きさが変わったら、印は古くなる（sum で分かる）。付け直す。
 
@@ -38,6 +43,7 @@ HEADS = ROOT / 'tools' / 'proportion-heads.json'
 OUT = ROOT / 'imagegen' / 'proportion-out'
 # 合否のめやす（仮。根拠は docs/new-character-art-guide.md の8章）
 FRAME_TOL = 0.12   # 1コマの頭の大きさが、立ち姿からずれてよい幅
+TOU_TOL = 0.12     # シートの中央の頭身が、立ち姿からずれてよい幅（倍率では直らない。外れたら描き直し）
 SHEET_TOL = {'dr': 0.08, 'lr': 0.05}   # シートの中央の値が、立ち姿からずれてよい幅（dr＝頭、lr＝のばした背丈。頭は、あごの傾きで数％動くので広め）
 
 JS = """
@@ -174,6 +180,25 @@ def mark_sheets(char, sheets, out, marks):
         print(p)
 
 
+def parts(h, P, limb):
+    """頭の長さを1としたときの、胴・脚・腕・すねの長さ。"""
+    out = dict.fromkeys(('torso', 'leg', 'thigh', 'arm', 'shin'))
+    H = math.dist(h[:2], h[2:]) if h else 0
+    if not H:
+        return out
+    if P:
+        out['torso'] = math.dist(P[1], P[2]) / H
+        out['leg'] = (math.dist(P[2], P[3]) + math.dist(P[3], P[4])) / H
+        out['thigh'] = math.dist(P[2], P[3]) / H
+        out['shin'] = math.dist(P[3], P[4]) / H
+    if limb:
+        if None not in limb[:6]:
+            out['arm'] = (math.dist(limb[0:2], limb[2:4]) + math.dist(limb[2:4], limb[4:6])) / H
+        if None not in limb[6:10]:
+            out['shin'] = math.dist(limb[6:8], limb[8:10]) / H
+    return out
+
+
 def measure(char, sheets, marks):
     base = next(s for s in sheets if s.name == 'p-move')
     s0 = char['standH'] / base.m['bbox'][0]['h']
@@ -193,7 +218,8 @@ def measure(char, sheets, marks):
             P = [h[0:2], h[2:4], bd[0:2], bd[2:4], bd[4:6]] if bd else None
             rows.append({'sheet': s.name, 'i': i, 'k': k, 'used': i not in mk.get('unused', []), 'h': b['h'] * k, 'lift': (s.m['ay'] - b['y'] - b['h']) * k,
                          'mark': h, 'body': bd, 'head': math.dist(h[:2], h[2:]) * k if h else None,
-                         'len': sum(math.dist(P[j], P[j + 1]) for j in range(4)) * k if P else None})
+                         'len': sum(math.dist(P[j], P[j + 1]) for j in range(4)) * k if P else None,
+                         **parts(h, P, ((mk.get('limb') or []) + [None] * s.m['n'])[i])})
     # 基準：立ち姿（p-move の1・2コマ目）と待機（p-idle）の、中央の値
     st = [r for r in rows if (r['sheet'] == 'p-move' and r['i'] < 2) or r['sheet'] == 'p-idle']
     mid = lambda key: float(np.median([r[key] for r in st if r[key]] or [0]))
@@ -204,6 +230,13 @@ def measure(char, sheets, marks):
         r['dr'] = r['head'] / b0['head'] if r['head'] and b0['head'] else None
         r['lr'] = r['len'] / b0['len'] if r['len'] and b0['len'] else None
         r['tou'] = r['len'] / r['head'] if r['len'] else None
+    # 頭の長さで割った比（倍率に左右されない）を、立ち姿と比べる
+    for key, to in (('tou', 'touR'), ('torso', 'torsoR'), ('leg', 'legR'), ('arm', 'armR'), ('shin', 'shinR')):
+        v = [r[key] for r in st if r[key]]
+        m = float(np.median(v)) if v else None
+        b0[key] = m
+        for r in rows:
+            r[to] = r[key] / m if r[key] and m else None
     return rows
 
 
@@ -211,6 +244,10 @@ def verdict(rows):
     """めやすの外：（シート, コマ（None はシートの中央）, 何の, 値）。"""
     bad = []
     rows = [r for r in rows if r['used']]
+    for s in dict.fromkeys(r['sheet'] for r in rows):
+        v = [r['touR'] for r in rows if r['sheet'] == s and r['touR']]
+        if v and abs(float(np.median(v)) - 1) > TOU_TOL:
+            bad.append((s, None, '頭身（倍率では直らない）', float(np.median(v))))
     for key, what in (('dr', '頭'), ('lr', 'のばした背丈')):
         for s in dict.fromkeys(r['sheet'] for r in rows):
             v = [r[key] for r in rows if r['sheet'] == s and r[key]]
@@ -242,6 +279,19 @@ def table(char, rows):
     for r in rows:
         L.append(f'| `{r["sheet"]}` | {r["i"] + 1} | {role(r["sheet"], r["i"])}{"" if r["used"] else "（使っていない）"} | {pc(r["dr"])}{star(r["dr"])} | {pc(r["lr"])}{star(r["lr"])} | '
                  + (f'{r["tou"]:.2f}' if r['tou'] else '―') + f' | {pc(r["hr"])} | {r["lift"]:.0f} |')
+    set_tou = (char.get('settei') or {}).get('tou')
+    L += ['', '## 頭身と、体の各部のつり合い', '',
+          '- 頭の長さで割ってから、立ち姿と比べた値。倍率を変えても変わらないので、ここが外れた絵は、描き直さないと直らない',
+          f'- 立ち姿：頭身 {b0["tou"] or 0:.2f}' + (f'、設定画：頭身 {set_tou}（立ち姿は、設定画の {b0["tou"] / set_tou:.0%}）' if set_tou and b0['tou'] else '、設定画：未記入'),
+          f'- めやす：シートの中央の頭身が、立ち姿の ±{TOU_TOL:.0%}。各部は、曲げ・奥行きで短く見えるので、合否に使わず、比べ絵（--parts）と合わせて見る', '',
+          '| シート | 頭身 | 立ち姿との比 | 胴 | 脚 | 腕 | すね |', '| --- | --- | --- | --- | --- | --- | --- |']
+    for s in dict.fromkeys(r['sheet'] for r in rows):
+        rs = [r for r in rows if r['sheet'] == s and r['used']]
+        med = lambda key: (lambda v: float(np.median(v)) if v else None)([r[key] for r in rs if r[key]])
+        q = med('touR')
+        tou = f'{med("tou"):.2f}' if q else '―'
+        star2 = '★' if q and abs(q - 1) > TOU_TOL else ''
+        L.append(f'| `{s}` | {tou} | {pc(q)}{star2} | ' + ' | '.join(pc(med(x)) for x in ('torsoR', 'legR', 'armR', 'shinR')) + ' |')
     return '\n'.join(L) + '\n'
 
 
@@ -304,18 +354,91 @@ def compare(char, sheets, rows, zoom, title, plain=False):
     return im
 
 
+def prompt(char, rows):
+    """指示文に入れる「体つきの比率」。頭身は設定画、各部は立ち姿の実測を、設定画の頭身に合わせて伸ばした値。"""
+    b0 = rows[0]['base']
+    if not b0['tou']:
+        sys.exit('立ち姿（p-move の1・2コマ目と p-idle）に、頭と体の印を付けてから使う')
+    tou = (char.get('settei') or {}).get('tou') or b0['tou']
+    st = [r for r in rows if (r['sheet'] == 'p-move' and r['i'] < 2) or r['sheet'] == 'p-idle']
+    q = (tou - 1) / (b0['tou'] - 1)
+    m = lambda key: (lambda v: f'{np.median(v) * q:.1f}' if v else None)([r[key] for r in st if r[key]])
+    L = ['# 体つきの比率（いちばん大事）',
+         f'- **頭（頭のてっぺんからあごの先まで）は、まっすぐ立ったときの身長の {tou:.1f}分の1**。頭を大きく描かない。',
+         '- 頭の長さを1としたときの、体の各部の長さ：',
+         f'  - あごの先から、また（〔見えないキャラは、上着の先など、印を付けた目印に書き替える〕）まで {m("torso")}',
+         f'  - そこから、ひざまで {m("thigh")}', f'  - ひざから、かかとまで {m("shin")}']
+    if m('arm'):
+        L.append(f'  - 肩から、手首まで {m("arm")}')
+    L += ['- しゃがむ・前へ倒れる・脚を開くなどで姿勢が低くなっても、この長さは変わらない（関節が曲がるだけ）。姿勢が低いコマほど頭を大きく、脚を短く描きやすいので、気をつける。',
+          '- 全コマで、頭の大きさは同じ。どのコマも、立ち上がれば、立ち姿の参照画像と同じ背丈になる。']
+    return '\n'.join(L)
+
+
+def parts_sheet(char, sheets, rows, head_px=70):
+    """頭の大きさをそろえて並べる。青い点線は、立ち姿の足もと。立てるはずの姿なのに足が線に届かないコマは、頭が大きすぎる。"""
+    f = font(14)
+    by = {(r['sheet'], r['i']): r for r in rows}
+    ref = next((r for r in rows if r['sheet'] == 'p-idle' and r['mark']), rows[0])
+    sh = {s.name: s for s in sheets}
+    band, tiles = [], []
+    for s in sheets:
+        fs = [by[(s.name, i)] for i in range(s.m['n']) if by[(s.name, i)]['mark'] and by[(s.name, i)]['used']]
+        if fs:
+            band.append((s.name, [ref] + fs))
+    for name, fs in band:
+        row = []
+        for r in fs:
+            s, h = sh[r['sheet']], r['mark']
+            z = head_px / math.dist(h[:2], h[2:])
+            b = s.m['bbox'][r['i']]
+            c = s.cell(r['i']).crop((b['x'], b['y'], b['x'] + b['w'], b['y'] + b['h']))
+            c = c.resize((max(1, round(b['w'] * z)), max(1, round(b['h'] * z))), Image.LANCZOS)
+            row.append((c, (h[1] - b['y']) * z, r))   # 頭のてっぺんを、同じ高さに置く
+        tiles.append((name, row))
+    b, h = sh[ref['sheet']].m['bbox'][ref['i']], ref['mark']
+    foot = (b['y'] + b['h'] - h[1]) * head_px / math.dist(h[:2], h[2:])
+    W = max(sum(max(96, c.width) + 14 for c, _, _ in row) for _, row in tiles) + 20
+    hs = [(max(u for _, u, _ in row), max([foot] + [c.height - u for c, u, _ in row])) for _, row in tiles]
+    im = Image.new('RGB', (int(W), int(44 + sum(a + d + 76 for a, d in hs))), (236, 236, 240))
+    d = ImageDraw.Draw(im)
+    d.text((8, 8), f'{char["name"]}（{char["id"]}）  頭の大きさをそろえた比べ絵。青い点線＝立ち姿の足もと', fill=(20, 20, 30), font=font(20))
+    y = 44
+    for (name, row), (up, dn) in zip(tiles, hs):
+        d.text((8, y), name, fill=(20, 20, 30), font=font(17))
+        top = y + 24 + up
+        for x in range(0, im.width, 12):
+            d.line((x, top + foot, x + 5, top + foot), fill=(70, 110, 230), width=2)
+        x = 10
+        for j, (c, u, r) in enumerate(row):
+            w = max(96, c.width)
+            im.paste(c, (int(x + (w - c.width) / 2), int(top - u)), c)
+            t = '立ち姿' if j == 0 else f'{r["i"] + 1} {role(name, r["i"])}'
+            q = f'{r["tou"]:.1f}頭身' if r['tou'] else ' '.join(f'{n}{r[k]:.0%}' for n, k in (('腕', 'armR'), ('すね', 'shinR')) if r[k])
+            low = r['touR'] and abs(r['touR'] - 1) > FRAME_TOL
+            d.text((x, top + dn + 6), t, fill=(20, 20, 30), font=f)
+            d.text((x, top + dn + 24), q, fill=(210, 0, 0) if low else (60, 60, 70), font=f)
+            x += w + 14
+        y = int(top + dn + 52)
+    return im
+
+
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
     ap = argparse.ArgumentParser(description='動きの絵の、頭の大きさ・頭身のそろいを測る')
     ap.add_argument('char')
     ap.add_argument('--mark', action='store_true')
     ap.add_argument('--check', action='store_true')
+    ap.add_argument('--parts', action='store_true', help='頭の大きさをそろえた比べ絵も出す（体のつり合い）')
+    ap.add_argument('--prompt', action='store_true', help='生成の指示文に入れる「体つきの比率」を書き出す')
+    ap.add_argument('--tou', type=float, help='--prompt で使う頭身（省くと設定画の値）')
     ap.add_argument('--plain', action='store_true', help='比べ絵に、頭の印を描かない')
     ap.add_argument('--zoom', type=float, default=1.2, help='比べ絵の倍率（1で、論理座標の大きさ）')
     ap.add_argument('--sheets', help='このシートだけ（コンマ区切り。p-move は基準なので、いつも入る）')
     ap.add_argument('--dir', help='絵のフォルダ（省くと assets/sprites/<キャラ>。差し替えの候補を測るとき）')
     ap.add_argument('--heads', default=str(HEADS), help='頭の印のファイル')
     ap.add_argument('--rel', default='', help='倍率を仮に替える（例 p-run=0.9,p-attack=0.95）')
+    ap.add_argument('--frame', default='', help='コマごとの補正を仮に替える（例 p-move:5=0.87,p-move:8=0.87。コマは1から数える）')
     ap.add_argument('--no-frame', action='store_true', help='コマごとの補正（frameRel）を掛けずに測る')
     ap.add_argument('--tag', default='')
     ap.add_argument('--out', default=str(OUT))
@@ -329,6 +452,10 @@ def main():
         c['rel'][k] = float(v)
     if a.no_frame:
         c['frameRel'] = {}
+    for x in filter(None, a.frame.split(',')):
+        k, v = x.split('=')
+        s, i = k.split(':')
+        c['frameRel'] = {**c['frameRel'], s: {**(c['frameRel'].get(s) or {}), str(int(i) - 1): float(v)}}
     names = c['sheets']
     if a.sheets:
         want = a.sheets.split(',')
@@ -341,12 +468,23 @@ def main():
     if a.mark:
         mark_sheets(c, sheets, out, marks)
         return
+    c['settei'] = marks.get('_settei')
     rows = measure(c, sheets, marks)
+    if a.prompt:
+        b0, st = rows[0]['base'], c['settei'] or {}
+        if a.tou:
+            c['settei'] = {**st, 'tou': a.tou}
+        elif b0['tou'] and st.get('tou') and abs(b0['tou'] / st['tou'] - 1) > SHEET_TOL['lr']:
+            print(f'注意: 立ち姿は {b0["tou"]:.1f} 頭身で、設定画の {st["tou"]} とずれている。先に、立ち姿から描き直すか、いまの立ち姿に合わせる（--tou {b0["tou"]:.1f}）かを決める', file=sys.stderr)
+        print(prompt(c, rows))
+        return
     bad = verdict(rows)
     tag = f'-{re.sub(r"[^0-9A-Za-z_-]", "", a.tag)}' if a.tag else ''
     (out / f'{a.char}{tag}.md').write_text(table(c, rows), encoding='utf-8')
     im = compare(c, sheets, rows, a.zoom, f'{c["name"]}（{a.char}）{a.tag}  画面の大きさの{a.zoom}倍', a.plain)
     im.save(out / f'{a.char}{tag}.png')
+    if a.parts:
+        parts_sheet(c, sheets, rows).save(out / f'{a.char}{tag}-parts.png')
     print(table(c, rows))
     print(out / f'{a.char}{tag}.png', im.size)
     for s, i, what, v in bad:
