@@ -325,7 +325,7 @@ export function createGachaScene(app) {
 export function createGachaBoxScene(app) {
   let menu = null, odds = false, t = 0;
   const g0 = () => save.data.gacha;
-  const back = () => app.go('title', { open: 'extras', at: GACHA_NAME });
+  const back = () => app.go('home', { at: 'gacha' });
   const pull = (n) => { const results = useTickets(n); if (!results) { app.audio.sfx('ui_cancel'); return; } app.go('gacha', { results, fast: g0().fast, next: () => app.go('gachabox', { at: n }) }); };
   const fastLabel = () => `引くときの演出：${g0().fast ? 'なし' : 'あり'}`;
   function build(at = 0) {
@@ -412,7 +412,7 @@ export function createGachaListScene(app) {
   let mov = null, sorry = 0; // mov：流しているムービー・曲。sorry：「読みこめなかった」を出しておく残りの秒数
   let scroll = 0, target = 0, drag = null, order = [];
   const fit = () => padFit(app, 104, BOX.x);
-  const back = () => (from === 'gachabox' ? app.go('gachabox') : app.go('title', { open: 'extras', at: 'コレクション' }));
+  const back = () => (from === 'gachabox' ? app.go('gachabox') : app.go('home', { at: 'list' }));
   const rows = () => Math.ceil(order.length / COLS), clamp = (v) => Math.max(0, Math.min(Math.max(0, rows() * CH - BOX.h), v));
   const known = (p) => ownedCount(p.id) > 0;
   const reveal = () => { const y = Math.floor(sel / COLS) * CH; if (y < target) target = clamp(y); if (y + CH > target + BOX.h) target = clamp(y + CH - BOX.h); };

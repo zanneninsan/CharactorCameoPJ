@@ -4,7 +4,7 @@
 // 出す画面：場面（scene）に quick を書く（main.js が、場面の update・draw の外で動かす）。
 //   quick: true                         そのまま出す
 //   quick: () => ({ chars, params }) | null   chars:false＝キャラクターの行を出さない。params＝キャラクターの画面から戻るときに、この場面へ渡す物。
-//                                             null＝いまは出さない（確認の途中など）
+//                                             null＝いまは出さない（確認の途中など）。hit＝札の押せる範囲を、見た目より広げる（ホーム）
 // 札は見出しの帯の、題の右に出る（HEAD_CHIP）。題が6字までの画面で使える。右上の字（heading の sub）は、札に掛からない長さにする。
 // 難しさは、話を始めるときに読む（play.js の enter）。遊んでいる間は替えられない（ポーズのメニューには置かない）。
 // 結果とゲームオーバーの画面は、メニューの行で替える（同じ nextDiff を使う）。
@@ -18,7 +18,7 @@ import { say } from './voice.js';
 
 // 難しさごとの一言（設定・結果の行の右と、サブメニューに出す）
 export const DIFF_NOTE = { easy: '傷が浅い・残機4', normal: '残機2', hard: '敵が強い・残機2', lunatic: '増援つき・残機1' };
-const COLOR = { easy: '#9df0c4', normal: '#ffd84a', hard: '#ffa07a', lunatic: '#dcb0ff' };
+export const DIFF_COLOR = { easy: '#9df0c4', normal: '#ffd84a', hard: '#ffa07a', lunatic: '#dcb0ff' };
 const MENU_ACTS = ['left', 'right', 'up', 'down', 'ok', 'cancel'];
 const COARSE = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
@@ -76,7 +76,7 @@ export function createQuickMenu(app) {
         menu.update(app.input);
         return true;
       }
-      const p = app.pointer, r = HEAD_CHIP;
+      const p = app.pointer, r = c.hit || HEAD_CHIP;
       const over = p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
       hover = over && !COARSE;
       let hit = false;
@@ -134,7 +134,7 @@ export function createQuickMenu(app) {
     // 難しさは右、キャラの名前は左。名前が長いときは、名前のほうを横に縮める
     g.font = `800 20px ${DISP}`; tracking(g, 1);
     const dw = g.measureText(d.name).width;
-    g.fillStyle = COLOR[d.id]; g.fillText(d.name, right - dw, cy);
+    g.fillStyle = DIFF_COLOR[d.id]; g.fillText(d.name, right - dw, cy);
     const x = r.x + 48, room = right - dw - 18 - x;
     g.fillStyle = '#fff3c4'; g.fillText(charById(save.data.char).name, x, cy, Math.max(40, room));
     tracking(g, 0);

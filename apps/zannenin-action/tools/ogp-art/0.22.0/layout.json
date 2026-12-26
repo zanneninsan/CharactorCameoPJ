@@ -1,0 +1,15 @@
+{
+  "kv": { "zoom": 0.84, "fx": 1, "fy": 0 },
+  "veil": [24, 44, 96],
+  "veilAlpha": 0.8,
+  "edge": 0.3,
+  "ink": [18, 38, 78],
+  "accent": [232, 184, 74],
+  "logoW": 270,
+  "newsW": 496,
+  "newsX": 10,
+  "newsY": 150,
+  "subW": 470,
+  "tagX": 300,
+  "tagY": 64
+}

@@ -70,6 +70,7 @@ const { SPECIAL } = await load('src/debug-menu.js');
 const { save } = await load('src/save.js');
 const { EXCHANGES, talkLines } = await load('src/upa-talk.js');
 const { dialogue } = await load('src/erise-live.js');
+const { HOME_LINES = {} } = await load('src/home-lines.js');
 const { shareData, drawCard } = await load('src/share.js');
 const { RIVALS, rivalArt } = await load('src/dex-rivals.js');
 // export されていない表は、書いてある所を切り出して読む。形が変わって読めなければ、黙って飛ばさずに止める
@@ -199,10 +200,12 @@ group('台詞と文', CHARACTERS);
     const l = [!c.blurb && 'blurb', c.traits?.length !== 4 && 'traits（4行）', ...['beam', 'pillar', 'tea', 'ultimate'].map((k) => !c.cutin?.[k]?.title && `cutin.${k}.title`), ...['ultimateWord', 'shout', 'resultWord', 'comboWords'].map((k) => !c.fx?.[k] && `fx.${k}`)].filter(Boolean);
     return l.length ? `無い：${l.join('、')}` : '';
   });
+  // ホームで大きく立つキャラの吹き出し（src/home-lines.js。文の長さは home.test.mjs が見る）
+  row('home-lines', 'ホームのひとこと（ふだん5つ以上と、はじめ・チケット・全話のあと）', (c) => { const h = HOME_LINES[c.id]; return h ? [(h.lines || []).length < 5 && `lines が ${(h.lines || []).length}つ`, ...['start', 'ticket', 'done'].map((k) => !h[k] && `${k} が無い`)].filter(Boolean).join('、') : 'home-lines.js に無い'; });
   // 結果の画面の見出しは、すぐ右にガチャの札が出る（gacha-scene.js の drawGachaNote）。8字目から、札の下に入る
   row('result-word', '結果の見出しが、ガチャの札に隠れない（7字まで）', (c) => { const w = c.fx?.resultWord || ''; return [...w].length > 7 ? `「${w}」が ${[...w].length}字` : ''; });
   row('entry', '登場のムービー（持つキャラだけ）', (c) => { const l = c.entry ? [c.entry.long, c.entry.short].filter((f) => f && !here(f) && !here(`assets/entry/${f}`)) : []; return c.entry ? (l.length ? `動画が無い：${l.join('、')}` : '') : null; });
-  // 公式の決まりで「非公式ファンメイド」などの明記が要るキャラ：キャラ選びの札（notice）、シェアのカードと投稿の文・題名の画面・公開ページ（fanwork）
+  // 公式の決まりで「非公式ファンメイド」などの明記が要るキャラ：キャラ選びの札（notice）、シェアのカードと投稿の文・題名とホームの画面・公開ページ（fanwork）
   const marked = (f) => (c) => (c.notice || c.fanwork ? half(f(c)) : null);
   if (CHARACTERS.some((c) => c.notice || c.fanwork)) {
     row('notice-select', 'ことわり書き：キャラ選びの札（notice）', marked((c) => (!c.notice ? 'notice が無い' : /fillText\(c\.notice/.test(text('src/menus.js')) ? '' : 'menus.js が、描いていない')));
@@ -214,8 +217,8 @@ group('台詞と文', CHARACTERS);
       drawCard(new Proxy({}, { get: (_, k) => (k === 'fillText' ? (t) => drawn.push(String(t)) : k === 'measureText' ? () => ({ width: 1 }) : () => ({ addColorStop() {} })), set: () => true }), d, null, null);
       return [!drawn.includes(c.fanwork) && 'カードに出ない', !d.text.includes(c.fanwork) && '投稿の文に入らない', !/shareData\([^\n]*\.fanwork\)/.test(text('src/share.js')) && '結果の画面が、渡していない'].filter(Boolean).join('、');
     }));
-    row('notice-page', 'ことわり書き：題名の画面と公開ページ（fanwork）', marked((c) => (!c.fanwork ? 'fanwork が無い'
-      : [!/\.filter\(\(c\) => c\.fanwork\)/.test(text('src/menus.js')) && '題名の画面（menus.js）に出ない', !text('index.html').includes(c.fanwork) && 'index.html に無い'].filter(Boolean).join('、'))));
+    row('notice-page', 'ことわり書き：題名とホームの画面、公開ページ（fanwork）', marked((c) => (!c.fanwork ? 'fanwork が無い'
+      : [!/\.filter\(\(c\) => c\.fanwork\)/.test(text('src/menus.js')) && '題名の画面（menus.js）に出ない', !/fillText\([^\n]*\.fanwork|outlined\([^\n]*\.fanwork/.test(text('src/home.js')) && 'ホームの画面（home.js）に出ない', !text('index.html').includes(c.fanwork) && 'index.html に無い'].filter(Boolean).join('、'))));
   }
 }
 

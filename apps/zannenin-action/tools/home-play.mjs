@@ -1,0 +1,97 @@
+// ホーム（src/home.js）の、本物のゲームを通した点検。画面は出さない。tools/home.test.mjs が呼ぶ。
+// 単独なら：node tools/headless-duel.mjs --run tools/home-play.mjs
+import assert from 'node:assert/strict';
+
+export default async function run(errors) {
+  const { save } = await import('/src/save.js');
+  const { STAGES } = await import('/src/levels.js');
+  const { tutorialFlag } = await import('/src/tutorial-flag.js');
+  const { itemAt } = await import('/src/home-layout.js');
+  const { news } = await import('/src/news.js');
+  const { HOME_LINES } = await import('/src/home-lines.js');
+  const { CHARACTERS } = await import('/src/characters.js');
+  const { assets } = await import('/src/assets.js');
+  const app = window.__app, tick = window.__tick, home = app.scenes.home;
+  const ok = (name) => console.log(`ok ${name}`);
+  const until = (fn, max = 1500) => { for (let i = 0; i < max && !fn(); i += 1) tick(1); return fn(); };
+  const tap = (x, y) => { Object.assign(app.pointer, { x, y, clicked: true, moved: true }); tick(1); };
+  const press = (key) => { const i = home.items.find((x) => x.key === key); tap(i.x + i.w / 2, i.y + i.h / 2); };
+  // カーソルを、上下左右のキーだけで動かす（道は、置き場所の表から探す）
+  const { moveFrom } = await import('/src/home-layout.js');
+  const walk = (key) => {
+    const from = new Map([[home.cur, null]]), todo = [home.cur];
+    while (todo.length && !from.has(key)) { const k = todo.shift(); for (const d of ['left', 'right', 'up', 'down']) { const n = moveFrom(home.items, k, d); if (!from.has(n)) { from.set(n, [k, d]); todo.push(n); } } }
+    const path = []; for (let k = key; from.get(k); [k] = from.get(k)) path.unshift(from.get(k)[1]);
+    for (const d of path) window.tapk(`Arrow${d[0].toUpperCase()}${d.slice(1)}`);
+    assert.equal(home.cur, key, `キーで ${key} へ行けない`);
+  };
+
+  // 1. 題名の1枚 → ホーム → 題名
+  app.go('title'); tick(5); window.tapk('Enter'); assert.equal(app.sceneName, 'home'); tick(60);
+  window.tapk('Escape'); assert.equal(app.sceneName, 'title');
+  tap(1000, 600); assert.equal(app.sceneName, 'home', '題名は、どこを押しても始まる'); ok('題名とホームの行き来');
+  for (let i = 0; i < 400 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
+
+  // 2. 全部の行き先へ、キーで行って戻る／じかに押して行って戻る。戻ると、カーソルは同じ所
+  const DEST = { news: 'history', pick: 'select', challenge: 'challenge', shop: 'shop', chars: 'chars', gacha: 'gachabox', list: 'gachalist', dex: 'dex', medals: 'medals', prologue: 'prologue', user: 'userlevels', editor: 'editor' };
+  app.scenes.editor = { enter() {}, exit() {}, update() {}, draw() {} }; // 工房は、画面の部品（DOM）が要るので、ここでは入る所まで（中はブラウザで見る）
+  for (const how of ['キー', '指']) for (const [key, scene] of Object.entries(DEST)) {
+    if (how === 'キー') { walk(key); window.tapk('Enter'); } else press(key);
+    assert.equal(app.sceneName, scene, `${how}：${key} で ${scene} へ行かない`);
+    tick(40); if (scene === 'editor') app.go('home', { at: 'editor' }); else window.tapk('Escape');
+    assert.ok(until(() => app.sceneName === 'home', 300), `${how}：${scene} から、ホームへ戻らない（${app.sceneName}）`);
+    assert.equal(home.cur, key, `${scene} から戻ったのに、カーソルが ${home.cur}`);
+  }
+  ok('全部の行き先へ行って戻る');
+
+  // 3. 設定：開く → もどる。中から開いた画面は、設定の同じ行へ戻る
+  walk('settings'); window.tapk('Enter'); assert.ok(home.busy); assert.equal(app.sceneName, 'home');
+  for (const [row, scene, up] of [['更新履歴', 'history'], ['操作の設定', '', [['キーの割り当て', 'keys'], ['パッドの割り当て', 'pad']]]]) {
+    const pick = (label) => { const m = window.__menu; m.index = m.items.findIndex((i) => i.label === label); assert.ok(m.index >= 0, label); window.tapk('Enter'); };
+    pick(row);
+    for (const [r, s] of up || [[row, scene]]) { if (up) pick(r); assert.equal(app.sceneName, s); tick(5); window.tapk('Escape'); assert.equal(app.sceneName, 'home'); assert.ok(home.busy, `${s} から、設定へ戻らない`); assert.equal(window.__menu.items[window.__menu.index].label, r); }
+    if (up) window.tapk('Escape');
+  }
+  window.tapk('Escape'); assert.ok(!home.busy); assert.equal(home.cur, 'settings'); assert.equal(app.sceneName, 'home'); ok('設定');
+
+  // 4. ものがたりのカード：まだ終えていない最初の話。やめるとホームへ。終えると、つぎの話へ
+  const next = STAGES.find((s) => !save.data.cleared[s.id]);
+  save.data.doctor = true; // 1度だけ出る博士は、もう見たことにする
+  const start = () => { walk('story'); window.tapk('Enter'); assert.ok(until(() => { if (app.sceneName === 'prologue') { tick(40); window.tapk('Escape'); } return app.sceneName === 'play'; }, 60), app.sceneName); tick(5); };
+  start(); assert.equal(window.W().level.name.slice(0, 2), '第一'); assert.equal(next.id, 's1');
+  window.tapk('Escape'); { const m = window.__menu; m.index = m.items.length - 1; window.tapk('Enter'); } assert.equal(app.sceneName, 'home', 'やめると、ホームへ戻らない');
+  save.data.cleared.s1 = true; app.go('home'); start(); assert.equal(window.W().level.name.slice(0, 2), '第二');
+  // 結果の「つぎの話へ」で続けても、戻り先はホームのまま
+  const { storyParams } = await import('/src/menus.js');
+  assert.equal(storyParams(app, 's2', 'home').back, 'home'); assert.equal(storyParams(app, 's2').back, 'select');
+  // 全部終えた人は、カードが話えらびになる
+  const keep = save.data.cleared; save.data.cleared = Object.fromEntries(STAGES.map((s) => [s.id, true]));
+  app.go('home'); assert.ok(!home.items.some((i) => i.key === 'pick')); walk('story'); window.tapk('Enter'); assert.equal(app.sceneName, 'select');
+  save.data.cleared = keep; app.go('home'); ok('ものがたりのカード');
+
+  // 5. ひとこと：キャラを押すと替わる。8体とも出る
+  for (const c of CHARACTERS) {
+    await assets.loadChar(c.key); save.data.char = c.id; app.go('home'); tick(20);
+    const said = new Set(); for (let i = 0; i < 12; i += 1) { const was = home.line; press('char'); tick(30); assert.notEqual(home.line, was, `${c.id}：押しても替わらない`); said.add(home.line); }
+    assert.ok(HOME_LINES[c.id].lines.every((l) => said.has(l)), `${c.id}：出ない文がある`);
+  }
+  save.data.char = ''; ok('ひとこと');
+
+  // 6. サブメニュー：札（押せる範囲は、見た目より広い）と、必殺技のキー。開いている間は、ホームが動かない
+  app.go('home'); tick(5); assert.equal(itemAt(home.items, { x: 640, y: 14 }), null); tap(640, 14); assert.equal(window.__menu.items[0].label, 'キャラクター'); const at = home.cur;
+  window.tapk('ArrowDown'); assert.equal(home.cur, at); window.tapk('Escape'); assert.equal(app.sceneName, 'home'); ok('サブメニュー');
+
+  // 7. お知らせの印：はじめての人には出さない。見ていない版があれば出て、更新履歴を開くと消える
+  localStorage.setItem('zanact.news.v1', '0.0.1'); assert.equal(news.unread, true); app.go('history'); tick(2); assert.equal(news.unread, false); ok('お知らせの印');
+
+  // 8. はじめての人：題名 → ホーム → 先へ進むと、操作のおけいこ → 行こうとした先
+  tutorialFlag.clear(); app.go('title'); tick(2); window.tapk('Enter'); assert.equal(app.sceneName, 'home'); assert.equal(news.unread, false);
+  press('settings'); assert.ok(home.busy, '設定は、おけいこの前に触れる'); window.tapk('Escape');
+  const real = app.scenes.play; let got = null; app.scenes.play = { enter(p) { got = p; }, exit() {}, update() {}, draw() {} }; // おけいこの札は、画面の部品（DOM）なので、ここでは渡る所まで
+  press('shop'); assert.equal(app.sceneName, 'play'); assert.equal(got.from, 'tutorial', 'おけいこへ回らない');
+  tutorialFlag.mark('skip'); got.onExit(); assert.equal(app.sceneName, 'shop', 'おけいこのあと、行こうとした先へ行かない');
+  app.scenes.play = real; app.go('home'); ok('はじめての人');
+
+  tick(5); assert.deepEqual(errors, []);
+  console.log('ホームの通し：すべて通った');
+}

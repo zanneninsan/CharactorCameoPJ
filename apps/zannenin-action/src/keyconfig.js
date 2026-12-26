@@ -28,7 +28,7 @@ function bindScene(app, spec) {
   const slotRect = (r, c) => ({ x: SX + c * (SW + SG), y: Y0 + r * RH, w: SW, h: RH - 6 });
   const footRect = (i) => ({ x: X0 + i * 340, y: Y0 + ROWS * RH + 16, w: 320, h: 46 });
   const inside = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
-  const back = () => { spec.stop(); wait = false; app.go('title', { open: 'controls', at: spec.at }); };
+  const back = () => { spec.stop(); wait = false; app.go('home', { open: 'controls', at: spec.at }); };
 
   // 次に押されたキー（ボタン）を、選んでいる枠へ割り当てる
   function listen() {
