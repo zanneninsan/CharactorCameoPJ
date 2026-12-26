@@ -107,7 +107,7 @@ export function createHomeScene(app) {
     // p.later：「どちらの記録を使うか」を、あとで選ぶ、と言われて戻った。p.hello：題名から入った
     enter(p = {}) {
       t = p.hello ? 0 : 0.2; hop = 9; settings.shut();
-      later = !!p.later; cloud.visit();
+      later = !!p.later; cloud.visit(); news.greet();
       refresh();
       if (p.open === 'controls') openSettings('controls', p.at || 'キーの割り当て');
       else if (p.open === 'settings') openSettings('open', p.at);

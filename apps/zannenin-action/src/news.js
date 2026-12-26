@@ -13,5 +13,7 @@ export const news = {
     const v = read();
     return v ? v !== VERSION : tutorialFlag.done;
   },
+  // ホームに来たとき：操作のおけいこがまだの人（はじめての人）は、いまの版を見たことにする（おけいこのあとに、印が出ないように）
+  greet() { if (!tutorialFlag.done) this.see(); },
   see() { mem = VERSION; try { localStorage.setItem(KEY, VERSION); } catch { /* 覚えているだけ */ } },
 };
