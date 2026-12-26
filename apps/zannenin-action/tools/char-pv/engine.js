@@ -7,6 +7,7 @@
 //   char             キャラの ID、imgs / frames：使う絵と、動画から取り出したコマの連番
 //   shots            [{ id, at, len, game | draw, … }]。at・len は小節。すき間なく並べる
 //     game: { stage | level(L), clear, setup(G), keys:[[秒, 'KeyX', 秒数]], step(t, G), pre: 秒, cam:[[秒, 倍率, x, y]], flash }
+//       flash：画面の白い光の上限（0〜1）。効くのは2コマ目からで、光り始めの1コマは元の強さで写る。点滅の回数は、書き出したあと flash.py で確かめる
 //       時刻はショットの頭が0。負の時刻は、撮らずに進める助走（pre 秒ぶん）
 //     draw(g, t, P)  ゲームを使わない画（一枚絵・動画のコマ・締め）
 //   chat             配信風のコメント欄 { events: [[小節, 種類, 人数, ばらけ秒]], shouts: [[小節, 字, 色]], hide: [[小節, 小節], …], drop: [外す文] }
@@ -184,7 +185,7 @@ function* playShot(s) {
     o.step?.(i / 60, G, i);
     clock = i >= 0 ? start + i / 60 : null;
     size(); w.__tick(1); clock = null;
-    if (o.flash != null) G.W.fx.flashAlpha = Math.min(G.W.fx.flashAlpha, o.flash); // 画面の白い光を、絵が見えるくらいに抑える
+    if (o.flash != null) G.W.fx.flashAlpha = Math.min(G.W.fx.flashAlpha, o.flash); // 画面の白い光を、絵が見えるくらいに抑える。光り始めの1コマは、もう描き終わっているので元の強さで写る（当たりの強さとして残す）。効くのは2コマ目から
     if (i < 0) continue;
     const [z, , y] = key(o.cam || [[0, 1, 640, 360]], i / 60);
     // 横は、自機がコメント欄の右に立つように決める（x は使わない）。lead：もっと右・左へずらす
