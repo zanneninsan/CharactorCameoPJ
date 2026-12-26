@@ -35,15 +35,15 @@ const press = async (s, label) => { const hit = s.items.find((x) => x.label.star
 const kinds = () => calls.filter((c) => c[0] !== 'event').map((c) => c[0]);
 
 test('投稿の文：話の名前・ランク・タグ。生き残り戦と、ランクの無い結果と、名前の無いステージ', () => {
-  assert.equal(shareData(P(), 'x').text, '「第一話 下北沢の夕暮れ」を S ランクでクリア！ #残念院さんアクション');
-  assert.equal(shareData(P({ from: 'survival', stageId: null }, { name: '生き残り戦', wave: 7 }, { rank: 'B', label: '第 7 波まで' }), 'x').text, '「生き残り戦」で 第7波まで進んだ！（Bランク） #残念院さんアクション');
-  assert.equal(shareData({ from: 'user', stats: { name: '' }, rec: null }, 'x').text, '「名前のないステージ」をクリア！ #残念院さんアクション');
+  assert.equal(shareData(P(), 'x').text, '「第一話 下北沢の夕暮れ」を S ランクでクリア！ #残念院さんACT');
+  assert.equal(shareData(P({ from: 'survival', stageId: null }, { name: '生き残り戦', wave: 7 }, { rank: 'B', label: '第 7 波まで' }), 'x').text, '「生き残り戦」で 第7波まで進んだ！（Bランク） #残念院さんACT');
+  assert.equal(shareData({ from: 'user', stats: { name: '' }, rec: null }, 'x').text, '「名前のないステージ」をクリア！ #残念院さんACT');
 });
 test('権利の一言：明記の要るゲストだけ、カードと文に入る。題名の画面・公開ページにもある', async () => {
   const { CHARACTERS } = await import('../src/characters.js'), nike = CHARACTERS.find((c) => c.id === 'nike');
   assert.equal(nike.fanwork, 'AIニケちゃんの非公式ファンメイド作品');
   const d = shareData(P(), nike.name, undefined, nike.fanwork);
-  assert.equal(d.fanwork, nike.fanwork); assert.equal(d.text, '「第一話 下北沢の夕暮れ」を S ランクでクリア！（AIニケちゃんの非公式ファンメイド作品） #残念院さんアクション');
+  assert.equal(d.fanwork, nike.fanwork); assert.equal(d.text, '「第一話 下北沢の夕暮れ」を S ランクでクリア！（AIニケちゃんの非公式ファンメイド作品） #残念院さんACT');
   assert.match(shareData(P({ from: 'survival' }, { name: '生き残り戦', wave: 7 }), 'x', undefined, nike.fanwork).text, /（AIニケちゃんの非公式ファンメイド作品） #/);
   assert.equal(shareData(P(), 'x').fanwork, '');
   assert.ok(readFileSync(new URL('../index.html', import.meta.url), 'utf8').includes(nike.fanwork));
