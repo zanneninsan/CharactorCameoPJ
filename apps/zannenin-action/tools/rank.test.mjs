@@ -162,6 +162,15 @@ test('「載らない」にした直後のログアウト：消してからロ�
   // もう消えているときは、よけいな通信をしない
   const n = s.log.filter((x) => x.startsWith('eraseRank')).length; p = cloud.logout(); await pass(20); assert.equal(await p, false); assert.equal(s.log.filter((x) => x.startsWith('eraseRank')).length, n);
 });
+test('2台：こちらで「載らない」、あちらで「載る」にしたあと、こちらで遊ぶ。どちらの記録か聞かれないときも、ログアウトするときも、残らない', async () => {
+  const both = async () => {
+    const s = createServer(), a = phoneOf(s, { coins: 9 }), b = phoneOf(s, { coins: 9 }); await a.use(); await login(); cloud.rank.show(false); await pass(60); assert.deepEqual(s.ranks, {}); assert.equal(JSON.parse(s.docs['user-a'].data).profile.hide, true);
+    await b.use(); await login(); if (cloud.due() === 'take') cloud.take(); await pass(60); assert.equal(save.data.profile.hide, true); cloud.rank.show(true); await pass(60); assert.ok(s.ranks[1], 'あちらで載らない'); assert.equal(JSON.parse(s.docs['user-a'].data).profile.hide, false);
+    await a.use(); play((d) => { d.coins += 1; }); return s;
+  };
+  let s = await both(); await cloud.prepare(); cloud.visit(); await pass(60); assert.equal(cloud.due(), ''); assert.equal(JSON.parse(s.docs['user-a'].data).profile.hide, true); assert.deepEqual(s.ranks, {}, '「載らない」なのに、載ったまま');
+  s = await both(); await cloud.prepare(); const p = cloud.logout(); await pass(60); assert.equal(await p, false); assert.deepEqual(s.ranks, {}, 'ログアウトのあとに残った');
+});
 test('開いたままの 0.24.0 の消し方：載っていない人は消せる。載っている人は、何も消えずに断られ、読み直せば消せる', async () => {
   const old = async (rec) => { const s = createServer(), a = phoneOf(s, { coins: 9, ...rec }); await a.use(); await login(); const now = a.dev.api.erase; a.dev.api.erase = a.dev.api.erase0240; return { s, a, now }; };
   let { s, a, now } = await old({ profile: { hide: true } }); assert.deepEqual(s.ranks, {}); assert.equal(await cloud.remove(), ''); assert.deepEqual([s.docs, s.members, s.users], [{}, {}, {}]);

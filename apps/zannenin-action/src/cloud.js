@@ -151,6 +151,7 @@ function found(doc) {
   if (doc.rev === meta.rev && !(r.prog !== BLANK && lostHere())) { remote = null; return; }
   // 書けていたのに、返事だけ届かなかったとき：中身が、最後に送った物と同じなら、自分の書いた物
   if (meta.sent && r.all === meta.sent) { base(doc, r); return; }
+  rank.again(); // 別の端末が書いている：ランキングも、その端末の物に替わっているかもしれない（「もう消した」とも限らない）
   remote = doc;
   keepMeta();
   decide();
