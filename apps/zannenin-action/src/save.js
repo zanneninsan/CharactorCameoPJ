@@ -6,6 +6,12 @@
 //   保存した文字にも、この3つは入る（いま選んでいるキャラの値）。開いたままの古い版のゲームが読んでも、レベル1に戻らないようにするため。
 //   grow の無い記録（キャラごとに分ける前の記録）は、その成長を全キャラへ写す（今あそんでいる人の成長を、一旦全キャラへ）。
 //   二段跳びは、この先ずっと要る技なので、だれか1人が覚えれば全キャラが使える（SKILLS の shared）。
+//
+// クリアの成績と金貨も、キャラごとに持つ（2026-12-27 ユーザー指定）。
+//   記録の形：data.by[キャラのID] = { coins, cleared, best, ending }。称号・金の印・図鑑・ガチャ・合計などは、全キャラ共通のまま。
+//   data.coins・data.cleared・data.best・data.ending は、成長と同じく「いま選んでいるキャラの物」を指す窓。
+//   全キャラを合わせて見るときは whole(data)（終えた話は「だれか1人でも」、成績は話ごとにいちばん良い物、金貨は合計）。
+//   by の無い記録（分ける前の記録）は、そのとき選んでいるキャラだけに渡す。ほかのキャラは、記録なし・0枚から（成長とは違う）。
 import { rivalsFromOld } from './dex-rivals.js';
 
 const KEY = 'zanact.save.v1';
@@ -48,6 +54,7 @@ export const DIFFS = [
 // 成長を持つキャラのID（先頭が残念院さん）。characters.js が、読み込まれたときに知らせる（save.js からは characters.js を読まない）。
 let GROW_IDS = null;
 const VIEWS = new WeakSet(); // fresh() で作った記録（成長の窓が付いている）
+const EARLY = new WeakSet(); // キャラの一覧を知る前に引きついだ記録（渡した相手を、一覧を知ってから確かめる）
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const growBlank = () => ({ lv: 1, exp: 0, skills: {} });
 const growCopy = (g) => ({ lv: g.lv, exp: g.exp, skills: { ...g.skills } });
@@ -58,9 +65,46 @@ function growOf(d, id = growKey(d)) {
   if (!has(d.grow, id)) d.grow[id] = d.carry ? growCopy(d.carry) : growBlank();
   return d.grow[id];
 }
+// ---- キャラごとの成績と金貨 ----
+const RANKS = ['C', 'B', 'A', 'S'];
+const runBlank = () => ({ coins: 0, cleared: {}, best: {}, ending: false });
+function runOf(d, id = growKey(d)) { if (!has(d.by, id)) d.by[id] = runBlank(); return d.by[id]; }
+const runEmpty = (r) => !r.coins && !r.ending && !Object.keys(r.cleared).length && !Object.keys(r.best).length;
+// 同じステージの2つの成績を、良いほうを取って1つにする
+function mergeBest(a, b) {
+  if (!a) return { ...b };
+  if ((a.seed || 0) !== (b.seed || 0)) return { ...((b.seed || 0) > (a.seed || 0) ? b : a) }; // 日替わり：新しい日のほう
+  const o = { ...a, maxCombo: Math.max(a.maxCombo || 0, b.maxCombo || 0) };
+  if ((b.wave || 0) !== (a.wave || 0)) { if ((b.wave || 0) > (a.wave || 0)) { o.wave = b.wave; o.time = b.time; } } else o.time = Math.min(a.time, b.time); // 生き残り戦は、進んだ波が先
+  if (RANKS.indexOf(b.rank) > RANKS.indexOf(a.rank)) o.rank = b.rank;
+  if (b.hard) o.hard = true;
+  if (b.luna) o.luna = true;
+  if ((b.score || 0) > (a.score || 0)) o.score = b.score;
+  return o;
+}
+function mergeRuns(list) {
+  const o = runBlank();
+  for (const r of list) {
+    o.coins += r.coins; Object.assign(o.cleared, r.cleared); o.ending ||= r.ending;
+    for (const k of Object.keys(r.best)) o.best[k] = mergeBest(o.best[k], r.best[k]);
+  }
+  return o;
+}
+// 全キャラを合わせた記録（見るだけ。書いても残らない）。coins・cleared・best・ending のほかは、もとの記録がそのまま見える
+export function whole(d) {
+  if (!d.by) return d;
+  const m = mergeRuns(Object.values(d.by));
+  return Object.create(d, Object.fromEntries(Object.keys(m).map((k) => [k, { value: m[k], enumerable: true }])));
+}
 // 引きつぐ元（分ける前の記録の成長）を、まだ成長を持たない全キャラへ写して、片づける。キャラの一覧を知ってから行う。
 function settle(d) {
-  if (!GROW_IDS || !d || !d.carry || !d.grow) return;
+  if (!GROW_IDS || !d) return;
+  // 一覧を知る前に、知らないキャラの名前で受けた、分ける前の成績と金貨は、残念院さんの物（growKey と同じ扱い）
+  if (EARLY.delete(d) && d.told && !GROW_IDS.includes(d.told)) {
+    const id = GROW_IDS[0];
+    d.by[id] = mergeRuns([runOf(d, id), runOf(d, d.told)]); delete d.by[d.told]; d.told = id;
+  }
+  if (!d.carry || !d.grow) return;
   for (const id of GROW_IDS) if (!has(d.grow, id)) d.grow[id] = growCopy(d.carry);
   delete d.carry;
 }
@@ -79,15 +123,20 @@ const GACHA_MODES = ['show', 'stock', 'quick'];
 const gachaBlank = () => ({ tickets: 0, got: {}, mode: 'show', fast: false });
 
 function fresh() {
-  // lv・exp・skills は、いま選んでいるキャラの成長を指す窓（頭の説明）。grow より先に置く（書き出すとき、窓を読んでから grow を書くため）。
-  const d = {};
+  // lv・exp・skills・coins・cleared・best・ending は、いま選んでいるキャラの物を指す窓（頭の説明）。grow・by より先に置く（書き出すとき、窓を読んでから grow・by を書くため）。
+  const d = {}, box = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   Object.defineProperties(d, {
     lv: { enumerable: true, get() { return growOf(d).lv; }, set(v) { growOf(d).lv = v; } },
     exp: { enumerable: true, get() { return growOf(d).exp; }, set(v) { growOf(d).exp = v; } },
-    skills: { enumerable: true, get() { return growOf(d).skills; }, set(v) { growOf(d).skills = v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } },
+    skills: { enumerable: true, get() { return growOf(d).skills; }, set(v) { growOf(d).skills = box(v); } },
+    coins: { enumerable: true, get() { return runOf(d).coins; }, set(v) { runOf(d).coins = v; } },
+    cleared: { enumerable: true, get() { return runOf(d).cleared; }, set(v) { runOf(d).cleared = box(v); } },
+    best: { enumerable: true, get() { return runOf(d).best; }, set(v) { runOf(d).best = box(v); } },
+    ending: { enumerable: true, get() { return runOf(d).ending; }, set(v) { runOf(d).ending = v === true; } },
   });
   VIEWS.add(d);
-  return Object.assign(d, { coins: 0, grow: {}, cleared: {}, best: {}, char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, ending: false, doctor: false, entry: {}, met: {} });
+  // told：分ける前の記録を引きついだキャラのID。ホームで1度知らせたら '' に戻す（src/home.js）
+  return Object.assign(d, { grow: {}, by: {}, told: '', char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, doctor: false, entry: {}, met: {} });
 }
 
 // 読み込んだ記録を、1つずつ確かめて取り込む（欄が欠けている・型が違う記録でも起動できるように）。知らない欄は捨てる。
@@ -96,8 +145,6 @@ function clean(src) {
   if (src && typeof src === 'object') {
     const num = (v, min, def) => (Number.isFinite(Number(v)) ? Math.max(min, Math.floor(Number(v))) : def);
     const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-    d.coins = num(src.coins, 0, 0);
-    d.cleared = obj(src.cleared); d.best = obj(src.best);
     // 使うキャラ（'' は残念院さん）。知らない名前は characters.js が残念院さんとして扱う。
     d.char = typeof src.char === 'string' ? src.char.slice(0, 32) : '';
     // 成長（キャラごと）。grow のある記録は、キャラごとに取り込む（頭の lv・exp・skills は窓の写しなので読まない）。
@@ -111,13 +158,33 @@ function clean(src) {
       for (const k of Object.keys(src.grow).slice(0, 16)) if (k !== '__proto__') d.grow[k.slice(0, 32)] = growIn(src.grow[k]);
       if (src.carry && typeof src.carry === 'object' && !Array.isArray(src.carry)) d.carry = growIn(src.carry);
     } else d.carry = growIn(src);
-    settle(d);
-    for (const k of Object.keys(d.best)) {
-      const b = d.best[k];
-      if (!b || typeof b !== 'object' || !Number.isFinite(b.time)) { delete d.best[k]; continue; }
+    // 成績（終えた話・最高記録・エンディングを見た印）と金貨（キャラごと）
+    const runIn = (v, ending) => {
+      const o = obj(v), cl = obj(o.cleared), bs = obj(o.best), r = { coins: num(o.coins, 0, 0), cleared: {}, best: {}, ending };
+      for (const k of Object.keys(cl).slice(0, 256)) if (cl[k] && k !== '__proto__') r.cleared[k.slice(0, 32)] = true;
+      for (const k of Object.keys(bs).slice(0, 256)) { const b = bestIn(bs[k]); if (b && k !== '__proto__') r.best[k.slice(0, 32)] = b; }
+      return r;
+    };
+    const bestIn = (b) => {
+      if (!b || typeof b !== 'object' || !Number.isFinite(b.time)) return null;
       // ランクは S/A/B/C だけ。知らない値は「まだ無い」として扱う。
-      d.best[k] = { time: b.time, maxCombo: num(b.maxCombo, 0, 0), ...(['S', 'A', 'B', 'C'].includes(b.rank) ? { rank: b.rank } : {}), ...(b.hard === true ? { hard: true } : {}), ...(b.luna === true ? { luna: true } : {}), ...(Number.isFinite(b.score) ? { score: Math.max(0, Math.floor(b.score)) } : {}), ...(Number.isFinite(b.wave) ? { wave: Math.max(0, Math.floor(b.wave)) } : {}), ...(Number.isFinite(b.seed) ? { seed: Math.max(0, Math.floor(b.seed)) } : {}) };
+      return { time: b.time, maxCombo: num(b.maxCombo, 0, 0), ...(['S', 'A', 'B', 'C'].includes(b.rank) ? { rank: b.rank } : {}), ...(b.hard === true ? { hard: true } : {}), ...(b.luna === true ? { luna: true } : {}), ...(Number.isFinite(b.score) ? { score: Math.max(0, Math.floor(b.score)) } : {}), ...(Number.isFinite(b.wave) ? { wave: Math.max(0, Math.floor(b.wave)) } : {}), ...(Number.isFinite(b.seed) ? { seed: Math.max(0, Math.floor(b.seed)) } : {}) };
+    };
+    // 第一章のエンディングを見たか（話えらびの「エンディング」の行）。この欄の無い古い記録は、第十八話がまだ最後だったころの物なので、
+    // そこを終えていれば「見た」とする（2026-12-25 に第十九話を足しても、行が消えないように）。
+    const old = src.ending === undefined;
+    if (src.by && typeof src.by === 'object' && !Array.isArray(src.by)) {
+      // 分けたあとの記録。頭の coins・cleared・best・ending は窓の写しなので読まない
+      for (const k of Object.keys(src.by).slice(0, 64)) if (k !== '__proto__') d.by[k.slice(0, 32)] = runIn(src.by[k], obj(src.by[k]).ending === true);
+      if (typeof src.told === 'string') d.told = src.told.slice(0, 32);
+    } else {
+      // 分ける前の記録：いま選んでいるキャラだけに渡す。渡す物があれば、ホームで1度知らせる
+      const r = runIn(src, src.ending === true || (old && obj(src.cleared).s18 === true)), id = growKey(d);
+      d.by[id] = r;
+      if (!runEmpty(r)) d.told = id;
+      EARLY.add(d);
     }
+    settle(d);
     d.diff = DIFFS.some((x) => x.id === src.diff) ? src.diff : 'normal';
     const md = obj(src.medals);
     for (const k of Object.keys(md)) if (md[k] === true) d.medals[k.slice(0, 32)] = true;
@@ -128,10 +195,6 @@ function clean(src) {
     for (const k of Object.keys(sl)) { const v = num(sl[k], 0, 0) & 7; if (v) d.seals[k.slice(0, 32)] = v; }
     const dx = obj(src.dex);
     for (const k of Object.keys(dx)) { const v = Math.min(9999999, num(dx[k], 0, 0)); if (v) d.dex[k.slice(0, 32)] = v; }
-    // 第一章のエンディングを見たか（話えらびの「エンディング」の行）。この欄の無い古い記録は、第十八話がまだ最後だったころの物なので、
-    // そこを終えていれば「見た」とする（2026-12-25 に第十九話を足しても、行が消えないように）。
-    const old = src.ending === undefined;
-    d.ending = src.ending === true || (old && obj(src.cleared).s18 === true);
     // 図鑑の相手役に会った印（src/dex-rivals.js）。欄の無い古い記録は、勝った記録から起こす。勝った数（dex）があれば、会っている
     const mt = obj(src.met);
     for (const k of Object.keys(mt).slice(0, 64)) if (mt[k] === true && k !== '__proto__') d.met[k.slice(0, 32)] = true;
@@ -159,6 +222,7 @@ function clean(src) {
     // 物語の導入を見たキャラ（キャラのID → true）。0.14.1 からは毎回流すので使っていない。古い記録のために、欄だけ残す
     const pr = obj(src.prologue);
     for (const k of Object.keys(pr).slice(0, 16)) if (pr[k] === true && k !== '__proto__') d.prologue[k.slice(0, 32)] = true;
+    signOwner(d);
     // ザンネーン博士（ドパモードのおすすめ。src/dopa-doctor.js）を見たか。この欄の無い古い記録は「見ていない」
     d.doctor = src.doctor === true;
     // 登場のムービーを見たキャラ（キャラのID → true。src/entry.js）。この欄の無い古い記録は「見ていない」
@@ -179,6 +243,39 @@ const BACKUP_KEY = 'zanact.save.backup'; // 読み込む前の記録の控え（
 const toB64 = (text) => { let b = ''; for (const c of new TextEncoder().encode(text)) b += String.fromCharCode(c); return btoa(b); };
 const fromB64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
 
+// 開いたままの古い版（0.22.9 まで）は、by を知らないので、書き戻すと by が消える（ほかのキャラの成績と金貨が無くなる）。
+// 保存のたびに、by の写しを別の名前でも置いておき、読むときに by が消えていたら、写しから戻す。
+const BY_KEY = 'zanact.save.by';
+// 頭の coins などが、だれの物かの印。使わなくなった欄 prologue に { 'by:キャラのID': true } の形で置く（古い版は、この欄を中身を見ずに残して書き戻す）
+const OWNER = 'by:';
+function signOwner(d) {
+  const o = { [OWNER + growKey(d)]: true };
+  for (const k of Object.keys(d.prologue)) if (!k.startsWith(OWNER)) o[k] = true;
+  d.prologue = o;
+}
+const BEFORE_KEY = 'zanact.save.before-by'; // 分ける前の記録の控え（はじめて引きついだときに1度だけ置く）
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const readJson = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+// 保存してあった記録（src）に by が無いとき：写しがあれば戻す。無ければ、分ける前の記録なので、控えを置く
+function revive(src) {
+  if (!isObj(src) || isObj(src.by)) return src;
+  const k = readJson(BY_KEY);
+  if (!isObj(k) || !isObj(k.by)) {
+    try { if (localStorage.getItem(BEFORE_KEY) == null) localStorage.setItem(BEFORE_KEY, JSON.stringify(src)); } catch { /* 控えを置けなくても、引きつぐ */ }
+    return src;
+  }
+  // 古い版で進んだ分（頭の値）が、だれの物か：
+  //   持ち主の印（OWNER）があれば、そのキャラ（古い版が、分けたあとの記録を読んだ）。
+  //   無ければ、分ける前から開いたままの古い版の物なので、分ける前の記録を引きついだキャラ。引きつぐ物が無かったなら、いま選んでいるキャラ
+  const mark = Object.keys(isObj(src.prologue) ? src.prologue : {}).find((x) => x.startsWith(OWNER)), before = readJson(BEFORE_KEY);
+  const old = isObj(before) && !Object.values(clean(before).by).every(runEmpty) ? before : src;
+  const owner = growKey({ char: mark ? mark.slice(OWNER.length) : (typeof old.char === 'string' ? old.char : '') });
+  // 終えた話は足し合わせ、成績は良いほう、金貨は多いほう
+  const now = clean({ by: { [owner]: { coins: src.coins, cleared: src.cleared, best: src.best, ending: src.ending } } }).by[owner];
+  const was = clean({ by: { [owner]: k.by[owner] } }).by[owner];
+  return { ...src, told: '', by: { ...k.by, [owner]: { ...mergeRuns([was, now]), coins: Math.max(was.coins, now.coins) } } };
+}
+
 export const LV_MAX = 50; // レベルの上限（経験値で上がるのは、ここまで）
 let current = fresh();
 export const save = {
@@ -189,7 +286,7 @@ export const save = {
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
-        this.data = clean(JSON.parse(raw));
+        this.data = clean(revive(JSON.parse(raw)));
       }
     } catch { this.data = fresh(); }
     return this.data;
@@ -200,8 +297,9 @@ export const save = {
   onStore: null,
   store() {
     if (this.hold) return;
+    signOwner(this.data);
     const text = JSON.stringify(this.data);
-    try { localStorage.setItem(KEY, text); } catch { /* 保存できない環境では何もしない */ }
+    try { localStorage.setItem(KEY, text); localStorage.setItem(BY_KEY, JSON.stringify({ by: this.data.by })); } catch { /* 保存できない環境では何もしない */ }
     if (this.onStore) this.onStore(text);
   },
   // 記録を、引っこし用の文字にする。
@@ -235,6 +333,15 @@ export const save = {
       return true;
     } catch { return false; }
   },
+  // キャラごとに分ける前の記録の控え：あるか／戻す（いまの記録は、読み込む前の控え＝restoreBackup へ移す。デバッグの「記録と解放」から）
+  hasBefore() { return isObj(readJson(BEFORE_KEY)); },
+  restoreBefore() {
+    const b = readJson(BEFORE_KEY);
+    if (!isObj(b)) return false;
+    try { localStorage.setItem(BACKUP_KEY, JSON.stringify(this.data)); } catch { return false; }
+    this.data = clean(b); this.store();
+    return true;
+  },
   // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）は残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
   reset() { const { char, diff, gacha: { mode, fast } } = this.data; this.data = fresh(); Object.assign(this.data, { char, diff }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },
   diff() { return DIFFS.find((x) => x.id === this.data.diff) || DIFFS[1]; },
@@ -244,6 +351,8 @@ export const save = {
   learn(id, n = 1) { this.data.skills[id] = n; },
   // キャラの成長を見る（キャラを選ぶ画面などの表示用。記録は変えない）。
   growOf(id) { const d = this.data; return (has(d.grow, id) && d.grow[id]) || d.carry || growBlank(); },
+  // キャラの成績と金貨を見る（表示用。記録は変えない）
+  runOf(id) { const d = this.data; return (has(d.by, id) && d.by[id]) || runBlank(); },
   maxHp() { return 100 + (this.data.lv - 1) * 12 + this.skill('hpUp') * 20; },
   atk() { return 1 + (this.data.lv - 1) * 0.08 + this.skill('atkUp') * 0.15; },
   gaugeRate() { return 1 + this.skill('gaugeUp') * 0.25; },

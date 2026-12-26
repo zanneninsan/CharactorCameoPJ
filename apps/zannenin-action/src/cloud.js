@@ -10,7 +10,7 @@
 //
 // 番号（rev）：クラウドの記録は、書くたびに1つ増える。端末は「自分の記録のもとになった番号と中身」（base）を覚えておき、
 //   クラウドの番号が base と違えば、別の端末で進んでいる、と分かる。
-import { save, cleanRecord } from './save.js';
+import { save, cleanRecord, whole } from './save.js';
 import { VERSION } from './version.js';
 import { FIREBASE, configured } from './cloud-config.js';
 
@@ -30,16 +30,17 @@ function hash(s) { // 53ビットの要約（同じかどうかを見るだけ�
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
 const plain = (rec) => JSON.parse(JSON.stringify(rec));
-// 進みだけを取り出す。使うキャラ・難しさ・色・ガチャの出し方と、見た印（博士・変身など）は、遊び方の設定なので外す
+// 進みだけを取り出す。lv〜ending は、いま選んでいるキャラの窓の写し（中身は grow と by にある）なので外す。使うキャラ・難しさ・色・ガチャの出し方と、見た印（博士・変身など）は、遊び方の設定なので外す
 function progress(rec) {
-  const { char, diff, colors, lv, exp, skills, prologue, doctor, entry, ...d } = plain(rec);
-  void [char, diff, colors, lv, exp, skills, prologue, doctor, entry];
+  const { char, diff, colors, lv, exp, skills, coins, cleared, best, ending, told, prologue, doctor, entry, ...d } = plain(rec);
+  void [char, diff, colors, lv, exp, skills, coins, cleared, best, ending, told, prologue, doctor, entry];
   d.gacha = { tickets: d.gacha.tickets, got: d.gacha.got };
   for (const id of Object.keys(d.grow)) {
     const g = d.grow[id];
     for (const k of Object.keys(g.skills)) if (!g.skills[k]) delete g.skills[k];
     if (g.lv <= 1 && !g.exp && !Object.keys(g.skills).length) delete d.grow[id];
   }
+  for (const [id, r] of Object.entries(d.by)) if (!r.coins && !r.ending && !Object.keys(r.cleared).length && !Object.keys(r.best).length) delete d.by[id];
   return canon(d);
 }
 const BLANK = hash(progress(cleanRecord(null)));
@@ -56,13 +57,13 @@ function weigh(text) {
   sizes.set(text, r);
   return r;
 }
-// あらまし：選ぶ画面に出す物。クラウドにも置く
+// あらまし：選ぶ画面に出す物。クラウドにも置く。終えた話は「だれか1人でも」、金貨は全員の合計、レベルはいちばん高いキャラ
 export function outline(rec) {
-  const n = (o) => Object.keys(o || {}).length;
+  const n = (o) => Object.keys(o || {}).length, all = whole(rec);
   return {
-    stages: Object.keys(rec.cleared).filter((k) => /^s\d+$/.test(k) && rec.cleared[k] === true).length,
+    stages: Object.keys(all.cleared).filter((k) => /^s\d+$/.test(k)).length,
     lv: Math.max(1, ...Object.values(rec.grow).map((g) => g.lv)),
-    coins: Math.min(1000000000, rec.coins), // 上限は firestore.rules と合わせる
+    coins: Math.min(1000000000, all.coins), // 上限は firestore.rules と合わせる
     seals: Object.values(rec.seals).reduce((a, v) => a + (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1), 0),
     medals: n(rec.medals),
     prizes: n(rec.gacha.got),

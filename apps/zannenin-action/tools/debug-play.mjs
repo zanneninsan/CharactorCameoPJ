@@ -27,6 +27,7 @@ export default async function run(errors) {
   // クリアから結果まで。間のガチャは、押して送る（手を止めてから押さないと送れないので、間をあける）
   const toResult = () => until(() => { if (app.sceneName === 'gacha') { tick(60); if (app.sceneName === 'gacha') window.tapk('Enter'); } return app.sceneName === 'result'; });
 
+  const { storiesOf } = await import('/src/records.js'), STORIES = (await import('/src/levels.js')).STAGES.length;
   const { RIVALS, rivalLink, rivalStage, setRivals } = await import('/src/dex-rivals.js');
   // 1. 出し方：ふだんは行が出ない。隠し操作（左左右右左右）で出る
   app.go('home', { open: 'settings' });
@@ -60,6 +61,20 @@ export default async function run(errors) {
   pick('ガチャチケ ＋10'); pick('ガチャチケ ＋10'); assert.equal(disk().gacha.tickets, 20); pick('ガチャチケを 0'); assert.equal(disk().gacha.tickets, 0);
   // 図鑑の相手役：まだ → 会った → 勝った → まだ
   for (const want of ['1', '2', '0']) { pick('図鑑の相手役'); assert.equal(RIVALS.map((r) => rivalStage(r.id, disk())).join(''), want.repeat(RIVALS.length)); }
+  // キャラ別の記録：えらんだキャラだけが変わる。知らせの出し直しと、分ける前の記録へ戻す
+  {
+    const keep = now => JSON.stringify(now.by.zannenin), mine = keep(disk());
+    pick('キャラ別の記録'); pick('夜桜はなび'); pick('第三話まで'); pick('金貨 ＋1000');
+    assert.deepEqual([Object.keys(disk().by.hanabi.cleared), disk().by.hanabi.coins, keep(disk())], [['s1', 's2', 's3'], 1000, mine]);
+    pick('話のクリア'); assert.equal(Object.keys(disk().by.hanabi.cleared).length, STORIES); pick('話のクリア'); assert.equal(Object.keys(disk().by.hanabi.cleared).length, 0);
+    pick('エンディング'); assert.equal(disk().by.hanabi.ending, true); pick('金貨を 0'); assert.equal(disk().by.hanabi.coins, 0);
+    pick('このキャラの記録を'); pick('やめる'); assert.equal(disk().by.hanabi.ending, true); pick('このキャラの記録を'); pick('夜桜はなび'); assert.ok(!disk().by.hanabi); assert.equal(keep(disk()), mine);
+    pick('もどる'); pick('もどる'); pick('キャラごとになった知らせ'); assert.equal(disk().told, 'zannenin'); save.data.told = ''; save.store();
+    const all = localStorage.getItem('zanact.save.v1');
+    localStorage.setItem('zanact.save.before-by', JSON.stringify({ lv: 3, coins: 12, cleared: { s1: true }, char: '' })); pick('もどる'); pick('記録と解放');
+    pick('キャラごとに分ける前'); pick('分ける前の記録へ戻す'); assert.deepEqual([disk().coins, disk().told, storiesOf('zannenin')], [12, 'zannenin', 1]);
+    save.data = JSON.parse(all); save.store(); localStorage.removeItem('zanact.save.before-by'); pick('記録と解放');
+  }
   pick('もどる'); pick('もどる');
   ok('解放と取り消し');
 

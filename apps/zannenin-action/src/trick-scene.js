@@ -3,6 +3,7 @@
 import { createMenu, padEdge, btnTop } from './ui.js';
 import { DISP, BODY } from './fonts.js';
 import { save } from './save.js';
+import { bestNote, shortNote } from './records.js';
 import { backdrop, heading, fmtTime } from './menus.js';
 import { normalizeLevel } from './level.js';
 import { COLORS, SLOPES } from './stage-parts.js';
@@ -53,14 +54,14 @@ export function createTrickScene(app) {
   let menu = null;
   const pics = {};
   const picOf = (t) => (pics[t.id] ??= overview(normalizeLevel(t.level()), BOX.w - 28, BOX.h - 62));
-  const bestOf = (t) => { const b = save.data.best[t.id]; return b ? `${b.rank ? `ランク${b.rank}　` : ''}${fmtTime(b.time)}` : ''; };
+  const bestOf = (t) => bestNote(t.id, (b) => `${b.rank ? `ランク${b.rank}　` : ''}${fmtTime(b.time)}`); // いまのキャラの成績。無ければ、ほかのキャラの物
   const home = (id) => () => app.go('tricks', { at: id });
   return {
     quick: true,
     enter(p) {
       const back = () => app.go('challenge', { at: 'からくりステージ' });
       menu = createMenu(app, [
-        ...TRICKS.map((t) => ({ label: t.name, sub: bestOf(t) || 'まだ', onPick: () => app.go('play', trickParams(t, home(t.id))) })),
+        ...TRICKS.map((t) => ({ label: t.name, sub: shortNote(bestOf(t)) || bestOf(t) || 'まだ', onPick: () => app.go('play', trickParams(t, home(t.id))) })),
         { label: 'もどる', onPick: back },
       ], { x: 90, y: 136, w: 560, lineH: 66, onCancel: back });
       menu.index = Math.max(0, TRICKS.findIndex((t) => p && t.id === p.at));
