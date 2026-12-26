@@ -10,6 +10,7 @@
   python tools/clean-character-art.py hanabi hanabi-2p --sheets p-move,p-run --strength weak
   python tools/clean-character-art.py hanabi --fringe soft        ふちの緑抜きの残りも直す（候補の段。比べ絵まで）
   python tools/clean-character-art.py zannenin --apply           出してある写しを、ゲームの絵と入れ替える（採用が決まってから）
+  python tools/clean-character-art.py zannenin --flat mid         黒い服のゆるい濃淡（もやもや）も取る（候補の段。比べ絵まで）
 
 キャラの名前は assets/sprites/ のフォルダの名前（残念院さんは zannenin）。
 対象外のキャラ（静見おと・バニラ・大鹿ニク）では、理由を出して止まる。動きのシートに主線の処理（--mode line）はかけない。
@@ -67,7 +68,11 @@ def guard(jobs, include, mode):
 
 
 def make(jobs, a):
-    label = files.label(a.mode, a.strength, a.fringe)
+    label = files.label(a.mode, a.strength, a.fringe, (a.flat,) if a.flat else None)
+    try:
+        even = {f: (a.flat, files.flat_colors(f, char)) if a.flat else None for char, f in jobs}
+    except files.Refused as e:
+        sys.exit(str(e))
     rows = {}
     for char, f in jobs:
         out = a.out / char
@@ -75,12 +80,12 @@ def make(jobs, a):
         if not meta:
             sys.exit(f'{char}/{f.stem}：切り出しの .json が無い（コマの位置が分からない）')
         try:
-            src, dst, cells, extra = files.process(f, a.mode, a.strength, None, meta, rim=a.fringe)
+            src, dst, cells, extra = files.process(f, a.mode, a.strength, None, meta, rim=a.fringe, even=even[f])
         except files.Refused as e:
             sys.exit(f'{char}/{f.stem}：{e}')
-        files.save(out / f.name, dst, a.mode, a.strength, extra['icc'], a.fringe)
-        num = files.measure(src, dst, cells)
-        rec = files.record(f, out / f.name, a.mode, a.strength, None, cells, num, rim=a.fringe)
+        files.save(out / f.name, dst, a.mode, a.strength, extra['icc'], a.fringe, even[f])
+        num = files.measure(src, dst, cells, colors=even[f] and even[f][1])
+        rec = files.record(f, out / f.name, a.mode, a.strength, None, cells, num, rim=a.fringe, even=even[f])
         (out / f'{f.stem}.cleanup.json').write_text(json.dumps(rec, ensure_ascii=False, indent=1) + '\n', 'utf-8', newline='\n')
         if not a.no_compare:
             (out / 'compare').mkdir(exist_ok=True)
@@ -89,6 +94,7 @@ def make(jobs, a):
         rows.setdefault(char, []).append((f.stem, num))
         b, c = num['before'], num['after']
         print(f'{char}/{f.stem}\t粒 {b["grain"]} → {c["grain"]}\tムラ {b["mottle"]} → {c["mottle"]}\tアルファの変化 {num["change"]["alpha_px"]}'
+              + (f'\tもやもや {b["haze"]} → {c["haze"]}' if a.flat else '')
               + ('\t★ 平らな色面に段が増えた。--strength weak で比べる' if files.banded(num) else ''), flush=True)
     for char, r in rows.items():
         p = a.out / char / 'report.md'
@@ -126,6 +132,8 @@ def apply(jobs, a):
         r = json.loads(rec.read_text('utf-8'))
         if r.get('fringe'):
             sys.exit(f'{char}/{f.stem}：ふちの色を直す段は、まだ候補。採用が決まるまで、入れ替えない')
+        if r.get('flat'):
+            sys.exit(f'{char}/{f.stem}：もやもや取りの段は、まだ候補。採用が決まるまで、入れ替えない')
         if r['source_sha256'] != files.sha(f):
             sys.exit(f'{char}/{f.stem}：写しを作ったあとに、ゲームの絵が変わっている。作り直す')
         if r['output_sha256'] != files.sha(new):
@@ -162,6 +170,7 @@ def main():
     ap.add_argument('--mode', choices=core.MODES, default='smooth')
     ap.add_argument('--strength', choices=list(core.STRENGTH))
     ap.add_argument('--fringe', choices=list(files.FRINGE_JP), help='緑抜きの残りの、ふちの色も直す（soft＝透ける画素だけ、ring＝内側2画素まで）')
+    ap.add_argument('--flat', choices=list(files.FLAT_JP), help='もともと1色で塗る色面の、ゆるい濃淡（もやもや）も取る')
     ap.add_argument('--out', type=Path, default=ROOT / 'imagegen' / 'cleanup')
     ap.add_argument('--no-compare', action='store_true', help='比べ絵を出さない（速い）')
     ap.add_argument('--include', action='append', default=[], metavar='名前', help='表で外してある絵にもかける（oto・vanilla は、これでもかけられない）')

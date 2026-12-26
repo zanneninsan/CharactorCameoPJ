@@ -137,6 +137,16 @@ class CleanCharacterArt(unittest.TestCase):
         self.assertIn('候補', r.stderr)
         self.assertEqual(f.read_bytes(), raw)
 
+    def test_flat_is_only_for_listed_colors_and_not_for_the_game(self):
+        f = self.folder('zannenin') / 'p-move.png'
+        raw = f.read_bytes()
+        self.assertIn('flat', self.run_tool('hanabi', '--flat', 'mid').stderr)       # 色の決まっていないキャラ
+        self.assertEqual(self.run_tool('zannenin', '--flat', 'mid', '--no-compare').returncode, 0)
+        r = self.run_tool('zannenin', '--apply')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('候補', r.stderr)
+        self.assertEqual(f.read_bytes(), raw)
+
     def test_stays_out_of_the_sprites_folder(self):
         self.assertNotEqual(self.run_tool('hanabi', '--out', str(self.folder('hanabi'))).returncode, 0)
         self.assertNotEqual(self.run_tool('../sprites').returncode, 0)

@@ -14,7 +14,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
-from artcleanup import core, files, fringe, metrics  # noqa: E402
+from artcleanup import core, files, flat, fringe, metrics  # noqa: E402
 
 CELL = 160
 
@@ -153,6 +153,56 @@ class Fringe(unittest.TestCase):
             fringe.defringe(im[..., :3])
 
 
+CLOTH = [(50, 47, 47, 24)]
+
+
+def cloth(haze=3.0):
+    """もやもやの乗った黒い布。影の段・細いひだ・金の飾り・黒い線つき。右に、同じ色の小さい瞳。"""
+    y, x = np.mgrid[0:120, 0:200].astype(np.float32)
+    im = np.zeros((120, 200, 4), np.float32)
+    wave = haze * np.sin(x / 9 + 1) * np.sin(y / 11)
+    im[10:110, 10:150] = (50, 47, 47, 255)
+    im[10:110, 10:60, :3] -= 14                                # 影の段
+    im[10:110, 10:150, :3] += wave[10:110, 10:150, None]
+    im[10:110, 100:102, :3] -= 9                               # ひだ
+    im[80:86, 10:150, :3] = (240, 180, 40)                     # 金の飾り
+    im[10:110, 125:128, :3] = 8                                # 主線
+    im[30:90, 160:195] = (250, 225, 215, 255)
+    im[50:58, 170:178, :3] = (50, 47, 47)                      # 瞳
+    return np.clip(np.rint(im), 0, 255).astype(np.uint8)
+
+
+class Flat(unittest.TestCase):
+    def test_haze_goes_and_the_design_stays(self):
+        im, clean = cloth(), cloth(0)
+        lab = flat.regions(im, CLOTH)
+        last = flat.haze(im, lab)
+        self.assertGreater(last, 1)
+        for s in flat.STRENGTH:
+            out = flat.flatten_rgba(im, CLOTH, s)
+            self.assertLess(flat.haze(out, lab), last * 0.9, s)                          # 強いほど減る
+            last = flat.haze(out, lab)
+            self.assertLess(abs(flat.tone(out, lab) - flat.tone(im, lab)), 0.5)           # 濃さは変わらない
+            self.assertTrue(np.array_equal(out[..., 3], im[..., 3]))
+            for part in (np.s_[82:84, 12:148], np.s_[12:78, 126], np.s_[:, 155:]):        # 金・主線・顔と瞳
+                self.assertTrue(np.array_equal(out[part], im[part]), s)
+            y = core.luma(out[..., :3].astype(np.float32))[12:78]
+            self.assertAlmostEqual(float((y[:, 66:90].mean(1) - y[:, 30:54].mean(1)).mean()), 14, delta=1.5)      # 影の段
+            self.assertGreater(float((y[:, [97, 104]].mean(1) - y[:, 100:102].mean(1)).mean()), 7.5)              # ひだ
+        self.assertLess(np.abs(flat.flatten_rgba(clean, CLOTH, 'strong').astype(int) - clean).max(), 2)
+
+    def test_soft_shading_does_not_turn_into_steps(self):
+        ramp = np.linspace(38, 60, 200)[None, :, None] * np.ones((120, 1, 3))
+        im = np.rint(ramp + np.random.default_rng(4).normal(0, 0.5, ramp.shape)).astype(np.uint8)
+        for s in flat.STRENGTH:
+            self.assertLessEqual(metrics.steps(flat.flatten_rgba(core.clean_rgba(im), CLOTH, s)), 0.05, s)
+
+    def test_other_colors_are_untouched(self):
+        im = cloth()
+        self.assertTrue(np.array_equal(flat.flatten_rgba(im, [(90, 160, 220, 20)], 'strong'), im))
+        self.assertIsNone(flat.haze(im, flat.regions(im, [(90, 160, 220, 20)])))
+
+
 class Steps(unittest.TestCase):
     def test_soft_shading_does_not_turn_into_steps(self):
         """なだらかな影に粒が乗った面を仕上げても、2階調以上の段は出ず、影の濃さも変わらない。"""
@@ -284,6 +334,22 @@ class Cli(unittest.TestCase):
         self.assertLess(fringe.measure(got[:, :60])['soft'], 1)
         Image.fromarray(strand()[..., :3]).save(self.dir / 'b.png')
         self.assertIn('ふち', self.run_cli(self.dir / 'b.png', '--out', self.dir / 'o', '--fringe', 'soft').stderr)
+
+    def test_flat_needs_a_color_and_is_recorded(self):
+        Image.fromarray(cloth()).save(self.dir / 'kuro.png')
+        f, o = self.dir / 'kuro.png', self.dir / 'o'
+        self.assertIn('flat', self.run_cli(f, '--out', o, '--flat', 'mid').stderr)          # 色が決まっていない
+        self.assertIn('4つの数字', self.run_cli(f, '--out', o, '--flat', 'mid', '--flat-color', '50,47').stderr)
+        self.assertIn('一緒に', self.run_cli(f, '--out', o, '--flat-color', '50,47,47,24').stderr)
+        self.assertFalse(o.exists())
+        r = self.run_cli(f, '--out', o, '--flat', 'mid', '--flat-color', '50,47,47,24', '--report')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rec = json.loads((o / 'kuro.cleanup.json').read_text('utf-8'))
+        self.assertEqual((rec['flat']['strength'], rec['flat']['colors']), ('mid', [[50, 47, 47, 24]]))
+        self.assertLess(rec['numbers']['after']['haze'], rec['numbers']['before']['haze'])
+        (self.dir / files.CONFIG).write_text(json.dumps({'names': {'kuro': {'rule': 'ok', 'flat': [[50, 47, 47, 24]]}}}), 'utf-8')
+        self.assertEqual(self.run_cli(f, '--out', self.dir / 'o2', '--flat', 'mid').returncode, 0)
+        self.assertEqual((o / 'kuro.png').read_bytes(), (self.dir / 'o2' / 'kuro.png').read_bytes())
 
     def test_deep_color_png_is_refused(self):
         """16ビットの RGB・RGBA は、Pillow では8ビットに見える。黙って階調を落とさない。"""

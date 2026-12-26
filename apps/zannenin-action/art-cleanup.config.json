@@ -1,13 +1,13 @@
 {
-  "about": "絵の仕上げ（リポジトリのルートの tools/art-cleanup）が、この下の絵に触ってよいかの表。フォルダやファイルの名前を「-・_・.」で区切った中に、下の名前があれば当てはまる。rule：never＝いつも止まる／ask＝ふだんは外す（--include 名前 で外せる）／ok＝かけてよい。line（主線の処理 --mode line）：never＝かけない／still＝カットイン・一枚絵だけ。名前の行に line が無い絵は、上の line の決まりになる。--include では外せない。",
+  "about": "絵の仕上げ（リポジトリのルートの tools/art-cleanup）が、この下の絵に触ってよいかの表。フォルダやファイルの名前を「-・_・.」で区切った中に、下の名前があれば当てはまる。rule：never＝いつも止まる／ask＝ふだんは外す（--include 名前 で外せる）／ok＝かけてよい。line（主線の処理 --mode line）：never＝かけない／still＝カットイン・一枚絵だけ。名前の行に line が無い絵は、上の line の決まりになる。--include では外せない。flat：もともと1色で塗る色面の色 [R, G, B, 幅]（任意の段 --flat でならす色。残念院さんは黒い服、魔法少女は灰色のスカート）。",
   "line": {
     "rule": "never",
     "sheet": "(^|[-_/])p-[a-z]",
     "reason": "かけてよいのは、もとから線が黒いキャラ（はなび・ニケ・エリセ）のカットイン・一枚絵だけ。残念院さん・魔法少女は、淡いまつ毛と目のふちを守るため、絵の種類を問わず色面だけ"
   },
   "names": {
-    "zannenin": { "rule": "ok", "line": "never", "reason": "残念院さん：色面だけ" },
-    "mahou": { "rule": "ok", "line": "never", "reason": "魔法少女 残念院さん：色面だけ" },
+    "zannenin": { "rule": "ok", "line": "never", "flat": [[50, 47, 47, 24]], "reason": "残念院さん：色面だけ" },
+    "mahou": { "rule": "ok", "line": "never", "flat": [[166, 167, 174, 24]], "reason": "魔法少女 残念院さん：色面だけ" },
     "hanabi": { "rule": "ok", "line": "still", "reason": "夜桜はなび：画像生成で作った絵" },
     "nike": { "rule": "ok", "line": "still", "reason": "AIニケちゃん：画像生成で作った絵" },
     "erise": { "rule": "ok", "line": "still", "reason": "エリセ・ヴーガ：色面だけはかけてよい（2026-12-26 の判断。公開と画像生成の了承がある）。主線の処理は、カットイン・一枚絵の比べ絵まで" },

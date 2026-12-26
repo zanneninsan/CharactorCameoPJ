@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
 
-from . import core, fringe, metrics
+from . import core, flat, fringe, metrics
 
 KINDS = ('.png', '.jpg', '.jpeg', '.webp', '.bmp')
 MARK = 'art-cleanup'      # 仕上げ済みの PNG に書く印（重ねがけを止めるため）
@@ -19,6 +19,7 @@ LINE_RULES = ('never', 'still')      # 主線の処理：かけない／カッ�
 LIGHT, DARK = (238, 240, 246), (24, 20, 34)
 MODE_JP = {'smooth': '色面だけ', 'line': '色面＋主線'}
 STRENGTH_JP = {'weak': '弱', 'mid': '中', 'strong': '強'}
+FLAT_JP = {k: f'もやもや取り（{v}）' for k, v in STRENGTH_JP.items()}
 FRINGE_JP = {'soft': 'ふち（透ける画素だけ）', 'ring': 'ふち（内側2画素まで）'}
 
 
@@ -26,8 +27,17 @@ class Refused(Exception):
     """処理してはいけない・できない絵。理由を文で持つ。"""
 
 
-def label(mode, strength, rim=None):
-    return f'{MODE_JP[mode]}・{STRENGTH_JP[strength]}' + (f'＋{FRINGE_JP[rim]}' if rim else '')
+def label(mode, strength, rim=None, even=None):
+    return f'{MODE_JP[mode]}・{STRENGTH_JP[strength]}' + (f'＋{FRINGE_JP[rim]}' if rim else '') + (f'＋{FLAT_JP[even[0]]}' if even else '')
+
+
+def flat_color(v):
+    """もやもや取りの色 [R, G, B, 幅] を確かめる。"""
+    if not isinstance(v, (list, tuple)) or len(v) != 4 or not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v):
+        raise Refused('もやもや取りの色は、R・G・B・幅 の4つの数字で書く')
+    if not all(0 <= x <= 255 for x in v[:3]) or not 1 <= v[3] <= 60:
+        raise Refused('もやもや取りの色は、R・G・B が 0〜255、幅が 1〜60')
+    return tuple(v)
 
 
 def _tables(path):
@@ -58,6 +68,15 @@ def rules_for(path):
             if k.lower() in words:
                 found.setdefault(k, (v['rule'], v.get('reason', '')))
     return [(k, *v) for k, v in found.items()]
+
+
+def flat_colors(path, name=None):
+    """この絵の、もやもやを取る色面の色 [(R, G, B, 幅), …]。いちばん近い表の、名前の行の flat。name＝場所に名前が出ない絵の、キャラの名前。"""
+    for t, _, words in _tables(path):
+        got = [flat_color(c) for k, v in t.get('names', {}).items() if k.lower() in words | {name} for c in v.get('flat', [])]
+        if got:
+            return got
+    raise Refused(f'もやもやを取る色面の色が決まっていない（{CONFIG} の flat か、--flat-color で指定する）')
 
 
 def guard_line(path):
@@ -151,8 +170,8 @@ def params(mode, strength, over=None):
     return p if mode == 'line' else {k: v for k, v in p.items() if k not in ('crisp', 'ink')}
 
 
-def process(path, mode, strength, over=None, meta=None, again=False, rim=None):
-    """1枚を処理する。戻り値：もとの配列、処理した配列、コマの並び（無ければ None）、付け足しの情報。"""
+def process(path, mode, strength, over=None, meta=None, again=False, rim=None, even=None):
+    """1枚を処理する。even＝もやもや取りの (強さ, 色の並び)。戻り値：もとの配列、処理した配列、コマの並び（無ければ None）、付け足しの情報。"""
     src, extra = load(path)
     if extra['mark'] and not again:
         raise Refused(f'もう仕上げてある（{extra["mark"]}）。重ねがけせず、もとの絵から作り直す')
@@ -165,20 +184,24 @@ def process(path, mode, strength, over=None, meta=None, again=False, rim=None):
         for x, y, w, h in cells or [(0, 0, src.shape[1], src.shape[0])]:
             out[y:y + h, x:x + w] = fringe.defringe(src[y:y + h, x:x + w], rim)
     out = core.clean_cells(out, cells, mode, strength, **(over or {})) if cells else core.clean_rgba(out, mode, strength, **(over or {}))
+    if even:      # 粒を取ったあとの絵で、色面の濃淡をならす
+        out = out.copy()
+        for x, y, w, h in cells or [(0, 0, src.shape[1], src.shape[0])]:
+            out[y:y + h, x:x + w] = flat.flatten_rgba(out[y:y + h, x:x + w], even[1], even[0])
     if out.shape != src.shape or (src.shape[2] == 4 and not np.array_equal(out[..., 3], src[..., 3])):
         raise Refused('大きさか切り抜き（アルファ）が変わった。道具の不具合なので、書かない')
     return src, out, cells, extra
 
 
-def save(path, arr, mode, strength, icc=None, rim=None):
+def save(path, arr, mode, strength, icc=None, rim=None, even=None):
     info = PngImagePlugin.PngInfo()
-    info.add_text(MARK, f'{core.VERSION} {mode} {strength}' + (f' fringe-{rim}' if rim else ''))
+    info.add_text(MARK, f'{core.VERSION} {mode} {strength}' + (f' fringe-{rim}' if rim else '') + (f' flat-{even[0]}' if even else ''))
     kw = {'icc_profile': icc} if icc else {}
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(arr).save(path, 'PNG', pnginfo=info, optimize=True, **kw)
 
 
-def measure(src, out, cells=None, zones=()):
+def measure(src, out, cells=None, zones=(), colors=None):
     m = metrics.flat_mask(src)
     r = {'before': {**metrics.flat_noise(src, m), 'steps': metrics.steps(src, m), 'lines': metrics.lines(src)},
          'after': {**metrics.flat_noise(out, m), 'steps': metrics.steps(out, m), 'lines': metrics.lines(out)},
@@ -192,14 +215,21 @@ def measure(src, out, cells=None, zones=()):
             a, b = metrics.flat_noise(src[s], m[s])['grain'], metrics.flat_noise(out[s], m[s])['grain']
             ratio.append(round(b / a, 2) if a else None)
         r['frames'] = ratio
+    if colors:
+        lab = flat.regions(src, colors)
+        r['before']['haze'], r['after']['haze'] = flat.haze(src, lab), flat.haze(out, lab)
+        r['haze_px'] = int((lab > 0).sum())
+        if cells:
+            r['tone'] = [[flat.tone(v[y:y + h, x:x + w], lab[y:y + h, x:x + w]) for x, y, w, h in cells] for v in (src, out)]
     return r
 
 
-def record(path, out_path, mode, strength, over, cells, numbers=None, name=None, rim=None):
+def record(path, out_path, mode, strength, over, cells, numbers=None, name=None, rim=None, even=None):
     """処理の記録。個人のフォルダの場所は書かない（ファイルの名前だけ）。"""
     return {'tool': MARK, 'version': core.VERSION, 'source': name or Path(path).name, 'source_sha256': sha(path),
             'output': Path(out_path).name, 'output_sha256': sha(out_path), 'mode': mode, 'strength': strength,
-            'params': params(mode, strength, over), 'fringe': rim, 'cells': len(cells) if cells else None, 'numbers': numbers}
+            'params': params(mode, strength, over), 'fringe': rim,
+            'flat': {'strength': even[0], 'colors': even[1], **flat.STRENGTH[even[0]]} if even else None, 'cells': len(cells) if cells else None, 'numbers': numbers}
 
 
 def _font(n):
@@ -223,9 +253,9 @@ def spots(src, out, w, h):
     rgb = src[..., :3].astype(np.float32)
     solid = src[..., 3] == 255 if src.shape[2] == 4 else np.ones(src.shape[:2], bool)
     d = np.abs(rgb - out[..., :3]).max(-1)
-    flat = metrics.flat_mask(src).astype(np.float32)
+    plain = metrics.flat_mask(src).astype(np.float32)
     line = (core.line_strength(rgb, solid) > 40).astype(np.float32)
-    maps = [('平らな色面', d * flat), ('線の多い所', line)]
+    maps = [('平らな色面', d * plain), ('線の多い所', line)]
     if src.shape[2] == 4:
         a = src[..., 3]
         maps.append(('ふち', ((a > 0) & (a < 255)).astype(np.float32)))
@@ -297,6 +327,15 @@ def _f(v):
     return f'{v["fringe"]["soft"]}%・{v["fringe"]["ring"]}%'
 
 
+def _tone(n):
+    """コマごとの、選んだ色面の明るさの幅（いちばん明るいコマ−いちばん暗いコマ）と、処理でずれた量のいちばん大きい所。"""
+    a, b = n.get('tone') or ([], [])
+    p = [(x, y) for x, y in zip(a, b) if x is not None and y is not None]
+    if not p:
+        return '―'
+    return ' → '.join(f'{max(v) - min(v):.2f}' for v in zip(*p)) + f'（ずれ {max(abs(x - y) for x, y in p):.2f}）'
+
+
 def banded(num):
     """仕上げで、平らな色面の段（等高線）が増えたか。"""
     a, b = num['before']['steps'], num['after']['steps']
@@ -305,13 +344,14 @@ def banded(num):
 
 def table(rows):
     """rows＝[(名前, measure の戻り値), …] を markdown の表にする。"""
-    L = ['| 絵 | 粒 前→後 | ムラ 前→後 | 主線の濃さ／太さ 前→後 | 薄い線 前→後 | 薄い線の残り | 変化の平均・最大（階調） | 色の平均のずれ RGB | アルファの変化 | コマごとの粒の残り | 2階調以上の飛び 前→後 | 緑のふち 透ける画素・内側2画素 前→後 |',
-         '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
+    L = ['| 絵 | 粒 前→後 | ムラ 前→後 | 主線の濃さ／太さ 前→後 | 薄い線 前→後 | 薄い線の残り | 変化の平均・最大（階調） | 色の平均のずれ RGB | アルファの変化 | コマごとの粒の残り | 2階調以上の飛び 前→後 | 緑のふち 透ける画素・内側2画素 前→後 | 選んだ色面のもやもや 前→後 | 選んだ色面の明るさの、コマの間の幅 前→後 |',
+         '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
     for name, n in rows:
         a, b, c = n['before'], n['after'], n['change']
         fr = [v for v in n.get('frames') or [] if v is not None]
         L.append(f'| {name} | {a["grain"]} → {b["grain"]} | {a["mottle"]} → {b["mottle"]} | {_l(a["lines"], "dark")} → {_l(b["lines"], "dark")} | '
                  f'{_l(a["lines"], "faint")} → {_l(b["lines"], "faint")} | {"―" if c["thin_kept_pct"] is None else str(c["thin_kept_pct"]) + "%"} | {c["mean"]}・{c["max"]} | {"・".join(f"{v:+.2f}" for v in c["shift"])} | '
                  f'{c["alpha_px"]} 画素 | ' + (f'{min(fr):.2f}〜{max(fr):.2f}' if fr else '―')
-                 + f' | {_p(a["steps"])} → {_p(b["steps"])} | ' + (f'{_f(a)} → {_f(b)}' if a.get('fringe') else '―') + ' |')
+                 + f' | {_p(a["steps"])} → {_p(b["steps"])} | ' + (f'{_f(a)} → {_f(b)}' if a.get('fringe') else '―')
+                 + ' | ' + (f'{a["haze"]} → {b["haze"]}' if a.get('haze') is not None else '―') + f' | {_tone(n)} |')
     return '\n'.join(L)

@@ -7,7 +7,7 @@
 import cv2
 import numpy as np
 
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 
 # 方式
 #   smooth … 色面の粒・ムラだけを取る。線の画素は元のまま
