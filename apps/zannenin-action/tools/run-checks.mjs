@@ -79,6 +79,7 @@ async function main() {
   const bad = results.filter((r) => !r.ok), sec = results.reduce((a, r) => a + r.ms, 0) / 1000;
   console.log(`\n${results.length}本 ${sec.toFixed(1)}秒　失敗 ${bad.length}本${bad.length ? `：${bad.map((r) => r.name).join('、')}` : ''}`);
   const out = opt('out');
+  if (out) fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
   if (out) fs.writeFileSync(out, JSON.stringify({ kind: 'checks', results: results.map((r) => ({ name: r.name, ok: r.ok, ms: r.ms, detail: r.ok ? '' : gist(r.out), ...(r.first ? { first: r.first } : {}) })) }, null, 1));
   process.exitCode = bad.length ? 1 : 0;
 }

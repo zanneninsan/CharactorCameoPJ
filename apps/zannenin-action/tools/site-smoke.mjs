@@ -142,7 +142,7 @@ function record(name, t0, error, extra = {}) { const r = { name, ok: !error, ms:
     if (!err || overtaken || Date.now() > end || !want) break;
     await sleep(10000);
   }
-  record('版：公開先が main と同じ', t0, overtaken ? null : err);
+  record(want ? '版：公開先が main と同じ' : '版：version.json と index.html がそろっている', t0, overtaken ? null : err);
 }
 
 if (!overtaken) {
@@ -171,5 +171,6 @@ if (!overtaken) {
 }
 const bad = results.filter((r) => !r.ok);
 console.log(`\n${results.length}項目 ${((Date.now() - t00) / 1000).toFixed(0)}秒　失敗 ${bad.length}件${overtaken ? '（途中で次の公開に追いこされたので、当てにしない）' : ''}`);
+if (args.out) fs.mkdirSync(path.dirname(path.resolve(String(args.out))), { recursive: true }); // 追いこされて何も見なかった回は、写しのフォルダも出来ていない
 if (args.out) fs.writeFileSync(String(args.out), JSON.stringify({ kind: 'smoke', url, v: site && site.v, build: site && site.build, overtaken, results }, null, 1));
 process.exit(bad.length && !overtaken ? 1 : 0);
