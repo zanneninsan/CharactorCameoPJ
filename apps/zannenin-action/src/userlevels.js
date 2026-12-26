@@ -36,8 +36,9 @@ function removeRaw(key) {
 export function storageAvailable() { return storageOk; }
 
 // ---- 保存済みステージ ----
-// 'zanact.userLevels' は { version: 1, levels: { [id]: { id, name, theme, w, h, updatedAt, level, acct? } } } の1つのJSON。
-// acct：クラウドに保存してある、アカウントの番号（src/cloud-stages.js だけが付ける）。無ければ、この端末だけ
+// 'zanact.userLevels' は { version: 1, levels: { [id]: { id, name, theme, w, h, updatedAt, level, acct?, up? } } } の1つのJSON。
+// acct：だれの物か（アカウントの番号）。ログイン中に作った・直した・クラウドから受け取った物に付く。まだ上がっていなくても付ける（付けないと、つぎに入った別の人のクラウドへ混ざる）。
+// up：その人のクラウドにあるか（src/cloud-stages.js が付ける）。どちらも無ければ、この端末だけの物で、つぎにログインした人の物になる
 function parseStore() {
   try {
     const o = JSON.parse(readRaw(KEY_LEVELS) || 'null');
@@ -75,14 +76,20 @@ export const userStages = {
     for (const id of del) delete s.levels[id];
     return writeStore(s);
   },
-  // クラウドにある物へ、印を付ける。has(id) が偽なら、この人の印は外す
+  // クラウドにある物へ、印を付ける。has(id) が偽なら「クラウドにある」だけを外す（この人の物なのは変わらない）
   claim(uid, has) {
     const s = readStore();
     let n = 0;
     for (const e of entries(s)) {
-      if (has(e.id)) { if (e.acct !== uid) { e.acct = uid; n += 1; } } else if (e.acct === uid) { delete e.acct; n += 1; }
+      if (has(e.id)) { if (e.acct !== uid || !e.up) { e.acct = uid; e.up = true; n += 1; } } else if (e.acct === uid && e.up) { delete e.up; n += 1; }
     }
     if (n) writeStore(s);
+  },
+  // アカウントが消えた：この人の物を、だれの物でもない、この端末だけの物に戻す
+  release(uid) {
+    const s = readStore(), l = entries(s).filter((e) => e.acct === uid);
+    for (const e of l) { delete e.acct; delete e.up; }
+    if (l.length) writeStore(s);
   },
 };
 
@@ -103,7 +110,7 @@ export function listUserLevels() {
   const { owner } = userStages;
   return entries(readStore())
     // away：ログイン中なのに、クラウドにはまだ無い
-    .map((e) => ({ id: e.id, name: e.name, theme: e.theme, w: e.w, h: e.h, updatedAt: e.updatedAt || 0, mine: mine(e), away: !!owner && e.acct !== owner }))
+    .map((e) => ({ id: e.id, name: e.name, theme: e.theme, w: e.w, h: e.h, updatedAt: e.updatedAt || 0, mine: mine(e), away: !!owner && !(e.acct === owner && e.up) }))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -123,7 +130,9 @@ export function saveUserLevel(level, id) {
   const useId = id && typeof id === 'string' && !fork ? id : newId(), old = fork ? null : kept;
   if (!old && !hasRoom()) return '';
   store.levels[useId] = makeEntry(useId, toSerialized(level), Date.now());
-  if (old && old.acct) store.levels[useId].acct = old.acct;
+  const who = userStages.owner || (old && old.acct);
+  if (who) store.levels[useId].acct = who;
+  if (old && old.up) store.levels[useId].up = true;
   changed(store);
   return useId;
 }

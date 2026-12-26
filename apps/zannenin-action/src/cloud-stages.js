@@ -7,7 +7,7 @@
 //       片方で消して、もう片方で直した → 直したほうを残す
 //   ・上限からはみ出した分は、消さずに、この端末だけに残す（空きができたら上がる）
 //   ・工房で編集中の1本は、クラウドで変わっていても、入れかえない（保存したときに、両方で直した扱いになる）
-//   ・同じ端末で別のアカウントに保存してある物（entry.acct）は、いまの人のクラウドへ混ぜない。直して保存すると、いまの人の新しい1本になる（userlevels.js）
+//   ・同じ端末にある、別のアカウントの物（entry.acct）は、いまの人のクラウドへ混ぜない。直して保存すると、いまの人の新しい1本になる（userlevels.js）
 //   ・合わせた覚え（seen など）は、アカウントごとに取っておく（others）。戻ってきたときに、別の端末で消した物・直した物を見分けるため
 import { userStages, STAGE_MAX } from './userlevels.js';
 import { canon, hash } from './cloud-hash.js';
@@ -83,6 +83,7 @@ export function createStageSync({ link, wake, limit, why, newer, gone }) {
         }
       }
     }
+    for (const e of put) { e.acct = uid; if (e.id in cur.list) e.up = true; } // このあとの書きこみが失敗しても、だれの物かが残るように
     if ((put.length || del.length) && !userStages.apply(put, del)) return null;
     st.seen = seen; st.rev = cur.rev; keep();
     // 上げる分を、入るだけ入れる。もうクラウドにある物が先、あとは新しい順
@@ -159,7 +160,7 @@ export function createStageSync({ link, wake, limit, why, newer, gone }) {
     get waiting() { return pending; },
     info() {
       const all = Object.values(userStages.read() || {}).filter(userStages.mine);
-      return { kept: all.filter((e) => e.acct && e.acct === userStages.owner).length, mine: all.length, note };
+      return { kept: all.filter((e) => e.acct && e.acct === userStages.owner && e.up).length, mine: all.length, note };
     },
     start() {
       st = load(); cur = null; back = false; running = null; note = ''; pending = false; again = false; wrote = 0;
@@ -172,6 +173,6 @@ export function createStageSync({ link, wake, limit, why, newer, gone }) {
     // 止める。動いている途中なら、終わるのを待てる
     stop() { clearTimeout(timer); timer = 0; pending = false; again = false; note = ''; return running || Promise.resolve(); },
     // アカウントが消えた：合わせた覚えと、端末のステージの印を外す（ステージは、端末に残る）
-    forget() { const { uid } = st; this.stop(); st = blank('', st.others); cur = null; back = false; keep(); if (uid) userStages.claim(uid, () => false); },
+    forget() { const { uid } = st; this.stop(); st = blank('', st.others); cur = null; back = false; keep(); if (uid) userStages.release(uid); },
   };
 }

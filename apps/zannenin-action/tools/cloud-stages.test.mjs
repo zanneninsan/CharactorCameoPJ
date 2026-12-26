@@ -136,6 +136,17 @@ test('別のアカウントに入っているあいだに、もう1台で消し�
   await a.use(); await swap('user-a'); assert.deepEqual(inCloud(s), ['二の直し']); assert.deepEqual(names(), ['乙', '二の直し']);
   await swap('user-b'); delete s.stages['user-a']; await swap('user-a'); assert.equal(cloud.on, true); assert.deepEqual(inCloud(s), ['二の直し'], '前の分が無くなっていたら、はじめから');
 });
+test('書きこめないまま別のアカウントへ替えた：受け取った物・作った物・両方で直した物の写しが、つぎの人へ混ざらない', async () => {
+  const s = createServer(), a = phoneOf(s), b = phoneOf(s), out = async () => { const p = cloud.logout(); await pass(10); await p; };
+  await b.use(); await login(); const x = saveUserLevel(stage('クラウドの物')); await pass(30);
+  await a.use(); await login(); assert.deepEqual(names(), ['クラウドの物']);
+  await b.use(); saveUserLevel(stage('向こうの直し'), x); saveUserLevel(stage('向こうの新作')); await pass(30);
+  const real = a.dev.api.writeStages; a.dev.api.writeStages = async () => { throw Object.assign(new Error('x'), { code: 'permission-denied' }); };
+  await a.use(); saveUserLevel(stage('こちらの直し'), x); saveUserLevel(stage('上がらない新作')); await look();
+  const all = ['こちらの直し', '上がらない新作', '向こうの新作', '向こうの直し（別の端末）']; assert.deepEqual(names(), all); assert.ok(listUserLevels().find((l) => l.name === '上がらない新作').away); assert.ok(!listUserLevels().find((l) => l.name === '向こうの新作').away);
+  await out(); a.dev.api.writeStages = real; a.dev.account = 'user-b'; await login(); await pass(90); assert.equal(s.stages['user-b'], undefined, '前の人のステージが混ざった'); assert.equal(hasRoom(), true);
+  await out(); a.dev.account = 'user-a'; await login(); await pass(90); assert.deepEqual(inCloud(s), all); assert.ok(listUserLevels().every((l) => !l.away));
+});
 test('ログアウトの前に上げきる。ログアウト中の直しは、つぎのログインで上がる', async () => {
   const s = createServer(), a = phoneOf(s); await a.use(); await login(); const x = saveUserLevel(stage('一')); const out = cloud.logout(); await pass(10); await out; assert.deepEqual(inCloud(s), ['一']);
   const n = s.log.length; saveUserLevel(stage('留守'), x); await pass(90); assert.equal(s.log.length, n); await login(); assert.deepEqual(inCloud(s), ['留守']); assert.deepEqual(names(), ['留守']);
