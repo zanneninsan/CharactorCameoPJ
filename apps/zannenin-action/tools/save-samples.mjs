@@ -1,5 +1,5 @@
 // 記録（localStorage の zanact.save.v1）の見本。記録の形を変えるときの点検に使う（人の記録ではなく、作り物）。
-// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
+// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）、raised は 0.23.3 の形（済の印を起こしたあと。ガチャの種 seed は、まだ無い）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
 import { STAGES } from '../src/levels.js';
 
 const flags = (ids) => Object.fromEntries(ids.map((id) => [id, true]));
@@ -43,4 +43,10 @@ export const split = () => {
   const { coins, cleared, best, ending, ...o } = SAMPLES.team(), zero = { coins: 0, cleared: {}, best: {}, ending: false };
   o.feats.hanabi.st.s7 = true;
   return { lv: 9, exp: 10, skills: { doubleJump: 1 }, ...o, ...zero, char: 'zannenin', told: '', prologue: { 'by:zannenin': true }, by: { hanabi: { coins: coins + 20, cleared: { ...cleared, s7: true }, best, ending }, zannenin: { ...zero, coins: 12 } } };
+};
+// 0.23.3 で、済の印を起こし終えた記録。split を読んだあと、残念院さんの第三話の済だけを消した（実績には残っている。読み直しても戻らないのが正しい）
+export const raised = () => {
+  const o = split();
+  o.prologue['raised:st'] = true; o.by.zannenin.cleared = flags(['s1', 's2', 's4', 's5']); o.by.erise = { coins: 0, cleared: flags(['s2', 's7']), best: {}, ending: false };
+  return { ...o, cleared: o.by.zannenin.cleared, gacha: { tickets: 3, got: {}, mode: 'stock', fast: false } };
 };

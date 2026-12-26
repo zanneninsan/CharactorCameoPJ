@@ -276,7 +276,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 
 // ── キャラごとの成績と金貨（2026-12-27 追加）──
 {
-  const { SAMPLES, STORY_IDS, split } = await import('./save-samples.mjs');
+  const { SAMPLES, STORY_IDS, split, raised: after } = await import('./save-samples.mjs');
   const { CHARACTERS } = await import('../src/characters.js');
   const { recordClear, completion, charCompletion, storiesOf, storiesWhole, bestNote } = await import('../src/records.js');
   const { openPrizes } = await import('../src/gacha.js');
@@ -348,6 +348,9 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
     save.reset(); save.data.char = 'erise'; recordClear('s1', { time: 60, maxCombo: 5, kills: 3, coins: 2, hurt: 0, lives: 0, foes: 5, par: 80, diff: 'normal' }); save.store();
     delete save.data.by.erise; save.data.by.hanabi = { coins: 0, cleared: { s1: true }, best: {}, ending: false }; reload();
     ok('まっさらから始めた記録でも、消した印は戻らない', !clOf('erise').length && save.data.feats.erise.st.s1 === true);
+    // 0.23.3 で起こし終えた記録（ガチャの種は、まだ無い）
+    boot(after()); { const s = save.data.gacha.seed, z = ['s1', 's2', 's4', 's5']; ok('0.23.3 の記録：消した済は戻らず、チケットは残り、種が決まる', same(clOf('zannenin'), z) && save.data.gacha.tickets === 3 && save.data.gacha.mode === 'stock' && s > 0);
+      reload(); save.importText(save.exportText()); ok('0.23.3 の記録：書き直しても、引っこしても、種と済が変わらない', save.data.gacha.seed === s && same(clOf('zannenin'), z)); }
     // 開いたままの古い版との行き来
     const keep = J(split()); boot(split()); save.store();
     store.set(KEY, keep); save.load(); ok('起こす前から開いたままの 0.23.2 が書き戻しても、つぎに読むと同じ', same(clOf('zannenin'), ['s1', 's2', 's3', 's4', 's5']) && same(clOf('erise'), ['s2', 's7']));

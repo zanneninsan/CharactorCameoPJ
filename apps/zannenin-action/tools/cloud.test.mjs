@@ -153,6 +153,33 @@ test('キャラごとの成績と金貨：ほかのキャラの分も丸ごと�
   const b = phoneOf(s); await b.use(); await login(); await pass(20);
   assert.equal(cloud.due(), 'take'); assert.equal(cloud.take(), true); assert.deepEqual([b.saved().by.zannenin.coins, b.saved().by.hanabi.coins, b.saved().by.zannenin.cleared.s1], [40, 7, true]);
 });
+test('古い形の記録がクラウドから戻る：済の印は1度だけ起き、二重にならない。起こし終えた印は落ちず、消した済は戻らない', async () => {
+  const { SAMPLES, split, raised } = await import('./save-samples.mjs');
+  const ids = (r, id) => Object.keys((r.by[id] || { cleared: {} }).cleared).sort().join();
+  const five = 's1,s2,s3,s4,s5', H = 'rush,s1,s2,s3,s4,s5,s6';
+  for (const [name, make, z, e, h, coins] of [['分ける前', SAMPLES.team, five, 's2', H, 210], ['0.23.2', split, five, 's2,s7', `${H},s7`, 242], ['0.23.3', raised, 's1,s2,s4,s5', 's2,s7', `${H},s7`, 242]]) {
+    const check = (r, at, zz = z, cc = coins) => {
+      assert.deepEqual([ids(r, 'zannenin'), ids(r, 'erise'), ids(r, 'hanabi'), outline(cleanRecord(r)).coins], [zz, e, h, cc], `${name}：${at}`);
+      assert.equal(r.prologue['raised:st'], true, `${name}：${at}：起こし終えた印が無い`);
+    };
+    const doc = () => ({ data: JSON.stringify(make()), rev: 3, v: VERSION, dbg: false, sum: {}, at: 1 });
+    // まっさらな端末が受け取る → 読み直す → 遊んで上げる
+    const s = createServer(); s.docs['user-a'] = doc(); const a = phoneOf(s); await a.use(); await login(); await pass(20);
+    assert.equal(cloud.due(), 'take', name); cloud.take(); check(save.data, '受け取ったあと'); check(a.saved(), '端末'); await a.use(); await a.use(); check(save.data, '読み直したあと');
+    cloud.visit(); await pass(60); assert.equal(cloud.due(), '', name); assert.equal(s.docs['user-a'].rev, 3, `${name}：受け取っただけなのに、また上げた`);
+    play((d) => { d.by.hanabi.coins += 1; }); await pass(30); check(inCloud(s), '上げたあと', z, coins + 1);
+    // 済を1つ消して上げる（実績には残っている）→ 別の端末で受け取っても、戻らない
+    play((d) => { delete d.by.zannenin.cleared.s1; }); await pass(30);
+    const less = z.replace('s1,', ''); check(inCloud(s), '消して上げたあと', less, coins + 1); assert.equal(inCloud(s).feats.zannenin.st.s1, true);
+    const b = phoneOf(s); await b.use(); await login(); await pass(20); assert.equal(cloud.due(), 'take'); cloud.take(); await b.use(); await b.use(); check(save.data, '別の端末', less, coins + 1);
+    // 端末にも同じ古い記録があれば、聞かない
+    const t = createServer(); t.docs['user-a'] = doc(); const c = phoneOf(t); c.m.set('zanact.save.v1', JSON.stringify(make())); await c.use(); await login(); await pass(30);
+    assert.equal(cloud.due(), '', `${name}：同じ記録なのに、聞いている`); check(save.data, '両方にあるとき');
+    // 選ばずに控えへ回った古い記録を、あとで戻しても同じ
+    const u = createServer(); u.docs['user-a'] = doc(); await phoneOf(u, NEAR).use(); await login(); await pass(20);
+    assert.equal(cloud.due(), 'ask', name); assert.equal(cloud.pick('local'), true); assert.equal(cloud.restore(), true); check(save.data, '控えから戻したあと');
+  }
+});
 test('キャラを替えただけ・知らせの札を閉じただけでは、「進みがちがう」と聞かない', async () => {
   const s = createServer(); const a = phoneOf(s, NEAR); await a.use(); await login(); await pass(20);
   const b = phoneOf(s, NEAR); await b.use(); save.data.char = 'hanabi'; save.data.told = ''; void save.data.coins; save.store(); await login(); await pass(20);

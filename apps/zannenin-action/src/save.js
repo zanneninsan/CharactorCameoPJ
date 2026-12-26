@@ -132,11 +132,12 @@ const GACHA_MODES = ['show', 'stock', 'quick'];
 const gachaBlank = () => ({ tickets: 0, got: {}, mode: 'show', fast: false, seed: 0 });
 // 種の無い古い記録の種。中身から決めるので、同じ控えを何度読み込んでも、同じ種になる（乱数で決めると、古い控えで引き直せる）。まだ何も終えていなければ 0。
 // 金貨と終えた話は、全キャラを合わせて見る（whole）。窓の値で決めると、選んでいるキャラを替えただけで、別の種になる
+// 終えた話は、並べ直してから使う。済の印を起こす（raiseCleared）と、合わせたときの順だけが変わるため
 function oldSeed(d) {
   const g = d.gacha, all = whole(d);
   if (!g.tickets && !Object.keys(g.got).length && !Object.keys(all.cleared).length) return 0;
   let h = 0x811c9dc5;
-  for (const c of JSON.stringify([all.coins, d.total, g.tickets, g.got, all.cleared, d.dex])) h = Math.imul(h ^ c.codePointAt(0), 0x01000193);
+  for (const c of JSON.stringify([all.coins, d.total, g.tickets, g.got, Object.keys(all.cleared).sort(), d.dex])) h = Math.imul(h ^ c.codePointAt(0), 0x01000193);
   return (h >>> 0) || 1;
 }
 
