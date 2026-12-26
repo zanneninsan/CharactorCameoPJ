@@ -14,6 +14,8 @@
 //   by の無い記録（分ける前の記録）は、そのとき選んでいるキャラだけに渡す（成長とは違う）。
 //   ほかのキャラには、実績の記録（feats[キャラ].st。2026-12-23 の 0.7.7 から）に残っている「自分で終えた話」の済の印だけを起こす（2026-12-27 ユーザー指定。raiseCleared）。
 //   ランク・時間・金貨・エンディングを見た印は、もとの記録に「だれの物か」が無いので起こさない。
+//   引きつぎ先は、あとから選びなおせる（2026-12-27 ユーザー指定。過渡期の物。swapHeir）。いまの引きつぎ先と、選んだキャラの by を、丸ごと入れかえるだけ。
+//   全員の金貨の合計と、whole() の話・成績は変わらない。成長・実績・選んでいるキャラなども動かない。
 import { rivalsFromOld } from './dex-rivals.js';
 
 const KEY = 'zanact.save.v1';
@@ -104,6 +106,26 @@ function raiseCleared(d) {
   const all = whole(d).cleared;
   for (const id of Object.keys(d.feats)) for (const s of Object.keys(d.feats[id].st)) if (/^s\d+$/.test(s) && all[s] === true) runOf(d, id).cleared[s] = true;
 }
+// ---- 分ける前の記録の引きつぎ先（過渡期の物。消すときに外す所は README の「引きつぎ先を選びなおす」）----
+// 印は prologue に { 'heir:いまの引きつぎ先<はじめの引きつぎ先': true } の形で置く（置き場の理由は OWNER と同じ）。引きついだ物が無い記録には付かない。
+// OWNER の印は「いま選んでいるキャラ」で、こちらとは別の物。
+const HEIR = 'heir:';
+const parseHeir = (text) => { const [now, first] = String(text).split('<'); return now && first ? { now, first } : null; };
+const heirIn = (prologue) => { const k = Object.keys(isObj(prologue) ? prologue : {}).find((x) => x.startsWith(HEIR)); return k ? parseHeir(k.slice(HEIR.length)) : null; };
+function setHeir(d, now, first) {
+  for (const k of Object.keys(d.prologue)) if (k.startsWith(HEIR)) delete d.prologue[k];
+  if (now) d.prologue[`${HEIR}${now}<${first}`] = true;
+}
+// 2人の成績と金貨を、丸ごと入れかえる。実績から起こした済（最高記録が無く、ほかのキャラの記録にもある話）は、記録ではなく、そのキャラの実績の写しなので、
+// 先に外して、入れかえたあとに起こし直す（外さないと、相手へ移って、2回入れかえても元に戻らない）
+function swapRuns(d, a, b) {
+  for (const id of [a, b]) {
+    const r = runOf(d, id), st = has(d.feats, id) ? d.feats[id].st : {};
+    for (const s of Object.keys(r.cleared)) if (st[s] && !r.best[s] && Object.keys(d.by).some((x) => x !== id && d.by[x].cleared[s])) delete r.cleared[s];
+  }
+  [d.by[a], d.by[b]] = [d.by[b], d.by[a]];
+  raiseCleared(d);
+}
 // 引きつぐ元（分ける前の記録の成長）を、まだ成長を持たない全キャラへ写して、片づける。キャラの一覧を知ってから行う。
 function settle(d) {
   if (!GROW_IDS || !d) return;
@@ -111,6 +133,7 @@ function settle(d) {
   if (EARLY.delete(d) && d.told && !GROW_IDS.includes(d.told)) {
     const id = GROW_IDS[0];
     d.by[id] = mergeRuns([runOf(d, id), runOf(d, d.told)]); delete d.by[d.told]; d.told = id;
+    if (heirIn(d.prologue)) setHeir(d, id, id);
   }
   if (!d.carry || !d.grow) return;
   for (const id of GROW_IDS) if (!has(d.grow, id)) d.grow[id] = growCopy(d.carry);
@@ -232,6 +255,7 @@ function clean(src) {
     for (const k of Object.keys(pr).slice(0, 16)) if (pr[k] === true && k !== '__proto__') d.prologue[k.slice(0, 32)] = true;
     // 済の印を起こすのは1度だけ：分ける前の記録か、まだ起こしていない（0.23.2 が書いた）記録のとき。起こしたあとは signOwner が印を付ける
     if (!isObj(src.by) || d.prologue[RAISED] !== true) raiseCleared(d);
+    if (!isObj(src.by) || (d.told && !heirIn(d.prologue))) setHeir(d, d.told, d.told);
     signOwner(d);
     // ザンネーン博士（ドパモードのおすすめ。src/dopa-doctor.js）を見たか。この欄の無い古い記録は「見ていない」
     d.doctor = src.doctor === true;
@@ -262,12 +286,38 @@ const OWNER = 'by:';
 const RAISED = 'raised:st';
 function signOwner(d) {
   const o = { [OWNER + growKey(d)]: true, [RAISED]: true };
+  for (const k of Object.keys(d.prologue)) if (k.startsWith(HEIR)) o[k] = true; // 読むのは16個までなので、昔の鍵より先に置く
   for (const k of Object.keys(d.prologue)) if (!k.startsWith(OWNER)) o[k] = true;
   d.prologue = o;
 }
 const BEFORE_KEY = 'zanact.save.before-by'; // 分ける前の記録の控え（はじめて引きついだときに1度だけ置く）
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const readJson = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+// 引きつぎ先の印の写し（'いま<はじめ'。引きついだ物が無ければ ''）。古い版は、この名前を知らないので書きかえない。
+// 記録の中の印と食いちがえば、入れかえる前から開いていた古い版のタブが、前の形を書き戻した物なので、読むときに入れかえ直す
+const HEIR_KEY = 'zanact.save.heir';
+const heirCopy = () => { try { return localStorage.getItem(HEIR_KEY); } catch { return null; } };
+// 保存してあった記録を読んだときだけの、引きつぎ先の仕上げ。src：写しから戻した（revive）あとの、読んだままの記録
+function settleHeir(d, src) {
+  const copy = heirCopy(), mark = heirIn(src.prologue);
+  if (copy == null) {
+    // 0.23.4 より前の版が書いた記録を、はじめて読んだ。分けたあとの記録なら、引きつぎ先を、知らせの印（told）か、分ける前の控えから求める。
+    // 控えから求めるのは、控えの話が、そのキャラの記録に全部残っているときだけ（記録を消して始め直した人には出さない）
+    if (mark || !isObj(src.by)) return;
+    if (!d.told) {
+      const b = readJson(BEFORE_KEY), old = isObj(b) ? clean(b) : null, id = old ? old.told : '';
+      const r = id && has(d.by, id) ? d.by[id] : null;
+      if (r && !runEmpty(r) && Object.keys(old.by[id].cleared).every((s) => r.cleared[s])) d.told = id; // 選べるようになった事を、もう1度だけ知らせる
+    }
+    setHeir(d, d.told, d.told);
+    return;
+  }
+  const want = parseHeir(copy);
+  if (!want || (mark && mark.first !== want.first)) return;
+  const at = mark ? mark.now : want.first; // 印の無い記録は、0.23.4 より前の版が書いた物＝はじめの引きつぎ先のまま
+  if (at !== want.now) { swapRuns(d, at, want.now); d.told = ''; }
+  setHeir(d, want.now, want.first);
+}
 // 保存してあった記録（src）に by が無いとき：写しがあれば戻す。無ければ、分ける前の記録なので、控えを置く
 function revive(src) {
   if (!isObj(src) || isObj(src.by)) return src;
@@ -281,12 +331,19 @@ function revive(src) {
   //   無ければ、分ける前から開いたままの古い版の物なので、分ける前の記録を引きついだキャラ。引きつぐ物が無かったなら、いま選んでいるキャラ
   const mark = Object.keys(isObj(src.prologue) ? src.prologue : {}).find((x) => x.startsWith(OWNER)), before = readJson(BEFORE_KEY);
   const old = isObj(before) && !Object.values(clean(before).by).every(runEmpty) ? before : src;
-  const owner = growKey({ char: mark ? mark.slice(OWNER.length) : (typeof old.char === 'string' ? old.char : '') });
+  const whose = growKey({ char: mark ? mark.slice(OWNER.length) : (typeof old.char === 'string' ? old.char : '') });
+  // 写しのほうが、あとで引きつぎ先を入れかえた形なら、足す先も読みかえる
+  const want = parseHeir(heirCopy()), at = want && (heirIn(src.prologue) || { now: want.first }).now;
+  const owner = !want || at === want.now ? whose : (whose === at ? want.now : (whose === want.now ? at : whose));
   // 終えた話は足し合わせ、成績は良いほう、金貨は多いほう
   const now = clean({ by: { [owner]: { coins: src.coins, cleared: src.cleared, best: src.best, ending: src.ending } } }).by[owner];
   const was = clean({ by: { [owner]: k.by[owner] } }).by[owner];
+  // 足す先が変わったら、実績から起こした済は足さない（swapRuns と同じ理由）
+  const st = isObj(src.feats) && isObj(src.feats[whose]) && isObj(src.feats[whose].st) ? src.feats[whose].st : {};
+  if (owner !== whose) for (const s of Object.keys(now.cleared)) if (st[s] && !now.best[s] && Object.values(k.by).some((r) => isObj(r) && isObj(r.cleared) && r.cleared[s])) delete now.cleared[s];
   // 起こし終えた印は外して渡す：古い版で、別のキャラが終えた話（実績には、そのキャラの物として入る）も、もう1度起こす
   const { [RAISED]: raised, ...prologue } = isObj(src.prologue) ? src.prologue : {}; void raised;
+  if (want) { for (const x of Object.keys(prologue)) if (x.startsWith(HEIR)) delete prologue[x]; prologue[`${HEIR}${want.now}<${want.first}`] = true; }
   return { ...src, told: '', prologue, by: { ...k.by, [owner]: { ...mergeRuns([was, now]), coins: Math.max(was.coins, now.coins) } } };
 }
 
@@ -300,7 +357,9 @@ export const save = {
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
-        this.data = clean(revive(JSON.parse(raw)));
+        const src = revive(JSON.parse(raw)), d = clean(src);
+        if (isObj(src)) settleHeir(d, src);
+        this.data = d;
       }
     } catch { this.data = fresh(); }
     return this.data;
@@ -313,8 +372,20 @@ export const save = {
     if (this.hold) return;
     signOwner(this.data);
     const text = JSON.stringify(this.data);
-    try { localStorage.setItem(KEY, text); localStorage.setItem(BY_KEY, JSON.stringify({ by: this.data.by })); } catch { /* 保存できない環境では何もしない */ }
+    try { localStorage.setItem(KEY, text); localStorage.setItem(BY_KEY, JSON.stringify({ by: this.data.by })); localStorage.setItem(HEIR_KEY, this.heirText()); } catch { /* 保存できない環境では何もしない */ }
     if (this.onStore) this.onStore(text);
+  },
+  heirText() { const h = heirIn(this.data.prologue); return h ? `${h.now}<${h.first}` : ''; },
+  // 分ける前の記録の、いまの引きつぎ先のキャラのID（引きついだ物が無い記録では ''）
+  heir() { const h = heirIn(this.data.prologue); return h && (!GROW_IDS || GROW_IDS.includes(h.now)) ? h.now : ''; },
+  // 引きつぎ先を選びなおす：いまの引きつぎ先と、選んだキャラの、成績と金貨を入れかえて保存する。変えられないときは、何もせずに false
+  swapHeir(id) {
+    const now = this.heir();
+    if (this.hold || !now || id === now || !GROW_IDS || !GROW_IDS.includes(id)) return false;
+    const { first } = heirIn(this.data.prologue);
+    swapRuns(this.data, now, id); setHeir(this.data, id, first); this.data.told = '';
+    this.store();
+    return true;
   },
   // 記録を、引っこし用の文字にする。
   exportText() { return PORT_HEAD + toB64(JSON.stringify(this.data)); },

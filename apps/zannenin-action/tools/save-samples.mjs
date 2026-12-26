@@ -1,5 +1,5 @@
 // 記録（localStorage の zanact.save.v1）の見本。記録の形を変えるときの点検に使う（人の記録ではなく、作り物）。
-// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
+// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）、swapped は 0.23.4 の形（引きつぎ先を選びなおしたあと）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
 import { STAGES } from '../src/levels.js';
 
 const flags = (ids) => Object.fromEntries(ids.map((id) => [id, true]));
@@ -42,5 +42,10 @@ export const SAMPLES = {
 export const split = () => {
   const { coins, cleared, best, ending, ...o } = SAMPLES.team(), zero = { coins: 0, cleared: {}, best: {}, ending: false };
   o.feats.hanabi.st.s7 = true;
-  return { lv: 9, exp: 10, skills: { doubleJump: 1 }, ...o, ...zero, char: 'zannenin', told: '', prologue: { 'by:zannenin': true }, by: { hanabi: { coins: coins + 20, cleared: { ...cleared, s7: true }, best, ending }, zannenin: { ...zero, coins: 12 } } };
+  return { lv: 9, exp: 10, skills: { doubleJump: 1 }, ...o, ...zero, char: 'zannenin', told: '', prologue: { 'by:zannenin': true }, by: { hanabi: { coins: coins + 20, cleared: { ...cleared, s7: true }, best: { ...best, s7: { time: 66, maxCombo: 16, rank: 'A' } }, ending }, zannenin: { ...zero, coins: 12 } } };
+};
+// 0.23.4 で、引きつぎ先を、はなびから残念院さんへ替えた記録（印は prologue の heir:いま<はじめ）。中身は split と同じ人
+export const swapped = () => {
+  const o = split(), { hanabi, zannenin } = o.by, st = (id) => flags(Object.keys(o.feats[id].st)), { coins, cleared, best, ending } = hanabi;
+  return { ...o, coins, cleared, best, ending, prologue: { 'by:zannenin': true, 'raised:st': true, 'heir:zannenin<hanabi': true }, by: { hanabi: { ...zannenin, cleared: st('hanabi') }, zannenin: hanabi, erise: { coins: 0, cleared: st('erise'), best: {}, ending: false } } };
 };
