@@ -14,7 +14,8 @@
 import { W, H } from './level.js';
 import { assets } from './assets.js';
 import { DISP, BODY, NUM, outlined, tracking } from './fonts.js';
-import { actHint } from './ctltext.js';
+import { menuButton } from './ctltext.js';
+import { extMark } from './ui.js';
 import { coverImg } from './gacha-types.js';
 import { youtubeOf } from './gacha-prizes.js';
 
@@ -39,7 +40,9 @@ export const UI = {
   play: box(40, 172), close: box(W - 40 - 150, 150), tube: box(W - 40 - 150 - 18 - 352, 352),
 };
 // YouTube を開くボタンの字（ユーザー指定、2026-12-27）。ゲームの中でも流せる物は、チャンネルを応援してくれる人へ向けた「応援する」。YouTube にだけある物は「見る」
-export const TUBE_LABEL = 'YouTubeで応援する（外部サイト）', WATCH_LABEL = 'YouTubeで見る（外部サイト）';
+export const TUBE_LABEL = 'YouTubeで応援する', WATCH_LABEL = 'YouTubeで見る';
+// 札に出す、ボタンの名前（「A（下）」は「A」だけに）。呼ぶ画面が、毎コマ watchDevice を呼ぶ
+export const capName = (a) => menuButton(a).replace(/（.*$/, '');
 const inside = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
 // 棒の上の x → 時刻（秒）
 export const timeAt = (x, len) => clamp01((x - UI.seek.x0) / (UI.seek.x1 - UI.seek.x0)) * len;
@@ -199,7 +202,7 @@ export function createGalleryMovie(app, prize) {
     // 札
     button(g, UI.play, o.paused || o.blocked ? '再生' : '一時停止', o.paused || o.blocked ? 'play' : 'pause');
     button(g, UI.close, 'とじる');
-    if (tube) button(g, UI.tube, TUBE_LABEL, '', actHint(app.input, 'special'));
+    if (tube) button(g, UI.tube, TUBE_LABEL, '', capName('special'), tube);
     // 時刻と、題名（題名は、右の札の手前まで）
     const tx = UI.play.x + UI.play.w + 24, end = (tube ? UI.tube.x : UI.close.x) - 22;
     g.textAlign = 'left'; g.font = `800 24px ${NUM}`; const time = `${clockText(t)} / ${L ? clockText(L) : '-:--'}`; g.fillStyle = '#fff'; g.fillText(time, tx, 683);
@@ -211,15 +214,16 @@ export function createGalleryMovie(app, prize) {
   return o;
 }
 
-// 札を1つ描く。icon：'play'・'pause'（字の左の印）。key：右上に出す、押すキーの名前
-export function button(g, b, text, icon = '', key = '') {
+// 札を1つ描く。icon：'play'・'pause'（字の左の印）。key：右上に出す、押すキーの名前。url：外のページを開く札（右に、外部サイトの印）
+export function button(g, b, text, icon = '', key = '', url = '') {
   g.fillStyle = 'rgba(21,18,23,0.88)'; g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 6); g.fill(); g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
   const cy = b.y + b.h / 2, ix = b.x + 26;
   g.fillStyle = '#ffd84a';
   if (icon === 'play') { g.beginPath(); g.moveTo(ix - 7, cy - 11); g.lineTo(ix + 12, cy); g.lineTo(ix - 7, cy + 11); g.closePath(); g.fill(); }
   if (icon === 'pause') { g.fillRect(ix - 7, cy - 10, 6, 20); g.fillRect(ix + 4, cy - 10, 6, 20); }
   const x0 = b.x + (icon ? 44 : 0);
-  g.textAlign = 'center'; g.font = `800 21px ${DISP}`; g.fillStyle = '#fff3c4'; g.fillText(text, (x0 + b.x + b.w) / 2, cy + 8, b.w - (icon ? 56 : 24));
+  g.font = `800 21px ${DISP}`; const mark = url ? extMark(g, b.x + b.w - 16, cy, { url, align: 'right', room: b.w - g.measureText(text).width - 48 }) + 12 : 0;
+  g.textAlign = 'center'; g.fillStyle = '#fff3c4'; g.fillText(text, (x0 + b.x + b.w - mark) / 2, cy + 8, b.w - mark - (icon ? 56 : 24));
   if (key) keyCap(g, key, b.x + b.w - 8, b.y);
 }
 // 押すキーの名前の、小さな札（右端 x・中央 y）。返り値：幅

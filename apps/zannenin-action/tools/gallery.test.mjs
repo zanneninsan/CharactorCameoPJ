@@ -11,7 +11,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-const { UI, timeAt, clampTime, clockText } = await import('../src/gallery-movie.js');
+const { UI, timeAt, clampTime, clockText, button, TUBE_LABEL, WATCH_LABEL } = await import('../src/gallery-movie.js');
 const { youtubeOf } = await import('../src/gacha-prizes.js');
 const { NAV } = await import('../src/ui.js');
 
@@ -34,6 +34,15 @@ test('YouTube の URL：https の youtube.com と youtu.be だけ', () => {
   for (const u of ['https://www.youtube.com/watch?v=abc', 'https://youtube.com/watch?v=abc', 'https://m.youtube.com/watch?v=abc', 'https://youtu.be/abc']) assert.equal(of(u), u);
   for (const u of [undefined, null, '', 5, 'abc', 'http://youtu.be/abc', 'https://youtube.com.example.com/x', 'https://example.com/?u=https://youtu.be/abc', 'javascript:alert(1)', 'https://a:b@youtu.be/abc', 'https://youtu.be:8443/abc', 'https://notyoutube.com/abc']) assert.equal(of(u), '', String(u));
   assert.equal(youtubeOf({}), ''); assert.equal(youtubeOf(null), '');
+});
+test('YouTube の札：外部サイトの印が付き、字と重ならない。ほかの札には付かない', () => {
+  const out = []; let align = 'left';
+  const g = new Proxy({}, { get: (_, k) => (k === 'measureText' ? (s) => ({ width: [...s].length * 21 }) : k === 'fillText' ? (s, x) => out.push({ s, x0: align === 'center' ? x - [...s].length * 10.5 : x, x1: align === 'center' ? x + [...s].length * 10.5 : x + [...s].length * 21 }) : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}), set: (_, k, v) => { if (k === 'textAlign') align = v; return true; } });
+  for (const [label, w] of [[TUBE_LABEL, 600], [WATCH_LABEL, 600]]) {
+    out.length = 0; button(g, { x: 100, y: 0, w, h: 50 }, label, '', '', 'https://youtu.be/kensa');
+    const ext = out.find((o) => o.s === '外部サイト'), text = out.find((o) => o.s === label); assert.ok(ext && text, '印か、字が無い'); assert.ok(text.x0 >= 100 && ext.x1 <= 100 + w, '札からはみ出す'); assert.ok(text.x1 < ext.x0, '字と印が重なる');
+  }
+  out.length = 0; button(g, UI.close, 'とじる'); assert.deepEqual(out.map((o) => o.s), ['とじる']);
 });
 test('通し：ジャンル・再生・YouTube', async () => {
   const { stdout } = await promisify(execFile)(process.execPath, ['tools/headless-duel.mjs', '--run', 'tools/gallery-play.mjs'], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8', timeout: 120000 });

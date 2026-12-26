@@ -11,14 +11,6 @@ export const pair = (a, b) => (/^[←→↑↓]$/.test(a) && /^[←→↑↓]$/.
 // マウス操作のとき：はじめの割り当てのままなら、WASD まわり（左手）のキーを案内する。変えてあれば、割り当てたキー。
 export const MOUSE_DEF = { left: 'A', right: 'D', up: 'W', down: 'S', jump: 'Space', dash: 'Shift', special: 'E', ultimate: 'Q', pause: 'Esc' };
 export const MK = (a) => (keyOpt.isDefault(a) && MOUSE_DEF[a] ? MOUSE_DEF[a] : K(a));
-// メニューの画面のすみに出す、早道のボタンの名前。いちばん後に触った物（キーボードかパッド）に合わせる。
-// タッチの端末では、キーかパッドを触るまで出さない（''）。割り当てが空のときも ''
-let dev = '';
-export function actHint(input, a) {
-  if (input.padHeld && input.padHeld.length) dev = 'pad'; else if (input._keys && input._keys.size) dev = 'key';
-  if (dev === 'pad') { const b = padOpt.get(a).find((x) => x != null); return b == null ? '' : padOpt.label(b).replace(/（.*$/, ''); }
-  return dev === 'key' || !TOUCH_CAPABLE ? (keyOpt.get(a).some((x) => x) ? K(a) : '') : '';
-}
 
 // メニューの画面に出す、ボタンの名前。さいごに触った物（パッド・キーボード・画面）に合わせる：パッドならパッドのボタン、キーボードならキー、指なら ''（じかに押すので、名前は要らない）。
 // 使う画面が、毎コマ watchDevice(app.input) を呼ぶ（tutorial.js の案内と同じ見分け方）。割り当てが無いときも ''

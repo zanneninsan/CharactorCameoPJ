@@ -17,6 +17,7 @@
 // TYPES に無い種類（新しい版の記録が残っていたときなど）は、UNKNOWN が受け持つ（落とさず「？」で出す。ジャンルは無く、「全部」と「未所持」にだけ出る）。
 import { assets } from './assets.js';
 import { DISP, BODY } from './fonts.js';
+import { extMark } from './ui.js';
 
 // 絵を、枠いっぱいに切り出して置く（比が違うぶんは、上寄りの中央を使う）
 export function coverImg(g, img, x, y, w, h) {
@@ -84,14 +85,11 @@ function mark(g, b, text, r) {
 }
 // ゲームの中で流せるか。流す物（動画・曲）を置いていない、YouTube にだけある景品は false（2026-12-27 ユーザー指定：ゲームの中には置かず、YouTube がよいという人にも対応する）
 export const canPlay = (p) => !!typeOf(p).play && !!(p.data.video || p.data.audio);
-// 外のページで見る物の印（右上へ出る矢印つきの四角）を、枠の右下のすみに（左下は星、左上は「はじめて」、右上は「大満足」の字が出る）
+// 外のページで見る物の印（src/ui.js の extMark。四角だけ）を、枠の右下のすみに（左下は星、左上は「はじめて」、右上は「大満足」の字が出る）
 function away(g, b, r) {
-  const x = b.x + b.w - r - 7, y = b.y + b.h - r - 7, s = r * 1.05, l = x - s / 2, o = y - s / 2;
-  g.save(); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = 'rgba(12,8,14,0.86)'; g.fill(); g.lineWidth = Math.max(2, r * 0.11); g.strokeStyle = '#fff3c4'; g.stroke();
-  g.lineWidth = Math.max(2, s * 0.13); g.lineCap = 'round'; g.lineJoin = 'round';
-  g.beginPath(); g.moveTo(l + s * 0.42, o + s * 0.16); g.lineTo(l + s * 0.06, o + s * 0.16); g.lineTo(l + s * 0.06, o + s * 0.94); g.lineTo(l + s * 0.84, o + s * 0.94); g.lineTo(l + s * 0.84, o + s * 0.58); g.stroke();
-  g.beginPath(); g.moveTo(l + s * 0.42, o + s * 0.58); g.lineTo(l + s * 0.96, o + s * 0.04); g.moveTo(l + s * 0.62, o + s * 0.04); g.lineTo(l + s * 0.96, o + s * 0.04); g.lineTo(l + s * 0.96, o + s * 0.38); g.stroke();
-  g.restore();
+  const x = b.x + b.w - r - 7, y = b.y + b.h - r - 7, s = r * 1.05;
+  g.save(); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = 'rgba(12,8,14,0.86)'; g.fill(); g.lineWidth = Math.max(2, r * 0.11); g.strokeStyle = '#fff3c4'; g.stroke(); g.restore();
+  extMark(g, x - s / 2, y, { size: s, word: false });
 }
 // 絵が届いていない物の、題名だけの札
 function titleCard(g, p, { x, y, w, h }) {

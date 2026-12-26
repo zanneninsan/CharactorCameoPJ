@@ -8,14 +8,14 @@ import { W, H } from './level.js';
 import { assets } from './assets.js';
 import { save } from './save.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, drawGlow, wordSize } from './fonts.js';
-import { createMenu, padEdge, padFit, btnTop, btnEdge, HEAD_DODGE } from './ui.js';
-import { actHint } from './ctltext.js';
+import { createMenu, padEdge, padFit, btnTop, btnEdge, HEAD_DODGE, extMark, EXT_NOTE } from './ui.js';
+import { watchDevice } from './ctltext.js';
 import { openPage } from './share.js';
 import { uiIdle } from './idle.js';
 import { backdrop, heading } from './menus.js';
 import { RARITY, prizeById, youtubeOf } from './gacha-prizes.js';
 import { typeOf, canPlay, GENRES } from './gacha-types.js';
-import { createGalleryMovie, button, keyCap, TUBE_LABEL, WATCH_LABEL } from './gallery-movie.js';
+import { createGalleryMovie, button, keyCap, capName, TUBE_LABEL, WATCH_LABEL } from './gallery-movie.js';
 import { loadGachaVideos, pickGachaVideo, createGachaVideo } from './gacha-video.js';
 import { useTickets, openPrizes, ownedCount, ownedPrizes, gachaMode, genrePrizes, genreCount } from './gacha.js';
 
@@ -477,7 +477,7 @@ export function createGachaListScene(app) {
     touchHide: () => (mov ? 'cine' : big ? 'pad' : ''),
     update(dt) {
       t += dt; if (!drag) scroll += (target - scroll) * Math.min(1, dt * 16);
-      const input = app.input, p = app.pointer;
+      const input = app.input, p = app.pointer; watchDevice(input);
       sorry = Math.max(0, sorry - dt); noteT = Math.max(0, noteT - dt);
       if (mov) {
         mov.update(dt);
@@ -562,7 +562,9 @@ export function createGachaListScene(app) {
       g.textAlign = 'left'; g.font = `700 15px ${BODY}`; g.fillStyle = '#fff3c4';
       if (sorry > 0) g.fillStyle = '#ff9f8a';
       g.fillText(sorry > 0 ? '読みこめなかった。少したってから、もう一度えらんでほしい。' : !order.length ? '上の札で、ほかのジャンルへ。' : GENRES[gi].id === 'rest' ? 'まだ持っていない物。出るまで、中身は見られない。ホイール・なぞって送れる。' : `えらんで決定で、大きく見る${order.some((q) => known(q) && canPlay(q)) ? '（ムービーと曲は流れる）' : ''}。ホイール・なぞっても送れる。`, 56, 670);
-      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 14px ${BODY}`; g.fillText('ステージを終えるたびに引けるガチャで集まる。', 56, 694);
+      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 14px ${BODY}`;
+      // 小さい絵に外部の印（四角だけ）が付いているときは、そのわけを近くに
+      if (order.some((q) => known(q) && only(q))) { const mw = extMark(g, 56, 689, { word: false }); g.fillText(`が付いた物は、YouTube で公開されている（${EXT_NOTE}）。`, 56 + mw + 6, 694); } else g.fillText('ステージを終えるたびに引けるガチャで集まる。', 56, 694);
       menu.draw(g);
       g.restore();
     },
@@ -580,7 +582,7 @@ export function createGachaListScene(app) {
       g.textAlign = 'left'; g.font = `800 20px ${DISP}`; g.fillStyle = on ? '#1a1216' : '#fff3c4'; g.fillText(q.name, b.x + 14, cy + 7, b.w - nw - 36);
     });
     // 早道のボタンの名前を、札の両はしに
-    const a = actHint(app.input, 'ultimate'), z = actHint(app.input, 'dash'), l = tabRect(0), r = tabRect(GENRES.length - 1);
+    const a = capName('ultimate'), z = capName('dash'), l = tabRect(0), r = tabRect(GENRES.length - 1);
     g.save(); g.globalAlpha *= uiIdle.alpha;
     if (a) keyCap(g, a, l.x - 12, l.y + l.h / 2);
     if (z) { g.font = `800 15px ${NUM}`; keyCap(g, z, r.x + r.w + 12 + Math.max(24, g.measureText(z).width + 14), r.y + r.h / 2); }
@@ -594,7 +596,7 @@ export function createGachaListScene(app) {
     stars(g, 170, 668, 13, q.r, t);
     g.textAlign = 'left'; g.font = `800 30px ${DISP}`; g.fillStyle = '#ffd84a'; const x = 170 + starsW(13, q.r) + 10; const mw = Math.min(460, tube ? tube.x - 20 - x : 460); g.fillText(q.name, x, 679, mw); const nw = Math.min(mw, g.measureText(q.name).width), wx = two ? 170 : x + nw + 18;
     g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(`${q.who}　${typeOf(q).label}　出た回数 ${ownedCount(q.id)}`, wx, two ? 706 : 677, tube ? tube.x - 20 - wx : undefined);
-    if (link) button(g, link, out ? WATCH_LABEL : TUBE_LABEL, '', actHint(app.input, out ? 'ok' : 'special'));
+    if (link) button(g, link, out ? WATCH_LABEL : TUBE_LABEL, '', capName(out ? 'ok' : 'special'), youtubeOf(q));
     if (out) { g.textAlign = 'center'; g.font = `700 20px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText('この作品は、YouTube で公開されています', W / 2, 550); }
     if (noteT > 0) { g.textAlign = 'right'; g.font = `700 18px ${BODY}`; outlined(g, note, W - 160, 40, '#ff9f8a', 4); }
     g.textAlign = 'center'; g.font = `800 44px ${DISP}`; g.fillStyle = 'rgba(212,167,44,0.85)'; g.fillText('◀', 76, 330); g.fillText('▶', W - 76, 330);
