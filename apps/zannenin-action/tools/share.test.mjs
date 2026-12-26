@@ -37,6 +37,8 @@ const kinds = () => calls.filter((c) => c[0] !== 'event').map((c) => c[0]);
 test('投稿の文：話の名前・ランク・タグ。生き残り戦と、ランクの無い結果と、名前の無いステージ', () => {
   assert.equal(shareData(P(), 'x').text, '「第一話 下北沢の夕暮れ」を S ランクでクリア！ #残念院さんACT');
   assert.equal(shareData(P({ from: 'survival', stageId: null }, { name: '生き残り戦', wave: 7 }, { rank: 'B', label: '第 7 波まで' }), 'x').text, '「生き残り戦」で 第7波まで進んだ！（Bランク） #残念院さんACT');
+  assert.equal(shareData(P({ from: 'survival', stageId: null }, { name: '生き残り戦', wave: 15, goal: true }, { rank: 'A' }), 'x').text, '「生き残り戦」を 生き残った！（Aランク） #残念院さんACT');
+  assert.equal(shareData(P({ from: 'survival', stageId: null }, { name: '生き残り戦', wave: 18, goal: true, extra: true }, { rank: 'A' }), 'x').text, '「生き残り戦」を 生き残った！延長戦で 第18波まで進んだ！（Aランク） #残念院さんACT');
   assert.equal(shareData({ from: 'user', stats: { name: '' }, rec: null }, 'x').text, '「名前のないステージ」をクリア！ #残念院さんACT');
 });
 test('権利の一言：明記の要るゲストだけ、カードと文に入る。題名の画面・公開ページにもある', async () => {

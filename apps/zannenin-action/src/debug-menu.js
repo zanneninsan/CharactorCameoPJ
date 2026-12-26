@@ -12,6 +12,7 @@ import { assets } from './assets.js';
 import { TILE, normalizeLevel } from './level.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
 import { CHARACTERS, charById, colorOf } from './characters.js';
+import { GOAL_WAVE } from './survival.js';
 import { MEDALS, DEX, dexCount, sealCount, SEAL_TOTAL, medalCount, storiesOf } from './records.js';
 import { FEATS, featCount } from './feats.js';
 import { RIVALS, metCount, rivalStage, setRivals } from './dex-rivals.js';
@@ -255,6 +256,7 @@ export function openDebug(host) {
       ...STAGES.map((s) => { const lv = stageLevel(s.id); return { label: lv.name, sub: lv.ents.some((e) => e.t.startsWith('boss')) ? 'ボス' : '', onPick: () => meet(STORY_GUEST[s.id], () => play(storyParams(s.id, home), lv)) }; }),
       { label: 'ボス連戦', onPick: () => play({ level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: home }) },
       { label: '生き残り戦', onPick: () => play({ level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: home }) },
+      { label: '生き残り戦　ゴールの手前', sub: `第${GOAL_WAVE - 1}波から`, onPick: () => play({ level: survivalLevel(), from: 'survival', bgm: 'survival', startWave: GOAL_WAVE - 1, onExit: home }) },
       { label: '日替わりの道', onPick: () => play({ level: dailyLevel(d), from: 'challenge', stageId: 'daily', seed: dailySeed(d), onExit: home }) },
       { label: `スペシャル　${SPECIAL[1].name}`, onPick: special(1) },
       { label: `スペシャル　${SPECIAL[2].name}`, onPick: special(2) },

@@ -806,6 +806,8 @@ export function createPlayer(world, x, y) {
   p.clearEffects = () => { sp.clear(); partner?.clear(); };
 
   p.setWin = () => { p.move = null; p.moveId = ''; p.spec = null; p.flying = false; p.clearEffects(); setState('win'); p.inv = 99; };
+  // 勝ちの姿勢から、また戦う（生き残り戦の延長戦）
+  p.resume = () => { p.inv = 2; setState(p.onGround ? 'idle' : 'fall'); };
   p.respawn = (x, y) => {
     partner?.clear();
     p.x = x; p.y = y; p.vx = 0; p.vy = 0; p.slid = 0; p.sliding = false; p.tilt = 0; p.hp = p.maxHp; p.dead = false; p.inv = 2; p.move = null; p.moveId = ''; p.spec = null; p.ride = null; p.flying = false; sp.clear();
