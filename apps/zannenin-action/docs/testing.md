@@ -12,7 +12,9 @@
 
 - **不具合を直す PR には、その不具合を見つける検査を1つ足す。** 足したら、直しを一時的に外して、落ちる事まで見る。検査にできない物（実機・耳・見た目の好み）は、理由を PR に書く
 - **PR の前に担当が手で回すのは、触った所に関わる検査だけでよい**（下の表で引く）。全部は、公開のあとに GitHub が回す。例外は `src/save.js`・`src/records.js`・`src/cloud.js`・`src/debug.js`・`src/tutorial-flag.js`・`src/userlevels.js` など記録に触った PR で、`node tools/run-checks.mjs --group save`（約15秒）を通してから出す
+- **外から PR を出す人（提供してくれる人）に回してもらう物**：キャラクターを足す PR は、`node tools/run-checks.mjs`（全部）を1回。足した1体が、ほとんどの検査に関わるため。ストーリー・ステージの PR は、[提供の手引き](contributor-guide.md)の6章の表にある、渡す物の行の検査と `node tools/check-coverage.mjs`。並べる数は指定しなくてよい（`run-checks.mjs` が1本ずつ回す）
 - **うその失敗を残さない。** 同じ物で通ったり落ちたりする検査は、`tools/run-checks.mjs` の `SKIP` へ理由つきで移し、下の表に「不安定」と書く。直ったら戻す
+- 並べるのは、`load-check`（README「重い作業の前に」）が空いていると言うときに、2本まで。`node --test tools/*.test.mjs` は PC のコアの数だけ並ぶので、じかに使わず `run-checks.mjs` で回す
 - 新しい検査は `tools/` に `*.test.mjs` か `check-*.mjs` の名前で置けば、見回りが自動で拾う。下の表に1行足す（足し忘れると `patrol.test.mjs` が落ちる）
 - 記録の形を変えた版では、その版で書いた記録の見本を `tools/old-saves/` に1つ足す（前の見本は消さない）
 
