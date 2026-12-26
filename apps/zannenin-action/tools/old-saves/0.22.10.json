@@ -1,0 +1,37 @@
+{
+ "v": "0.22.10",
+ "date": "2026-12-27",
+ "about": "バニラを選び、全話を終えた人",
+ "expect": {
+  "data": {
+   "coins": 5150,
+   "char": "vanilla",
+   "cleared.s19": true,
+   "ending": true,
+   "doctor": true,
+   "gacha.tickets": 12,
+   "gacha.got.mv-vanilla": 1,
+   "met.hanabi": true,
+   "entry.vanilla": true,
+   "seals.s1": 7,
+   "total.clears": 150,
+   "skills.hpUp": 5,
+   "told": "vanilla"
+  },
+  "run": {
+   "vanilla": [
+    5150,
+    19
+   ],
+   "zannenin": [
+    0,
+    0
+   ]
+  },
+  "lv": {
+   "vanilla": 50,
+   "zannenin": 1
+  }
+ },
+ "save": "{\"lv\":50,\"exp\":0,\"skills\":{\"doubleJump\":1,\"hpUp\":5},\"coins\":5150,\"grow\":{\"vanilla\":{\"lv\":50,\"exp\":0,\"skills\":{\"doubleJump\":1,\"hpUp\":5}}},\"cleared\":{\"s1\":true,\"s2\":true,\"s3\":true,\"s4\":true,\"s5\":true,\"s6\":true,\"s7\":true,\"s8\":true,\"s9\":true,\"s10\":true,\"s11\":true,\"s12\":true,\"s13\":true,\"s14\":true,\"s15\":true,\"s16\":true,\"s17\":true,\"s18\":true,\"s19\":true},\"best\":{},\"char\":\"vanilla\",\"diff\":\"normal\",\"medals\":{},\"total\":{\"kills\":3000,\"coins\":9000,\"clears\":150,\"daily\":8},\"seals\":{\"s1\":7},\"dex\":{},\"feats\":{},\"colors\":{},\"gacha\":{\"tickets\":12,\"got\":{\"mv-mahou\":1,\"mv-vanilla\":1},\"mode\":\"show\",\"fast\":false},\"prologue\":{},\"ending\":true,\"doctor\":true,\"entry\":{\"vanilla\":true},\"met\":{\"erise\":true,\"hanabi\":true,\"upa\":true}}"
+}

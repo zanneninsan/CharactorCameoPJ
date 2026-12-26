@@ -1,0 +1,41 @@
+{
+ "v": "0.11.0",
+ "date": "2026-12-24",
+ "about": "成長をキャラごとに分ける直前。エリセを選び、第十八話まで終えた人（いまの全話ではない）",
+ "expect": {
+  "data": {
+   "coins": 2222,
+   "exp": 640,
+   "char": "erise",
+   "diff": "hard",
+   "cleared.s18": true,
+   "best.s1.rank": "S",
+   "best.s1.hard": true,
+   "medals.first": true,
+   "total.kills": 812,
+   "seals.s2": 5,
+   "dex.slime": 40,
+   "feats.erise.kills": 500,
+   "feats.erise.all": true,
+   "skills.atkUp": 3,
+   "ending": true,
+   "told": "erise"
+  },
+  "run": {
+   "erise": [
+    2222,
+    18
+   ],
+   "zannenin": [
+    0,
+    0
+   ]
+  },
+  "lv": {
+   "erise": 31,
+   "zannenin": 31,
+   "oto": 31
+  }
+ },
+ "save": "{\"lv\":31,\"exp\":640,\"coins\":2222,\"skills\":{\"doubleJump\":1,\"launcher\":1,\"dive\":1,\"combo4\":1,\"hpUp\":5,\"atkUp\":3},\"cleared\":{\"s1\":true,\"s2\":true,\"s3\":true,\"s4\":true,\"s5\":true,\"s6\":true,\"s7\":true,\"s8\":true,\"s9\":true,\"s10\":true,\"s11\":true,\"s12\":true,\"s13\":true,\"s14\":true,\"s15\":true,\"s16\":true,\"s17\":true,\"s18\":true},\"best\":{\"s1\":{\"time\":40.5,\"maxCombo\":51,\"rank\":\"S\",\"hard\":true,\"score\":9000}},\"char\":\"erise\",\"diff\":\"hard\",\"medals\":{\"first\":true},\"total\":{\"kills\":812,\"coins\":3999,\"clears\":40,\"daily\":3},\"seals\":{\"s1\":7,\"s2\":5},\"dex\":{\"slime\":40},\"feats\":{\"erise\":{\"st\":{\"s1\":true,\"s2\":true,\"s3\":true,\"s4\":true,\"s5\":true,\"s6\":true,\"s7\":true,\"s8\":true,\"s9\":true,\"s10\":true,\"s11\":true,\"s12\":true,\"s13\":true,\"s14\":true,\"s15\":true,\"s16\":true,\"s17\":true,\"s18\":true},\"kills\":500,\"combo\":51,\"boss\":9,\"s\":true}},\"colors\":{}}"
+}
