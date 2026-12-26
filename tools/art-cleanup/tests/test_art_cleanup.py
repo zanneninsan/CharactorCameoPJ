@@ -1,9 +1,11 @@
 """python tools/art-cleanup/tests/test_art_cleanup.py（リポジトリのルートで。数秒）"""
 import json
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 import cv2
@@ -12,7 +14,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
-from artcleanup import core, files, metrics  # noqa: E402
+from artcleanup import core, files, fringe, metrics  # noqa: E402
 
 CELL = 160
 
@@ -107,6 +109,65 @@ class Core(unittest.TestCase):
             core.clean_rgba(flat, 'smooth', 'mid', nazo=1)
 
 
+def strand():
+    """紫の髪の束（輪郭に、緑抜きの残りのくすんだ緑）。右に、緑の布・金の細いふちの赤い札・水色の光の線。"""
+    im = np.zeros((90, 260, 4), np.uint8)
+    im[10:80, 10:50] = (54, 62, 40, 120)                       # 透けるふち
+    im[11:79, 11:49] = (54, 62, 40, 255)                       # そのすぐ内側も、緑が残っている
+    im[13:77, 13:47] = (120, 80, 150, 255)
+    im[10:80, 80:120] = (90, 190, 130, 255)
+    im[10:80, 150:190] = (236, 205, 90, 255)
+    im[13:77, 153:187] = (140, 30, 50, 255)
+    for x in (80, 150):
+        im[[10, 79], x:x + 40, 3] = im[10:80, [x, x + 39], 3] = 120
+    im[40:50, 210:250] = 255
+    for i in range(6):
+        im[39 - i, 210:250] = im[50 + i, 210:250] = (0, 250, 240, 230 - 38 * i)
+    return im
+
+
+class Fringe(unittest.TestCase):
+    def test_green_rim_goes_and_only_the_rim_changes(self):
+        im = strand()
+        self.assertGreater(fringe.measure(im[:, :60])['soft'], 50)
+        for place in fringe.DEPTH:
+            out = fringe.defringe(im, place)
+            self.assertTrue(np.array_equal(out[..., 3], im[..., 3]))
+            self.assertFalse(((out != im).any(-1) & ~fringe.rim(im[..., 3], fringe.DEPTH[place])).any())
+            self.assertLess(fringe.measure(out[:, :60])['soft'], 1)
+            y0, y1 = (core.luma(v[..., :3].astype(np.float32)) for v in (im, out))
+            self.assertLess(np.abs(y0 - y1).max(), 1)                                     # 線の濃さは同じ
+        self.assertGreater(fringe.measure(fringe.defringe(im, 'soft')[:, :60])['ring'], 10)
+        self.assertLess(fringe.measure(fringe.defringe(im, 'ring')[:, :60])['ring'], 1)
+
+    def test_own_green_gold_and_light_stay(self):
+        im = strand()
+        for place in fringe.DEPTH:
+            self.assertTrue(np.array_equal(fringe.defringe(im, place)[:, 60:], im[:, 60:]), place)
+
+    def test_off_by_default_and_needs_alpha(self):
+        im = strand()
+        soft = im[..., 3] < 255
+        self.assertTrue(np.array_equal(core.clean_rgba(im)[soft], im[soft]))
+        with self.assertRaises(ValueError):
+            fringe.defringe(im[..., :3])
+
+
+class Steps(unittest.TestCase):
+    def test_soft_shading_does_not_turn_into_steps(self):
+        """なだらかな影に粒が乗った面を仕上げても、2階調以上の段は出ず、影の濃さも変わらない。"""
+        x = np.linspace(0, 1, 240)[None, :, None]
+        for a, b in (((250, 224, 208), (232, 196, 184)), ((250, 250, 252), (226, 228, 240))):      # 肌・白い布
+            ramp = (np.array(a) + (np.array(b) - np.array(a)) * x) * np.ones((160, 1, 1))
+            im = np.clip(np.rint(ramp + np.random.default_rng(3).normal(0, 0.8, ramp.shape)), 0, 255).astype(np.uint8)
+            self.assertGreater(metrics.steps(im), 5)
+            for s in core.STRENGTH:
+                out = core.clean_rgba(im, 'smooth', s)
+                self.assertLessEqual(metrics.steps(out), 0.05, s)
+                off = cv2.blur(out.astype(np.float32), (9, 9)) - ramp
+                self.assertLess(np.abs(off[8:-8, 8:-8]).max(), 1.6, s)
+
+
 class Cli(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -167,9 +228,9 @@ class Cli(unittest.TestCase):
 
     def test_stops_on_listed_art(self):
         rules = {'names': {'tomaru': {'rule': 'never', 'reason': '理由A'}, 'hazusu': {'rule': 'ask', 'reason': '理由B'},
-                           'chui': {'rule': 'warn', 'reason': '理由C'}}}
+                           'yoshi': {'rule': 'ok', 'reason': '理由C'}}}
         (self.dir / files.CONFIG).write_text(json.dumps(rules), 'utf-8')
-        for name in ('tomaru', 'hazusu', 'chui'):
+        for name in ('tomaru', 'hazusu', 'yoshi'):
             (self.dir / name).mkdir()
             Image.fromarray(cell(5)).save(self.dir / name / 'a.png')
         out = self.dir / 'o'
@@ -179,12 +240,63 @@ class Cli(unittest.TestCase):
         self.assertFalse(out.exists())                                                    # ほかの絵も書かずに止まる
         self.assertNotEqual(self.run_cli(self.dir / 'hazusu', '--out', out).returncode, 0)
         self.assertEqual(self.run_cli(self.dir / 'hazusu', '--out', out, '--include', 'hazusu').returncode, 0)
-        r = self.run_cli(self.dir / 'chui', '--out', self.dir / 'o2')
-        self.assertEqual(r.returncode, 0)
-        self.assertIn('理由C', r.stderr)
-        with self.assertRaises(files.Refused):
-            files.guard(self.dir / 'chui' / 'a.png', replacing=True)
+        self.assertEqual(self.run_cli(self.dir / 'yoshi', '--out', self.dir / 'o2').returncode, 0)
         self.assertEqual(files.rules_for(self.src / 'p-run.png'), [])
+
+    def test_line_mode_only_where_the_table_allows(self):
+        rules = {'line': {'rule': 'never', 'reason': '理由L', 'sheet': '(^|[-_/])p-[a-z]'},
+                 'names': {'kuro': {'rule': 'ok', 'line': 'still'}, 'shiro': {'rule': 'ok', 'line': 'never'}}}
+        (self.dir / files.CONFIG).write_text(json.dumps(rules), 'utf-8')
+        for name in ('kuro-cutin', 'shiro-cutin', 'kuro-shiro', 'cutin', 'kuro-p-run'):
+            Image.fromarray(cell(5)).save(self.dir / f'{name}.png')
+        Image.fromarray(self.im).save(self.dir / 'kuro-move.png')
+        (self.dir / 'kuro-move.json').write_bytes((self.src / 'p-run.json').read_bytes())
+        for name in ('shiro-cutin', 'kuro-shiro', 'cutin', 'kuro-p-run', 'kuro-move'):
+            f = self.dir / f'{name}.png'
+            files.guard(f)                                                                # 色面だけなら通る
+            with self.assertRaisesRegex(files.Refused, '理由L'):
+                files.guard(f, ('shiro', 'kuro'), 'line')                                 # --include でも外せない
+        r = self.run_cli(self.dir / 'kuro-cutin.png', self.dir / 'cutin.png', '--out', self.dir / 'o', '--mode', 'line')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('理由L', r.stderr)
+        self.assertFalse((self.dir / 'o').exists())
+        self.assertEqual(self.run_cli(self.dir / 'kuro-cutin.png', '--out', self.dir / 'o', '--mode', 'line').returncode, 0)
+        self.assertEqual(json.loads((self.dir / 'o' / 'kuro-cutin.cleanup.json').read_text('utf-8'))['strength'], 'weak')
+        rules['names']['kuro']['line'] = 'nazo'
+        (self.dir / files.CONFIG).write_text(json.dumps(rules), 'utf-8')
+        with self.assertRaises(files.Refused):
+            files.guard(self.dir / 'kuro-cutin.png')
+
+    def test_strong_line_must_be_asked_for(self):
+        r = self.run_cli(self.src, '--out', self.dir / 'o', '--mode', 'line', '--strength', 'mid')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('--strong-line', r.stderr)
+        self.assertEqual(files.pick_strength('line', 'strong', True), 'strong')
+        self.assertEqual([files.pick_strength(m, None) for m in core.MODES], ['mid', 'weak'])
+
+    def test_fringe_option_is_recorded(self):
+        Image.fromarray(strand()).save(self.dir / 'a.png')
+        r = self.run_cli(self.dir / 'a.png', '--out', self.dir / 'o', '--fringe', 'soft', '--report')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads((self.dir / 'o' / 'a.cleanup.json').read_text('utf-8'))['fringe'], 'soft')
+        got = np.asarray(Image.open(self.dir / 'o' / 'a.png'))
+        self.assertTrue(np.array_equal(got[..., 3], strand()[..., 3]))
+        self.assertLess(fringe.measure(got[:, :60])['soft'], 1)
+        Image.fromarray(strand()[..., :3]).save(self.dir / 'b.png')
+        self.assertIn('ふち', self.run_cli(self.dir / 'b.png', '--out', self.dir / 'o', '--fringe', 'soft').stderr)
+
+    def test_deep_color_png_is_refused(self):
+        """16ビットの RGB・RGBA は、Pillow では8ビットに見える。黙って階調を落とさない。"""
+        def chunk(k, d):
+            return struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d))
+        for kind, n in ((2, 3), (6, 4), (0, 1)):
+            raw = b''.join(bytes(1) + np.arange(8 * n, dtype='>u2').tobytes() for _ in range(8))
+            f = self.dir / f'deep{kind}.png'
+            f.write_bytes(bytes([137, 80, 78, 71, 13, 10, 26, 10]) + chunk(b'IHDR', struct.pack('>IIBBBBB', 8, 8, 16, kind, 0, 0, 0))
+                          + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+            Image.open(f).load()                                                          # 絵としては正しい
+            with self.assertRaisesRegex(files.Refused, '8ビットより深い'):
+                files.load(f)
 
     def test_bad_sheet_json_is_refused(self):
         (self.src / 'p-run.json').write_text(json.dumps({'cw': 999, 'ch': 9, 'cols': 9, 'n': 9}), 'utf-8')

@@ -56,6 +56,21 @@ def flat_noise(im, mask=None):
     return res
 
 
+def steps(im, mask=None):
+    """段（等高線）の目安：平らな色面で、となりの画素と2階調以上とぶ所の割合（%）。
+
+    1階調の飛びは8ビットの絵の最小の刻みで、目には見えない。仕上げのあとで、この数字が前より増えたら、段が出ている。
+    """
+    m = flat_mask(im) if mask is None else mask
+    c = im[..., :3].astype(np.int16)
+    n, hit = 0, 0
+    for a, b, ma, mb in ((c[1:], c[:-1], m[1:], m[:-1]), (c[:, 1:], c[:, :-1], m[:, 1:], m[:, :-1])):
+        both = ma & mb
+        n += int(both.sum())
+        hit += int((np.abs(a - b).max(-1)[both] >= 2).sum())
+    return round(100 * hit / n, 2) if n >= 400 else None
+
+
 def _thin(m):
     """線を1画素の芯まで細らせる（Zhang-Suen）。"""
     m = np.pad(m.astype(np.uint8), 1)

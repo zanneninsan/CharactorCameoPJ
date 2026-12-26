@@ -119,10 +119,23 @@ class CleanCharacterArt(unittest.TestCase):
             self.assertIn('対象外', r.stderr)
         self.assertFalse((self.app / 'imagegen').exists())
         self.assertEqual(self.run_tool('niku', '--include', 'niku', '--no-compare').returncode, 0)
-        r = self.run_tool('erise', '--no-compare')
-        self.assertEqual(r.returncode, 0)
-        self.assertIn('作者から受け取った', r.stderr)
-        self.assertNotEqual(self.run_tool('erise', '--apply').returncode, 0)
+        self.assertEqual(self.run_tool('erise', '--no-compare').returncode, 0)
+
+    def test_no_line_mode_on_sheets(self):
+        for c in ('zannenin', 'hanabi', 'erise'):
+            r = self.run_tool(c, '--mode', 'line')
+            self.assertNotEqual(r.returncode, 0, c)
+            self.assertIn('まつ毛', r.stderr)
+        self.assertFalse((self.app / 'imagegen').exists())
+
+    def test_fringe_copies_cannot_go_into_the_game(self):
+        f = self.folder('hanabi') / 'p-move.png'
+        raw = f.read_bytes()
+        self.assertEqual(self.run_tool('hanabi', '--fringe', 'soft', '--no-compare').returncode, 0)
+        r = self.run_tool('hanabi', '--apply')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('候補', r.stderr)
+        self.assertEqual(f.read_bytes(), raw)
 
     def test_stays_out_of_the_sprites_folder(self):
         self.assertNotEqual(self.run_tool('hanabi', '--out', str(self.folder('hanabi'))).returncode, 0)
@@ -137,7 +150,14 @@ class RealTable(unittest.TestCase):
             for f in [*(APP / 'assets/sprites' / c).glob('p-*.png'), *(APP / 'assets/ui' / c).glob('*.jpg')]:
                 with self.assertRaises(files.Refused, msg=str(f)):
                     files.guard(f)
-        self.assertEqual(files.guard(APP / 'assets/sprites/p-move.png'), [])
+        for ok in ('assets/sprites/p-move.png', 'assets/sprites/erise/p-move.png', 'assets/ui/mahou/result-clear.jpg'):
+            files.guard(APP / ok)
+        for ok in ('assets/ui/hanabi/cutin-special.jpg', 'assets/ui/nike/ending.jpg', 'assets/ui/erise/title-kv.jpg'):
+            files.guard(APP / ok, mode='line')
+        for ng in ('assets/ui/result-clear.jpg', 'assets/ui/mahou/result-clear.jpg', 'assets/ui/upa/cutin-tea.jpg', 'assets/sprites/hanabi/p-move.png',
+                   'imagegen/hanabi-p-move-a/image.png', 'imagegen/result-clear-a/image.png'):
+            with self.assertRaises(files.Refused, msg=ng):
+                files.guard(APP / ng, mode='line')
 
     def test_check_tool_rejects_unknown(self):
         r = subprocess.run([sys.executable, str(APP / 'tools/check-character-art.py'), 'dareka'], capture_output=True, encoding='utf-8')

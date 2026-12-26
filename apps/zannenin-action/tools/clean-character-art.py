@@ -7,11 +7,13 @@
 
 使い方（apps/zannenin-action で）:
   python tools/clean-character-art.py hanabi                     全部の動きのシートに、既定（色面だけ・中）でかける
-  python tools/clean-character-art.py hanabi hanabi-2p --sheets p-move,p-run --mode line --strength weak
+  python tools/clean-character-art.py hanabi hanabi-2p --sheets p-move,p-run --strength weak
+  python tools/clean-character-art.py hanabi --fringe soft        ふちの緑抜きの残りも直す（候補の段。比べ絵まで）
   python tools/clean-character-art.py zannenin --apply           出してある写しを、ゲームの絵と入れ替える（採用が決まってから）
 
 キャラの名前は assets/sprites/ のフォルダの名前（残念院さんは zannenin）。
-対象外のキャラ（静見おと・バニラ・大鹿ニク）では、理由を出して止まる。表は art-cleanup.config.json。
+対象外のキャラ（静見おと・バニラ・大鹿ニク）では、理由を出して止まる。動きのシートに主線の処理（--mode line）はかけない。
+決まりの表は art-cleanup.config.json。
 
 --apply は、次のときだけ入れ替える：写しが、いまのゲームの絵から作った物である／いまの絵が Git に入っていて、直しかけでない
 （あとで元へ戻せる）／大きさとアルファが同じ。頭の印（tools/proportion-heads.json）の絵の要約も、合わせて書き替える。
@@ -53,21 +55,19 @@ def sheets_of(char, want=()):
     return [got[n] for n in (want or got)]
 
 
-def guard(jobs, include, replacing):
-    ng, notes = {}, {}
+def guard(jobs, include, mode):
+    ng = {}
     for char, f in jobs:
         try:
-            notes.update(dict.fromkeys(files.guard(f, include, replacing)))
+            files.guard(f, include, mode)
         except files.Refused as e:
             ng.setdefault(f'{char}：{e}')
     if ng:
         sys.exit('対象外の絵がある。何も書かずに止める\n  ' + '\n  '.join(ng))
-    for n in notes:
-        print(f'注意：{n}', file=sys.stderr)
 
 
 def make(jobs, a):
-    label = f'{files.MODE_JP[a.mode]}・{files.STRENGTH_JP[a.strength]}'
+    label = files.label(a.mode, a.strength, a.fringe)
     rows = {}
     for char, f in jobs:
         out = a.out / char
@@ -75,12 +75,12 @@ def make(jobs, a):
         if not meta:
             sys.exit(f'{char}/{f.stem}：切り出しの .json が無い（コマの位置が分からない）')
         try:
-            src, dst, cells, extra = files.process(f, a.mode, a.strength, None, meta)
+            src, dst, cells, extra = files.process(f, a.mode, a.strength, None, meta, rim=a.fringe)
         except files.Refused as e:
             sys.exit(f'{char}/{f.stem}：{e}')
-        files.save(out / f.name, dst, a.mode, a.strength, extra['icc'])
+        files.save(out / f.name, dst, a.mode, a.strength, extra['icc'], a.fringe)
         num = files.measure(src, dst, cells)
-        rec = files.record(f, out / f.name, a.mode, a.strength, None, cells, num)
+        rec = files.record(f, out / f.name, a.mode, a.strength, None, cells, num, rim=a.fringe)
         (out / f'{f.stem}.cleanup.json').write_text(json.dumps(rec, ensure_ascii=False, indent=1) + '\n', 'utf-8', newline='\n')
         if not a.no_compare:
             (out / 'compare').mkdir(exist_ok=True)
@@ -88,7 +88,8 @@ def make(jobs, a):
             files.strip_image(src, dst, cells, label).save(out / 'compare' / f'{f.stem}-strip.png')
         rows.setdefault(char, []).append((f.stem, num))
         b, c = num['before'], num['after']
-        print(f'{char}/{f.stem}\t粒 {b["grain"]} → {c["grain"]}\tムラ {b["mottle"]} → {c["mottle"]}\tアルファの変化 {num["change"]["alpha_px"]}', flush=True)
+        print(f'{char}/{f.stem}\t粒 {b["grain"]} → {c["grain"]}\tムラ {b["mottle"]} → {c["mottle"]}\tアルファの変化 {num["change"]["alpha_px"]}'
+              + ('\t★ 平らな色面に段が増えた。--strength weak で比べる' if files.banded(num) else ''), flush=True)
     for char, r in rows.items():
         p = a.out / char / 'report.md'
         p.write_text(f'# {char} の仕上げの数字（{label}、版 {core.VERSION}）\n\n{files.table(r)}\n', 'utf-8', newline='\n')
@@ -123,6 +124,8 @@ def apply(jobs, a):
         if not new.is_file() or not rec.is_file():
             sys.exit(f'{char}/{f.stem}：仕上げた写しが無い。先に --apply なしで作り、比べ絵を見る')
         r = json.loads(rec.read_text('utf-8'))
+        if r.get('fringe'):
+            sys.exit(f'{char}/{f.stem}：ふちの色を直す段は、まだ候補。採用が決まるまで、入れ替えない')
         if r['source_sha256'] != files.sha(f):
             sys.exit(f'{char}/{f.stem}：写しを作ったあとに、ゲームの絵が変わっている。作り直す')
         if r['output_sha256'] != files.sha(new):
@@ -157,17 +160,19 @@ def main():
     ap.add_argument('chars', nargs='+')
     ap.add_argument('--sheets', default='', help='このシートだけ（コンマ区切り。例 p-move,p-run）')
     ap.add_argument('--mode', choices=core.MODES, default='smooth')
-    ap.add_argument('--strength', choices=list(core.STRENGTH), default='mid')
+    ap.add_argument('--strength', choices=list(core.STRENGTH))
+    ap.add_argument('--fringe', choices=list(files.FRINGE_JP), help='緑抜きの残りの、ふちの色も直す（soft＝透ける画素だけ、ring＝内側2画素まで）')
     ap.add_argument('--out', type=Path, default=ROOT / 'imagegen' / 'cleanup')
     ap.add_argument('--no-compare', action='store_true', help='比べ絵を出さない（速い）')
     ap.add_argument('--include', action='append', default=[], metavar='名前', help='表で外してある絵にもかける（oto・vanilla は、これでもかけられない）')
     ap.add_argument('--apply', action='store_true', help='出してある写しを、ゲームの絵と入れ替える')
     a = ap.parse_args()
+    a.strength = files.pick_strength(a.mode, a.strength)
     if a.out.resolve() == SPRITES or SPRITES in a.out.resolve().parents:
         sys.exit('--out を、ゲームの絵のフォルダの外にする')
     want = [s for s in a.sheets.split(',') if s]
     jobs = [(c, f) for c in dict.fromkeys(a.chars) for f in sheets_of(c, want)]
-    guard(jobs, a.include, a.apply)
+    guard(jobs, a.include, a.mode)
     (apply if a.apply else make)(jobs, a)
 
 

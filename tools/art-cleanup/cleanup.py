@@ -7,7 +7,9 @@
 
   --mode smooth   色面の粒・ムラだけを取る（線の画素は元のまま）。迷ったらこちら
   --mode line     それに、主線の引き締めを足す
-  --strength      weak（弱）／ mid（中）／ strong（強）
+  --strength      weak（弱）／ mid（中）／ strong（強）。書かなければ、smooth は中、line は弱
+  --strong-line   line を中・強でかける（まつ毛や細い線が太く黒くなりやすい。比べ絵の試し用）
+  --fringe        緑抜きの残りの、ふちの緑・黄緑の色みを直す。soft＝透ける画素だけ／ring＝その内側2画素まで。書かなければ直さない
   --set 名前=数   強さの中の1つだけを替える（sigma_s・sigma_r・limit・keep・crisp・ink）
   --compare       もとと並べた比べ絵を <出力>/compare/ へ（動きのシートは、コマを順に並べた帯も）
   --report        粒・ムラ・線・変化の数字を <出力>/report.md と report.json へ
@@ -70,7 +72,9 @@ def main():
     ap.add_argument('inputs', nargs='+', help='絵のファイルかフォルダ')
     ap.add_argument('--out', required=True, type=Path)
     ap.add_argument('--mode', choices=core.MODES, default='smooth')
-    ap.add_argument('--strength', choices=list(core.STRENGTH), default='mid')
+    ap.add_argument('--strength', choices=list(core.STRENGTH))
+    ap.add_argument('--strong-line', action='store_true', help='--mode line の中・強を使う')
+    ap.add_argument('--fringe', choices=list(files.FRINGE_JP), help='緑抜きの残りの、ふちの色を直す')
     ap.add_argument('--set', action='append', default=[], metavar='名前=数')
     ap.add_argument('--compare', action='store_true')
     ap.add_argument('--report', action='store_true')
@@ -80,6 +84,7 @@ def main():
     ap.add_argument('--include', action='append', default=[], metavar='名前', help='表で「ふだんは外す」になっている絵にもかける')
     a = ap.parse_args()
     over = overrides(a.set)
+    a.strength = files.pick_strength(a.mode, a.strength, a.strong_line)
     jobs, dests = [], {}
     sources = collect(a.inputs)
 
@@ -107,31 +112,31 @@ def main():
     if a.report:
         for name in ('report.md', 'report.json'):
             reserve(a.out / name, '数字の表')
-    ng, notes = [], {}
+    ng = []
     for f, rel, _ in jobs:
         try:
-            notes.update(dict.fromkeys(files.guard(f, a.include)))
+            files.guard(f, a.include, a.mode)
         except files.Refused as e:
             ng.append(f'{rel}：{e}')
     if ng:
         sys.exit('対象外の絵がある。何も書かずに止める\n  ' + '\n  '.join(ng))
-    for n in notes:
-        print(f'注意：{n}', file=sys.stderr)
-    label = f'{files.MODE_JP[a.mode]}・{files.STRENGTH_JP[a.strength]}' + (f'（{", ".join(a.set)}）' if over else '')
+    label = files.label(a.mode, a.strength, a.fringe) + (f'（{", ".join(a.set)}）' if over else '')
     rows, bad = [], []
     for f, rel, dst in jobs:
         try:
-            src, out, cells, extra = files.process(f, a.mode, a.strength, over, None if a.no_cells else files.sheet_meta(f), a.again)
+            src, out, cells, extra = files.process(f, a.mode, a.strength, over, None if a.no_cells else files.sheet_meta(f), a.again, a.fringe)
         except (files.Refused, OSError) as e:
             print(f'✖ {rel}：{e}', file=sys.stderr)
             bad.append(str(rel))
             continue
-        files.save(dst, out, a.mode, a.strength, extra['icc'])
+        files.save(dst, out, a.mode, a.strength, extra['icc'], a.fringe)
         num = files.measure(src, out, cells) if a.report else None
-        rec = files.record(f, dst, a.mode, a.strength, over, cells, num, rel.as_posix())
+        rec = files.record(f, dst, a.mode, a.strength, over, cells, num, rel.as_posix(), a.fringe)
         dst.with_suffix('.cleanup.json').write_text(json.dumps(rec, ensure_ascii=False, indent=1) + '\n', 'utf-8', newline='\n')
         if num:
             rows.append((rel.as_posix(), num))
+            if files.banded(num):
+                print(f'注意：{rel}：平らな色面に段が増えた。--strength weak で作り直して比べる', file=sys.stderr)
         if a.compare:
             c, strip = compare_paths(a.out, rel)
             c.parent.mkdir(parents=True, exist_ok=True)
