@@ -26,6 +26,8 @@ export const BEAT_WARN = 0.5;
 
 // 乗ると崩れる・色や時間で消える床。やられた・落ちたときの戻る場所にはしない。
 export const UNSTEADY = `C${COLOR_KEYS.join('')}${COLOR_KEYS.join('').toUpperCase()}tTK`;
+// 消えていても、あとからまた現れる物（開いた門・崩れた床・色・時間）。戻る場所の体の所に、これが重なる所は、ほかに無いときだけ選ぶ（鍵の扉・壊せるブロックは、一度なくなると戻らない）。
+export const COMEBACK = `GC${COLOR_KEYS.join('')}${COLOR_KEYS.join('').toUpperCase()}tT`;
 
 // タイル。group：工房のパレットの見出し（slope：坂、trick：からくり）。note：手引きに書く、ふるまいの説明。
 export const PART_TILES = [
