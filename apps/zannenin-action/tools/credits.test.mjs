@@ -21,10 +21,12 @@ test('今日の画面に出ている物だけが、そのまま出る（名前�
   const erise = 'https://zanneninsan.github.io/CharactorCameoPJ/erise-vooga/', oto = 'https://zanneninsan.github.io/CharactorCameoPJ/shizumi-oto/';
   // 出す場所を変えたら（返事をもらったら）、ここも直す
   const want = { 'erise credits': erise, 'erise dex': erise, 'oto credits': oto, 'oto card': oto };
+  const non = ['https://x.com/is_r05', 'https://non-diary.pages.dev/', 'https://non-diary.pages.dev/about/'].join(' ');
+  for (const p of ['credits', 'card', 'dex', 'pv', 'post', 'ogp']) want[`non ${p}`] = non;
   const got = {};
   for (const c of chars) for (const p of places) {
     const k = creditOf('character', c.id, p);
-    assert.deepEqual(k.names, [], `${c.name} の活動名が ${p} に出る`);
+    assert.deepEqual(k.names, c.id === 'non' ? ['is/Non'] : [], `${c.name} の活動名が ${p} に出る`); // 名前を出してよいのは、ノンの作者だけ
     if (k.links.length) got[`${c.id} ${p}`] = k.links.map((l) => l.url).join(' ');
   }
   assert.deepEqual(got, want);
@@ -34,7 +36,7 @@ test('今日の画面に出ている物だけが、そのまま出る（名前�
 });
 
 test('はじめは出ない：出す印・場所・了承のどれかが欠けたら、どこにも出ない', () => {
-  const seen = (m) => withMaker(m, () => places.filter((p) => { const a = creditOf('character', 'vanilla', p), t = exportText(exportOne('character', 'vanilla', p)); return a.names.length || a.links.length || /みほん|x\.com/.test(t + JSON.stringify(creditSections(p))); }));
+  const seen = (m) => withMaker(m, () => places.filter((p) => { const a = creditOf('character', 'vanilla', p), t = exportText(exportOne('character', 'vanilla', p)); return a.names.length || a.links.length || /みほん|x\.com\/sample/.test(t + JSON.stringify(creditSections(p))); }));
   assert.deepEqual(seen(maker()), []);
   assert.deepEqual(seen(maker({ name: { text: 'みほん' }, links: [{ kind: 'x', label: 'X', url: 'https://x.com/sample' }] })), []); // on を書き忘れた
   const on = { name: { text: 'みほん', on: ['pv'] } };
@@ -92,7 +94,8 @@ test('書き出しの道具：文と JSON。出していない物は、数だけ
   const [a, b, all] = await Promise.all([run('tools/credits-export.mjs', '--char', 'niku'), run('tools/credits-export.mjs', '--char', 'erise', '--for', 'credits', '--json'), run('tools/credits-export.mjs', '--all')]);
   assert.ok(!/https?:/.test(a.out + a.err)); assert.match(a.err, /1つ（出していない）/);
   assert.deepEqual(JSON.parse(b.out).credits[0].links, [{ label: 'キャラページ', url: 'https://zanneninsan.github.io/CharactorCameoPJ/erise-vooga/' }]);
-  assert.ok(!/https?:/.test(all.out), 'PV に、返事をもらっていないリンクが出る');
+  // PV にリンクを出してよいのは、ノンの作者だけ（docs/guests/non.md）
+  assert.deepEqual([...new Set(all.out.match(/https?:[^\s"]+/g))], ['https://x.com/is_r05', 'https://non-diary.pages.dev/', 'https://non-diary.pages.dev/about/'], 'PV に、返事をもらっていないリンクが出る');
   await assert.rejects(run('tools/credits-export.mjs', '--char', 'nobody'), /見つからない/);
   await assert.rejects(run('tools/credits-export.mjs', '--char', 'oto', '--for', 'tv'), /場所の名前でない/);
 });
