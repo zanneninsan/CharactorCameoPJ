@@ -43,10 +43,11 @@ export function drawCarrot(g, x, y, size, rot = 0, alpha = 1) {
 // ミサイルが当たって開く、小さな爆発（画面は光らせない）
 export function burst(fx, x, y, r, color) {
   fx.ring(x, y, { r1: r, life: 0.24, color, width: 10 });
-  for (let i = 0; i < 5; i += 1) {
-    const a = i / 5 * TAU + Math.random() * 0.8, v = r * (1.6 + Math.random());
-    fx.add({ kind: 'puff', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.8, life: 0.28 + Math.random() * 0.2, size: r * (0.3 + Math.random() * 0.18), rgb: ['255,180,94', '255,226,170', '255,170,196'][i % 3] });
+  for (let i = 0; i < 8; i += 1) {
+    const a = i / 8 * TAU + Math.random() * 0.6, v = r * (1.4 + Math.random());
+    fx.add({ kind: 'puff', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.8 - r * 0.5, life: 0.34 + Math.random() * 0.22, size: r * (0.4 + Math.random() * 0.2), rgb: ['255,140,56', '255,206,110', '255,150,180'][i % 3] });
   }
+  fx.add({ kind: 'puff', x, y, vx: 0, vy: 0, life: 0.2, size: r * 0.6, rgb: '255,244,206' });
 }
 
 // 奥義：空いっぱいの、虹色のミサイル（見た目だけ。当たりは player.js の全体攻撃）。毎コマ呼ぶ
