@@ -4,6 +4,7 @@
 //   コマ i は (i%cols*cw, floor(i/cols)*ch, cw, ch)。各コマの基準点（足もと中央）は (ax, ay)。
 // 軽い写し（.webp。tools/make-webp.py が作る）がある絵は、webp-sheets.js の一覧に載っている。載っていない絵は .png を読む。
 import { WEBP_SHEETS } from './webp-sheets.js';
+import { retry, fetchJson, QUICK } from './retry.js';
 
 const SHEETS = [
   'p-run', 'p-move', 'p-attack', 'p-attack2', 'p-attack3', 'p-special',
@@ -69,20 +70,9 @@ function loadImageOnce(url) {
     im.src = url;
   });
 }
-// 回線の調子で1回失敗しても、もう1回だけ試す
-async function loadImage(url) {
-  return (await loadImageOnce(url)) || loadImageOnce(`${url}&r=1`);
-}
-async function loadJsonOnce(url) {
-  try {
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    return await r.json();
-  } catch { return null; }
-}
-async function loadJson(url) {
-  return (await loadJsonOnce(url)) || loadJsonOnce(`${url}&r=1`);
-}
+// 回線や配信の調子で失敗したら、間をあけて数回やり直す（retry.js）
+const loadImage = (url, waits) => retry(loadImageOnce, url, waits);
+const loadJson = (url, waits) => fetchJson(url, waits);
 
 export const assets = {
   images: {},
@@ -98,7 +88,8 @@ export const assets = {
     const v = `?v=${ASSET_VER}`;
     let done = 0;
     await Promise.all(FIRST.map(async (name) => {
-      const img = await loadImage(IMAGES[name] + v);
+      // 早めにあきらめて題名を出す（無くても字の題名で出る）。読めなかったぶんは、loadRest がもう一度読む
+      const img = await loadImage(IMAGES[name] + v, QUICK);
       if (img) this.images[name] = img;
       done += 1; if (onProgress) onProgress(done / FIRST.length);
     }));
@@ -108,18 +99,22 @@ export const assets = {
     await this.loadFirst();
     await this.loadRest(onProgress);
   },
+  // 全部そろったら true。読めない物が残ったら false（もう一度呼ぶと、読めていない物だけを読みにいく）
   loadRest(onProgress) {
-    if (!this.rest) this.rest = this.loadRestNow(onProgress);
+    if (!this.rest) this.rest = this.loadRestNow(onProgress).then((ok) => { if (!ok) this.rest = null; return ok; });
     return this.rest;
   },
   async loadRestNow(onProgress) {
     const v = `?v=${ASSET_VER}`;
     const jobs = [];
     let done = 0;
+    this.restK = 0;
     // 残念院さん（接頭辞なし）の追加の動きの絵は、ここで一緒に読む
-    const sheetNames = [...SHEETS, ...(this.charSheets[''] || []), ...(this.charOpt[''] || [])];
+    const need = [...SHEETS, ...(this.charSheets[''] || [])];
+    const sheetNames = [...need, ...(this.charOpt[''] || [])].filter((name) => !this.sheets[name]);
     const imageNames = Object.keys(IMAGES).filter((name) => !this.images[name]);
-    const total = sheetNames.length + imageNames.length + Object.keys(DATA).length;
+    const dataNames = Object.entries(DATA).filter(([name]) => !this.datas[name]);
+    const total = sheetNames.length + imageNames.length + dataNames.length;
     const tick = () => { done += 1; this.restK = done / total; if (onProgress) onProgress(done / total); };
     for (const name of sheetNames) {
       jobs.push((async () => {
@@ -135,7 +130,7 @@ export const assets = {
         tick();
       })());
     }
-    for (const [name, url] of Object.entries(DATA)) {
+    for (const [name, url] of dataNames) {
       jobs.push((async () => {
         const d = await loadJson(url + v);
         if (d) this.datas[name] = d;
@@ -143,7 +138,9 @@ export const assets = {
       })());
     }
     await Promise.all(jobs);
-    this.ready = true;
+    // 「あれば使う絵」（charOpt）は、欠けていてもそろったことにする
+    this.ready = need.every((n) => this.sheets[n]) && Object.keys(IMAGES).every((n) => this.images[n]) && Object.keys(DATA).every((n) => this.datas[n]);
+    return this.ready;
   },
   // 追加の自機（残念院さん以外）の絵。key は '<ID>/' のようなフォルダ名つきの接頭辞で、
   // スプライトは assets/sprites/<key>p-*.png、顔・カットイン・クリア絵は assets/ui/<key>*.jpg に置く。
@@ -167,9 +164,10 @@ export const assets = {
     const names = [...CHAR_SHEETS, ...(opt.sheets || this.charSheets[key] || [])];
     // あれば使う絵は、そろっているかの判定（下の ok）に入れない
     for (const n of [...names, ...(opt.optSheets || this.charOpt[key] || [])]) {
-      jobs.push(this.loadSheet(key + n));
+      jobs.push(this.loadSheet(key + n)); // 読めているぶんは、読みなおさない
     }
     for (const n of (opt.spritesOnly ? [] : [...CHAR_IMAGES, ...(this.charExtra[key] || [])].filter((x) => !(this.charLacks[key] || []).includes(x)))) {
+      if (this.images[key + n]) continue;
       jobs.push((async () => {
         const img = await loadImage(`assets/ui/${key}${n}.jpg${v}`);
         if (img) this.images[key + n] = img;
@@ -193,10 +191,11 @@ export const assets = {
   // あとから読む絵（その場面に入るときに読む。最初の読み込みを重くしない）。例：エンディングの一枚絵。
   // 読めたら images[name] に入る（読めなければ入らない。呼ぶ側が、代わりの絵で出す）。読めなかったときは、次に呼ばれたらもう一度試す。
   lazy: {},
-  loadLazy(name, url) {
+  // waits：やり直しの間（省くと、ふつうの WAITS）
+  loadLazy(name, url, waits) {
     if (this.images[name]) return Promise.resolve(true);
     if (!this.lazy[name]) {
-      this.lazy[name] = loadImage(`${url}?v=${ASSET_VER}`).then((img) => {
+      this.lazy[name] = loadImage(`${url}?v=${ASSET_VER}`, waits).then((img) => {
         if (img) this.images[name] = img; else delete this.lazy[name];
         return !!img;
       });
@@ -204,12 +203,12 @@ export const assets = {
     return this.lazy[name];
   },
   // 動きの絵を1枚だけ、あとから読む（キャラの一式は要らないとき。例：小話の、うーぱの影）
-  loadSheet(name) {
+  loadSheet(name, waits) {
     if (this.sheets[name]) return Promise.resolve(true);
     const id = `sheet:${name}`, v = `?v=${ASSET_VER}`;
     if (!this.lazy[id]) {
       this.lazy[id] = (async () => {
-        const meta = await loadJson(`assets/sprites/${name}.json${v}`), cut = name.lastIndexOf('/') + 1, img = meta && await loadImage(`${sheetUrl(name.slice(0, cut), name.slice(cut))}${v}`);
+        const meta = await loadJson(`assets/sprites/${name}.json${v}`, waits), cut = name.lastIndexOf('/') + 1, img = meta && await loadImage(`${sheetUrl(name.slice(0, cut), name.slice(cut))}${v}`, waits);
         if (!img) { delete this.lazy[id]; return false; }
         if (!this.sheets[name]) this.sheets[name] = { img, ...meta };
         return true;
@@ -218,7 +217,8 @@ export const assets = {
     return this.lazy[id];
   },
   // ホーム（src/home.js）に要る絵を、残りより先に読む：選んであるキャラの待機の絵と、うしろの舞台の絵（IMAGES の名前）
-  loadHome(sheet, bg) { return Promise.all([sheet ? this.loadSheet(sheet) : true, bg && IMAGES[bg] ? this.loadLazy(bg, IMAGES[bg]) : true]); },
+  // waits：やり直しの間（起動のときは []＝1回だけ。だめなら、残りの読み込みに任せて、そちらを待たせない）
+  loadHome(sheet, bg, waits) { return Promise.all([sheet ? this.loadSheet(sheet, waits) : true, bg && IMAGES[bg] ? this.loadLazy(bg, IMAGES[bg], waits) : true]); },
   img(name) { return this.images[name] || null; },
   data(name) { return this.datas[name] || null; },
   sheet(name) { return this.sheets[name] || null; },

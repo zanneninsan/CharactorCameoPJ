@@ -2,16 +2,14 @@
 // 動画は assets/video/cutins.json に { "special": "ファイル名.mp4", "ultimate": "ファイル名.mp4" } と書くと、
 // その技のカットインが動画に置き換わる（ファイルは assets/video/ に置く）。
 import { assets } from './assets.js';
+import { fetchJson, QUICK } from './retry.js';
 import { W, H } from './level.js';
 import { MINCHO } from './fx.js';
 import { drawWord, wordSize, tracking } from './fonts.js';
 
 let videoMap = {};
 export async function loadCutinVideos() {
-  try {
-    const r = await fetch('assets/video/cutins.json', { cache: 'no-cache' });
-    if (r.ok) videoMap = await r.json();
-  } catch { videoMap = {}; }
+  videoMap = (await fetchJson('assets/video/cutins.json', QUICK, { cache: 'no-cache' })) || {}; // 読めなければ、静止画のカットイン
 }
 
 export function createCutin(app) {

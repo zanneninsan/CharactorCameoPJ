@@ -1,10 +1,13 @@
-// 確認用の静的サーバー。使い方: node tools/serve.mjs [port]
+// 確認用の静的サーバー。使い方: node tools/serve.mjs [port] [配るフォルダ（省くとこのゲームのフォルダ。make-site.mjs の出力先も書ける）]
+// 読めないふり（README「読み込みの失敗」）：動かしたまま、ブラウザか curl で次を開くと、当てはまるファイルだけ失敗を返す。
+//   /__fail?path=src/level.js&status=503&times=2 …… 道に「src/level.js」を含む物を、2回だけ 503 にする（times を省くと、ずっと。status=0 は、返事をせずに切る）
+//   /__fail …… いまの決まりと、失敗を返した回数を見る　　/__fail?clear …… ぜんぶやめる
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root = process.argv[3] ? path.resolve(process.argv[3]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.argv[2] || process.env.PORT || 4821);
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -13,9 +16,24 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.md': 'text/plain; charset=utf-8',
 };
 
+let fails = []; // [{ path, status, times, hit }]
+function failRule(url) {
+  const q = new URL(url, 'http://localhost').searchParams;
+  if (q.has('clear')) fails = [];
+  if (q.get('path')) fails.push({ path: q.get('path'), status: Number(q.get('status') ?? 503), times: q.has('times') ? Number(q.get('times')) : null, hit: 0 });
+  return JSON.stringify(fails, null, 1);
+}
+
 http.createServer((req, res) => {
   let p = decodeURIComponent((req.url || '/').split('?')[0]);
+  if (p === '/__fail') { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(failRule(req.url)); return; }
   if (p.endsWith('/')) p += 'index.html';
+  const bad = fails.find((f) => p.includes(f.path) && (f.times == null || f.hit < f.times));
+  if (bad) {
+    bad.hit += 1;
+    if (!bad.status) { req.socket.destroy(); return; }
+    res.writeHead(bad.status, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end('fail'); return;
+  }
   const file = path.resolve(root, '.' + p);
   if (!file.startsWith(root)) { res.writeHead(403); res.end('forbidden'); return; }
   fs.stat(file, (err, st) => {
