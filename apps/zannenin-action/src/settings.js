@@ -103,7 +103,8 @@ export function createSettings(app, { close, changed }) {
   // 閉じたあと、押したままになったキーを忘れさせる）。待っている間に画面が変わっていたら、開かない。
   function buildPort(msg = '', sel = 0) {
     const back = () => { buildSettings(); at('記録の引っこし'); };
-    const ask = (text, value) => { const mine = menu; return askText(text, value, () => menu === mine); };
+    // mine：行を押したときのメニュー。開くまでの間に、設定を閉じた・別の段へ移ったなら、開かない（コピーの失敗は、あとから届く）
+    const ask = (text, value, mine) => askText(text, value, () => !!mine && menu === mine);
     // 記録が入れかわったあと：ホームの数を数え直す（changed）。使うキャラの絵がまだ無いとき（そのキャラを使ったことのない
     // ブラウザへ移したとき）は、読み終わるまでこの画面から出さない。絵が無いまま話を始めると、その話のあいだ
     // 残念院さんに固定されるため（currentChar は、絵がそろっていないキャラを残念院さんとして扱う）。
@@ -119,14 +120,14 @@ export function createSettings(app, { close, changed }) {
     };
     const items = [
       { label: '記録を書き出す', sub: 'コピーする', onPick: (it) => {
-        const text = save.exportText();
-        const show = () => { ask('この文字をすべてコピーして、移す先の「記録を読み込む」に貼り付ける', text).then(() => { it.sub = '文字を出した'; }); };
+        const text = save.exportText(), mine = menu;
+        const show = () => { ask('この文字をすべてコピーして、移す先の「記録を読み込む」に貼り付ける', text, mine).then(() => { it.sub = '文字を出した'; }); };
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => { it.sub = 'コピーした'; }, show);
         else show();
       } },
       { label: '記録を読み込む', sub: '貼り付ける', onPick: async (it) => {
         const mine = menu;
-        const text = await ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '');
+        const text = await ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '', mine);
         if (menu !== mine) return;
         if (text == null || !text.trim()) { it.sub = 'やめた'; return; }
         if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = '読み込めなかった'; app.audio.sfx('ui_cancel'); }

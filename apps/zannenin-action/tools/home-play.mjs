@@ -45,14 +45,20 @@ export default async function run(errors) {
   ok('全部の行き先へ行って戻る');
 
   // 3. 設定：開く → もどる。中から開いた画面は、設定の同じ行へ戻る
+  const pick = (label) => { const m = window.__menu; m.index = m.items.findIndex((i) => i.label === label); assert.ok(m.index >= 0, label); window.tapk('Enter'); };
   walk('settings'); window.tapk('Enter'); assert.ok(home.busy); assert.equal(app.sceneName, 'home');
   for (const [row, scene, up] of [['更新履歴', 'history'], ['操作の設定', '', [['キーの割り当て', 'keys'], ['パッドの割り当て', 'pad']]]]) {
-    const pick = (label) => { const m = window.__menu; m.index = m.items.findIndex((i) => i.label === label); assert.ok(m.index >= 0, label); window.tapk('Enter'); };
     pick(row);
     for (const [r, s] of up || [[row, scene]]) { if (up) pick(r); assert.equal(app.sceneName, s); tick(5); window.tapk('Escape'); assert.equal(app.sceneName, 'home'); assert.ok(home.busy, `${s} から、設定へ戻らない`); assert.equal(window.__menu.items[window.__menu.index].label, r); }
     if (up) window.tapk('Escape');
   }
   window.tapk('Escape'); assert.ok(!home.busy); assert.equal(home.cur, 'settings'); assert.equal(app.sceneName, 'home'); ok('設定');
+  // 記録を書き出す：コピーに失敗したら文字の窓を出す。失敗が届く前に設定を閉じていたら、出さない
+  { const nav = navigator, had = nav.clipboard, prompt = window.prompt; let shown = 0, fail; window.prompt = () => { shown += 1; return null; };
+    nav.clipboard = { writeText: () => new Promise((_, no) => { fail = no; }) };
+    const go = async (leave) => { app.go('home', { open: 'settings' }); pick('記録の引っこし'); pick('記録を書き出す'); if (leave) app.go('home'); fail(new Error('x')); await new Promise((r) => setTimeout(r, 200)); };
+    await go(false); assert.equal(shown, 1, '開いている間は、文字の窓を出す'); await go(true); assert.equal(shown, 1, '閉じたあとに、文字の窓が開いた');
+    nav.clipboard = had; window.prompt = prompt; app.go('home'); ok('記録の書き出し'); }
 
   // 4. ものがたりのカード：まだ終えていない最初の話。やめるとホームへ。終えると、つぎの話へ
   const next = STAGES.find((s) => !save.data.cleared[s.id]);
