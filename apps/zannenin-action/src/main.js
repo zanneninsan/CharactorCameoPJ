@@ -22,6 +22,7 @@ import { createHomeScene, homeSheets, homeBg } from './home.js';
 import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene, createDexScene } from './menus.js';
 import { charById, CHARACTERS, HIDDEN_CHARS, colorOf } from './characters.js';
 import { warmVoice } from './voice.js';
+import { voiceGain } from './voice-gain.js';
 import { createEditorScene } from './editor.js';
 import { createGameOverScene } from './gameover.js';
 import { decodeShare } from './userlevels.js';
@@ -285,7 +286,7 @@ function registerAudio(m) {
     for (const kind of ['sfx', 'bgm', 'voice']) for (const [name, url] of Object.entries(m[kind] || {})) {
       // キャラ専用の声は、選んでいる人の分だけを読む（ほかは、選ぶとき・遊ぶとき。voice.js の warmVoice。うーぱは、戦う話に入ってから。boss-upa.js）。
       // 小話・掛け合い・博士・おけいこの声も、その場面に入ってから（prologue.js・talk.js）
-      audio.registerFile(kind, name, url, { lazy: kind === 'voice' && lateVoice(name) });
+      audio.registerFile(kind, name, url, kind === 'voice' ? { lazy: lateVoice(name), gain: voiceGain(name) } : {});
     }
     warmVoice(charById(save.data.char));
   } catch (e) { console.warn('音の一覧を読めません:', e); }
