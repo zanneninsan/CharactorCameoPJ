@@ -45,6 +45,10 @@ export function rollPrize(prizes = openPrizes()) {
 
 export const ownedCount = (id) => save.data.gacha.got[id] || 0;
 export const ownedPrizes = (list = openPrizes()) => list.filter((p) => ownedCount(p.id) > 0).length;
+// コレクションのジャンル（src/gacha-types.js の GENRES）ごとの景品。まだ見せない物（need）は、どのジャンルにも、数にも入らない
+export const genrePrizes = (id) => openPrizes().filter((p) => id === 'all' || (id === 'rest' ? !ownedCount(p.id) : typeOf(p).genre === id));
+// 札に出す数：持っている数 / 出る数。未所持は、残りの数
+export const genreCount = (id) => { const l = genrePrizes(id); return id === 'rest' ? `残り ${l.length}` : `${ownedPrizes(l)} / ${l.length}`; };
 
 // 1回ぶんを引いて、記録の中身へ入れる（保存は呼ぶ側）。返すのは、演出と結果の画面へ渡す物。
 function drawOne() {

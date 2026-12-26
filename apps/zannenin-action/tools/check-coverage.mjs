@@ -170,7 +170,7 @@ group('ガチャ', CHARACTERS);
   for (const p of media) NAME[p.id] = p.name;
   const files = ({ p }) => [p.data.video, p.data.audio, p.data.url].filter(Boolean);
   row('media-file', '動画・曲・絵のファイル', (m) => need(files(m)));
-  row('media-thumb', '一覧の小さい絵（make-gacha-art.py）', (m) => need([`assets/gacha/th/${m.id}.jpg`]));
+  row('media-thumb', '一覧の小さい絵（make-gacha-art.py）', (m) => (m.p.data.url ? need([`assets/gacha/th/${m.id}.jpg`]) : null)); // YouTube にだけあって、絵が届いていない物には無い
   row('media-site', '公開用のフォルダへ写す（make-site.mjs）', (m) => { const l = files(m).filter((f) => !site.includes(`copyDir('${f.split('/').slice(0, 2).join('/')}'`) || path.basename(f).startsWith('_')); return l.length ? `写していない：${l.join('、')}` : ''; });
   row('media-need', '先に見せない条件（need）', ({ p }) => (p.need && (Object.hasOwn(NEEDS, p.need) || STAGES.some((s) => s.id === p.need)) ? '' : '条件が無い（だれにでも出てよいなら、INTENDED に理由を書く）'));
   row('media-readme', 'README に、名前が出ている', ({ p }) => (text('README.md').includes(p.name) ? '' : '「クリアのガチャ」の節に無い'));
