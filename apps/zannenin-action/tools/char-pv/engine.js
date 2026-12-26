@@ -174,6 +174,7 @@ function* playShot(s) {
   const wd = G.W; wd.introT = 0; wd.turn = ''; wd.danmaku.draw = () => {}; // コメント欄は、上の drawChat がまとめて出す
   if (o.clear !== false) { wd.enemies.length = 0; wd.bosses.length = 0; wd.boss = null; wd.props = wd.props.filter((p) => !['sign', 'checkpoint', 'stall'].includes(p.t)); }
   G.P.damage = () => false; G.P.hp = G.P.maxHp;
+  const dr = G.P.draw; G.P.draw = (g) => { const v = G.P.inv; G.P.inv = 0; try { dr(g); } finally { G.P.inv = v; } }; // 無敵の点滅を出さない（時間が止まる所で、姿が消えたまま固まるため）
   const zmax = Math.max(1, ...(o.cam || [[0, 1]]).map((c) => c[1])), rs = Math.min(3, 1.5 * zmax);
   const size = () => { if (G.canvas.width !== Math.round(1280 * rs)) { G.canvas.width = Math.round(1280 * rs); G.canvas.height = Math.round(720 * rs); } G.app.renderScale = G.canvas.width / 1280; };
   size(); o.setup?.(G); w.__tick(2); if (o.ready) o.ready(G);
