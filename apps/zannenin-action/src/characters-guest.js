@@ -46,7 +46,7 @@ export default [
     moves: {},
     traits: ['長身で、遠くまで届く（当たりやすい）', '手数が多く、足が速い（一発は軽い）', '必殺技で、声の輪を広げる／舞台を置く', 'ひと休みのあとは、足と技がさらに速い'],
     rel: { 'p-move': 1, 'p-idle': 1, 'p-run': 0.938, 'p-attack': 1.055, 'p-attack2': 1.012, 'p-attack3': 1.042, 'p-special': 0.995, 'p-trans': 1.045 },
-    // 動きのつなぎの絵（2026-12-24。設定画と、受け取った動きの絵を見本に、画像生成で作った。2Pカラーの絵は無いので、2Pはつなぎなし）
+    // 動きのつなぎの絵（2026-12-24。設定画と、受け取った動きの絵を見本に、画像生成で作った。2Pカラーの絵は assets/sprites/erise-2p/p-trans.png）
     optSheets: ['p-trans'],
     anim: { idle: { sheet: 'p-idle', fps: 7 }, trans: { sheet: 'p-trans' } },
     color: '#6ff0ea',

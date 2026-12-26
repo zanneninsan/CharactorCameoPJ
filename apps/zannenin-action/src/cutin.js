@@ -117,7 +117,7 @@ export function createCutin(app) {
         g.closePath(); g.clip();
         g.fillStyle = '#0b090d'; g.fillRect(0, 0, W, H);
         if (img) {
-          // 画像の上下中央 46% を帯にする。ゆっくり横へ流す。
+          // 画像の上下中央 46% を切り取って、帯の窓に描く（窓が細いので、見えるのは横長 3:2 の絵で高さの約32%）。ゆっくり横へ流す。
           const sh = img.height * 0.46, sy = img.height * (typeof o.bandY === 'number' ? o.bandY : 0.25);
           const s = Math.max(W / img.width, 300 / sh) * 1.08;
           const dw = img.width * s, dh = sh * s;
