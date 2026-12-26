@@ -736,6 +736,7 @@ store.set(BACKUP, '{こわれた');
   save.importText(text9); save.store();
   { const blank = JSON.parse(JSON.stringify(save.data)); save.reset(); const wiped = drop(JSON.parse(JSON.stringify(save.data))); save.data = blank; save.store(); reload(() => wiped); }
   ok('時間を知らない版で記録を消したあとは、時間を戻さない', time() === '{"all":0,"by":{}}');
+  { const o = JSON.parse(store.get(KEY)); delete o.time; o.total.kills = 1; o.dex = { 'e-slime': 1 }; store.set(KEY, JSON.stringify(o)); reload(); ok('消したあとの記録を1度読めば、古い版でまた遊んでも、消す前の時間は戻らない', time() === '{"all":0,"by":{}}'); }
   save.importText(text9); save.reset(); save.load();
   ok('記録を消すと、時間も消える', time() === '{"all":0,"by":{}}');
   save.importText(HEAD + b64(JSON.stringify({ lv: 1, time: { all: 'x', by: { erise: -5, hanabi: 1e99, mahou: '12.7', non: null } } })));

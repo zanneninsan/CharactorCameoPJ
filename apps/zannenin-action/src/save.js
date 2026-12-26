@@ -480,7 +480,7 @@ export const save = {
         this.data = d;
       }
     } catch { this.data = fresh(); root = null; }
-    if (!gone) this.raiseTime(readJson(TIME_KEY));
+    if (gone) this.keepTime(); else this.raiseTime(readJson(TIME_KEY)); // 消したあとの記録なら、置き場の時間も消す（つぎに読むときには、もう見分けられない）
     return this.data;
   },
   // hold：保存を止める（デバッグの「記録しない回」の間だけ。src/debug.js）
