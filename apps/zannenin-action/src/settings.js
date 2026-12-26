@@ -14,7 +14,7 @@ import { save } from './save.js';
 import { VERSION } from './version.js';
 import { TOUCH_CAPABLE } from './input.js';
 import { CHARACTERS, charById, colorOf } from './characters.js';
-import { storiesOf } from './records.js';
+import { storiesOf, sealCount } from './records.js';
 import { STAGES } from './levels.js';
 import { say } from './voice.js';
 import { tutorialParams } from './tutorial.js';
@@ -151,13 +151,13 @@ export function createSettings(app, { close, changed }) {
     open(items, back);
     if (cur) menu.index = items.indexOf(cur);
   }
-  // 引きつぎ先を選びなおす：キャラごとに分ける前の、クリアの記録と金貨を、だれの物にするか（src/save.js の swapHeir）。
+  // 引きつぎ先を選びなおす：キャラごとに分ける前の、クリアの記録と金の印を、だれの物にするか（src/save.js の swapHeir）。
   // 一覧 → 確かめ → 一覧へ戻って、済んだ知らせを1行。back：「もどる」の先（ホームの札から来たときは、設定を閉じる）
-  function buildHeir(back, note = '記録と金貨を引きつぐキャラを、えらんでください。', done = false) {
+  function buildHeir(back, note = '記録と金の印を引きつぐキャラを、えらんでください。', done = false) {
     const now = save.heir();
     const items = CHARACTERS.map((c) => {
-      const st = storiesOf(c.id), coins = save.runOf(c.id).coins, mine = c.id === now;
-      return { label: c.name, sub: `${mine ? 'いまの引きつぎ先　' : ''}話 ${st}/${STAGES.length}　金貨 ${coins}`, subShort: `話 ${st}　金貨 ${coins}`, onPick: () => (mine ? back() : confirmHeir(c, back)) };
+      const st = storiesOf(c.id), seals = sealCount(save.runOf(c.id)), mine = c.id === now;
+      return { label: c.name, sub: `${mine ? 'いまの引きつぎ先　' : ''}話 ${st}/${STAGES.length}　金の印 ${seals}`, subShort: `話 ${st}　印 ${seals}`, onPick: () => (mine ? back() : confirmHeir(c, back)) };
     });
     items.push({ label: 'もどる', onPick: back });
     open(items, back, { y: 146, lineH: 53 });
@@ -170,7 +170,7 @@ export function createSettings(app, { close, changed }) {
       { label: 'やめる', onPick: list },
       { label: '入れかえる', onPick: () => { const ok = save.swapHeir(c.id); changed(); buildHeir(back, ok ? `「${c.name}」が、引きつぎました。` : '入れかえられませんでした。', true); } },
     ], list, { y: 330, lineH: 72 });
-    talk = [[`「${was.name}」と「${c.name}」の、`, '#ffd84a', 26], ['クリアの記録と金貨を入れかえます。', '#fff', 26], ['レベル・技・実績・称号などは、そのままです。', '#fff3c4', 20]];
+    talk = [[`「${was.name}」と「${c.name}」の、`, '#ffd84a', 26], ['クリアの記録と金の印を入れかえます。', '#fff', 26], ['レベル・技・実績と、全員で1つの金貨・称号などは、そのままです。', '#fff3c4', 20]];
   }
   return {
     get active() { return !!menu; },

@@ -7,7 +7,7 @@ import { W, H, THEMES } from './level.js';
 import { assets, drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking, outlined } from './fonts.js';
 import { save, skillsOf, whole } from './save.js';
-import { MEDALS, medalCount, DEX, dexCount, completion, nextGoal, storiesOf, storiesWhole } from './records.js';
+import { MEDALS, medalCount, DEX, dexCount, completion, nextGoal, storiesOf, storiesWhole, sealCount } from './records.js';
 import { STAGES, stageLevel, dailySeed } from './levels.js';
 import { CHARACTERS, charById, colorOf } from './characters.js';
 import { animFrame, sheetScale } from './player.js';
@@ -30,7 +30,6 @@ export const FEET = { x: 322, y: 584 };         // キャラの足もと
 export const HOME_ZOOM = 2;
 // 小さなボタンの字
 const NAME = { chars: 'キャラクター', gacha: 'ガチャ', list: 'コレクション', dex: '図鑑', medals: '称号', prologue: 'はじまりの話', editor: 'ステージ工房', user: '自作ステージ' };
-const TOLD_H = 510; // 知らせの札の高さ
 const CORNER = { back: '題名へ', credits: 'クレジット', news: '更新履歴', settings: '設定' };
 const GOLD = '#d4a72c', PALE = '#fff3c4', INK = '#151217';
 
@@ -58,7 +57,7 @@ export function bubbleAt(c, sh) {
 }
 
 export function createHomeScene(app) {
-  let t = 0, items = [], info = null, later = false, line = null, lineT = 0, hop = 9, told = null, toldT = 0, toldMenu = null, seenAt = 0, bgCv = null, bgName = '';
+  let t = 0, items = [], info = null, later = false, line = null, lineT = 0, hop = 9, told = null, toldT = 0, toldMenu = null, toldCard = null, seenAt = 0, bgCv = null, bgName = '';
   const settings = createSettings(app, { close: () => closeSettings(), changed: () => refresh() });
   function closeSettings() { settings.shut(); refresh(); cur = 'settings'; if (app.update) app.update.sync(); }
   const openSettings = (how, at) => { settings[how](at); if (app.update) app.update.sync(); };
@@ -131,7 +130,7 @@ export function createHomeScene(app) {
       else if (p.open === 'settings') openSettings('open', p.at);
       else if (p.at && items.some((i) => i.key === p.at)) cur = p.at;
       if (p.open) cur = 'settings';
-      told = !settings.active && save.data.told ? charById(save.data.told) : null; toldT = 0; if (told) toldMenu = askTold();
+      told = !settings.active && (save.data.told || save.data.moved) ? charById(save.data.told || save.data.moved) : null; toldT = 0; if (told) toldMenu = askTold();
       speak();
       app.audio.bgm('title');
     },
@@ -170,23 +169,39 @@ export function createHomeScene(app) {
     },
   };
 
-  // 成績と金貨がキャラごとになった（2026-12-27）ことの知らせ。引きついだ記録で、はじめてホームへ来たときに1度だけ（save.data.told）。
+  // 成績と金の印がキャラごとになった（2026-12-27）ことの知らせ。分ける前の記録を引きついだ人（save.data.told）と、金貨が別々だった 0.23.2〜0.23.5 の記録を読んだ人（save.data.moved）に、
+  // はじめてホームへ来たときに1度だけ。両方に当たる人には、1枚にまとめる。
   // 引きつぎ先は、ここからも選びなおせる（src/settings.js の buildHeir）。0.23.4 より前に閉じた人には、もう1度だけ出る（src/save.js の settleHeir）
   function askTold() {
-    const shut = () => { told = null; save.data.told = ''; save.store(); if (app.update) app.update.sync(); };
-    return createMenu(app, [
+    const { told: heir, moved } = save.data, small = (s) => [s, PALE, 21];
+    const lines = heir ? [
+      [`これまでの記録と金の印は、「${told.name}」が引きつぎました。`, '#fff', 24],
+      small('ほかのキャラは、終えた話の印だけ残り、ランクと金の印は、はじめからです。'),
+      small(moved ? '金貨は、全員で1つに戻りました（全キャラの分を合わせてあります）。' : '金貨・称号・図鑑・ガチャと、全体の達成率は、全員で1つのままです。'),
+      small('話は、いままでどおり、どのキャラでも全部選べます。'),
+      small('引きつぎ先は、「設定」の「記録の引っこし」で、あとからも変えられます。'),
+    ] : [
+      ['全キャラの分を、合わせてあります。どのキャラでも、同じ金貨を使えます。', '#fff', 22],
+      small('かわりに、金の印（話ごとに3つ）が、キャラごとになりました。'),
+      ...(sealCount(save.runOf(told.id)) ? [small(`これまでの金の印は、「${told.name}」が持っています。`)] : []),
+      ...(save.heir() ? [small('持ち主は、「設定」の「記録の引っこし」で、クリアの記録ごと入れかえられます。')] : []),
+    ];
+    toldCard = { title: heir ? 'クリアの記録と金の印が、キャラごとになりました' : '金貨は、全員で1つに戻りました', lines };
+    const shut = () => { told = null; save.data.told = ''; save.data.moved = ''; save.store(); if (app.update) app.update.sync(); };
+    const rows = heir ? [
       { label: 'このままでよい', onPick: shut },
       ...(save.heir() ? [{ label: '引きつぎ先を えらぶ', onPick: () => { shut(); openSettings('heir', () => closeSettings()); } }] : []),
-    ], { x: W / 2 - 200, y: (H - TOLD_H) / 2 + TOLD_H - 162, w: 400, lineH: 70, onCancel: shut });
+    ] : [{ label: 'わかった', onPick: shut }];
+    toldCard.h = 150 + lines.length * 44 + rows.length * 70;
+    return createMenu(app, rows, { x: W / 2 - 200, y: (H + toldCard.h) / 2 - 22 - rows.length * 70, w: 400, lineH: 70, onCancel: shut });
   }
   function drawTold(g) {
-    const k = Math.min(1, toldT / 0.2), w = 800, h = TOLD_H, x = (W - w) / 2, y = (H - h) / 2;
+    const k = Math.min(1, toldT / 0.2), w = 800, h = toldCard.h, x = (W - w) / 2, y = (H - h) / 2;
     g.save(); g.globalAlpha = k; g.fillStyle = 'rgba(8,6,12,0.72)'; g.fillRect(0, 0, W, H);
     g.fillStyle = 'rgba(30,24,30,0.98)'; g.beginPath(); g.roundRect(x, y, w, h, 14); g.fill(); g.strokeStyle = GOLD; g.lineWidth = 3; g.stroke();
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-    g.font = `800 30px ${DISP}`; tracking(g, 2); outlined(g, 'クリアの記録と金貨が、キャラごとになりました', W / 2, y + 62, '#ffd84a', 6); tracking(g, 0);
-    [[`これまでの記録と金貨は、「${told.name}」が引きつぎました。`, '#fff', 24], ['ほかのキャラは、終えた話の印だけ残り、ランクと金貨は、はじめからです。', PALE, 21], ['話は、いままでどおり、どのキャラでも全部選べます。', PALE, 21],
-      ['全体の達成率・称号・図鑑・金の印・ガチャは、全員で1つのままです。', PALE, 21], ['引きつぎ先は、「設定」の「記録の引っこし」で、あとからも変えられます。', PALE, 21]].forEach(([s, col, fs], i) => { g.font = `700 ${fs}px ${BODY}`; g.fillStyle = col; g.fillText(s, W / 2, y + 120 + i * 44, w - 60); });
+    g.font = `800 30px ${DISP}`; tracking(g, 2); outlined(g, toldCard.title, W / 2, y + 62, '#ffd84a', 6); tracking(g, 0);
+    toldCard.lines.forEach(([s, col, fs], i) => { g.font = `700 ${fs}px ${BODY}`; g.fillStyle = col; g.fillText(s, W / 2, y + 120 + i * 44, w - 60); });
     toldMenu.draw(g);
     g.restore();
   }

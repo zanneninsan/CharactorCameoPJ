@@ -255,7 +255,7 @@ export function createShopScene(app) {
   return {
     // サブメニュー（確認の途中は出さない）。キャラクターの画面から戻るとき、戻り先（back）を持ったまま入り直す
     quick: () => (asking ? null : { params: { back } }),
-    enter(p) { back = (p && p.back) || 'home'; asking = false; note = '技と力も、お代の金貨も、いまのキャラの物。'; build(); app.audio.bgm('shop'); },
+    enter(p) { back = (p && p.back) || 'home'; asking = false; note = '技と力はキャラごと。金貨は全員で1つ。'; build(); app.audio.bgm('shop'); },
     exit() {},
     update() { menu.update(app.input); },
     draw(g) {
@@ -443,9 +443,9 @@ export function createCharsScene(app) {
         g.save(); g.translate(panelDx(c), 0);
         g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(90, top, 560, at.h);
         g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(90, top, 560, at.h);
-        // 右上に、そのキャラの進み（話・達成率・金貨）
+        // 右上に、そのキャラの進み（話・達成率・金の印）
         g.textAlign = 'right'; g.font = `700 16px ${BODY}`; g.fillStyle = '#ffe9a8';
-        const got = `話 ${storiesOf(c.id)}/${STAGES.length}　達成率 ${charCompletion(c.id).pct}%　金貨 ${save.runOf(c.id).coins}`, gw = Math.min(270, g.measureText(got).width);
+        const got = `話 ${storiesOf(c.id)}/${STAGES.length}　達成率 ${charCompletion(c.id).pct}%　金の印 ${sealCount(save.runOf(c.id))}/${SEAL_TOTAL}`, gw = Math.min(270, g.measureText(got).width);
         g.fillText(got, CX + CW, top + 37, gw); g.textAlign = 'left';
         g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, CX, top + 38, CW - gw - 14); tracking(g, 0);
         g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`; g.fillText(c.blurb, CX, top + 70, CW);
@@ -496,7 +496,7 @@ export function createCharsScene(app) {
       }
       const nw = k > 0 ? BOARD.x - 104 : W - 180; // 板が開いている間は、下の字を板に掛けない
       g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 708, nw);
-      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベルと授かった技・強化は、キャラごと（二段跳びは共通）。話・ランク・金貨も、キャラごと。', 90, 682, nw);
+      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベル・技・強化と、話・ランク・金の印は、キャラごと。金貨と二段跳びは、全員で共通。', 90, 682, nw);
     },
   };
 }
@@ -767,7 +767,7 @@ export function createMedalsScene(app) {
       });
       const tt = save.data.total;
       g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'left';
-      g.fillText(`達成率 全体 ${completion().pct}%・${talkName(charById(save.data.char))} ${charCompletion(charById(save.data.char).id).pct}%　　倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}　　金の印 ${sealCount()}/${SEAL_TOTAL}`, 64, 672, 880);
+      g.fillText(`達成率 全体 ${completion().pct}%・${talkName(charById(save.data.char))} ${charCompletion(charById(save.data.char).id).pct}%　　倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}　　金の印（全員で） ${sealCount(whole(save.data))}/${SEAL_TOTAL}`, 64, 672, 880);
       menu.draw(g);
       g.restore();
     },
