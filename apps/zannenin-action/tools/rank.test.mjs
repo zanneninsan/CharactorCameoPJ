@@ -47,6 +47,15 @@ test('6種の点数（作り物の記録で）', () => {
   assert.equal(pct(999, 1000), '99.9%'); assert.equal(pct(9999, 10000), '99.9%'); assert.equal(pct(5, 5), '100.0%'); assert.equal(pct(9, 5), '100.0%');
   assert.deepEqual(BOARDS[2].text(1234567), ['1,234,567', '枚']);
 });
+test('引きつぎ先を入れかえても、6種の数は同じ（キャラ別も）', async () => {
+  const { split, raised, swapped, named } = await import('./save-samples.mjs'), ids = CHARACTERS.map((c) => c.id); let n = 0;
+  for (const make of [split, raised, swapped, named]) for (const from of ids) for (const road of ids.filter((id) => id !== from).map((id, i, l) => [id, l[(i + 3) % l.length], from])) {
+    set('localStorage', phone(new Map())); const o = make(); o.prologue = { 'by:zannenin': true, 'raised:st': true, [`heir:${from}#0`]: true }; delete o.heirs; o.told = '';
+    save.data = cleanRecord(o); save.store(); const was = scoreOf(save.data); assert.ok(was.coins > 0 && was.clears > 0 && was.feats > 0 && Object.keys(was.lv).length > 1);
+    for (const id of road) { if (id === save.heir()) continue; assert.equal(save.swapHeir(id), true); assert.deepEqual(scoreOf(save.data), was, `${from} → ${road}`); assert.deepEqual(scoreOf(cleanRecord(JSON.parse(JSON.stringify(save.data)))), was, '読み直したあと'); n += 1; }
+  }
+  assert.ok(n > 500, String(n));
+});
 test('順位：同じ点数は同じ順位。0点とこわれた値は出さない', () => {
   const l = placed([{ no: 4, coins: 5 }, { no: 2, coins: 9 }, { no: 3, coins: 9 }, { no: 5, coins: 0 }, { no: 6, coins: 'x' }, { no: 7 }], 'coins');
   assert.deepEqual(l.map((r) => [r.no, r.rank]), [[2, 1], [3, 1], [4, 3]]);
