@@ -41,7 +41,7 @@ const IMAGES = {
   'hud-face': 'assets/ui/hud-face.jpg',
 };
 // 題名の画面に要る絵（IMAGES の名前）。これだけ読めたら題名を出す。題名の画面で新しい絵を使うようにしたら、ここへ足す。
-const FIRST = ['title-kv', 'logo-title'];
+export const FIRST = ['title-kv', 'logo-title'];
 // 絵の中の位置を書いた JSON（画像で持っている文字の切り出し位置）
 const DATA = {
   'logo-words': 'assets/ui/logo-words.json',

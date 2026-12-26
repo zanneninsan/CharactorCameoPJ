@@ -131,10 +131,85 @@
       setTimeout(function () { if (!alive && !over) show('読みこみに 時間がかかっています', '通信の調子が悪いか、配信が混み合っているようです。\nこのまま待つか、もう一度 読みこんでください。', 'もう一度'); }, SLOW);
     })();
   </script>
-  <link rel="stylesheet" href="css/game.css" />
-  <link rel="stylesheet" href="css/editor.css" />
+  <!-- 読み込み画面（README「読み込み画面」）。ゲームのファイルが1つも届かないうちから出るように、見た目も線の絵も ここに直に書く。
+       足してはいけない物：外のファイル（絵・書体・JS）、ぼかし・大きな影。動かすのは transform と opacity（と stroke-dashoffset）だけ。大きさの上限は tools/loading.test.mjs が見る。 -->
+  <style>
+html{background:#000}
+#load{position:fixed;left:0;top:0;z-index:5;width:1280px;height:720px;overflow:hidden;transform-origin:0 0;pointer-events:none;--k:0}
+#load *,#load::before{position:absolute}
+#load::before{content:"";inset:0;background:#151217}
+#load .in{inset:0;animation:in .35s}
+#load svg *{position:static}
+#load.off::before{opacity:0;transition:opacity .45s}
+#load.off .in{opacity:0;transition:opacity .18s}
+@keyframes in{0%{opacity:.2}}
+#load:not(.off)~#touch{visibility:hidden}
+/*look*/
+/* B：閉じていく輪 */
+#load{--e:cubic-bezier(.5,0,.2,1)}
+#load .c{left:640px;top:370px}
+#load .halo{left:-420px;top:-420px;width:840px;height:840px;background:radial-gradient(closest-side,rgba(255,190,60,.4),rgba(150,80,130,.2) 36%,rgba(90,55,130,.08) 66%,transparent);opacity:calc(.35 + var(--k)*.65);transition:opacity .6s}
+#load svg{left:-230px;top:-230px}
+#load .tick{animation:sp 60s linear infinite}
+#load .arc{transition:stroke-dashoffset .6s ease-out;stroke-dashoffset:calc(1 - var(--k))}
+#load .bead{left:-230px;top:-230px;width:460px;height:460px;transform:rotate(calc(var(--k)*360deg));transition:transform .6s ease-out}
+#load .bead i{left:210px;top:20px;width:40px;height:40px;background:radial-gradient(closest-side,#fff,#ffe27a 22%,rgba(255,200,70,.35) 45%,transparent);animation:br 1.4s ease-in-out infinite alternate}
+#load .glint{left:-230px;top:-230px;width:460px;height:460px;animation:sp 3.2s linear infinite}
+#load .glint i{left:215px;top:37px;width:30px;height:6px;background:radial-gradient(closest-side,rgba(255,250,225,.95),transparent)}
+#load .em svg{animation:be 3.6s ease-in-out infinite alternate}
+/* 題名へ：紋が、題字の十字へ飛んで重なる */
+#load.fly .in{opacity:1}
+#load.fly .c>*{opacity:0;transition:opacity .2s}
+#load.fly .c>.em{transform-origin:0 -20px;transform:translate(-297px,-286px) scale(.61);transition:transform .38s var(--e),opacity .16s .32s}
+@keyframes br{0%{opacity:.65}to{opacity:1}}
+@keyframes be{0%{opacity:.78}to{opacity:1}}
+@keyframes sp{to{transform:rotate(1turn)}}
+/*end*/
+@media (prefers-reduced-motion:reduce){#load *{animation:none!important}}
+  </style>
 </head>
 <body>
+  <div id="load" role="img" aria-label="よみこみ中"><div class="in"><!--look--><div class="c"><i class="halo"></i><svg class="tick" width="460" height="460" viewBox="-230 -230 460 460" fill="none" stroke="#d4a72c"><circle r="214" stroke-opacity=".5" stroke-width="7" stroke-dasharray="1.4 17.276"/><circle r="172" stroke-opacity=".35" stroke-dasharray="2 5.505"/></svg><svg class="ring" width="460" height="460" viewBox="-230 -230 460 460" fill="none"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff3c4"/><stop offset=".45" stop-color="#ffd84a"/><stop offset="1" stop-color="#b8860b"/></linearGradient></defs><circle r="190" stroke="#d4a72c" stroke-opacity=".22" stroke-width="6"/><circle r="200" stroke="#d4a72c" stroke-opacity=".45"/><circle r="180" stroke="#d4a72c" stroke-opacity=".45"/><circle class="arc" r="190" stroke="#ffd84a" stroke-width="6" pathLength="1" stroke-dasharray="1 1" transform="rotate(-90)"/><path fill="#ffd84a" d="M0-228 9-214 0-200-9-214ZM0 228 9 214 0 200-9 214ZM-228 0-214 9-200 0-214-9ZM228 0 214 9 200 0 214-9Z"/></svg><div class="glint"><i></i></div><div class="bead"><i></i></div><div class="em"><svg width="460" height="460" viewBox="-160 -146 320 320"><path fill="url(#g)" d="M-9-9-19-62Q0-56 19-62L9-9 62-19Q56 0 62 19L9 9 20 104Q0 97-20 104L-9 9-62 19Q-56 0-62-19Z"/><path fill="#5a3a06" opacity=".38" d="M0 0 9-9 19-62Q9-59 0-59ZM0 0 9 9 62 19Q59 9 59 0ZM0 0-9 9-62 19Q-59 9-59 0ZM0 0 9 9 20 104Q10 100 0 100Z"/></svg></div></div><!--end--></div></div>
+  <script>
+    (function () {
+      var el = document.getElementById('load'), k = 0, files = 0, gone = false;
+      var MODULES = 106; // ゲーム本体のファイルの数（だいたい。tools/loading.test.mjs が、実の数と離れたら知らせる）
+      var L = window.__load = {
+        HEAD: 0.25, // 棒のうち、ゲーム本体のファイルが届くまでの分。残りは src/main.js が進める
+        // 進み（0〜1）。戻らない
+        set: function (v) { if (v > k) { k = Math.min(1, v); el.style.setProperty('--k', k); } },
+        // 置き場所：ゲーム画面（キャンバス）と同じ所。src/main.js の resize と同じ計算
+        at: function (x, y, s) { el.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')'; },
+        font: function () { el.className += ' f'; },
+        // 次の画面を1回描いたあとに呼ぶ。動き（CSS）が止まっている端末でも残らないように、時間で外す
+        // fly：題名の画面へ移るとき（題名のロゴへ渡す動きを付けてよい）
+        off: function (fly) {
+          if (gone) return;
+          gone = true; el.className += fly && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ? ' off fly' : ' off';
+          setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 500);
+        }
+      };
+      function fit() {
+        if (gone) return;
+        var vw = window.innerWidth, vh = window.innerHeight, s = Math.min(vw / 1280, vh / 720), cw = Math.floor(1280 * s), below = vh - Math.floor(720 * s);
+        var tall = below >= 230 && window.matchMedia && matchMedia('(pointer: coarse)').matches;
+        L.at(Math.floor((vw - cw) / 2), tall ? 0 : Math.floor(below / 2), cw / 1280);
+      }
+      window.addEventListener('resize', fit); fit();
+      // ゲーム本体のファイルが届いた数だけ、棒を進める（時間で勝手には進めない）
+      try {
+        var ob = new PerformanceObserver(function (list) {
+          list.getEntries().forEach(function (e) { if (/\/src[^/]*\/.*\.js/.test(e.name)) files += 1; });
+          L.set(Math.min(1, files / MODULES) * L.HEAD);
+          if (gone || k > L.HEAD) ob.disconnect(); // あとは、ゲーム本体が進める
+        });
+        ob.observe({ type: 'resource', buffered: true });
+      } catch (e) { /* 数えられない端末では、本体が動きだしたところから進む */ }
+    })();
+  </script>
+  <!-- CSS は、読み込み画面より後ろに置く（前に置くと、CSS が届くまで何も映らない） -->
+  <link rel="stylesheet" href="css/game.css" />
+  <link rel="stylesheet" href="css/editor.css" />
   <div id="stage">
     <canvas id="game" width="1280" height="720">残念院さんアクション（仮）。AIニケちゃんの非公式ファンメイド作品です（原作・公式とは関係ありません）。</canvas>
     <div id="ui"></div>

@@ -1,6 +1,6 @@
 // 起動、画面の切り替え、メインループ。
 import { W, H } from './level.js';
-import { assets } from './assets.js';
+import { assets, FIRST } from './assets.js';
 import { fetchJson, QUICK } from './retry.js';
 import { createMenu } from './ui.js';
 import { input, touchOpt } from './input.js';
@@ -25,7 +25,7 @@ import { charById, CHARACTERS, HIDDEN_CHARS, colorOf } from './characters.js';
 import { createEditorScene } from './editor.js';
 import { createGameOverScene } from './gameover.js';
 import { decodeShare } from './userlevels.js';
-import { loadFonts, DISP, BODY } from './fonts.js';
+import { loadFonts, FACES, DISP, BODY } from './fonts.js';
 import { initUpdate, bootCheck, gameStarted } from './update.js';
 import { uiIdle } from './idle.js';
 import { tutorialDue } from './tutorial-flag.js';
@@ -290,7 +290,11 @@ function registerAudio(m) {
 }
 
 // 読み込み
-let loadK = 0, fontsReady = false;
+// 最初の読み込み画面は index.html の #load（README「読み込み画面」）。ここからは、進みと、しまう合図だけを渡す。
+// 進みは、題名の前に読む物が1つ済むたびに1つ進む（本体のファイルのぶんは、index.html が先に進めている）
+const load = window.__load;
+let loadK = 0, loadN = 0, loadAll = 1, fontsReady = false;
+const loaded = () => { loadN += 1; loadK = Math.min(1, loadN / loadAll); if (load) load.set(load.HEAD + (1 - load.HEAD) * loadK); };
 function drawLoading(k = loadK) {
   g.setTransform(app.renderScale, 0, 0, app.renderScale, 0, 0);
   g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
@@ -353,7 +357,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000 || 0);
   last = now;
-  if (!app.scene) { drawLoading(); return; }
+  if (!app.scene) { if (!load) drawLoading(); return; }
   if (window.__freeze) return; // 動作確認用：__tick だけで進める
   acc += debug.time(dt, playing(), STEP);
   let n = 0;
@@ -372,6 +376,7 @@ function frame(now) {
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   try { app.scene.draw(g); padNotice.draw(g); quick.draw(g); debug.toc('draw'); debug.draw(g, app); } catch (e) { console.error(e); }
+  if (load) load.off(app.sceneName === 'title' && !!assets.img('logo-title')); // 次の画面を描いてから、読み込み画面をしまう（先にしまうと、何も描いていない画面が見える）
 }
 
 // 動作確認用：タブが裏にあって描画が止まっているときでも、指定ステップ数だけ進めて描く
@@ -397,11 +402,12 @@ const boot = window.__boot; // index.html の頭の見張り（読めないと�
   const ownKv = sel.key && (sel.stills || []).includes('title-kv') ? assets.loadLazy(`${sel.key}title-kv`, `assets/ui/${sel.key}title-kv.jpg`, QUICK) : Promise.resolve(true);
   // 残り（動きの絵・敵・舞台・カットイン、前に選んだキャラと色ちがいの絵）は、題名の絵が読めたらすぐ、後ろで読みはじめる。
   // そろうと heavyReady が立ち、ホームより先の画面へ進める。
-  const first = Promise.all([assets.loadFirst((k) => { loadK = k; }), ownKv]);
+  loadAll = FIRST.length + FACES.length + 3;
+  const first = Promise.all([assets.loadFirst(loaded), ownKv.then(loaded)]);
   // その中でも、ホームに要る絵（選んであるキャラの待機の絵と、うしろの舞台の絵）を先に読む。
   first.then(() => assets.loadHome(homeSheets(sel)[0], homeBg(), [])).catch((e) => console.error(e)).then(loadHeavy);
   // 書体は css/game.css の中で決めているので、CSS のやり直しが済んでから読む
-  await Promise.all([first, loadCutinVideos(), loadAudioFiles(), Promise.resolve(boot && boot.css()).then(() => loadFonts()).then(() => { fontsReady = true; }), bootCheck()]);
+  await Promise.all([first, loadCutinVideos().then(loaded), loadAudioFiles().then(loaded), Promise.resolve(boot && boot.css()).then(() => loadFonts(undefined, (f) => { loaded(); if (load && f === FACES[0]) load.font(); })).then(() => { fontsReady = true; }), bootCheck()]);
   gameStarted();
   // 共有コードつきの URL（#lv=…）なら、そのステージを直接遊ぶ
   const m = /[#&]lv=([^&]+)/.exec(location.hash);
@@ -413,5 +419,5 @@ const boot = window.__boot; // index.html の頭の見張り（読めないと�
     } catch (e) { console.warn('共有コードを読めませんでした', e); }
   }
   app.go('title');
-})().then(() => { if (boot) boot.done(); }, (e) => { console.error(e); if (boot) boot.fail('start'); });
+})().then(() => { if (boot) boot.done(); if (load) setTimeout(load.off, 1500); /* 描くコマが来ない（裏のタブなど）ときの備え */ }, (e) => { console.error(e); if (boot) boot.fail('start'); });
 if (boot) boot.ok(); // プログラムは全部読めた
