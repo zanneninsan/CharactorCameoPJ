@@ -4,7 +4,7 @@ import { readPress } from './talk.js';
 import { createEntry } from './entry.js'; // 登場のムービー（変身）。持たないキャラでは null で、呼び出し口（w.entry?.…）は何もしない
 import { createUpaTalk } from './upa-talk.js';
 import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawSlopeAt, drawBackground } from './level.js';
-import { UNSTEADY, SLOPES } from './stage-parts.js';
+import { UNSTEADY, COMEBACK, SLOPES } from './stage-parts.js';
 import { hasSlopes, createTerrain } from './slopes.js';
 import { createGimmicks } from './gimmicks.js';
 import { assets, drawFrame } from './assets.js';
@@ -447,21 +447,30 @@ export function createPlayScene(app) {
       sealSpots(level).forEach((s, i) => { const had = !!(have & (1 << i)); w.seals.push({ i, x: s.x, y: s.y, got: had, t: i * 1.3 }); });
     }
     if (p.startAt) { const sx = (p.startAt.x + 0.5) * T; start = { x: sx, y: footY(p.startAt, sx) }; }
-    // 足もとに地面がある場所へ寄せる。(x, y) の足もとが固ければそのまま、無ければ近い列の「上が空いた地面」を探す。
+    // 落ちた・やられたあとに戻る場所。(x, y) の足もとが固く、いま体の入る所なら、そのまま返す。だめなら、近い列から（列の中では上から）地面を探す：
+    // 1. 体の入る所で、あとから固いマスが現れる所（COMEBACK）も重ならない　2. いまは体が入る　3. 足もとのすぐ上だけは空いている
+    // 体が固いマスの中に戻されると、横へ押し出されて穴へ落ちたり、坂のあるステージでは床を抜けたりする（slopes.js は、上が固いマスの面を床と見ない）
+    const tall = currentChar(assets).body.h;
+    const room = (tx, foot, bad) => { for (let ty = Math.floor((foot - tall + 1) / T); ty < Math.floor((foot + 2) / T); ty += 1) if (bad(tx, ty)) return false; return true; };
+    const mayFill = (tx, ty) => isSolidAt(tx, ty) || COMEBACK.includes(tileAt(level, tx, ty));
     w.safeSpot = (x, y) => {
       const tx0 = Math.max(0, Math.min(level.w - 1, Math.floor(x / T)));
       // 崩れる床は、戻る場所にしない（戻った足もとがまた崩れるため）
       const ty0 = Math.floor((y + 2) / T);
-      if (w.solidOrPlat(tx0, ty0) && !UNSTEADY.includes(tileAt(level, tx0, ty0))) return { x, y };
+      if (w.solidOrPlat(tx0, ty0) && !UNSTEADY.includes(tileAt(level, tx0, ty0)) && room(tx0, y, isSolidAt)) return { x, y };
+      let now = null, last = null;
       for (let d = 0; d < level.w; d += 1) {
         for (const tx of d === 0 ? [tx0] : [tx0 - d, tx0 + d]) {
           if (tx < 0 || tx >= level.w) continue;
           for (let ty = 1; ty < level.h; ty += 1) {
-            if (isSolidAt(tx, ty) && !UNSTEADY.includes(tileAt(level, tx, ty)) && !isSolidAt(tx, ty - 1)) return { x: (tx + 0.5) * T, y: isSlope(tx, ty - 1) ? w.terrain.surf(tx, ty - 1, (tx + 0.5) * T) : ty * T };
+            if (!isSolidAt(tx, ty) || UNSTEADY.includes(tileAt(level, tx, ty)) || isSolidAt(tx, ty - 1)) continue;
+            const s = { x: (tx + 0.5) * T, y: isSlope(tx, ty - 1) ? w.terrain.surf(tx, ty - 1, (tx + 0.5) * T) : ty * T };
+            if (room(tx, s.y, mayFill)) return s;
+            if (room(tx, s.y, isSolidAt)) now ||= s; else last ||= s;
           }
         }
       }
-      return { x, y: Math.min(y, 3 * T) }; // 地面がどこにも無いステージ
+      return now || last || { x, y: Math.min(y, 3 * T) }; // 地面がどこにも無いステージ
     };
     // スタートが無いステージ：左端に近い地面の上
     if (!start) start = w.safeSpot(1.5 * T, -T);
@@ -578,7 +587,8 @@ export function createPlayScene(app) {
       // 残機なし：演出（ゆっくりになり、自機へ向かって丸く暗くなる）のあと、ゲームオーバーの画面へ。進め方は update。
       // （クリアの演出に入ったあとは、ゲームオーバーにしない。勝ちのポーズ中は無敵だが、足場ごと穴へ落ちることはありうる）
       else if (w.lives <= 0 && !w.cleared) { if (!w.over) { w.over = { t: 0 }; w.live?.stop(); app.audio.stopBgm(1.4); fx.shake(10, 0.5); } }
-      else if (w.deadT > RESPAWN_DELAY) { w.deadT = 0; w.deaths += 1; w.lives = Math.max(0, w.lives - 1); w.lifeFlash = 1.6; w.checkpoint = w.safeSpot(w.checkpoint.x, w.checkpoint.y); w.lastSafe = { ...w.checkpoint }; p.respawn(w.checkpoint.x, w.checkpoint.y); w.gim?.restore(); for (const [k, st] of w.crumble) if (st.gone) st.back = 0; else w.crumble.delete(k); w.eshots.length = 0; app.audio.sfx('heal'); fx.flash('#000', 0.9, 0.5); }
+      // 戻る場所は、色の状態を戻してから決める。中間地点そのものは書きかえない（いまだけ、出たり消えたりする物でふさがっていることがある）
+      else if (w.deadT > RESPAWN_DELAY) { w.deadT = 0; w.deaths += 1; w.lives = Math.max(0, w.lives - 1); w.lifeFlash = 1.6; w.gim?.restore(); for (const [k, st] of w.crumble) if (st.gone) st.back = 0; else w.crumble.delete(k); w.lastSafe = w.safeSpot(w.checkpoint.x, w.checkpoint.y); p.respawn(w.lastSafe.x, w.lastSafe.y); w.eshots.length = 0; app.audio.sfx('heal'); fx.flash('#000', 0.9, 0.5); }
     }
 
     // 敵と敵の弾は、難しさで速くなる（ルナティック）。時間の進みごと速めるので、動きも攻めの間隔も詰まる。
