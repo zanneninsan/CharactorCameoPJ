@@ -1,5 +1,5 @@
 // 記録（localStorage の zanact.save.v1）の見本。記録の形を変えるときの点検に使う（人の記録ではなく、作り物）。
-// ここにあるのは、0.22.9 までの形だけ。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
+// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
 import { STAGES } from '../src/levels.js';
 
 const flags = (ids) => Object.fromEntries(ids.map((id) => [id, true]));
@@ -26,10 +26,21 @@ export const SAMPLES = {
     medals: { first: true, half: true, all: true, allS: true }, total: { kills: 2100, coins: 3900, clears: 48, daily: 6 }, dex: { slime: 300, boss5: 2, boss6: 1, boss7: 1 }, met: { boss5: true, boss6: true, boss7: true },
     gacha: { tickets: 12, got: { 'zannenin-title-kv': 2 }, mode: 'stock', fast: true }, colors: { erise: '2p' }, entry: { mahou: true }, doctor: true, ending: true,
     feats: { erise: { st: flags(STORY_IDS), kills: 1900, combo: 66, boss: 12, s: true, hard: true, all: true }, hanabi: { st: flags(['s1', 's2']), kills: 200, combo: 20, boss: 0 } } }),
+  // 3人で遊んだ（はなびを選んでいる）。残念院さんは第一話〜第五話、エリセは第二話を終えた。魔法少女は遊んだが、まだ1話も終えていない
+  // エリセの第七話は、だれの済にも無い（デバッグで消した後の形）
+  team: () => ({ coins: 210, cleared: flags(['s1', 's2', 's3', 's4', 's5', 's6', 'rush']), best: { ...bests(['s1', 's2', 's3', 's4', 's5', 's6']), rush: { time: 90, maxCombo: 8, rank: 'B' } }, char: 'hanabi', diff: 'normal',
+    grow: { zannenin: grow(9, { doubleJump: 1 }), erise: grow(4), hanabi: grow(6), mahou: grow(2) }, seals: { s1: 7, s2: 1 }, dex: { slime: 40 }, medals: { first: true, half: true }, total: { kills: 300, coins: 700, clears: 14, daily: 0 }, doctor: true, met: {}, ending: false,
+    feats: { zannenin: { st: flags(['s1', 's2', 's3', 's4', 's5']), kills: 150, combo: 25, boss: 2, s: true }, erise: { st: flags(['s2', 's7']), kills: 40, combo: 12, boss: 0 }, hanabi: { st: flags(['s1', 's6']), kills: 80, combo: 15, boss: 1 }, mahou: { st: {}, kills: 9, combo: 4, boss: 0 } } }),
   // 成長だけがキャラ別になった直後（0.11.1 のころ。実績・ガチャ・会った印などの欄が無い）
   growOnly: () => ({ lv: 12, exp: 40, skills: { dive: 1 }, coins: 300, cleared: flags(['s1', 's2']), best: bests(['s1', 's2']), char: 'hanabi', diff: 'normal', grow: { zannenin: grow(12), erise: grow(12), hanabi: grow(14, { dive: 1 }) } }),
   // もっと古い（成長も1つ。第十八話が最後だったころ）
   oldest: () => ({ lv: 30, exp: 5, skills: { doubleJump: 1, hpUp: 3 }, coins: 640, cleared: flags(STORY_IDS.slice(0, 18)), best: { ...bests(STORY_IDS.slice(0, 18), 'B'), special1: { time: 90, maxCombo: 20 } }, char: 'erise', medals: { all: true } }),
   // こわれた欄
   broken: () => ({ lv: 'x', coins: -5, cleared: 'yes', best: [1, 2], char: 42, grow: 'こわれた', seals: null, gacha: 7, feats: { erise: 5 } }),
+};
+// 0.23.2 で、もう分けた記録（選んでいなかったキャラの済は、まだ起こしていない）。team を引きついだあと、はなびが第七話を終え、残念院さんに替えた
+export const split = () => {
+  const { coins, cleared, best, ending, ...o } = SAMPLES.team(), zero = { coins: 0, cleared: {}, best: {}, ending: false };
+  o.feats.hanabi.st.s7 = true;
+  return { lv: 9, exp: 10, skills: { doubleJump: 1 }, ...o, ...zero, char: 'zannenin', told: '', prologue: { 'by:zannenin': true }, by: { hanabi: { coins: coins + 20, cleared: { ...cleared, s7: true }, best, ending }, zannenin: { ...zero, coins: 12 } } };
 };
