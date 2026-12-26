@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { VERSION, VERSION_DATE } from '../src/version.js';
+import { WEBP_SHEETS } from '../src/webp-sheets.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -52,7 +53,7 @@ export function buildActionSite(outDir) {
       const r = path.posix.join(rel, name);
       const st = fs.statSync(path.join(root, r));
       if (st.isDirectory()) copyDir(r, filter);
-      else if (filter(name)) copyFile(r);
+      else if (filter(name, r)) copyFile(r);
     }
   }
 
@@ -62,7 +63,9 @@ export function buildActionSite(outDir) {
   copyFile('docs/stage-authoring-for-agents.md'); // 工房の「共有」から、AIに渡す手引きとして取れる
   copyDir('css');
   copyDir('src');
-  copyDir('assets/sprites');
+  // 軽い写し（WebP）で読む動きの絵は、もとの PNG を写さない（ゲームは読まない。src/webp-sheets.js・tools/make-webp.py）
+  const originals = new Set(Object.entries(WEBP_SHEETS).flatMap(([key, list]) => Object.keys(list).map((n) => `assets/sprites/${key}${n}.png`)));
+  copyDir('assets/sprites', (n, rel) => !originals.has(rel));
   copyDir('assets/bg');
   copyDir('assets/ui');
   copyDir('assets/erise-live');
