@@ -199,7 +199,7 @@ export function createAccountScene(app) {
     });
     [['話（全員で）', (o) => `${o.stages} / ${STAGES.length}`], ['レベル', (o) => o.lv], ['金貨', (o) => o.coins], ['金の印（全員）', (o) => o.seals], ['称号', (o) => o.medals], ['景品', (o) => o.prizes]].forEach(([n, f], i) => {
       const y = PY + 108 + i * 37;
-      g.textAlign = 'left'; g.font = `800 19px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText(n, PX + 24, y);
+      g.textAlign = 'left'; g.font = `800 19px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText(n, PX + 24, y, cx[0] - PX - 32); // スマホの幅では、長い名前を列の手前で縮める
       g.textAlign = 'center'; g.font = `900 24px ${NUM}`; g.fillStyle = '#fff';
       g.fillText(String(f(s.local)), cx[0] + cw / 2, y + 1); g.fillText(String(f(s.cloud)), cx[1] + cw / 2, y + 1);
     });
