@@ -41,18 +41,41 @@ test('一覧にある絵は、はじめては <img> で読んで覚え、2度目
   b.end();
 });
 
-test('控えから読めなければ、ふつうの読み方で1回だけ試す。それもだめなら、次に呼ばれたときに読み直せる', async () => {
-  let b = browser((u) => u.endsWith('v=abc123')); // 'abc123' は、上の検査で読んだことになっている
+const again = () => { assets.images = {}; assets.lazy = {}; };
+const soon = () => new Promise((r) => setTimeout(r, 600)); // 覚えた物を localStorage へ書くまで
+test('控えから読めなければ、控えを使わずにやり直し、覚えた印を消す（失敗の控えを、次も使わない）', async () => {
+  const b = browser((u) => u.endsWith('v=abc123')); // 'abc123' は、上の検査で読んだことになっている
   ASSET_SUMS[P] = 'abc123';
   assert.equal(await assets.loadLazy('x', P), true);
-  assert.deepEqual(b.log.at(-1), ['img', `${P}?v=abc123&r=1`]);
-  assert.equal(b.log.length, 2);
+  assert.equal(b.log[0][0], 'force-cache');
+  assert.match(b.log[1].join(' '), /^img assets\/ui\/x\.jpg\?v=abc123&r=\d+$/);
+  await soon(); assert.equal(b.box['zanact.art'], '');
+  again(); b.log.length = 0; // やり直しで読めた物は、まだ覚えていない：次も <img> から
+  assert.equal(await assets.loadLazy('x', P), true);
+  assert.deepEqual(b.log.map((l) => l[0]), ['img', 'img']);
   b.end();
-  b = browser(() => true);
+});
+
+test('全部だめなら、次に呼ばれたときに読み直せる', async () => {
+  const b = browser(() => true);
   ASSET_SUMS[P] = 'abc123';
   assert.equal(await assets.loadLazy('x', P), false);
   assert.equal(assets.lazy.x, undefined);
+  assert.equal(b.log.length, 4); assert.equal(new Set(b.log.map((l) => l[1])).size, 4);
   b.end();
+});
+
+test('切り出しの JSON：はじめてはふつうに、2度目は控えから、やり直しは控えを使わずに読む', async () => {
+  const J = 'assets/sprites/p-zz.json', I = 'assets/sprites/p-zz.png'; let bad = false;
+  const b = browser((u) => bad && u === `${J}?v=j1`);
+  const go = async () => { b.log.length = 0; delete assets.sheets['p-zz']; assets.lazy = {}; assert.equal(await assets.loadSheet('p-zz'), true); return b.log.filter((l) => l[1].startsWith(J)); };
+  ASSET_SUMS[J] = 'j1'; ASSET_SUMS[I] = 'i1';
+  assert.deepEqual(await go(), [['fetch', `${J}?v=j1`]]);
+  assert.deepEqual(await go(), [['force-cache', `${J}?v=j1`]]);
+  bad = true; const l = await go();
+  assert.deepEqual(l.map((x) => x[0]), ['force-cache', 'reload']); assert.match(l[1][1], /&r=\d+$/);
+  bad = false; assert.deepEqual(await go(), [['fetch', `${J}?v=j1`]]); // 印が消えたので、ふつうに確かめ直す
+  delete assets.sheets['p-zz']; b.end();
 });
 
 test('要約を付ける物：絵と切り出し。音・動画・設定の JSON には付けない', () => {
