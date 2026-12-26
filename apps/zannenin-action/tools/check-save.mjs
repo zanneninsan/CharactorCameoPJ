@@ -217,16 +217,17 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 
 // ── 物語の導入を見たキャラ（いまは使っていない欄。古い記録で落ちないことを見る） ──
 {
+  const seen = () => Object.keys(save.data.prologue).filter((k) => !k.startsWith('by:')); // by:… は、金貨と成績の持ち主の印（save.js の signOwner）
   ok('導入の欄が無い古い記録も読める（だれも見ていない扱い）', save.importText(HEAD + b64(JSON.stringify({ lv: 9, exp: 3, cleared: { s1: true } }))) === true
-    && Object.keys(save.data.prologue).length === 0 && save.data.cleared.s1 === true);
+    && seen().length === 0 && save.data.cleared.s1 === true);
   save.data.prologue.erise = true;
   const t2 = save.exportText();
   ok('見たキャラは、書き出して読み直しても残る（ほかのキャラは、見ていないまま）', save.importText(t2) === true && save.data.prologue.erise === true && save.data.prologue.zannenin === undefined);
   ok('導入のおかしな値は捨てる', save.importText(HEAD + b64(JSON.stringify({ lv: 1, prologue: { zannenin: 1, mahou: 'true', erise: false, hanabi: true } }))) === true
-    && JSON.stringify(save.data.prologue) === '{"hanabi":true}');
+    && seen().join() === 'hanabi');
   for (const v of ['x', 5, null, [true]]) ok(`導入の欄が ${JSON.stringify(v)} でも読める`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, prologue: v }))) === true && typeof save.data.prologue === 'object' && save.data.prologue.zannenin === undefined);
   save.data.prologue.mahou = true; save.reset();
-  ok('記録を消すと、導入も見ていない扱いに戻る', Object.keys(save.data.prologue).length === 0);
+  ok('記録を消すと、導入も見ていない扱いに戻る', seen().length === 0);
 }
 
 // ── 登場のムービーを見たキャラ（src/entry.js） ──
@@ -346,6 +347,17 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   ok('写しから戻したときは、知らせをもう一度出さない', save.data.told === '');
   save.store(); oldWrites((o) => { o.char = 'erise'; });
   ok('古い版でキャラを替えても、もとのキャラの物のまま', save.runOf('zannenin').coins === 99 && save.runOf('erise').coins === 0 && save.data.char === 'erise');
+
+  // 分ける前から開いたままの古い版（持ち主の印が無い）：新しい版でキャラを替えたあとに書き戻しても、引きついだキャラの物のまま。二重にならない
+  boot(SAMPLES.upTo3()); save.store(); save.data.char = 'erise'; save.store();
+  { const o = SAMPLES.upTo3(); o.coins += 1; store.set(KEY, J(o)); save.load(); }
+  ok('開いたままの古い版が書き戻しても、別のキャラに、終えた話と金貨が足されない', save.runOf('zannenin').coins === 86 && storiesOf('zannenin') === 3 && save.runOf('erise').coins === 0 && storiesOf('erise') === 0 && whole(save.data).coins === 86);
+  { const o = SAMPLES.upTo3(); o.coins += 5; o.char = 'hanabi'; save.store(); store.set(KEY, J(o)); save.load(); }
+  ok('その古い版で、キャラを替えていても同じ', save.runOf('zannenin').coins === 90 && save.runOf('hanabi').coins === 0 && save.data.char === 'hanabi');
+  // 引きつぐ物が無かった（まっさらな）とき、古い版で始めた分は、そこで選んでいたキャラの物
+  boot(SAMPLES.blank()); save.data.char = 'erise'; save.data.coins = 9; save.store();
+  store.set(KEY, J({ ...SAMPLES.blank(), char: 'hanabi', coins: 4, cleared: { s1: true } })); save.load();
+  ok('まっさらから古い版で始めた分は、そこで選んでいたキャラの物', save.runOf('erise').coins === 9 && save.runOf('hanabi').coins === 4 && save.runOf('zannenin').coins === 0);
 
   // 分ける前へ戻す（デバッグ）
   boot(SAMPLES.upTo3()); save.store(); save.data.char = 'erise'; save.data.coins = 500; save.data.told = ''; save.store();

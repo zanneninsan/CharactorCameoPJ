@@ -222,6 +222,7 @@ function clean(src) {
     // 物語の導入を見たキャラ（キャラのID → true）。0.14.1 からは毎回流すので使っていない。古い記録のために、欄だけ残す
     const pr = obj(src.prologue);
     for (const k of Object.keys(pr).slice(0, 16)) if (pr[k] === true && k !== '__proto__') d.prologue[k.slice(0, 32)] = true;
+    signOwner(d);
     // ザンネーン博士（ドパモードのおすすめ。src/dopa-doctor.js）を見たか。この欄の無い古い記録は「見ていない」
     d.doctor = src.doctor === true;
     // 登場のムービーを見たキャラ（キャラのID → true。src/entry.js）。この欄の無い古い記録は「見ていない」
@@ -245,6 +246,13 @@ const fromB64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c)
 // 開いたままの古い版（0.22.9 まで）は、by を知らないので、書き戻すと by が消える（ほかのキャラの成績と金貨が無くなる）。
 // 保存のたびに、by の写しを別の名前でも置いておき、読むときに by が消えていたら、写しから戻す。
 const BY_KEY = 'zanact.save.by';
+// 頭の coins などが、だれの物かの印。使わなくなった欄 prologue に { 'by:キャラのID': true } の形で置く（古い版は、この欄を中身を見ずに残して書き戻す）
+const OWNER = 'by:';
+function signOwner(d) {
+  const o = { [OWNER + growKey(d)]: true };
+  for (const k of Object.keys(d.prologue)) if (!k.startsWith(OWNER)) o[k] = true;
+  d.prologue = o;
+}
 const BEFORE_KEY = 'zanact.save.before-by'; // 分ける前の記録の控え（はじめて引きついだときに1度だけ置く）
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const readJson = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
@@ -252,14 +260,20 @@ const readJson = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'nu
 function revive(src) {
   if (!isObj(src) || isObj(src.by)) return src;
   const k = readJson(BY_KEY);
-  if (!isObj(k) || !isObj(k.by) || typeof k.owner !== 'string') {
+  if (!isObj(k) || !isObj(k.by)) {
     try { if (localStorage.getItem(BEFORE_KEY) == null) localStorage.setItem(BEFORE_KEY, JSON.stringify(src)); } catch { /* 控えを置けなくても、引きつぐ */ }
     return src;
   }
-  // 古い版で進んだ分（頭の値）は、写しを置いたときに選んでいたキャラの物。終えた話は足し合わせ、成績は良いほう、金貨は多いほう
-  const now = clean({ ...src, by: { [k.owner]: { coins: src.coins, cleared: src.cleared, best: src.best, ending: src.ending } } }).by[k.owner];
-  const was = clean({ by: { [k.owner]: k.by[k.owner] } }).by[k.owner];
-  return { ...src, told: '', by: { ...k.by, [k.owner]: { ...mergeRuns([was, now]), coins: Math.max(was.coins, now.coins) } } };
+  // 古い版で進んだ分（頭の値）が、だれの物か：
+  //   持ち主の印（OWNER）があれば、そのキャラ（古い版が、分けたあとの記録を読んだ）。
+  //   無ければ、分ける前から開いたままの古い版の物なので、分ける前の記録を引きついだキャラ。引きつぐ物が無かったなら、いま選んでいるキャラ
+  const mark = Object.keys(isObj(src.prologue) ? src.prologue : {}).find((x) => x.startsWith(OWNER)), before = readJson(BEFORE_KEY);
+  const old = isObj(before) && !Object.values(clean(before).by).every(runEmpty) ? before : src;
+  const owner = growKey({ char: mark ? mark.slice(OWNER.length) : (typeof old.char === 'string' ? old.char : '') });
+  // 終えた話は足し合わせ、成績は良いほう、金貨は多いほう
+  const now = clean({ by: { [owner]: { coins: src.coins, cleared: src.cleared, best: src.best, ending: src.ending } } }).by[owner];
+  const was = clean({ by: { [owner]: k.by[owner] } }).by[owner];
+  return { ...src, told: '', by: { ...k.by, [owner]: { ...mergeRuns([was, now]), coins: Math.max(was.coins, now.coins) } } };
 }
 
 export const LV_MAX = 50; // レベルの上限（経験値で上がるのは、ここまで）
@@ -283,8 +297,9 @@ export const save = {
   onStore: null,
   store() {
     if (this.hold) return;
+    signOwner(this.data);
     const text = JSON.stringify(this.data);
-    try { localStorage.setItem(KEY, text); localStorage.setItem(BY_KEY, JSON.stringify({ owner: growKey(this.data), by: this.data.by })); } catch { /* 保存できない環境では何もしない */ }
+    try { localStorage.setItem(KEY, text); localStorage.setItem(BY_KEY, JSON.stringify({ by: this.data.by })); } catch { /* 保存できない環境では何もしない */ }
     if (this.onStore) this.onStore(text);
   },
   // 記録を、引っこし用の文字にする。
