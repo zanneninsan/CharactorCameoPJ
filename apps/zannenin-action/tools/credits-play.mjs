@@ -28,10 +28,14 @@ export default async function run(errors) {
   app.go('home', { at: 'credits' }); tick(40); assert.equal(app.scene.cur, 'credits'); window.tapk('Enter'); assert.equal(app.sceneName, 'credits');
   window.tapk('Escape'); assert.equal(app.sceneName, 'home'); assert.equal(app.scene.cur, 'credits'); assert.equal(app.scene.busy, false);
   app.go('home', { open: 'settings', at: 'クレジット' }); tick(2); window.tapk('Enter'); assert.equal(app.sceneName, 'credits');
-  assert.deepEqual(labels(), ['キャラクター', 'エリセ・ヴーガ', 'AIニケちゃん', '静見おと（ぬい＆いるか）', 'もどる']);
+  assert.deepEqual(labels(), ['キャラクター', 'エリセ・ヴーガ', 'AIニケちゃん', '静見おと（ぬい＆いるか）', 'ノン', '　Xを開く', '　公式サイトを開く', '　紹介ページを開く', 'もどる']);
   assert.equal(window.__menu.items[window.__menu.index].label, 'エリセ・ヴーガ', '見出しの行に止まる');
-  assert.ok(has('AIニケちゃんの非公式ファンメイド作品'));
-  assert.equal(look().filter((x) => x.s === '外部サイト').length, 2, '外のページを開く行（エリセ・おと）に、印が無い');
+  assert.ok(has('AIニケちゃんの非公式ファンメイド作品')); assert.ok(has('is/Non'), 'ノンの作者の活動名が出ない');
+  // 一覧は6行ずつ（長いので送る）。はじめの6行＝エリセ・おと・ノン・ノンのX、いちばん下まで送ると＝おと・ノンの3つ
+  const marks = () => look().filter((x) => x.s === '外部サイト').length;
+  assert.equal(marks(), 4, '外のページを開く行（エリセ・おと・ノン・ノンのX）に、印が無い');
+  for (let i = 0; i < 12 && window.__menu.items[window.__menu.index].label !== 'もどる'; i += 1) window.tapk('ArrowDown');
+  assert.equal(marks(), window.__menu.items.slice(window.__menu.scroll).filter((r) => r.ext).length); assert.ok(marks() >= 3, 'ノンのリンク3つに、印が無い'); to('エリセ・ヴーガ');
   assert.equal(app.scene.touchHide(), 'pad');
   window.tapk('Enter'); await settle(); assert.deepEqual(opened, ['https://zanneninsan.github.io/CharactorCameoPJ/erise-vooga/']);
   to('AIニケちゃん'); window.tapk('Enter'); await settle(); assert.equal(opened.length, 1, 'ニケちゃんの行で、ページが開く');
@@ -39,13 +43,18 @@ export default async function run(errors) {
   window.tapk('Escape'); assert.equal(app.sceneName, 'home'); assert.equal(app.scene.busy, true); assert.equal(window.__menu.items[window.__menu.index].label, 'クレジット');
   ok('クレジットの画面');
 
-  // 2. キャラ選びの札：出す物があるのは、おとだけ。前と同じ1つの札
+  // 2. キャラ選びの札：出す物があるのは、おと（1つの札）と、ノン（活動名とリンク3つ）だけ
   const visit = async (id) => { app.go('chars', { char: id }); tick(2); look(); await settle(); };
   for (const c of CHARACTERS) {
     await visit(c.id); const t = look();
-    assert.equal(t.some((x) => /を開く$/.test(x.s)), c.id === 'oto', c.name); assert.ok(!t.some((x) => /^制作：/.test(x.s)), c.name);
+    assert.equal(t.some((x) => /を開く$/.test(x.s)), c.id === 'oto', c.name); assert.equal(t.some((x) => /^制作：/.test(x.s)), c.id === 'non', c.name);
     assert.equal(t.some((x) => x.s === c.notice), !!c.notice);
     assert.equal(t.some((x) => x.s === '外部サイト'), c.id === 'oto', `${c.name}：外部サイトの印`);
+    assert.equal(t.some((x) => x.s === '外部サイトが、別のタブで開きます'), c.id === 'non', `${c.name}：せまい札の、ことわり`);
+  }
+  for (const [label, url] of [['X', 'https://x.com/is_r05'], ['公式サイト', 'https://non-diary.pages.dev/'], ['紹介ページ', 'https://non-diary.pages.dev/about/']]) {
+    await visit('non'); assert.ok(look().some((x) => x.s === '制作：is/Non')); const q = look().find((x) => x.s === label); assert.ok(q, `ノンの札：${label}`); opened.length = 0;
+    click(q.x, q.y - 6); await settle(); assert.deepEqual(opened, [url]);
   }
   await visit('oto'); const b = look().find((x) => x.s === 'キャラページを開く'); opened.length = 0;
   click(b.x, b.y - 6); await settle(); assert.deepEqual(opened, ['https://zanneninsan.github.io/CharactorCameoPJ/shizumi-oto/']);

@@ -81,6 +81,18 @@ export const MAKERS = [
     roles: [{ role: 'character', of: ['vanilla'] }],
     consent: { state: 'open', date: '2026-12-26', at: 'docs/guests/vanilla.md', todo: '活動名・リンクを出すか、どこに出すか（作者と相談中）' },
   },
+  {
+    // work は「ノンの話やステージを作ったとき、活動名だけ」の返事（いまは、当てはまる物が無い）
+    id: 'non-maker',
+    name: { text: 'is/Non', on: ['credits', 'card', 'dex', 'work', 'pv', 'post', 'ogp'] },
+    links: [
+      { kind: 'x', label: 'X', url: 'https://x.com/is_r05', on: ['credits', 'card', 'dex', 'pv', 'post', 'ogp'] },
+      { kind: 'site', label: '公式サイト', url: 'https://non-diary.pages.dev/', on: ['credits', 'card', 'dex', 'pv', 'post', 'ogp'] },
+      { kind: 'page', label: '紹介ページ', url: 'https://non-diary.pages.dev/about/', on: ['credits', 'card', 'dex', 'pv', 'post', 'ogp'] },
+    ],
+    roles: [{ role: 'character', of: ['non'] }],
+    consent: { state: 'ok', date: '2026-12-26', at: 'docs/guests/non.md' },
+  },
 ];
 
 // https の、ふつうのリンクだけを通す（javascript: など・名前とパスワードつき・空白や制御の字が混ざった物は、空の文字にする）
