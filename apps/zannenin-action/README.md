@@ -1494,7 +1494,15 @@ python tools/check-proportion.py niku --prompt   # 指示文に入れる「体�
 - **原因**：走りの絵だけ頭が大きく描かれていて（頭身5.7。立ち姿は6.9）、頭の大きさに合わせた倍率を掛けたため、体が立ち姿の86%に縮んでいた。しゃがみ・ダッシュ・やられ・ダウンは、頭だけが 115〜126% だった。
 - **直し方**：走りと、基本の動きの下段を描き直した（codex-imagegen。`prompts/niku-p-run3.md`・`niku-p-move2.md`）。打撃・打ち上げ・つなぎの、頭と体が同じだけずれていたコマは、`frameRel` で合わせた。当たりの箱・技の性能・速さは変えていない。
 - **結果**：走りの体は 86% → 99%（シートの中央）、頭身は 5.7 → 6.7。全コマが、立ち姿の ±12% に入った。
-- **ほかの6体**（残念院さん・魔法少女・エリセ・はなび・ニケ・バニラ。静見おとは、ぬいぐるみなので除く）も測って、印を入れた。ニク以外は、`--check` を通らない（まだ直していないため）。残念院さんの走り・基本の動き・蹴りは、`prompts/p-run-d.md`・`p-move-d.md`・`p-kick-d.md` で描き直した候補があり、入れるかどうかは未定。
+- **ほかの6体**（残念院さん・魔法少女・エリセ・はなび・ニケ・バニラ。静見おとは、ぬいぐるみなので除く）も測って、印を入れた。残念院さんは下のとおり直した。ほかの5体は、`--check` を通らない（まだ直していないため）。
+
+**残念院さんの直し**（0.22.3。ユーザーの指摘：「頭の倍率だけじゃなくて、頭身（身体のパーツバランス）も含めて見直したい」）：
+
+- **原因**：立ち姿は6.1頭身なのに、走り・蹴り・開いた手の技は 5.1〜5.4頭身に描かれていた。頭の長さで割った比が違うので、倍率では直らない。しゃがみ・ダウンは、頭も体も同じだけ大きかった。
+- **直し方**：走り・基本の動き・蹴り・開いた手の技2枚と、飛び蹴りの3コマ（構え・蹴り・着地）を、体の比率を数字で書いた指示文で描き直した（`prompts/p-run-d.md`・`p-move-d.md`・`p-kick-d.md`・`p-palm-d.md`・`p-palm2-d.md`・`p-akick-d.md`）。残りのシートは、`rel` と `frameRel` だけで合わせた。
+- **変えていない物**：当たりの箱・技の性能・速さ。しゃがんだとき攻撃を受ける高さは、`body.crouchH` で前の値（97）に固定した。しゃがみとダウンの絵は、前より小さく見える。
+- **結果**：めやすの外は、のべ43件 → 0件（`python tools/check-proportion.py zannenin --check`）。
+- 切り出しの指定は `tools/player-sheets.json`。`p-move` は、立ち姿の高さが前と同じ413pxになるよう `--scale` で縮めた（全シートの大きさの基準のため）。`p-attack3` は、`swap` で3コマだけを別の原本から入れている。
 
 ## カットインを動画に差し替える
 
@@ -1774,7 +1782,7 @@ python tools/slice-sheet.py imagegen/p-attack-b/image.png p-attack --cols 4 --ro
   - 残念院さんのまつ毛・目のふちは、髪と同じ色（`content/characters/zannenin/character.json`。設定画は白い毛束に細い輪郭線）。動きの絵は、通常版6枚・魔法少女11枚の17枚とも、目の上のふちが黒い太い線で出ていた。指示文には「グレーの細い線」と書いてあったが、顔が小さいシートでは効かなかった。顔アイコン・カットイン・クリアとゲームオーバーの絵（`assets/ui/`、`assets/ui/mahou/`）は、並べて見て、もとから白いまつ毛だったので直していない（題名の絵 `title-kv` は見ていない）
   - 直し方：採用済みのシートの原本と設定画を渡して、「目のふちの線とまつ毛の色だけ直す。表情はコマごとにそのまま」と頼む描き直し（指示文 `prompts/lash-fix-b.md`。1回目は `prompts/lash-fix.md`）。画素の色を替える・目だけを切り貼りする、はしていない。出た絵は原本と同じ寸法で、同じ指定で切り出し直した（`python tools/reslice-player.py --apply`）
   - 同じ指示でも出来に幅があった：線が濃いまま残る、目を閉じてしまう、口の形が変わる、まつ毛の毛束を細かく描きすぎて目もとが汚れる。1枚につき2〜5回作り、目もとを4倍に拡大して（`tools/face-zoom.py`）、線がいちばん薄く、表情が元のままの版を選んだ。設定画の顔の拡大（`imagegen/_refs/settei-face-z.png` など）を見本に渡す方式（`prompts/lash-fix-c.md`）は、毛束の描きすぎと閉じ目が増えたので、1枚も採用していない
-  - 採用（`imagegen/lash-<名前>-<版>/image.png`。一覧は `tools/player-sheets.json`）：通常版 `p-move`＝b、`p-run`＝a、`p-attack`＝b、`p-attack2`＝b、`p-attack3`＝a、`p-special`＝a。魔法少女 `p-move`＝d、`p-run`＝b、`p-attack`＝b、`p-attack2`＝e、`p-attack3`＝e、`p-special`＝e、`p-idle`＝d、`p-glide`＝b、`p-wand`＝e、`p-wand2`＝d、`p-wand3`＝d
+  - 採用（`imagegen/lash-<名前>-<版>/image.png`。一覧は `tools/player-sheets.json`）：通常版 `p-move`＝b、`p-run`＝a、`p-attack`＝b、`p-attack2`＝b、`p-attack3`＝a、`p-special`＝a（通常版の `p-move`・`p-run` は、0.22.3 で頭身を直した絵に替えた）。魔法少女 `p-move`＝d、`p-run`＝b、`p-attack`＝b、`p-attack2`＝e、`p-attack3`＝e、`p-special`＝e、`p-idle`＝d、`p-glide`＝b、`p-wand`＝e、`p-wand2`＝d、`p-wand3`＝d
   - **コマ単位の描き直し**（2コマ）：通常版 `p-move` の7コマ目（のけぞり）は、どの版でも「歯を見せた苦しい口」が小さな閉じた口に変わった。魔法少女 `p-glide` の8コマ目は、どの版でも半分開いた伏し目が閉じ目に変わった。この2コマは、直す前の原本からそのコマだけを切り出して拡大し（`imagegen/_refs/lash-z-move-f6-src.png`、`lash-mahou-glide-f7-src.png`）、設定画と一緒に渡して描き直させ（指示文 `prompts/lash-frame-fix.md`。2枚ずつ作り、のけぞりは b、伏し目は a）、採用版のシートの同じ場所へ縮めて貼り戻した（`imagegen/lash-p-move-mix/image.png`、`imagegen/lash-mahou-p-glide-mix/image.png`）。人物の位置の差は1px以内。この2コマは、閉じた目・伏し目のまつ毛が白い毛束で描かれていて、ほかのコマ（薄いグレーの細い線）より設定画に近い描き方になっている
   - 切り出し直したあとの差：コマの大きさ・足元の位置は0〜3px、体の枠は最大3px（`python tools/reslice-player.py --diff <仮に切り出したフォルダ>` で測った）。立ち・しゃがみの高さは、通常版は同じ、魔法少女は1pxの差。当たりや技の数字は変えていない
   - 直す前の絵（切り出し済み）は `imagegen/_sprites-before-lash/` に控えてある（リポジトリには入れていない）
@@ -2177,7 +2185,7 @@ python apps/zannenin-action/tools/check-lash.py
 
 - `check-lash.py`：切り出し済みのシートのコマごとに、顔の中（肌色にかこまれた所）の黒に近い画素を数えて、肌の画素数で割る（千分率）。シートの中央値が 16 を超えると NG（測れなかったシートがあるときも、終了コード 1）。この線は、2026-12-23 の直しの前（17枚で 17.9〜41.3）と後（0.4〜14.4）の間に置いた。瞳孔・口・髪の毛束の線も数えるので、**数字は目安**。線に近いシートと、新しく作ったシートは、下の拡大で目でも見る。`--frames` でコマごとの数字、フォルダやファイルを渡すとそこだけ見る
 - `face-zoom.py`：原本（緑の背景のコマ割りシート）の、目のまわりだけを4倍に拡大して並べる。版ちがいを上下に並べられる。例：`python tools/face-zoom.py --cols 4 --rows 2 --out imagegen/_preview/zoom.png before=imagegen/p-move-a/image.png after=imagegen/lash-p-move-b/image.png`（名前は半角の英数字）。顔は肌色から探すので、見つからないコマは `--box` で場所を渡す
-- `reslice-player.py` と `player-sheets.json`：残念院さん（通常版・魔法少女）の22枚（2026-12-23 の 0.10.1 で、通常版の追加の5枚を足した）について、採用した原本と切り出しの指定（列・段・`--despill-all` など）の一覧と、その通りに切り出し直す道具。`--out <フォルダ>` で仮に切り出し、`--diff <フォルダ>` でいまの絵とのコマの大きさ・足元・体の枠の差を見てから、`--apply` で `assets/sprites/` へ書く。原本（`imagegen/`）はリポジトリに入れていないので、絵を作ったPCでだけ動く（3つの道具とも Python の numpy・Pillow・scipy が要る。`slice-sheet.py` と同じ）。指定は、直す前の絵を画素まで同じに切り出せることを確かめてある
+- `reslice-player.py` と `player-sheets.json`：残念院さん（通常版・魔法少女）の22枚（2026-12-23 の 0.10.1 で、通常版の追加の5枚を足した）について、採用した原本と切り出しの指定（列・段・`--despill-all` など）の一覧と、その通りに切り出し直す道具。シートの一部のコマだけを別の原本から入れる `swap` も書ける（2026-12-26。`p-attack3` の飛び蹴り）。`--out <フォルダ>` で仮に切り出し、`--diff <フォルダ>` でいまの絵とのコマの大きさ・足元・体の枠の差を見てから、`--apply` で `assets/sprites/` へ書く。原本（`imagegen/`）はリポジトリに入れていないので、絵を作ったPCでだけ動く（3つの道具とも Python の numpy・Pillow・scipy が要る。`slice-sheet.py` と同じ）。指定は、直す前の絵を画素まで同じに切り出せることを確かめてある
 
 ### 紹介動画を撮る（2026-12-21 追加）
 

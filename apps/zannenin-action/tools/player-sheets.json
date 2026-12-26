@@ -1,22 +1,30 @@
 {
  "sheets": {
   "p-move": {
-   "src": "imagegen/lash-p-move-mix/image.png",
+   "src": "imagegen/p-move-d-b/image.png",
    "cols": 4,
    "rows": 2,
-   "flags": [],
-   "before": "imagegen/p-move-a/image.png"
+   "flags": [
+    "--despill-all",
+    "--max-green",
+    "4",
+    "--scale",
+    "0.8525"
+   ],
+   "before": "imagegen/lash-p-move-mix/image.png"
   },
   "p-run": {
-   "src": "imagegen/lash-p-run-a/image.png",
+   "src": "imagegen/p-run-d-b/image.png",
    "cols": 3,
    "rows": 2,
    "flags": [
     "--despill-all",
     "--anchor-face",
-    "--keep-air"
+    "--keep-air",
+    "--max-green",
+    "4"
    ],
-   "before": "imagegen/p-run-c/image.png"
+   "before": "imagegen/lash-p-run-a/image.png"
   },
   "p-attack": {
    "src": "imagegen/lash-p-attack-b/image.png",
@@ -41,7 +49,24 @@
    "flags": [
     "--despill-all"
    ],
-   "before": "imagegen/p-attack3-a/image.png"
+   "before": "imagegen/p-attack3-a/image.png",
+   "swap": {
+    "src": "imagegen/p-akick-d-a/image.png",
+    "cols": 3,
+    "rows": 1,
+    "flags": [
+     "--despill-all",
+     "--max-green",
+     "4",
+     "--scale",
+     "0.615"
+    ],
+    "to": [
+     6,
+     7,
+     3
+    ]
+   }
   },
   "p-special": {
    "src": "imagegen/lash-p-special-a/image.png",
@@ -68,28 +93,32 @@
    ]
   },
   "p-palm": {
-   "src": "imagegen/zan-p-palm-a/image.png",
+   "src": "imagegen/p-palm-d-b/image.png",
    "cols": 4,
    "rows": 2,
    "flags": [
     "--despill-all"
-   ]
+   ],
+   "before": "imagegen/zan-p-palm-a/image.png"
   },
   "p-palm2": {
-   "src": "imagegen/zan-p-palm2-c/image.png",
+   "src": "imagegen/p-palm2-d-b/image.png",
    "cols": 4,
    "rows": 2,
    "flags": [
     "--despill-all"
-   ]
+   ],
+   "before": "imagegen/zan-p-palm2-c/image.png"
   },
   "p-kick": {
-   "src": "imagegen/zan-p-kick-b/image.png",
+   "src": "imagegen/p-kick-d-b/image.png",
    "cols": 4,
    "rows": 2,
    "flags": [
+    "--keep-air",
     "--despill-all"
-   ]
+   ],
+   "before": "imagegen/zan-p-kick-b/image.png"
   },
   "p-trans": {
    "src": "imagegen/zan-p-trans-a/image.png",
