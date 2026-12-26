@@ -9,7 +9,7 @@
 - 演出：必殺技のカットイン（静止画）。動画ファイルを置くと動画のカットインに替わる
 - ステージ作り：ゲーム内のエディタで作って、保存・共有コード・URLで渡せる
 
-**キャラクター・ストーリー・ステージを提供してくれる人（と、そのAIエージェント）は、この README でなく [docs/contributor-guide.md](docs/contributor-guide.md) から。**
+**キャラクター・ストーリー・ステージを提供してくれる人（と、そのAIエージェント）は、この README でなく [docs/contributor-guide.md](docs/contributor-guide.md) から。**人に案内するときは、入口のページ https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/guide/ を送る（下の「提供ガイドの入口のページ」）。
 
 題名、ステージ名、敵、技名、文章はどれも仮のもの。キャラクターの公式設定（`content/characters/zannenin/character.json`）には何も足していない。
 
@@ -2526,6 +2526,26 @@ node tools/make-site.mjs        # 遊ぶのに必要なファイルだけを _si
 サイト全体のビルド（`scripts/build.mjs`）が、同じ写し方（`buildActionSite`）で `dist/zannenin/action/` へ出す。`main` へ入ると GitHub Pages に自動で反映される。キャラクターページからのリンクは張っていない（題名も内容も仮のため）。
 
 URLを共有したときに出る題名・説明・絵（OGP）は、`index.html` の `<meta>` に書いてある（説明の文は仮）。絵は `assets/ui/ogp.jpg`（1200×630）で、大きな更新のたびに描き起こす告知バナー（その更新のための絵、専用の題字ロゴ、小さなバージョン番号）。作り方は、下の「バージョンとOGPの更新」。URLは公開先の絶対URLを直に書いているので、公開先を変えるときは `index.html` も直す。
+
+### 提供ガイドの入口のページ（2026-12-27 追加。見た目・手書きの文は仮）
+
+キャラクター・ストーリー・ステージを提供してくれる人に送る、短いページ：**https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/guide/** 。`docs/contributor-guide.md` を案内するときの URL は、GitHub の `blob` でなく、これからはこのページにする（貼ると専用の絵が出る。AIに渡す文をコピーできる）。
+
+**原本は `docs/contributor-guide.md`**。くわしい決まり・票・仕様は md にだけ書き、ページには写さない。
+
+| 物 | 場所 | 作り方 |
+| --- | --- | --- |
+| ページ | `guide/index.html` | `<!-- 自動:〜 -->` から `<!-- /自動 -->` までは、道具が md から書く（題・要約・渡せる物・AIに渡す文・流れ・手引きの一覧・目次・共有用の `<meta>`）。**囲みの中は手で直さない**。見出しと短い案内の文、見た目は手書き |
+| 索引 | `guide/llms.txt` | 全部が自動。AIエージェントが読む文書と順番の一覧。ページの `<head>` の `rel="alternate"` からたどれる |
+| 書体 | `guide/fonts/` | ページに出る字だけの小さい書体。ゲームの書体（1つ0.5〜1.1MB）は読まない |
+| 絵 | `guide/ogp.jpg`（共有用、1200×630）、`guide/hero.jpg`（ページの頭） | 下の「絵の作り直し」 |
+| md の写し | 公開先の `docs/`（手引き3つ） | 公開用に組むときだけ作る（リポジトリには置かない）。相対リンクは絶対の URL に書きかわる。公開サイトに無い物へは raw.githubusercontent.com の URL になる |
+
+- **md を直したあと**：`node tools/make-guide-page.mjs` → 「書体に無い字」と出たら `python tools/build-guide-fonts.py`。忘れると、`npm.cmd run check`（中で `--check` が走る）と `node --test tools/guide.test.mjs` が止める
+- 道具が md から取る所：題、題のすぐ下の1行、「することは3つ」の並び、1章の表、章の見出し、6章の「読む順番」、「渡すときの返事の形」の見出し。ここの書き方を変えて取れなくなると、何が取れないかを言って止まる（道具の `readGuide` を合わせる）。リンクの先のファイルが無いときも止まる
+- **絵の作り直し**：`tools/ogp-art/guide/` の `kv.jpg`（描き起こした絵）と `layout.json`（置き方と、題字の文）を直す → `python tools/make-guide-ogp.py --out 別の.jpg` で試し書き → `python tools/make-guide-ogp.py` → `node tools/make-guide-page.mjs`（絵の URL の `?v=` は、絵の中身から決まる）。題字は書体で組む。指示文は `prompts/ogp-kv-guide-book.md`・`prompts/ogp-kv-guide-desk.md`
+- ゲーム本体の OGP・版の番号とは別。ページや手引きを直しても、遊んでいる人に「新しい版があります」とは出ない（公開物の目印に入れていない。ただし、工房が読む `docs/stage-authoring-for-agents.md` は、前から目印に入っている）
+- 手元で見るとき：`node tools/make-site.mjs` → `node tools/serve.mjs 4917 _site` → `/guide/`
 
 ### 更新のお知らせ（2026-12-22 追加。文と出す場所は仮）
 

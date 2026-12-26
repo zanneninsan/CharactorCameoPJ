@@ -4,6 +4,8 @@
 **提供する人と、その人が使うAIエージェントの両方が、はじめに読む1枚**。README は読まなくてよい。ここから、要る物だけへ進める。
 
 - 遊べる場所：https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/
+- 人に案内するときは、短い入口のページを送る：https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/guide/
+- AIエージェントに渡すときは、この文書をそのまま渡す（本文だけが取れるURL：https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/docs/contributor-guide.md ）
 - この文書の決まりは 2026-12-26 時点（ゲームは何日かごとに変わる。使う前に、公開のリポジトリの main から取り直す）
 - 進め方・票の形は仮。困ったら、その場で変えてよい
 

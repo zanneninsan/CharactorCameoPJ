@@ -75,9 +75,9 @@ const seen = new Map();
 const titleKv = path.join(root, 'assets/ui/title-kv.jpg');
 if (fs.existsSync(titleKv)) seen.set(sha1(titleKv), '題名画面の絵（assets/ui/title-kv.jpg）');
 if (fs.existsSync(artDir)) {
-  for (const v of fs.readdirSync(artDir).sort()) {
+  for (const v of fs.readdirSync(artDir).sort()) { // 番号でない名前のフォルダ（guide＝提供ガイドの入口のページの絵）は、版の絵ではない。使いまわしだけを見る
     if (!fs.existsSync(kvOf(v))) continue;
-    if (!HISTORY.some((h) => h.v === v && h.headline)) bad.push(`tools/ogp-art/${v}/ に絵があるが、version.js に告知つきの版 ${v} が無い`);
+    if (/^\d/.test(v) && !HISTORY.some((h) => h.v === v && h.headline)) bad.push(`tools/ogp-art/${v}/ に絵があるが、version.js に告知つきの版 ${v} が無い`);
     const h = sha1(kvOf(v));
     if (seen.has(h)) bad.push(`tools/ogp-art/${v}/kv.jpg が、${seen.get(h)} と同じ絵（使いまわしはしない。その更新のために描き起こす）`);
     else seen.set(h, `tools/ogp-art/${v}/kv.jpg`);
