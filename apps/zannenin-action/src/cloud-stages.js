@@ -105,6 +105,7 @@ export function createStageSync({ link, wake, limit, why, newer, gone }) {
     if (!c) return;
     const { api, uid } = c, still = () => { c = link(); return !!c && c.uid === uid; };
     if (st.uid !== uid) change(uid);
+    if (userStages.safe) userStages.adopt(uid); // 読み書きの前に。いっぱい・失敗で上がれない物も、つぎに入った別の人へ混ざらないように
     if (look || !cur || Object.keys(st.sent).length) {
       const d = shape(await limit(api.readStages(uid)));
       if (!still()) return;

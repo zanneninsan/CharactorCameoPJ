@@ -38,7 +38,7 @@ export function storageAvailable() { return storageOk; }
 // ---- 保存済みステージ ----
 // 'zanact.userLevels' は { version: 1, levels: { [id]: { id, name, theme, w, h, updatedAt, level, acct?, up? } } } の1つのJSON。
 // acct：だれの物か（アカウントの番号）。ログイン中に作った・直した・クラウドから受け取った物に付く。まだ上がっていなくても付ける（付けないと、つぎに入った別の人のクラウドへ混ざる）。
-// up：その人のクラウドにあるか（src/cloud-stages.js が付ける）。どちらも無ければ、この端末だけの物で、つぎにログインした人の物になる
+// up：その人のクラウドにあるか（src/cloud-stages.js が付ける）。どちらも無ければ、この端末だけの物で、つぎにログインした人の物になる（adopt）
 function parseStore() {
   try {
     const o = JSON.parse(readRaw(KEY_LEVELS) || 'null');
@@ -75,6 +75,12 @@ export const userStages = {
     for (const e of put) s.levels[e.id] = e;
     for (const id of del) delete s.levels[id];
     return writeStore(s);
+  },
+  // だれの物でもない物（ログインする前に作った物）を、この人の物にする。クラウドに上がれるかどうかは、関係ない
+  adopt(uid) {
+    const s = readStore(), l = entries(s).filter((e) => !e.acct);
+    for (const e of l) e.acct = uid;
+    if (l.length) writeStore(s);
   },
   // クラウドにある物へ、印を付ける。has(id) が偽なら「クラウドにある」だけを外す（この人の物なのは変わらない）
   claim(uid, has) {

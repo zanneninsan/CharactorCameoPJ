@@ -147,6 +147,21 @@ test('書きこめないまま別のアカウントへ替えた：受け取っ�
   await out(); a.dev.api.writeStages = real; a.dev.account = 'user-b'; await login(); await pass(90); assert.equal(s.stages['user-b'], undefined, '前の人のステージが混ざった'); assert.equal(hasRoom(), true);
   await out(); a.dev.account = 'user-a'; await login(); await pass(90); assert.deepEqual(inCloud(s), all); assert.ok(listUserLevels().every((l) => !l.away));
 });
+test('ログインする前に作った物が上がれなくても、はじめにログインした人の物になり、つぎの人へ混ざらない', async () => {
+  for (const why of ['いっぱい', '読めない', '書けない', '新しい版']) {
+    const s = createServer(), a = phoneOf(s), b = phoneOf(s), out = async () => { const p = cloud.logout(); await pass(10); await p; };
+    await b.use(); await login(); for (let i = 0; i < (why === 'いっぱい' ? 10 : 1); i += 1) saveUserLevel(stage(`雲${i}`)); await pass(30);
+    const { readStages, writeStages } = a.dev.api, no = async () => { throw Object.assign(new Error('x'), { code: 'unavailable' }); };
+    if (why === '読めない') a.dev.api.readStages = no; if (why === '書けない') a.dev.api.writeStages = no; if (why === '新しい版') s.stages['user-a'].v = '99.0.0';
+    await a.use(); const x = saveUserLevel(stage('ログイン前')); await login(); await look();
+    assert.ok(!inCloud(s).includes('ログイン前'), why); assert.ok(listUserLevels().find((l) => l.id === x).away, why);
+    await out(); Object.assign(a.dev.api, { readStages, writeStages }); a.dev.account = 'user-b'; await login(); await pass(90);
+    assert.equal(s.stages['user-b'], undefined, `${why}：前の人のステージが混ざった`); assert.equal(hasRoom(), true); assert.equal(loadUserLevel(x).name, 'ログイン前');
+    // 戻ると、空きができていれば上がる
+    if (why === '新しい版') s.stages['user-a'].v = VERSION;
+    await out(); a.dev.account = 'user-a'; await login(); if (why === 'いっぱい') deleteUserLevel(listUserLevels().find((l) => l.name === '雲0').id); await pass(90); assert.ok(inCloud(s).includes('ログイン前'), `${why}：戻っても上がらない`);
+  }
+});
 test('ログアウトの前に上げきる。ログアウト中の直しは、つぎのログインで上がる', async () => {
   const s = createServer(), a = phoneOf(s); await a.use(); await login(); const x = saveUserLevel(stage('一')); const out = cloud.logout(); await pass(10); await out; assert.deepEqual(inCloud(s), ['一']);
   const n = s.log.length; saveUserLevel(stage('留守'), x); await pass(90); assert.equal(s.log.length, n); await login(); assert.deepEqual(inCloud(s), ['留守']); assert.deepEqual(names(), ['留守']);
