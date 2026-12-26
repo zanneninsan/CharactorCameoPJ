@@ -13,7 +13,7 @@
   <meta property="og:title" content="残念院さんアクション（仮）" />
   <meta property="og:description" content="残念院さんが主役の横スクロールアクション。ブラウザでそのまま遊べる、開発中の試作。" />
   <meta property="og:url" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/" />
-  <meta property="og:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.23.0" />
+  <meta property="og:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.23.2" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:type" content="image/jpeg" />
@@ -21,7 +21,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="残念院さんアクション（仮）" />
   <meta name="twitter:description" content="残念院さんが主役の横スクロールアクション。ブラウザでそのまま遊べる、開発中の試作。" />
-  <meta name="twitter:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.23.0" />
+  <meta name="twitter:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.23.2" />
   <link rel="icon" href="data:," />
   <!-- 読みこみの見張り（README「読み込みの失敗」）。CSS かゲーム本体（モジュール）が1つでも読めないと、本体は何も動かせず真っ暗のままになる。
        それをここで受けて、間をあけて読み直し、だめなら文と「もう一度」を出す。ほかのファイルに頼らないように、見た目も ここに直に書く。
@@ -131,10 +131,92 @@
       setTimeout(function () { if (!alive && !over) show('読みこみに 時間がかかっています', '通信の調子が悪いか、配信が混み合っているようです。\nこのまま待つか、もう一度 読みこんでください。', 'もう一度'); }, SLOW);
     })();
   </script>
-  <link rel="stylesheet" href="css/game.css" />
-  <link rel="stylesheet" href="css/editor.css" />
+  <!-- 読み込み画面（README「読み込み画面」）。ゲームのファイルが1つも届かないうちから出るように、見た目も線の絵も ここに直に書く。
+       足してはいけない物：外のファイル（絵・書体・JS）、ぼかし・大きな影。動かすのは transform と opacity（と stroke-dashoffset）だけ。大きさの上限は tools/loading.test.mjs が見る。 -->
+  <style>
+html{background:#000}
+#load{position:fixed;left:0;top:0;z-index:5;width:1280px;height:720px;overflow:hidden;transform-origin:0 0;pointer-events:none;font:0/0 serif}
+#load *,#load::before{position:absolute}
+#load::before{content:"";inset:0;background:#151217}
+#load .in{inset:0;animation:in .35s}
+#load svg *{position:static}
+#load.off::before{opacity:0;transition:opacity .45s}
+#load.off .in{opacity:0;transition:opacity .18s}
+@keyframes in{0%{opacity:.2}}
+#load:not(.off):not(.on)~#touch{visibility:hidden}
+#load .glow{left:270px;top:20px;width:740px;height:620px;opacity:.3;transition:opacity .8s}
+#load .glow i{inset:0;background:radial-gradient(closest-side,rgba(255,176,60,.4),rgba(170,90,110,.18) 45%,rgba(100,60,140,.07) 72%,transparent);animation:br 3.6s ease-in-out infinite alternate}
+#load .w{left:440px;top:76px;width:400px;height:470px}
+#load .lit{inset:0;overflow:hidden;transform:translateY(100%);transition:transform .8s ease-out}
+#load .lit svg{transform:translateY(-100%);transition:transform .8s ease-out}
+#load .w i{bottom:0;width:10px;height:10px;background:radial-gradient(closest-side,#fff3c4,rgba(255,216,74,.5) 40%,transparent);animation:up 5s linear infinite}
+#load .say{left:340px;top:580px}
+#load p{left:0;right:0;top:580px;margin:0;text-align:center;font:800 26px/40px "Kaisei Tokumin",serif;letter-spacing:3px;color:#ffe9a8}
+#load.on .say{display:none}
+#load.fly .in{opacity:1}
+#load.fly .in>:not(.w),#load.fly .w>:not(.em){opacity:0!important;transition:opacity .2s}
+#load.fly .em{opacity:0;transform-origin:200px 186px;transform:translate(-297px,-198px) scale(1.21);transition:transform .38s cubic-bezier(.5,0,.2,1),opacity .16s .32s}
+@keyframes br{0%{opacity:.6}to{opacity:1}}
+@keyframes up{0%,to{opacity:0}20%,60%{opacity:1}to{transform:translateY(-440px)}}
+@media (prefers-reduced-motion:reduce){#load *{animation:none!important}}
+  </style>
 </head>
 <body>
+  <div id="load" role="img" aria-label="よみこみ中"><div class="in"><div class="glow"><i></i></div><div class="w"><svg width="400" height="470"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#fff3c4"/><stop offset=".45" stop-color="#ffd84a"/><stop offset="1" stop-color="#b8860b"/></linearGradient><linearGradient id="s" x2="0" y2="1"><stop stop-color="#5b3a8c"/><stop offset=".3" stop-color="#b0562f"/><stop offset=".62" stop-color="#ffc23c"/><stop offset="1" stop-color="#fff0b8"/></linearGradient><pattern id="p" width="80" height="112" y="10" patternUnits="userSpaceOnUse"><path d="M0 28 20 0 40 28 20 56ZM40 84 60 56 80 84 60 112Z" fill="#fff" opacity=".2"/><path d="M40 28 60 0 80 28 60 56Z" fill="#7a2f8c" opacity=".22"/><path d="M0 28 60 112M20 0 80 84M60 0 80 28M0 84 20 112M20 0 0 28M60 0 0 84M80 28 20 112M80 84 60 112" stroke="#1b1420" stroke-width="3"/></pattern><path id="a" d="M134 466V150Q134 60 200 6 266 60 266 150V466ZM6 466V236Q6 160 60 116 114 160 114 236V466ZM286 466V236Q286 160 340 116 394 160 394 236V466Z"/></defs><use href="#a" fill="#231a2b"/><use href="#a" fill="url(#p)" opacity=".7"/><use href="#a" fill="none" stroke="#d4a72c" stroke-opacity=".6" stroke-width="3"/></svg><div class="lit"><svg width="400" height="470"><use href="#a" fill="url(#s)"/><use href="#a" fill="url(#p)"/><use href="#a" fill="none" stroke="url(#g)" stroke-width="5"/></svg></div><i style="left:52px"></i><i style="left:330px;animation-delay:-3.3s"></i><i style="left:226px;animation-delay:-1.7s"></i><svg class="em" width="400" height="470"><g transform="translate(200 186)scale(.72)"><use href="#x" stroke="#1b1420" stroke-width="14" stroke-linejoin="round"/><path id="x" fill="url(#g)" d="M-9-9-19-62Q0-56 19-62L9-9 62-19Q56 0 62 19L9 9 20 104Q0 97-20 104L-9 9-62 19Q-56 0-62-19Z"/><path fill="#5a3a06" opacity=".38" d="M0 0 9-9 19-62Q9-59 0-59ZM0 0 9 9 62 19Q59 9 59 0ZM0 0-9 9-62 19Q-59 9-59 0ZM0 0 9 9 20 104Q10 100 0 100Z"/></g></svg></div><svg class="say" width="600" height="40" viewBox="-900 -84 1800 120"><path fill="#ffe9a8" data-say="来てくれただけで、えらいですわ。" d="M-639 -35l-1 1-2 0-10-9 10-4zM-591 0l-1 2-3 1-12-4-9-7-8-12 0 26-10 0 0-25-6 8-8 8-9 5-7 2-1-2 14-13 8-15 9 3 0-5-28 0 0-4 28 0 0-17-22 0 0-5 22 0 0-10 10 0 0 10 13 0 3-4 5 1 2 4-2 3-21 1 0 17 20 0 1-4 5-1 4 2 0 5-4 2-26 0 0 5 8-3 6 11 7 10 4 3 2-2 4 0zM-606 -43l-13 9-3 0 5-13 7 1zM-513 -51l-1 3-2 2-11-1-7 2-4 5-3 8-1 12 3 7 4 2 13 3 3 3 0 6-6 2-9-1-7-3-6-5-3-6-1-8 2-10 5-9 6-8-9 3-15 8-7-2-3-7 2-5 3 2 9 0 16-4 14-5 11 2 3 1zM-437 -2l-1 4-2 3-4 1-4-2-10-17-14-15 0-7 12-13 5-7 0-4-4-4 1 0 7 0 5 2 3 4 1 4-3 4-19 15-2 4 22 17 5 7zM-386 -35l-6 5 2 4zM-331 -18l-2 7-7 6-9 2-7-2-3-4-1-6 3-27-2-3-5 0-7 5-8 12 2 28-2 3-5-1-3-5 1-16-4 14-5-1-3-6 0-3 6-8-7-8 0-2 7-7 7-4-1-10-2-3-4-1 1-1 3-1 4 0 5 1 3 3 1 4-3 10 2 1 0 2 7-7 7-3 8 0 6 3 2 8-3 21 2 5 3 1 4-1zM-279 -44l-3 5-8 3-3 9 9-6-9 15-7 20-2 3-4 0-3-4-1-6 8-15 5-14-6 0-5-2-4-5-1-5 7 4 12-2 1-10-1-2-4-1 3-3 6-2 4 2 2 3-2 8 5 1zM-250 -4l-1 4-6 2-10 0-8-3-5-3-2-4-1-6 2-6 1-1 1 6 4 5 7 1 9-1 5 1 3 2zM-251 -37l-1 3-2 2-9-1-8 2 7-6-14-2 6-5 11-1 7 3zM-192 -44l-4 4-8 4-3 9 9-6-9 15-6 20-3 3-4 0-3-5-1-5 9-15 5-14-7 0-5-2-4-5-1-5 8 4 11-2 1-10-1-2-3-1 3-3 5-2 4 2 3 3-3 8 5 2zM-163 -4l-2 4-5 2-10 0-9-3-4-3-3-4 0-6 1-6 2-1 1 6 4 5 7 1 8-1 5 1 4 2zM-164 -35l-1 3-3 1-8-1-9 2 8-6-7-1-7 0 6-5 11-2 7 3zM-171 -52l-2 3-3 0-7-10 8 1 3 3zM-161 -57l-1 4-4 0-9-10 4 0 6 1 3 2zM-77 -43l-2 4-8 4 0 22-3 7-6 6-12 5-9 1 10-6 5-5 4-7 2-10 0-10-10-1-8-5-7 17 0 6 1 7 0 3-3 2-2 0-6-4-3-5-1-8 1-11 3-20-1-9 8 4 4 7-1 6-6 15 0 8 13-20 8 2 10-3-1-12-2-2-3-1 1-2 3-2 5-1 4 2 3 5-1 7 7-1 2 2zM8 -50l-1 2-2 1-10 0-9 2-4 5-2 7-1 13 2 7 5 3 12 2 4 4 1 2-1 3-5 1-8 0-8-2-6-4-4-6-1-9 1-10 4-8 7-9-23 10-7-2-3-3-1-3 1-4 2-2 3 3 7 0 31-10 12 2 3 2zM7 -32l-2 3-4 0-7-11 9 2 3 3zM17 -37l-2 3-3 1-10-10 10 1 4 2zM53 0l-1 4-2 2-6 0-5-13-6-7 7 0 7 3 5 5zM184 -3l-2 4-6 3-9 0-9-2-4-2-2-4 0-13-2-3-4 1-3 3-9 14-2 1-4-1-1-5 1-5 6-6 11-8 9-11-4-1-9 7-4 1-3-2-3-2-1-3 2-3 4-4 1 3 2 2 7-2 12-5 5 0 5 2 1 2-1 3-20 15 7 0 2 2 2 11 2 3 6 1 10-3 5 3zM165 -54l-1 3-3 2-7 0-14 2 7-4-4-6-1-4 2-2 4 3 14 2 3 2zM268 -17l-1 5-2 5-9 7-14 3-18 0 13-3 10-4 6-6 2-6 0-4-2-3-5-2-4 0-8 5-6 10-4 1-3-2-3-4 0-7 3-13 3-9 2-2 1 5 2 5-2 10 1 4 13-7 12-2 5 2 4 3 3 4zM251 -51l-1 3-3 2-11-2-7 2 5-5-5-5 0-6 0-1 7 4 10 1 4 3zM326 -32l-6 16 0 4 3 5-1 3-4 2-7-1-5-5-3-7-2-10-1-20-2-4-3-3 10 1 6 5 1 6-3 17 2 7 2-1zM362 -25l-3 7-2 1-4 0-3-3-2-8-3-5-5-2-9-1 4-3 6-1 11 1 8 6zM443 -50l-1 2-2 1-10 0-9 2-4 5-2 7-1 13 2 7 5 3 12 2 4 4 1 2-1 3-6 1-7 0-8-2-6-4-4-6-1-9 1-10 4-8 7-9-24 10-6-2-3-3-1-3 1-4 1-2 4 3 7 0 31-10 12 2 3 2zM442 -32l-2 3-4 0-7-11 9 2 3 3zM452 -37l-2 3-3 1-10-10 10 1 4 2zM502 -25l-1-5-2 0-2 1-2 6 2 5 4 0zM535 -44l-1 3-3 1-9-2-12 0 0 8 3 7 1 7-1 7-3 8-5 5-7 4-12 2-8 1 0-1 16-6 6-8 1-2-4 1-3-1-4-14 1-4 3-4 4-3 4-1 0-5-24 7-4-1-4-3-1-5 1-3 3 2 6 0 23-3-1-8-5-2 3-4 5-2 5 1 2 4-1 10 8-1-3-2 12 0 6 3zM575 -37l-9 6 0 2 3 4zM621 -24l-3 9-5 7-11 5-12 2-1-1 9-4 7-7 3-5 0-8-2-7-4-3-7 0-8 3-7 6 2 26-2 4-4 1-3-2-2-4 3-20-6 16-2 1-3 0-3-4 0-4 6-9-8-8-1-3 5-6 12-5-1-11-7-2 3-3 5-1 7 2 3 5-2 10 2 2 1 2-5 6 0 3 14-10 6-1 6 0 6 2 5 4 3 6zM662 -6l-2-5-6-2-5 2-2 5 2 6 5 2 6-2zM666 -6l-1 5-2 4-4 2-5 1-4-1-4-2-2-4-1-5 1-4 2-4 4-3 4 0 5 0 4 3 2 4z"/></svg></div></div>
+  <script>
+    (function () {
+      var el = document.getElementById('load'), home = el.parentNode, lit = el.querySelectorAll('.glow,.lit,.lit svg'), k = 0, files = 0, gone = false, line = '', timer = 0, text = null;
+      var MODULES = 106; // ゲーム本体のファイルの数（だいたい。tools/loading.test.mjs が、実の数と離れたら知らせる）
+      var L = window.__load = {
+        HEAD: 0.25, // 棒のうち、ゲーム本体のファイルが届くまでの分。残りは src/main.js が進める
+        // 進み（0〜1）。戻らない
+        set: function (v) { if (v > k) { k = Math.min(1, v); put(); } },
+        // 置き場所：ゲーム画面（キャンバス）と同じ所。src/main.js の resize と同じ計算
+        at: function (x, y, s) { el.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')'; },
+        // 題名のあとの待ちの画面でも、同じ絵を使う（src/main.js が、待っている間 毎コマ呼ぶ）。say：出すひとこと
+        show: function (v, say) {
+          if (gone || line !== say) {
+            clearTimeout(timer); gone = false; line = say; k = 0; el.className = 'on';
+            if (!text) el.firstChild.appendChild(text = document.createElement('p'));
+            text.textContent = say; put(); home.insertBefore(el, home.firstChild); fit();
+          }
+          L.set(v);
+        },
+        // 次の画面を1回描いたあとに呼ぶ。動き（CSS）が止まっている端末でも残らないように、時間で外す
+        // fly：題名の画面へ移るとき（題名のロゴへ渡す動きを付けてよい）
+        off: function (fly) {
+          if (gone) return;
+          gone = true; line = ''; el.className += fly && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ? ' off fly' : ' off';
+          timer = setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 500);
+        }
+      };
+      // 進みを絵にする。動かす3つにだけ直接書く（箱に変数で書くと、線の絵の部品ぜんぶの見た目を計算し直して、読み込みが遅れる）
+      function put() {
+        lit[0].style.opacity = 0.3 + k * 0.7;
+        lit[1].style.transform = 'translateY(' + (1 - k) * 100 + '%)';
+        lit[2].style.transform = 'translateY(' + (k - 1) * 100 + '%)';
+      }
+      function fit() {
+        if (gone) return;
+        var vw = window.innerWidth, vh = window.innerHeight, s = Math.min(vw / 1280, vh / 720), cw = Math.floor(1280 * s), below = vh - Math.floor(720 * s);
+        var tall = below >= 230 && window.matchMedia && matchMedia('(pointer: coarse)').matches;
+        L.at(Math.floor((vw - cw) / 2), tall ? 0 : Math.floor(below / 2), cw / 1280);
+      }
+      window.addEventListener('resize', fit); fit();
+      // ゲーム本体のファイルが届いた数だけ、棒を進める（時間で勝手には進めない）
+      try {
+        var ob = new PerformanceObserver(function (list) {
+          list.getEntries().forEach(function (e) { if (/\/src[^/]*\/.*\.js/.test(e.name)) files += 1; });
+          L.set(Math.min(1, files / MODULES) * L.HEAD);
+          if (gone || k > L.HEAD) ob.disconnect(); // あとは、ゲーム本体が進める
+        });
+        ob.observe({ type: 'resource', buffered: true });
+      } catch (e) { /* 数えられない端末では、本体が動きだしたところから進む */ }
+    })();
+  </script>
+  <!-- CSS は、読み込み画面より後ろに置く（前に置くと、CSS が届くまで何も映らない） -->
+  <link rel="stylesheet" href="css/game.css" />
+  <link rel="stylesheet" href="css/editor.css" />
   <div id="stage">
     <canvas id="game" width="1280" height="720">残念院さんアクション（仮）。AIニケちゃんの非公式ファンメイド作品です（原作・公式とは関係ありません）。</canvas>
     <div id="ui"></div>

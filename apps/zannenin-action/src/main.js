@@ -1,6 +1,6 @@
 // 起動、画面の切り替え、メインループ。
 import { W, H } from './level.js';
-import { assets } from './assets.js';
+import { assets, FIRST } from './assets.js';
 import { fetchJson, QUICK } from './retry.js';
 import { createMenu } from './ui.js';
 import { input, touchOpt } from './input.js';
@@ -25,7 +25,7 @@ import { charById, CHARACTERS, HIDDEN_CHARS, colorOf } from './characters.js';
 import { createEditorScene } from './editor.js';
 import { createGameOverScene } from './gameover.js';
 import { decodeShare } from './userlevels.js';
-import { loadFonts, DISP, BODY } from './fonts.js';
+import { loadFonts, FACES, DISP, BODY } from './fonts.js';
 import { initUpdate, bootCheck, gameStarted } from './update.js';
 import { uiIdle } from './idle.js';
 import { tutorialDue } from './tutorial-flag.js';
@@ -290,17 +290,13 @@ function registerAudio(m) {
 }
 
 // 読み込み
-let loadK = 0, fontsReady = false;
-function drawLoading(k = loadK) {
-  g.setTransform(app.renderScale, 0, 0, app.renderScale, 0, 0);
-  g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
-  // 書体が読み込めるまでは字を出さない（端末の書体で一瞬だけ描かれるのを避ける）。金の十字と棒だけ。
-  g.fillStyle = '#d4a72c'; g.fillRect(W / 2 - 4, H / 2 - 86, 8, 64); g.fillRect(W / 2 - 22, H / 2 - 68, 44, 8);
-  if (fontsReady) { g.font = `800 20px ${DISP}`; g.textAlign = 'center'; g.fillText('よみこみ中', W / 2, H / 2 + 56); }
-  g.strokeStyle = '#d4a72c'; g.strokeRect(W / 2 - 200, H / 2 + 10, 400, 14);
-  g.fillRect(W / 2 - 198, H / 2 + 12, 396 * k, 10);
-}
-drawLoading();
+// 最初の読み込み画面は index.html の #load（README「読み込み画面」）。ここからは、進みと、しまう合図だけを渡す。
+// 進みは、題名の前に読む物が1つ済むたびに1つ進む（本体のファイルのぶんは、index.html が先に進めている）
+const load = window.__load;
+let loadN = 0, loadAll = 1;
+const loaded = () => { loadN += 1; if (load) load.set(load.HEAD + (1 - load.HEAD) * (loadN / loadAll)); };
+// 題名のあとの待ちの画面のひとこと（1回に1つ。最初の画面のひとことは、index.html に線の絵で入っている）
+const WAIT_LINES = ['待てるあなたは、もう立派ですわ。', '急がないところも、すてきですわ。', 'その落ちつき、見習いたいですわ。'];
 
 // ホームより先の画面に要る絵（残りの絵と、前に選んだキャラ・色ちがいの絵）を読む。もう一度呼ぶと、読めていない物だけを読みにいく
 let heavy = null;
@@ -317,7 +313,7 @@ function loadHeavy() {
 // やり直しても読めない絵があるときは、もう一度読むか、欠けたまま進むかを聞く（README「読み込みの失敗」）。
 app.scenes.wait = {
   // 前に失敗していたら、聞く前に、まずもう一度読む
-  enter(p) { this.dest = p; this.menu = null; if (app.heavyFailed) loadHeavy(); },
+  enter(p) { this.dest = p; this.menu = null; this.say = WAIT_LINES[Math.floor(Math.random() * WAIT_LINES.length)]; if (app.heavyFailed) loadHeavy(); },
   touchHide: () => 'pad', // 待つだけの画面：スティックは使わない（「戻る」は残す）
   update() {
     if (app.heavyReady) { const d = this.dest; this.dest = null; if (d.run) d.run(); else app.go(d.name, d.params); return; }
@@ -333,8 +329,8 @@ app.scenes.wait = {
     if (input.pressed('cancel')) app.go('home');
   },
   draw() {
-    if (!this.menu) { drawLoading(assets.restK); return; }
     g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
+    if (!this.menu) return; // 待っている間の絵は、読み込み画面（#load）。下の shade が出す
     g.save(); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     g.font = `800 40px ${DISP}`; g.fillStyle = '#ffd84a'; g.fillText('絵を ぜんぶは 読みこめませんでした', W / 2, 236);
     g.font = `700 22px ${BODY}`; g.fillStyle = '#fff3c4';
@@ -347,13 +343,20 @@ app.scenes.wait = {
   },
 };
 
+// 読み込み画面（#load）の出し入れ。次の画面を描いてからしまう（先にしまうと、何も描いていない画面が見える）
+function shade() {
+  if (!load) return;
+  if (app.sceneName === 'wait' && !app.scene.menu) load.show(assets.restK, app.scene.say);
+  else load.off(app.sceneName === 'title' && !!assets.img('logo-title'));
+}
+
 const STEP = 1 / 60;
 let last = 0, acc = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000 || 0);
   last = now;
-  if (!app.scene) { drawLoading(); return; }
+  if (!app.scene) return;
   if (window.__freeze) return; // 動作確認用：__tick だけで進める
   acc += debug.time(dt, playing(), STEP);
   let n = 0;
@@ -372,6 +375,7 @@ function frame(now) {
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   try { app.scene.draw(g); padNotice.draw(g); quick.draw(g); debug.toc('draw'); debug.draw(g, app); } catch (e) { console.error(e); }
+  shade();
 }
 
 // 動作確認用：タブが裏にあって描画が止まっているときでも、指定ステップ数だけ進めて描く
@@ -379,7 +383,7 @@ window.__tick = (n = 1) => {
   for (let i = 0; i < n; i += 1) { input.setContext(playing() ? 'play' : 'menu'); input.setTouchHide(touchHide()); input.step(); stepIdle(STEP); if (!quick.update()) app.scene.update(STEP); padNotice.update(STEP, quick.open); app.pointer.clicked = false; app.pointer.moved = false; }
   g.setTransform(app.renderScale, 0, 0, app.renderScale, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  app.scene.draw(g); padNotice.draw(g); quick.draw(g); debug.draw(g, app);
+  app.scene.draw(g); padNotice.draw(g); quick.draw(g); debug.draw(g, app); shade();
 };
 
 // 前に選んだ色ちがいの絵（解放済みの色を選んでいるときだけ。読めなければ、元の色で始まる）
@@ -397,11 +401,12 @@ const boot = window.__boot; // index.html の頭の見張り（読めないと�
   const ownKv = sel.key && (sel.stills || []).includes('title-kv') ? assets.loadLazy(`${sel.key}title-kv`, `assets/ui/${sel.key}title-kv.jpg`, QUICK) : Promise.resolve(true);
   // 残り（動きの絵・敵・舞台・カットイン、前に選んだキャラと色ちがいの絵）は、題名の絵が読めたらすぐ、後ろで読みはじめる。
   // そろうと heavyReady が立ち、ホームより先の画面へ進める。
-  const first = Promise.all([assets.loadFirst((k) => { loadK = k; }), ownKv]);
+  loadAll = FIRST.length + FACES.length + 3;
+  const first = Promise.all([assets.loadFirst(loaded), ownKv.then(loaded)]);
   // その中でも、ホームに要る絵（選んであるキャラの待機の絵と、うしろの舞台の絵）を先に読む。
   first.then(() => assets.loadHome(homeSheets(sel)[0], homeBg(), [])).catch((e) => console.error(e)).then(loadHeavy);
   // 書体は css/game.css の中で決めているので、CSS のやり直しが済んでから読む
-  await Promise.all([first, loadCutinVideos(), loadAudioFiles(), Promise.resolve(boot && boot.css()).then(() => loadFonts()).then(() => { fontsReady = true; }), bootCheck()]);
+  await Promise.all([first, loadCutinVideos().then(loaded), loadAudioFiles().then(loaded), Promise.resolve(boot && boot.css()).then(() => loadFonts(undefined, loaded)), bootCheck()]);
   gameStarted();
   // 共有コードつきの URL（#lv=…）なら、そのステージを直接遊ぶ
   const m = /[#&]lv=([^&]+)/.exec(location.hash);
@@ -413,5 +418,5 @@ const boot = window.__boot; // index.html の頭の見張り（読めないと�
     } catch (e) { console.warn('共有コードを読めませんでした', e); }
   }
   app.go('title');
-})().then(() => { if (boot) boot.done(); }, (e) => { console.error(e); if (boot) boot.fail('start'); });
+})().then(() => { if (boot) boot.done(); setTimeout(shade, 1500); /* 描くコマが来ない（裏のタブなど）ときの備え */ }, (e) => { console.error(e); if (boot) boot.fail('start'); });
 if (boot) boot.ok(); // プログラムは全部読めた

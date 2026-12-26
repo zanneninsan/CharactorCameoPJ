@@ -137,9 +137,22 @@ test('より新しい版で保存された記録・読めない記録には、�
     assert.equal(cloud.note, note); assert.equal(s.docs['user-a'].rev, 4); assert.equal(s.docs['user-a'].data, data); assert.equal(cloud.due(), ''); assert.equal(save.data.coins, 40);
   }
 });
+test('キャラごとの成績と金貨：ほかのキャラの分も丸ごと上がり、別の端末で戻る。あらましは全員の分', async () => {
+  const s = createServer(); const a = phoneOf(s, NEAR); await a.use(); save.data.char = 'erise'; save.store(); await login(); await pass(20);
+  play((d) => { d.char = 'hanabi'; d.coins = 7; d.cleared.s2 = true; d.best.s2 = { time: 50, maxCombo: 9, rank: 'S' }; }); await pass(30);
+  const up = inCloud(s); assert.deepEqual([up.by.zannenin.coins, up.by.hanabi.coins, up.by.hanabi.best.s2.rank], [40, 7, 'S']);
+  assert.deepEqual([s.docs['user-a'].sum.stages, s.docs['user-a'].sum.coins], [2, 47]);
+  const b = phoneOf(s); await b.use(); await login(); await pass(20);
+  assert.equal(cloud.due(), 'take'); assert.equal(cloud.take(), true); assert.deepEqual([b.saved().by.zannenin.coins, b.saved().by.hanabi.coins, b.saved().by.zannenin.cleared.s1], [40, 7, true]);
+});
+test('キャラを替えただけ・知らせの札を閉じただけでは、「進みがちがう」と聞かない', async () => {
+  const s = createServer(); const a = phoneOf(s, NEAR); await a.use(); await login(); await pass(20);
+  const b = phoneOf(s, NEAR); await b.use(); save.data.char = 'hanabi'; save.data.told = ''; void save.data.coins; save.store(); await login(); await pass(20);
+  assert.equal(cloud.due(), ''); assert.equal(inCloud(s).by.zannenin.coins, 40);
+});
 test('大きすぎる記録は上げない', async () => {
-  const s = createServer(), best = {}; for (let i = 0; i < 9000; i += 1) best[`x${i}`] = { time: i, maxCombo: 1 };
-  await phoneOf(s, { ...NEAR, best }).use(); await login(); await pass(30);
+  const s = createServer(), dex = {}; for (let i = 0; i < 20000; i += 1) dex[`x${i}`] = 1;
+  await phoneOf(s, { ...NEAR, dex }).use(); await login(); await pass(30);
   assert.ok(JSON.stringify(save.data).length > DATA_MAX); assert.equal(cloud.note, 'big'); assert.deepEqual(s.docs, {});
 });
 test('ログアウト：先に上げきり、端末の記録は残し、あとは通信しない。別のアカウントへは、混ざらない', async () => {

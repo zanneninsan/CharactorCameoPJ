@@ -5,10 +5,11 @@ import { assets, drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
 import { createMenu, padEdge, padFit, btnEdge, HEAD_DODGE, extMark, EXT_NOTE } from './ui.js';
 import { nextDiff, DIFF_NOTE } from './quickmenu.js';
-import { save, skillsOf, DIFFS } from './save.js';
+import { save, skillsOf, whole, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
-import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion } from './records.js';
+import { talkName } from './talk.js';
+import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, charCompletion, storiesOf, storiesWhole, bestNote, shortNote } from './records.js';
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
@@ -50,12 +51,15 @@ export function backdrop(g, t) {
   g.fillStyle = '#d4a72c'; g.fillRect(0, 96, W, 2);
   void t;
 }
-export function heading(g, text, sub) {
+export function heading(g, text, sub, max = 0) {
   g.textAlign = 'left'; g.textBaseline = 'alphabetic';
   // 見出しの頭に、金の十字
   g.fillStyle = '#d4a72c'; g.fillRect(64, 30, 6, 46); g.fillRect(50, 42, 34, 6);
   g.font = `800 46px ${DISP}`; tracking(g, 6); outlined(g, text, 100, 72, '#ffd84a', 8); tracking(g, 0);
-  if (sub) { g.font = `700 18px ${BODY}`; g.textAlign = 'right'; outlined(g, sub, W - 60, 70, '#fff3c4', 4); }
+  if (sub) { // max：右の字の幅の上限。超えるなら、字を小さくする
+    g.font = `700 18px ${BODY}`; const w = g.measureText(sub).width; if (max && w > max) g.font = `700 ${Math.max(12, Math.floor((18 * max) / w))}px ${BODY}`;
+    g.textAlign = 'right'; outlined(g, sub, W - 60, 70, '#fff3c4', 4);
+  }
 }
 
 export function createTitleScene(app) {
@@ -146,16 +150,19 @@ export const nearLast = (firstOpen) => firstOpen < 0 || firstOpen >= STAGES.leng
 export function loadLastBoss() { const c = hiddenChar('upa'); if (c && !assets.charReady(c.key)) assets.loadChar(c.key); }
 
 export function createSelectScene(app) {
-  let menu = null;
+  let menu = null, tally = '';
   return {
     quick: true, // サブメニュー（src/quickmenu.js）
     enter() {
+      const me = charById(save.data.char), all = whole(save.data);
+      const mine = storiesOf(me.id), any = storiesWhole();
+      tally = `話 ${mine}/${STAGES.length}${any > mine ? `（全員で ${any}）` : ''}`;
       const items = STAGES.map((s) => {
         const lv = s.make();
-        const b = save.data.best[s.id];
+        const b = save.data.best[s.id], ab = all.best[s.id];
         return {
           label: lv.name,
-          sub: save.data.cleared[s.id] ? `${b && b.luna ? '荒行　' : (b && b.hard ? '苦行　' : '')}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : `${THEMES[lv.theme].name}${s.tough > 1 ? '　敵が手ごわい' : ''}`,
+          sub: save.data.cleared[s.id] ? `${b && b.luna ? '荒行　' : (b && b.hard ? '苦行　' : '')}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : (all.cleared[s.id] ? `ほかのキャラで済${ab && ab.rank ? `　ランク${ab.rank}` : ''}` : `${THEMES[lv.theme].name}${s.tough > 1 ? '　敵が手ごわい' : ''}`), subShort: !save.data.cleared[s.id] && all.cleared[s.id] ? 'ほかで済' : '',
           seals: sealsOf(s.id),
           // 小話のある話は、始めるたびに、先に小話が流れる（src/prologue.js）
           onPick: () => startStory(app, s.id, storyParams(app, s.id)),
@@ -163,7 +170,7 @@ export function createSelectScene(app) {
       });
       // 先頭に、操作のおけいこ（チュートリアル）。いつでも、もう一度遊べる。
       items.unshift({ label: '操作のおけいこ', sub: tutorialFlag.how === 'clear' ? '修了　※ こちらが本編、という声もあります' : 'チュートリアル　世界一 ていねいに、操作を1つずつ', onPick: () => app.go('play', tutorialParams(app, { onExit: () => app.go('select') })) });
-      // 最後の話を終えた人には、エンディングをもう一度見る行（第一章のエンディング。2026-12-24）。
+      // 最後の話を終えたキャラには、エンディングをもう一度見る行（第一章のエンディング。2026-12-24）。
       // save.data.ending：第十八話が最後だったころに終えた人（save.js）と、いちど見た人
       if (save.data.ending || save.data.cleared[STAGES[STAGES.length - 1].id]) items.push({ label: 'エンディング', sub: '第一章のしめくくりを、もう一度', onPick: () => app.go('ending', { back: 'select' }) });
       items.push({ label: '修行場', sub: '技を好きなだけ試す', onPick: () => app.go('play', { level: trainingLevel(), from: 'training', onExit: () => app.go('select') }) });
@@ -183,7 +190,7 @@ export function createSelectScene(app) {
     update() { menu.update(app.input); },
     draw(g) {
       backdrop(g);
-      heading(g, 'ものがたり', `レベル ${save.data.lv}　金貨 ${save.data.coins}　金の印 ${sealCount()}/${SEAL_TOTAL}`);
+      heading(g, 'ものがたり', `${tally}　金貨 ${save.data.coins}　金の印 ${sealCount()}/${SEAL_TOTAL}`, 366); // 366：上の中ほどの札（右端は 840）に掛からない幅
       menu.draw(g);
       // 各話の右に、金の印（3つ）
       for (let i = menu.scroll; i < Math.min(menu.items.length, menu.scroll + menu.maxRows); i += 1) {
@@ -229,7 +236,7 @@ export function createShopScene(app) {
       for (const sk of skills) save.learn(sk.id, sk.max);
       save.store(); app.audio.sfx('levelup'); note = 'すべて授かった。'; medalNote(); build(menu.index);
     } });
-    items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: '全キャラのレベル・技と、金貨・記録を消す。\n選ぶと、確認の画面が出る。' }, onPick: () => askReset(menu.index) });
+    items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: '全キャラのレベル・技・金貨・記録を消す。\n選ぶと、確認の画面が出る。' }, onPick: () => askReset(menu.index) });
     items.push({ label: 'もどる', onPick: () => app.go(back) });
     menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: Math.min(45, Math.floor(585 / items.length)), onCancel: () => app.go(back) });
     if (keep != null) menu.index = keep;
@@ -242,13 +249,13 @@ export function createShopScene(app) {
     asking = true; note = '記録を消すと、元には戻せない。';
     menu = createMenu(app, [
       { label: 'やめる', sub: '記録を残す', sk: { name: '記録を消しますか？', desc: 'いまの記録を、このまま残す。' }, onPick: () => done('やめた。記録はそのまま。') },
-      { label: '記録をすべて消す', sub: '元に戻せない', sk: { name: '記録を消しますか？', desc: `全キャラのレベル・技と、金貨・記録を消す。\n使うキャラと難しさは残る。${cloud.on ? '\nログイン中なので、クラウドの記録も消える。' : ''}` }, onPick: () => { save.reset(); cloud.wiped(); done('記録を消した。'); } },
+      { label: '記録をすべて消す', sub: '元に戻せない', sk: { name: '記録を消しますか？', desc: `全キャラのレベル・技・金貨・記録を消す。\n使うキャラと難しさは残る。${cloud.on ? '\nログイン中なので、クラウドの記録も消える。' : ''}` }, onPick: () => { save.reset(); cloud.wiped(); done('記録を消した。'); } },
     ], { x: 90, y: 118, w: 640, lineH: 45, onCancel: () => done('やめた。記録はそのまま。') });
   }
   return {
     // サブメニュー（確認の途中は出さない）。キャラクターの画面から戻るとき、戻り先（back）を持ったまま入り直す
     quick: () => (asking ? null : { params: { back } }),
-    enter(p) { back = (p && p.back) || 'home'; asking = false; note = '技と力は、いまのキャラが授かる。金貨は共通。'; build(); app.audio.bgm('shop'); },
+    enter(p) { back = (p && p.back) || 'home'; asking = false; note = '技と力も、お代の金貨も、いまのキャラの物。'; build(); app.audio.bgm('shop'); },
     exit() {},
     update() { menu.update(app.input); },
     draw(g) {
@@ -435,7 +442,11 @@ export function createCharsScene(app) {
         g.save(); g.translate(panelDx(c), 0);
         g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(90, top, 560, at.h);
         g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(90, top, 560, at.h);
-        g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, CX, top + 38); tracking(g, 0);
+        // 右上に、そのキャラの進み（話・達成率・金貨）
+        g.textAlign = 'right'; g.font = `700 16px ${BODY}`; g.fillStyle = '#ffe9a8';
+        const got = `話 ${storiesOf(c.id)}/${STAGES.length}　達成率 ${charCompletion(c.id).pct}%　金貨 ${save.runOf(c.id).coins}`, gw = Math.min(270, g.measureText(got).width);
+        g.fillText(got, CX + CW, top + 37, gw); g.textAlign = 'left';
+        g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, CX, top + 38, CW - gw - 14); tracking(g, 0);
         g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`; g.fillText(c.blurb, CX, top + 70, CW);
         g.font = `700 17px ${BODY}`;
         (c.traits || []).forEach((tr, i) => {
@@ -484,7 +495,7 @@ export function createCharsScene(app) {
       }
       const nw = k > 0 ? BOARD.x - 104 : W - 180; // 板が開いている間は、下の字を板に掛けない
       g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 708, nw);
-      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベルと授かった技・強化は、キャラごと（二段跳びは共通）。金貨とクリア記録は共通。', 90, 682, nw);
+      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベルと授かった技・強化は、キャラごと（二段跳びは共通）。話・ランク・金貨も、キャラごと。', 90, 682, nw);
     },
   };
 }
@@ -755,7 +766,7 @@ export function createMedalsScene(app) {
       });
       const tt = save.data.total;
       g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'left';
-      g.fillText(`達成率 ${completion().pct}%　　倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}　　金の印 ${sealCount()}/${SEAL_TOTAL}`, 64, 672, 880);
+      g.fillText(`達成率 全体 ${completion().pct}%・${talkName(charById(save.data.char))} ${charCompletion(charById(save.data.char).id).pct}%　　倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}　　金の印 ${sealCount()}/${SEAL_TOTAL}`, 64, 672, 880);
       menu.draw(g);
       g.restore();
     },
@@ -1006,24 +1017,26 @@ export function createChallengeScene(app) {
   let shownSeed = 0;
   // メニューを組む。日替わりの表示は、組んだ時点の日付のもの（shownSeed）。
   function build() {
-      const br = save.data.best.rush, bs = save.data.best.survival;
+      const noted = (note) => ({ sub: note || 'まだ', subShort: shortNote(note) });
+      const tricksOf = (d) => TRICKS.filter((t) => d.best[t.id]).length;
+      const tricksSub = () => { const n = tricksOf(save.data), all = tricksOf(whole(save.data)); return `${n} / ${TRICKS.length}${all > n ? `（全員で ${all}）` : ''}`; };
+      const rankTime = (b) => `${b.rank ? `ランク${b.rank}　` : ''}${fmtTime(b.time)}`; // 成績は、いまのキャラの物。無ければ、ほかのキャラの物（records.js の bestNote）
       // 日替わりの道：きょうの種の記録だけを見せる（前の日の記録は、きょう終えたときに入れ替わる）
       const seed = dailySeed(), days = save.data.total.daily || 0;
       shownSeed = seed;
-      const bd = save.data.best.daily && save.data.best.daily.seed === seed ? save.data.best.daily : null;
+      const bd = bestNote('daily', rankTime, (b) => !!b && b.seed === seed);
       const back = () => app.go('challenge');
       const items = [
-        { label: 'ボス連戦', sub: br ? `${br.rank ? `ランク${br.rank}　` : ''}${fmtTime(br.time)}` : 'まだ', onPick: () => app.go('play', { level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: back }) },
-        { label: '生き残り戦', sub: bs && bs.wave ? `最高 第${bs.wave}波` : 'まだ', onPick: () => app.go('play', { level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: back }) },
-        { label: '日替わりの道', sub: bd ? `きょう　${bd.rank ? `ランク${bd.rank}　` : ''}${fmtTime(bd.time)}` : `きょうは まだ${days ? `（これまで ${days}日）` : ''}`, onPick: () => {
+        { label: 'ボス連戦', ...noted(bestNote('rush', rankTime)), onPick: () => app.go('play', { level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: back }) },
+        { label: '生き残り戦', ...noted(bestNote('survival', (b) => `最高 第${b.wave}波`, (b) => !!(b && b.wave))), onPick: () => app.go('play', { level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: back }) },
+        { label: '日替わりの道', sub: bd ? `きょう　${bd}` : `きょうは まだ${days ? `（これまで ${days}日）` : ''}`, subShort: bd ? shortNote(bd) : '', onPick: () => {
           // ステージと種は、選んだ時点の日付から一緒に決める（画面を開いたまま日付が変わっても、きょうの道に入る）
           const d = new Date();
           app.go('play', { level: dailyLevel(d), from: 'challenge', stageId: 'daily', seed: dailySeed(d), onExit: back });
         } },
         { label: '気まぐれの道', sub: '入るたびに変わる', onPick: () => app.go('play', { level: randomLevel(Math.floor(Math.random() * 2147483647)), from: 'challenge', power: MODE_POWER.random, onExit: back }) },
         ...SPECIALS.map((sp) => {
-          const bx = save.data.best[sp.id];
-          return { label: sp.label, sub: bx ? `${bx.rank ? `ランク${bx.rank}　` : ''}${fmtTime(bx.time)}` : 'まだ', onPick: () => {
+          return { label: sp.label, ...noted(bestNote(sp.id, rankTime)), onPick: () => {
             if (!assets.charReady(sp.guest.key)) {
               app.audio.sfx('ui_cancel'); loadNote = '相手の絵を読み込んでいる。少し待ってから、もう一度。';
               assets.loadChar(sp.guest.key).then((ok) => { if (app.sceneName === 'challenge') loadNote = ok ? '' : '相手の絵を読み込めなかった。通信を確かめて、もう一度。'; });
@@ -1032,7 +1045,7 @@ export function createChallengeScene(app) {
             app.go('play', { level: sp.level(), from: 'challenge', stageId: sp.id, par: sp.par, ambient: sp.ambient, onExit: back });
           } };
         }),
-        { label: 'からくりステージ', sub: `${TRICKS.filter((t) => save.data.best[t.id]).length} / ${TRICKS.length}`, onPick: () => app.go('tricks') },
+        { label: 'からくりステージ', sub: tricksSub(), onPick: () => app.go('tricks') },
         { label: 'もどる', onPick: () => app.go('home') },
       ];
       // 行が多いので、行を上へ寄せて、高さも行の数に合わせて詰める（下の説明の文と、スマホの十字キーに重ならないように）

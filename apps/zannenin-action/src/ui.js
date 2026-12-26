@@ -309,7 +309,7 @@ export function createMenu(app, items, opt = {}) {
         // 選んでいる行の頭に、金の十字の印
         if (sel) { const cx = mx + 20, cy = y + h / 2; g.fillRect(cx - 2, cy - 11, 4, 22); g.fillRect(cx - 8, cy - 5, 16, 4); }
         const lx = mx + (sel ? 40 : 24), cy = y + h / 2 + 1;
-        // 幅を詰めた行・横に並べた行では、見出しと右の小さい字が重ならないようにする：見出しを横に少し縮め、2割より縮むなら小さい字を出さない
+        // 幅を詰めた行・横に並べた行では、見出しと右の小さい字が重ならないようにする：見出しを横に少し縮め、2割より縮むなら、短い字（subShort。あれば）に替える。それでも縮むなら、小さい字を出さない
         let sub = it.sub, fit;
         // 外のページの印：行き先は、見出しに掛からないときだけ。高い行では、右の小さい字の下に。低い行では、小さい字の代わりに
         const two = it.ext && h >= 44, ink = sel ? '#151217' : '#fff3c4';
@@ -326,6 +326,7 @@ export function createMenu(app, items, opt = {}) {
           if (sub) {
             const lf = g.font; g.font = `700 15px ${BODY}`; tracking(g, 0);
             room = full - g.measureText(sub).width - 16;
+            if (room < lw * 0.8 && it.subShort) { sub = it.subShort; room = full - g.measureText(sub).width - 16; }
             g.font = lf; tracking(g, 1.5);
             if (room < lw * 0.8) { sub = ''; room = full; }
           }
