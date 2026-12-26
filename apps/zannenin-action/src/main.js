@@ -29,6 +29,7 @@ import { decodeShare } from './userlevels.js';
 import { loadFonts, FACES, DISP, BODY } from './fonts.js';
 import { initUpdate, bootCheck, gameStarted } from './update.js';
 import { uiIdle } from './idle.js';
+import { playtime } from './playtime.js';
 import { tutorialDue } from './tutorial-flag.js';
 import { tutorialParams } from './tutorial.js';
 import { createQuickMenu } from './quickmenu.js';
@@ -353,14 +354,19 @@ function shade() {
   else load.off(app.sceneName === 'title' && !!assets.img('logo-title'));
 }
 
+// 画面が隠れる・閉じるときに、プレイ時間を書いておく（src/playtime.js）
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') playtime.keep(); });
+window.addEventListener('pagehide', () => playtime.keep());
+
 const STEP = 1 / 60;
 let last = 0, acc = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000 || 0);
+  const real = (now - last) / 1000 || 0, dt = Math.min(0.1, real);
   last = now;
   if (!app.scene) return;
   if (window.__freeze) return; // 動作確認用：__tick だけで進める
+  playtime.step(real, uiIdle.away, playing() ? charById(save.data.char).id : '');
   acc += debug.time(dt, playing(), STEP);
   let n = 0;
   debug.tic();

@@ -30,10 +30,11 @@ function hash(s) { // 53ビットの要約（同じかどうかを見るだけ�
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
 const plain = (rec) => JSON.parse(JSON.stringify(rec));
+// プレイ時間（time）は、開いただけで増えるので進みに数えず、どちらの記録を使っても多いほうを残す（keepTime）。
 // 進みだけを取り出す。lv〜seals は、いま選んでいるキャラの窓の写し（中身は grow と by にある）なので外す。使うキャラ・難しさ・色・ガチャの出し方と、見た印（博士・変身など）は、遊び方の設定なので外す
 function progress(rec) {
-  const { char, diff, colors, lv, exp, skills, cleared, best, ending, seals, told, moved, prologue, doctor, entry, ...d } = plain(rec);
-  void [char, diff, colors, lv, exp, skills, cleared, best, ending, seals, told, moved, prologue, doctor, entry];
+  const { char, diff, colors, lv, exp, skills, cleared, best, ending, seals, told, moved, prologue, doctor, entry, time, ...d } = plain(rec);
+  void [char, diff, colors, lv, exp, skills, cleared, best, ending, seals, told, moved, prologue, doctor, entry, time];
   d.gacha = { tickets: d.gacha.tickets, got: d.gacha.got };
   for (const id of Object.keys(d.grow)) {
     const g = d.grow[id];
@@ -121,6 +122,8 @@ const stopped = () => note === 'newer' || note === 'broken' || meta.removing;
 const active = () => enabled && meta.on && !!api && !!uid;
 
 function base(doc, w) { meta.rev = doc.rev; meta.all = w.all; meta.prog = w.prog; meta.at = doc.at || meta.at; meta.sent = ''; if (w.prog === local().prog) meta.wiped = false; remote = null; keepMeta(); }
+// プレイ時間は、多いほうを残す（つぎに保存したときに、クラウドへも上がる）
+const keepTime = (t) => { if (!save.hold) { save.raiseTime(t); save.keepTime(); } };
 // 見つけた記録を、どうするか。'' ＝ もう片づいた（同じ、または、この端末の記録を上げればよい）、'take' ＝ クラウドを使う、'ask' ＝ 選んでもらう
 function decide() {
   if (!remote) return '';
@@ -130,7 +133,7 @@ function decide() {
   if (synced && l.all === meta.all) return 'take'; // この端末は、前に上げたまま（設定も変えていない）
   if (r.prog !== BLANK && lostHere()) return 'take';
   // まっさらなクラウドに上げてよいのは、はじめて合わせるときだけ。合わせたあとでまっさらなら、別の端末で「記録をすべて消す」をしている（下で、受け取るか、聞く）
-  if (r.prog === l.prog || r.prog === (synced ? meta.prog : BLANK)) { base(remote, r); return ''; }
+  if (r.prog === l.prog || r.prog === (synced ? meta.prog : BLANK)) { if (!meta.wiped) keepTime(r.rec.time); base(remote, r); return ''; }
   if (synced && l.prog === meta.prog) return 'take';
   return 'ask';
 }
@@ -292,8 +295,9 @@ export const cloud = {
   // クラウドの記録を、この端末で使う（端末がまっさらか、前に上げたままのとき）
   take() {
     if (this.due() !== 'take') return false;
-    const doc = remote, r = weigh(doc.data);
+    const doc = remote, r = weigh(doc.data), time = save.data.time;
     base(doc, r); put(r.rec);
+    if (r.prog !== BLANK) keepTime(time); // まっさらなら、別の端末で「記録をすべて消す」をしている
     return true;
   },
   // 選んだほうを使い、選ばなかったほうを控えに残す。控えを置けなければ、何も変えずに false
