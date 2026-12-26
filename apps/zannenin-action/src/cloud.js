@@ -25,10 +25,10 @@ const TIMEOUT = 20000;
 
 // ---- 記録の見くらべ ----
 const plain = (rec) => JSON.parse(JSON.stringify(rec));
-// 進みだけを取り出す。lv〜ending は、いま選んでいるキャラの窓の写し（中身は grow と by にある）なので外す。使うキャラ・難しさ・色・ガチャの出し方と、見た印（博士・変身など）は、遊び方の設定なので外す
+// 進みだけを取り出す。lv〜ending は、いま選んでいるキャラの窓の写し（中身は grow と by にある）なので外す。使うキャラ・難しさ・色・ガチャの出し方と、見た印（博士・変身など）・引きつぎ先を替えた順（heirs）は、遊び方の設定なので外す
 function progress(rec) {
-  const { char, diff, colors, lv, exp, skills, coins, cleared, best, ending, told, prologue, doctor, entry, ...d } = plain(rec);
-  void [char, diff, colors, lv, exp, skills, coins, cleared, best, ending, told, prologue, doctor, entry];
+  const { char, diff, colors, lv, exp, skills, coins, cleared, best, ending, told, prologue, heirs, doctor, entry, ...d } = plain(rec);
+  void [char, diff, colors, lv, exp, skills, coins, cleared, best, ending, told, prologue, heirs, doctor, entry];
   d.gacha = { tickets: d.gacha.tickets, got: d.gacha.got };
   for (const id of Object.keys(d.grow)) {
     const g = d.grow[id];

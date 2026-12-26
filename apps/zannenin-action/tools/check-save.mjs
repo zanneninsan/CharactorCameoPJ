@@ -421,7 +421,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   {
     const T = 'niku', sorted = (v) => (v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
     const runs = () => J(IDS.map((x) => sorted(save.runOf(x)))), sum = () => { const { coins, cleared, best, ending } = whole(save.data); return J(sorted({ coins, cleared, best, ending })); };
-    const rest = () => { const { by, coins, cleared, best, ending, told, prologue, ...o } = JSON.parse(now()); void [by, coins, cleared, best, ending, told, prologue]; return J(o); };
+    const rest = () => { const { by, coins, cleared, best, ending, told, prologue, heirs, ...o } = JSON.parse(now()); void [by, coins, cleared, best, ending, told, prologue, heirs]; return J(o); };
     // 3人で遊んだ記録に、うでだめし・エンディング・自分の成績のあるキャラ（エリセの第二話）を足した物
     const rich = () => { const s = split(); s.by.hanabi.ending = true; s.by.erise = { coins: 40, cleared: { s2: true, t1: true }, best: { s2: { time: 33, maxCombo: 9, rank: 'S' }, t1: { time: 20, maxCombo: 2, rank: 'A' } }, ending: false }; return s; };
     const at22 = (rec) => { const s = rec(); boot(s); store.set(BEFORE, J(SAMPLES.team())); save.load(); };
