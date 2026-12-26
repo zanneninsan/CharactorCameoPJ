@@ -20,7 +20,7 @@ const people = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => {
 const REC = { coins: 40000, cleared: { s1: true }, total: { clears: 31 }, grow: { zannenin: { lv: 21 }, erise: { lv: 7 } }, profile: { name: 'ためしの名前', icon: 'face-oto' } };
 let sh = null;
 async function start(rec = REC, { n = 44, login = true } = {}) {
-  tutorialFlag.mark('skip'); await fake.off(); for (const k of ['zanact.cloud.v1', 'zanact.cloud.backup', 'zanact.cloud.rank']) localStorage.removeItem(k);
+  tutorialFlag.mark('skip'); app.go('home'); await fake.off(); for (const k of ['zanact.cloud.v1', 'zanact.cloud.backup', 'zanact.cloud.rank']) localStorage.removeItem(k);
   save.data = cleanRecord(rec); save.store(); sh = await fake.show(null, { delay: 1, gap: 0 }); Object.assign(sh.server.ranks, people(n)); sh.server.last = 5000;
   for (const c of CHARACTERS) await assets.loadLazy(`icon/face-${c.id}`, `assets/icons/face-${c.id}.webp`);
   if (login) { await cloud.prepare(); await cloud.login(); await run(); await cloud.saveNow(); }
@@ -35,11 +35,11 @@ export const SHOTS = {
   feats: async () => { await start(); await rank(4); },
   coll: async () => { await start({ ...REC, gacha: { got: {} } }); await rank(5); },
   few: async () => { await start(REC, { n: 2 }); await rank(3); },
-  none: async () => { await start(REC, { n: 0, login: false }); await rank(3); },
+  none: async () => { await start({ profile: { ...REC.profile, hide: true } }, { n: 0 }); await rank(3); },
   out: async () => { await start(REC, { login: false }); await rank(0); },
   hide: async () => { await start({ ...REC, profile: { ...REC.profile, hide: true } }); await rank(0); },
-  fail: async () => { await start(REC, { login: false }); sh.server.down = 'unavailable'; await rank(0); },
-  loading: async () => { await start(REC, { login: false }); app.go('home'); await run(2); sh.server.delay = 1e6; app.go('rank'); await run(6); },
+  fail: async () => { await start(); sh.server.down = 'unavailable'; await rank(0); },
+  loading: async () => { await start(); app.go('home'); await run(2); sh.server.delay = 1e6; app.go('rank'); await run(6); },
   profile: async () => { await start(); app.go('profile'); await run(12); },
   icons: async () => { await start(); app.go('profile'); await run(4); window.tapk('ArrowRight'); window.tapk('ArrowRight'); await run(8); },
   nameless: async () => { await start({ ...REC, profile: {} }, { login: false }); app.go('profile'); await run(12); },

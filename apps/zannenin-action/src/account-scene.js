@@ -102,6 +102,7 @@ export function createAccountScene(app) {
     const r = await cloud.remove();
     if (r === 'again') { next = 'relogin'; tell(''); return ''; }
     if (r === 'expired') return NOTE.expired;
+    if (r === 'denied' && !cloud.removing) return 'クラウドに断られたので、まだ消していない。ページを読み直して、もう一度「消す」を押してください'; // 開いたままの古い版は、新しいルールに断られることがある
     if (r) return cloud.removing ? '最後まで消せなかった。通信できる所で、もう一度「消す」を押してください' : (LOGIN[r] || '消せなかった。時間をおいて、もう一度');
     tell('アカウントと、クラウドの記録を消した。この端末の記録は残っている');
     return '';
@@ -226,7 +227,7 @@ export function createAccountScene(app) {
       else list.push(['記録とステージが変わると、自動で保存する。別の端末でログインすると、続きから遊べる', DIM, 18]);
       if (!cloud.removing && cloud.rank.state === 'hide') list.push(['ランキングには、載っていない', DIM, 18]);
     } else {
-      list.push(['ログインすると、記録と、作ったステージをクラウドに保存できる。別の端末でも、続きから遊べる'], ['ログインすると、プレイヤー名・アイコン・アカウントID・成績が、ランキングでだれにでも見える（設定で、載らないようにもできる）', '#fff3c4', 18], ['ログインしなくても、今までどおり遊べる', DIM, 18], ['配信中は注意：ログインの小窓に、メールアドレスが出ることがある', DIM, 18]);
+      list.push(['ログインすると、記録と、作ったステージをクラウドに保存できる。別の端末でも、続きから遊べる'], ['ログインすると、プレイヤー名・アイコン・アカウントID・成績が、ランキングで、ログインした人に見える（設定で、載らないようにもできる）', '#fff3c4', 18], ['ログインしなくても、今までどおり遊べる', DIM, 18], ['配信中は注意：ログインの小窓に、メールアドレスが出ることがある', DIM, 18]);
       if (NOTE[cloud.note]) list.unshift([NOTE[cloud.note], RED, 18]);
       if (inApp(navigator.userAgent || '', !!navigator.standalone)) list.unshift([OPEN_OUT, RED, 18]);
       if (ready === false) list.unshift(['いまはつながらない。ゲームは、このまま遊べる', RED, 18]);

@@ -4,6 +4,7 @@
 //   ・載せるのは、ログインしていて、「載らない」にしていなくて、デバッグで書きかえていない記録だけ。どれかに当たれば、載せてあった物を消す
 //   ・送るのは、値が変わったときだけ。前に送ってから3分以上あける（ランキングを開いたとき・タブを隠したとき・消すときは、ルールの間だけ）
 //   ・「どちらの記録を使うか」が決まるまでは、送らない（消すのは、待たない）
+//   ・見られるのも、載るのも、ログインした人だけ（OPEN_TO_ALL）。ログインしていなければ、通信をしない
 //   ・読むのは、画面を開いたときだけ。1つの板は5分おぼえておき、その間は読み直さない（無料枠の読みとりを守るため）
 //   ・ほかの人の行は、だれが何を書いたか分からない物として扱う（形を確かめ、名前とアイコンは、出すときに決まりを通す）
 import { canon, hash } from './cloud-hash.js';
@@ -12,13 +13,16 @@ import { cleanName } from './profile.js';
 import { iconOf } from './icons.js';
 import { scoreOf, scoreIn, placed } from './rank-score.js';
 
-const KEY = 'zanact.cloud.rank';    // { no, sent, at }：だれの分を、何を送ったか（中身の要約。消したら 'none'）、いつ
+const KEY = 'zanact.cloud.rank';    // { no, sent, at, was }：だれの分を、何を送ったか（中身の要約。消したら 'none'）、いつ、送った中身（JSON の文字。消した・分からなければ空）
 export const TOP = 30;              // 1つの板で読む人数
-export const COUNT_MAX = 1000;      // 自分より上の人を数える上限（ルールの、1回に読める数の上限と合わせる）
+export const COUNT_MAX = 100;       // 自分より上の人を数える上限（ルールの、1回に読める数の上限と合わせる）。数える問い合わせも、一覧と同じルールで見られるので、TOP までは下げられない
+// だれでも（ログインしていない人にも）見せるか。true にするなら、firebase/firestore.rules の ranks の allow list から request.auth != null を外して、先に反映する。
+// false にしてあるわけ：だれでも読めると、いたずらで1日の読みの枠を使い切られ、記録の保存まで止まるため（2026-12-27）
+export const OPEN_TO_ALL = false;
 const GAP = 180000, FRESH = 300000; // 送る間の下限／板をおぼえておく時間（ミリ秒）
 const RETRY = 60000, REFUSED = 600000;
 
-const blank = () => ({ no: 0, sent: '', at: 0 });
+const blank = () => ({ no: 0, sent: '', at: 0, was: '' });
 function readState() {
   const s = blank();
   try { const r = JSON.parse(localStorage.getItem(KEY) || 'null'); if (r && typeof r === 'object') for (const k of Object.keys(s)) if (typeof r[k] === typeof s[k]) s[k] = r[k]; } catch { /* はじめから */ }
@@ -26,7 +30,7 @@ function readState() {
 }
 
 // link()：{ api, no, rec, ready } か null。rec：保存した記録、ready：記録が決まっているか（見に行ったあとで、選ぶのを待っていない）
-// open()：ログインしていなくても使える口（SDK を読む）
+// open()：読む口（SDK を読む）。見られない人なら、失敗を投げる
 export function createRankSync({ link, open, limit, why }) {
   let st = blank(), timer = 0, running = null, note = '', boards = new Map();
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* 覚えられなければ、もう一度送るだけ */ } };
@@ -49,7 +53,7 @@ export function createRankSync({ link, open, limit, why }) {
       try {
         st.at = Date.now(); keep(); // 返事が届かなくても、書けていることがある
         await limit(body ? l.api.writeRank(l.no, body) : l.api.eraseRank(l.no));
-        if (st.no === l.no) { st.sent = sum; st.at = Date.now(); keep(); }
+        if (st.no === l.no) { st.sent = sum; st.was = body ? JSON.stringify(body) : ''; st.at = Date.now(); keep(); }
         note = '';
       } catch (e) { note = why(e); console.warn('ランキング:', (e && e.code) || e); }
     })().finally(() => {
@@ -58,6 +62,9 @@ export function createRankSync({ link, open, limit, why }) {
     });
     return running;
   }
+
+  // クラウドに載っている、自分の点（分からなければ 0）
+  const posted = (field) => { try { return st.was ? scoreIn(JSON.parse(st.was), field) : 0; } catch { return 0; } };
 
   // 1つの板の上位。おぼえていれば、それを返す
   async function read(field) {
@@ -81,7 +88,11 @@ export function createRankSync({ link, open, limit, why }) {
     if (score > last || (score === last && was)) { const rows = placed([...rest, me], field).slice(0, TOP); return { rows, mine: rows.find((r) => r.me) }; }
     let n = rest.filter((r) => scoreIn(r, field) > score).length;
     if (score < last) {
-      if (!b.above || b.above.score !== score) b.above = { score, n: await limit((await open()).rankAbove(field, score, COUNT_MAX)) };
+      if (!b.above || b.above.score !== score) {
+        if (running) await running; // 送っている途中だと、数えた中の自分が、前の点か、いまの点かが分からない
+        const own = posted(field) > score ? 1 : 0, all = await limit((await open()).rankAbove(field, score, COUNT_MAX));
+        b.above = { score, n: all >= COUNT_MAX ? all : all - own }; // 金貨を使ったあとなど、載っている自分の前の点が上にあれば、自分を数えない
+      }
       n = b.above.n;
     }
     return { rows: placed(rest, field), mine: { ...me, score, rank: n + 1, over: n >= COUNT_MAX } };
@@ -92,7 +103,7 @@ export function createRankSync({ link, open, limit, why }) {
     start() { st = readState(); },
     push, board, stop,
     // 送った覚えを消す：記録を選び直したあと（別の端末の値が載っているかもしれない）
-    again() { if (st.sent) { st.sent = ''; keep(); } },
+    again() { if (st.sent) { st.sent = ''; st.was = ''; keep(); } },
     // アカウントを消した・別の端末で消されていた
     async forget() { stop(); if (running) await running; stop(); st = blank(); note = ''; boards = new Map(); keep(); },
     settle: async () => { stop(); if (running) await running; stop(); },

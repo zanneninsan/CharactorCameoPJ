@@ -19,6 +19,13 @@ test('名前の長さ：見た目の10文字まで。絵文字・組み合わせ
   assert.equal(cleanName(`${FAMILY}と🇯🇵`), `${FAMILY}と🇯🇵`); assert.equal(cleanName(FAMILY.repeat(4)), '', `長さ（${NAME_UNITS}）を超える`);
   assert.equal(cleanName('か\u3099き'), 'がき', '濁点を1文字にそろえる');
 });
+test('ルールの上限 40 の根拠：数えるのは JavaScript の length。10文字で40までに入る物と、入らない物', () => {
+  // ルールの size() は文字の数で、length より大きくならない。length で40までに収めておけば、ルールで断られることはない
+  assert.equal(NAME_UNITS, 40); const ten = (c) => { const s = c.repeat(10); assert.equal(letters(s).length, 10, c); return [s.length, [...s].length, cleanName(s) !== '']; };
+  assert.deepEqual(ten('あ'), [10, 10, true]); assert.deepEqual(ten('😀'), [20, 10, true]);
+  assert.deepEqual(ten('👍🏽'), [40, 20, true], '肌の色つき：2つの字で length 4'); assert.deepEqual(ten('x\u0301\u0302\u0303'), [40, 40, true], '結合文字は、1文字に3つまで');
+  assert.deepEqual(ten(FAMILY), [110, 70, false], 'つないだ絵文字は、3つまでしか入らない'); assert.ok(cleanName(FAMILY.repeat(3))); assert.match(checkName(FAMILY.repeat(4)).bad, /絵文字が多すぎて/);
+});
 test('分ける仕組みの無いブラウザでも、同じ数になる', () => {
   for (const s of ['あいう', '😀👍🏽', FAMILY, '🇯🇵🇺🇸', 'か\u3099x', '❤️', 'ABC 123', '葛󠄀']) assert.equal(letters(s, null).length, letters(s).length, s);
 });

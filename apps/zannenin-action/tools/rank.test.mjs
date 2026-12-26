@@ -14,7 +14,7 @@ console.warn = () => {};
 const { CHARACTERS } = await import('../src/characters.js');
 const { save, cleanRecord, LV_MAX } = await import('../src/save.js');
 const { cloud } = await import('../src/cloud.js');
-const { TOP, COUNT_MAX } = await import('../src/cloud-rank.js');
+const { TOP, COUNT_MAX, OPEN_TO_ALL } = await import('../src/cloud-rank.js');
 const { RANK_CAP, BOARDS, FEATS_ALL, COLL_ALL, scoreOf, scoreIn, fieldOf, placed, pct } = await import('../src/rank-score.js');
 const { NAME_UNITS } = await import('../src/profile.js');
 const { FEATS } = await import('../src/feats.js');
@@ -61,19 +61,28 @@ test('ルールと、書く側の数・欄がそろっている', async () => {
   assert.ok(R.includes(`list[i] >= 2 && list[i] <= ${RANK_CAP.lv}`)); assert.ok(R.includes(`m.size() <= ${RANK_CAP.chars}`));
   assert.deepEqual([...R.matchAll(/lvAt\(m\.values\(\), (\d+)\)/g)].map((m) => Number(m[1])), Array.from({ length: RANK_CAP.chars }, (_, i) => i));
   assert.ok(R.includes(`d.name.size() <= ${NAME_UNITS}`)); assert.ok(R.includes(`request.query.limit <= ${COUNT_MAX};`)); assert.ok(TOP <= COUNT_MAX);
+  // 見られるのは、ログインした人だけ。だれでもに広げるときは、ルールと OPEN_TO_ALL を一緒に替える
+  assert.ok(R.includes(`allow list: if ${OPEN_TO_ALL ? '' : 'request.auth != null && '}request.query.limit <= ${COUNT_MAX};`));
   const gap = /WRITE_GAP = (\d+)/.exec(src('src/cloud-firebase.js'))[1]; assert.ok(R.includes(`resource.data.at.toMillis() >= ${gap};`));
-  // 書く・消すのは自分の番号だけ。だれでも読めるのは一覧だけで、数の上限つき
+  // 書く・消すのは自分の番号だけ。読めるのは一覧だけで、数の上限つき
   assert.ok(!/if true/.test(R)); const allow = R.match(/allow [^;]*;/g); assert.equal(allow.length, 4);
   assert.deepEqual(allow.map((l) => l.replace(/:[\s\S]*/, '')), ['allow list', 'allow create', 'allow update', 'allow delete']);
   for (const l of allow.slice(1)) assert.ok(/writeOk\(\)/.test(l) || (l.includes('request.auth != null') && l.includes('string(member().no) == no')), l);
   assert.ok(/function writeOk\(\) \{[^}]*request\.auth != null[^}]*string\(member\(\)\.no\) == no[^}]*mute[^}]*rankOk/.test(R));
 });
-test('設定が空：入口も通信も出ない。ログインしていない人は、開くまで何も読まず、開いても書かない', async () => {
+test('mute（載せない印）を、本人は付けられない・外せない。番号を消せるのは、載っていないか、一緒に消すとき', () => {
+  const R = src('firebase/firestore.rules').replace(/\/\/.*/g, '').replace(/\r/g, ''), M = /match \/members\/\{uid\} \{[\s\S]*?\n    \}/.exec(R)[0];
+  assert.ok(M.includes("d.keys().hasOnly(['no', 'at']) && d.keys().hasAll(['no', 'at'])"), '作るときに、ほかの欄を付けられる');
+  assert.deepEqual(M.match(/allow [a-z, ]+/g), ['allow get', 'allow delete', 'allow create'], '書きかえられる'); assert.ok(!/match \/\{[a-z]+=\*\*\}/.test(R), 'どこでも通る決まりがある');
+  assert.match(M, /allow delete: if me\(uid\)\s*&& \(resource == null \|\| !existsAfter\(\/databases\/\$\(database\)\/documents\/ranks\/\$\(string\(resource\.data\.no\)\)\)\);/);
+});
+test('設定が空：入口も通信も出ない。ログインしていない人は、開いても、通信をしない', async () => {
   cloud._use(null, {}); play((d) => { d.coins += 1; }); await pass(400);
   assert.equal(cloud.enabled, false); assert.equal(cloud.rank.state, 'out'); assert.equal(await cloud.rank.open(), false); await assert.rejects(cloud.rank.board('coins'));
   const s = createServer({ ranks: crowd(3, (i) => ({ coins: 10 + i })) }); await phoneOf(s, { coins: 50 }).use(); cloud.visit(); play((d) => { d.coins += 1; }); await pass(400);
-  assert.deepEqual(s.log, []); assert.equal(await cloud.rank.open(), true); const b = await cloud.rank.board('coins');
-  assert.deepEqual(b.rows.map((r) => r.no), [1002, 1001, 1000]); assert.equal(b.mine, null); await pass(400); assert.deepEqual(s.log, ['connect', 'ranks']); assert.equal(cloud.rank.state, 'out');
+  assert.equal(cloud.rank.closed, true); assert.equal(await cloud.rank.open(), false); await assert.rejects(cloud.rank.board('coins')); await pass(400); assert.deepEqual(s.log, []); assert.equal(cloud.rank.state, 'out');
+  await login(); assert.equal(cloud.rank.closed, false); assert.equal(await cloud.rank.open(), true); assert.deepEqual((await cloud.rank.board('coins')).rows.map((r) => r.no), [1, 1002, 1001, 1000]);
+  await cloud.logout(); const n = s.log.length; assert.equal(cloud.rank.closed, true); await assert.rejects(cloud.rank.board('coins'), '覚えていた板が、ログアウトのあとも出る'); assert.equal(s.log.length, n);
 });
 test('ログインすると、自動で載る。送るのは変わったときだけで、3分あける。開いたときは待たない', async () => {
   const s = createServer(), a = phoneOf(s, { coins: 40, profile: { name: 'たろう', icon: 'face-oto' } }); await a.use(); await login();
@@ -98,6 +107,22 @@ test('載らないにすると、すぐ消える。別の端末でも載らな�
   const c = phoneOf(s, { coins: 77, cleared: { s1: true } }); await c.use(); await login(); assert.equal(cloud.due(), 'ask'); await pass(300); assert.deepEqual(s.ranks, {}); cloud.pick('local'); await pass(300); assert.equal(save.data.profile.hide, true); assert.deepEqual(s.ranks, {});
   cloud.rank.show(true); await pass(10); assert.equal(s.ranks[1].coins, 77);
 });
+test('クラウドの記録に入れかえても、この端末で「載らない」にしたことは残る。別の端末で「載る」に戻したのは、受け取る', async () => {
+  const s = createServer(); await phoneOf(s, { coins: 300, cleared: { s1: true, s2: true } }).use(); await login(); await pass(30);
+  const b = phoneOf(s, { coins: 40, cleared: { s1: true } }); await b.use(); await login(); assert.equal(cloud.due(), 'ask'); cloud.rank.show(false); await pass(10); assert.deepEqual(s.ranks, {});
+  cloud.pick('cloud'); await pass(300); assert.equal(save.data.coins, 300); assert.equal(save.data.profile.hide, true); assert.deepEqual(s.ranks, {}, '選んだら、また載った'); assert.equal(JSON.parse(s.docs['user-a'].data).profile.hide, true);
+  // b は「載らない」のまま上げ終わっている。c で「載る」に戻して進める → b は、受け取って、載る
+  const c = phoneOf(s); await c.use(); await login(); if (cloud.due() === 'take') cloud.take(); await pass(30); cloud.rank.show(true); play((d) => { d.coins = 310; }); await pass(200); assert.equal(s.ranks[1].coins, 310);
+  await b.use(); cloud.visit(); await pass(30); assert.equal(cloud.due(), 'take'); cloud.take(); await pass(300); assert.equal(save.data.profile.hide, false); assert.equal(s.ranks[1].coins, 310);
+  // 上げる前の「載らない」は、クラウドの続きを受け取っても残る
+  s.down = 'unavailable'; cloud.rank.show(false); await pass(2); s.down = ''; const d = JSON.parse(s.docs['user-a'].data); d.by[d.char || 'zannenin'] = { ...d.by[d.char || 'zannenin'], coins: 900 }; d.coins = 900; s.docs['user-a'] = { ...s.docs['user-a'], data: JSON.stringify(cleanRecord(d)), rev: s.docs['user-a'].rev + 1 };
+  await b.use(); cloud.visit(); await pass(30); if (cloud.due() === 'take') cloud.take(); await pass(300); assert.equal(save.data.profile.hide, true); assert.deepEqual(s.ranks, {});
+});
+test('金貨が減った直後：載っている自分の前の点を、上の人に数えない', async () => {
+  const s = createServer({ ranks: crowd(40, (i) => ({ coins: 1000 - i })) }), a = phoneOf(s, { coins: 965 }); await a.use(); await login(); assert.equal((await cloud.rank.board('coins')).mine.rank, 36, '同点の下でなく、同じ順位');
+  play((d) => { d.coins = 963; }); s.down = ''; const w = a.dev.api.writeRank; a.dev.api.writeRank = async () => { throw Object.assign(new Error('x'), { code: 'unavailable' }); }; await pass(20);
+  const m = (await cloud.rank.board('coins')).mine; assert.equal(s.ranks[1].coins, 965, '前の点が残っているとき'); assert.equal(m.rank, 38); a.dev.api.writeRank = w;
+});
 test('どちらの記録を使うか選ぶまでは、送らない。選んだほうの値になる', async () => {
   const s = createServer(); await phoneOf(s, { coins: 300, cleared: { s1: true, s2: true } }).use(); await login();
   await phoneOf(s, { coins: 40, cleared: { s1: true } }).use(); await login(); await pass(300); assert.equal(cloud.rank.state, 'wait'); assert.equal(s.ranks[1].coins, 300);
@@ -108,6 +133,14 @@ test('アカウントを消すと、ランキングも消える。ログアウ�
   const w = async (p) => { await pass(8); return p; };
   await w(cloud.logout()); await pass(200); assert.ok(s.ranks[1]); assert.equal(cloud.rank.state, 'out');
   await login(); assert.equal(await w(cloud.remove()), ''); assert.deepEqual(Object.keys(s.ranks), ['1000']); await pass(300); assert.deepEqual(Object.keys(s.ranks), ['1000']);
+});
+test('開いたままの 0.24.0 の消し方：載っていない人は消せる。載っている人は、何も消えずに断られ、読み直せば消せる', async () => {
+  const old = async (rec) => { const s = createServer(), a = phoneOf(s, { coins: 9, ...rec }); await a.use(); await login(); const now = a.dev.api.erase; a.dev.api.erase = a.dev.api.erase0240; return { s, a, now }; };
+  let { s, a, now } = await old({ profile: { hide: true } }); assert.deepEqual(s.ranks, {}); assert.equal(await cloud.remove(), ''); assert.deepEqual([s.docs, s.members, s.users], [{}, {}, {}]);
+  ({ s, a, now } = await old({})); assert.ok(s.ranks[1]); assert.equal(await cloud.remove(), 'denied');
+  assert.ok(s.docs['user-a'] && s.members['user-a'] && s.ranks[1] && s.users['user-a'], '途中まで消えた'); assert.equal(cloud.removing, false, '消している途中のままで、保存が止まる'); assert.equal(cloud.on, true);
+  play((d) => { d.coins = 12; }); await pass(60); assert.equal(JSON.parse(s.docs['user-a'].data).coins, 12, '断られたあと、保存が止まった');
+  a.dev.api.erase = now; await a.use(); await cloud.prepare(); assert.equal(await cloud.remove(), ''); assert.deepEqual([s.docs, s.members, s.ranks, s.users], [{}, {}, {}, {}]);
 });
 test('自分の順位：上位の中、同点、上位の外、数える上限の外', async () => {
   const at = async (coins, ranks) => { const s = createServer({ ranks }); await phoneOf(s, { coins }).use(); await login(); const b = await cloud.rank.board('coins'); return { ...b, s }; };
@@ -126,7 +159,7 @@ test('読めない・断られるとき：失敗を投げるだけで、つな�
   s.down = 'unavailable'; await assert.rejects(cloud.rank.board('coins')); s.down = ''; assert.equal((await cloud.rank.board('coins')).mine.rank, 1);
 });
 test('ほかの人の行がこわれていても、落ちない', async () => {
-  const s = createServer({ ranks: { 5: { coins: 9, lv: { oto: 'x' } }, 6: { coins: 'x', name: 3 }, abc: { coins: 8 }, ...crowd(1, () => ({ coins: 7, name: '運営' })) } }); await phoneOf(s).use(); await cloud.rank.open();
+  const s = createServer({ ranks: { 5: { coins: 9, lv: { oto: 'x' } }, 6: { coins: 'x', name: 3 }, abc: { coins: 8 }, ...crowd(1, () => ({ coins: 7, name: '運営' })) } }); await phoneOf(s).use(); await login();
   assert.deepEqual((await cloud.rank.board('coins')).rows.map((r) => r.no), [5, 1000]);
 });
 for (const more of [[], ['--touch']]) test(`画面：本物のゲームで、見る・ログインする・名前を決める・載らないにする${more.length ? '（タッチ）' : ''}`, async () => {

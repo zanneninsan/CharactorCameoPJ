@@ -11,6 +11,7 @@ const bodyOk = (b) => Object.keys(b).sort().join() === RULE_KEYS.join() && b.dat
 const valueOf = (r, field) => field.split('.').reduce((o, k) => (o ? o[k] : undefined), r);
 const stagesOk = (b) => { const l = Object.values(b.stages); return Object.keys(b).sort().join() === 'stages,v' && l.length <= 10 && l.every((t) => typeof t === 'string' && t.length <= 90000); };
 
+const RANK_READ = 100; // 1回に読める・数えられる数の上限（ルールの allow list）
 // ランキングの1件の形（ルールの rankOk と同じ欄）
 const RANK_KEYS = 'clears,coins,coll,feats,icon,lv,lvAll,name,v';
 const rankOk = (b) => Object.keys(b).sort().join() === RANK_KEYS && b.name.length <= 40 && /^[a-z0-9-]{1,32}$/.test(b.icon) && Object.values(b.lv).every((n) => n >= 2 && n <= 50);
@@ -57,11 +58,13 @@ export function createServer({ docs = {}, stages = {}, members = {}, ranks = {},
           read: read('read', docs), write: write('write', docs, bodyOk),
           readStages: read('readStages', stages), writeStages: write('writeStages', stages, stagesOk),
           erase: async (id) => { await go('erase', id); if (members[id]) delete ranks[members[id].no]; delete docs[id]; delete stages[id]; delete members[id]; onChange(s); },
-          // ランキング。書く・消すのは自分の番号だけ、読むのはだれでも
+          // 0.24.0 の消し方：ランキングの物を一緒に消さない。載っていれば、ルールが、束ごと断る（どれも消えない）
+          erase0240: async (id) => { await go('erase', id); if (members[id] && ranks[members[id].no]) throw fail('permission-denied'); delete docs[id]; delete stages[id]; delete members[id]; onChange(s); },
+          // ランキング。書く・消すのは自分の番号だけ、読むのはログインした人
           writeRank: async (no, body) => { await go('writeRank', st.uid); const cur = ranks[no], m = members[st.uid]; if (!m || m.no !== no || m.mute || !rankOk(body) || (cur && s.now() - cur.at < s.gap)) throw fail('permission-denied'); ranks[no] = { ...copy(body), at: s.now() }; onChange(s); },
           eraseRank: async (no) => { await go('eraseRank', st.uid); if (!members[st.uid] || members[st.uid].no !== no) throw fail('permission-denied'); delete ranks[no]; onChange(s); },
-          ranks: async (field, n) => { await go('ranks'); return Object.entries(ranks).filter(([, r]) => valueOf(r, field) !== undefined).sort((a, b) => valueOf(b[1], field) - valueOf(a[1], field)).slice(0, n).map(([no, r]) => ({ ...copy(r), no: Number(no) })); },
-          rankAbove: async (field, score, max) => { await go('rankAbove'); return Math.min(max, Object.values(ranks).filter((r) => valueOf(r, field) > score).length); },
+          ranks: async (field, n) => { await go('ranks', st.uid); if (!(n <= RANK_READ)) throw fail('permission-denied'); return Object.entries(ranks).filter(([, r]) => valueOf(r, field) !== undefined).sort((a, b) => valueOf(b[1], field) - valueOf(a[1], field)).slice(0, n).map(([no, r]) => ({ ...copy(r), no: Number(no) })); },
+          rankAbove: async (field, score, max) => { await go('rankAbove', st.uid); if (!(max <= RANK_READ)) throw fail('permission-denied'); return Math.min(max, Object.values(ranks).filter((r) => valueOf(r, field) > score).length); },
           member: async (id) => { await go('member', id); if (!members[id]) { s.last += 1; members[id] = { no: s.last }; onChange(s); } return members[id].no; },
           fresh: async () => st.fresh,
           reauth: async () => { await open('reauth'); if (st.account !== st.uid) throw fail('auth/user-mismatch'); st.fresh = true; },

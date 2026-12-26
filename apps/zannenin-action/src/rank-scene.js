@@ -3,6 +3,7 @@
 //
 // 決まり：
 //   ・ほかの人の名前は showName（使えない名前は ID）、アイコンは drawIcon（先に見せない物は「？」）を通して出す
+//   ・見られるのは、ログインした人だけ（cloud.rank.closed）。ログインしていない人にも入口は出し、中は案内だけにして、通信しない
 //   ・読めなくても、場面は止めない。文を出して「もう一度読む」を足す
 //   ・設定（cloud-config.js）が空のあいだは、ここへ来る道が無い（home.js）
 import { W } from './level.js';
@@ -41,11 +42,11 @@ export function createRankScene(app) {
 
   const back = () => app.go('home', { at: 'rank' });
   const profile = () => { app.audio.sfx('ui_ok'); app.go('profile', { back: 'rank' }); };
-  const load = (now = false) => { asked += 1; data = null; state = 'load'; wait = now ? 0.001 : WAIT; scroll.top(); };
+  const load = (now = false) => { asked += 1; data = null; scroll.top(); if (cloud.rank.closed) { state = 'closed'; wait = 0; return; } state = 'load'; wait = now ? 0.001 : WAIT; };
   async function read() {
     const no = asked, mine = visit, still = () => live && mine === visit && no === asked;
     try {
-      if (!opened) { opened = await cloud.rank.open(); if (!still()) return; if (!opened) { state = 'fail'; return; } }
+      if (!opened) { opened = await cloud.rank.open(); if (!still()) return; if (!opened) { state = cloud.rank.closed ? 'closed' : 'fail'; return; } }
       const d = await cloud.rank.board(fieldOf(board(), CHARACTERS[ci].id));
       if (still()) { data = d; state = 'ok'; }
     } catch (e) { console.warn('ランキングを読めない:', (e && e.code) || e); if (still()) state = 'fail'; }
@@ -57,7 +58,7 @@ export function createRankScene(app) {
   // 自分のこと（右の札）。返り値：[字, 色]
   function about() {
     const s = cloud.rank.state;
-    if (s === 'out') return ['見るだけなら、ログインは要らない。ログインすると、あなたも自動で載る', PALE];
+    if (s === 'out') return ['ログインすると、あなたも自動で載る。載りたくないときは、設定の「アカウント」で外せる', PALE];
     if (s === 'hide') return ['いまは「ランキングに載る：いいえ」。設定の「アカウント」で変えられる', PALE];
     if (s === 'debug') return ['デバッグで書きかえた記録は、ランキングに載らない', PALE];
     if (cloud.due() === 'ask') return ['どちらの記録を使うか、設定の「アカウント」で選ぶと載る', RED];
@@ -103,7 +104,7 @@ export function createRankScene(app) {
     const b = box();
     if (state !== 'ok' || !data.rows.length) {
       g.fillStyle = 'rgba(21,18,23,0.72)'; g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 8); g.fill();
-      const [t, sub] = state === 'load' ? ['読み込んでいる…', ''] : state === 'fail' ? ['いまは読めない', 'つながる所で「もう一度読む」。ゲームは、このまま遊べる'] : ['まだ、だれも載っていない', chars() ? 'レベル2になった人から載る' : ''];
+      const [t, sub] = state === 'load' ? ['読み込んでいる…', ''] : state === 'closed' ? ['ログインすると見られる', '見られるのも、載るのも、ログインした人だけ'] : state === 'fail' ? ['いまは読めない', 'つながる所で「もう一度読む」。ゲームは、このまま遊べる'] : ['まだ、だれも載っていない', chars() ? 'レベル2になった人から載る' : ''];
       g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = `800 32px ${DISP}`; g.fillStyle = state === 'fail' ? RED : PALE; g.fillText(t, b.x + b.w / 2, b.y + b.h / 2 - 6);
       if (sub) { g.font = `700 18px ${BODY}`; g.fillStyle = DIM; g.fillText(sub, b.x + b.w / 2, b.y + b.h / 2 + 32, b.w - 40); }
       return;
@@ -160,7 +161,7 @@ export function createRankScene(app) {
       if (wait > 0) { wait -= dt; if (wait <= 0) read(); }
       // 番号が付いた・ログインが切れたなどで、自分の載り方が変わったら、読み直す（板は覚えてあるので、通信はほとんど増えない）
       const m = `${cloud.rank.state}/${cloud.id}`;
-      if (m !== mark) { mark = m; if (state === 'ok') load(true); }
+      if (m !== mark) { mark = m; if (state === 'ok' || state === 'closed') load(true); }
       scroll.update(dt); refresh();
       const input = app.input, p = app.pointer;
       if (p.clicked) {

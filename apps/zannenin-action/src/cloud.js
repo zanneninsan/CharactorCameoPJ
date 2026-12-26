@@ -15,7 +15,7 @@ import { VERSION } from './version.js';
 import { FIREBASE, configured } from './cloud-config.js';
 import { canon, hash } from './cloud-hash.js';
 import { createStageSync } from './cloud-stages.js';
-import { createRankSync } from './cloud-rank.js';
+import { createRankSync, OPEN_TO_ALL } from './cloud-rank.js';
 import { userStages } from './userlevels.js';
 
 const META = 'zanact.cloud.v1', KEEP = 'zanact.cloud.backup';
@@ -113,9 +113,14 @@ const stages = createStageSync({ wake: async () => enabled && meta.on && wake(),
 // ランキング（src/cloud-rank.js）。載せるのは、保存した記録（text）から数えた値だけ
 const rank = createRankSync({ limit, why,
   link: () => (active() && !meta.removing && local() ? { api, no: meta.no, rec: local().rec, ready: looked > 0 && !remote && !stopped() } : null),
-  open: () => (enabled ? load() : Promise.reject(new Error('設定が空'))) });
+  open: () => (closed() ? Promise.reject(new Error('ログインした人だけ')) : load()) });
+// ランキングを見られないか（設定が空・ログインしていない）
+const closed = () => !enabled || !(OPEN_TO_ALL || meta.on);
 // 端末の記録のほうを使うとき：クラウドの側で「ランキングに載らない」にしてあれば、引きつぐ（選び方のせいで、知らないうちに、また載らないように）
 function stayHidden(r) { if (r.rec.profile.hide && !save.hold && !save.data.profile.hide) { save.data.profile.hide = true; save.store(); } }
+
+// クラウドの記録に入れかえるとき：この端末で「載らない」にして、まだ上げていなければ、残す（端末が前に上げたままなら、クラウドの側の選び直しに合わせる）
+function keepHidden(rec) { const l = local(), r = plain(rec); if (l && l.rec.profile.hide && l.all !== meta.all) r.profile.hide = true; return r; }
 
 const lostHere = () => local().prog === BLANK && !meta.wiped; // 端末がまっさらで、ログイン中に自分で消したのでもない
 const dirty = () => { const l = local(); return !!l && l.all !== meta.all && !(lostHere() && (meta.rev === 0 || meta.prog !== BLANK)); };
@@ -246,15 +251,17 @@ export const cloud = {
   get waiting() { return this.on && (!!remote || dirty() || stages.waiting); },
   // 自作ステージの様子：{ kept（クラウドにある数）, mine（この人が端末に持っている数）, note }
   get stages() { return stages.info(); },
-  // ランキング（画面は src/rank-scene.js）。ログインしていなくても、見ることはできる
+  // ランキング（画面は src/rank-scene.js）
   rank: {
+    // 見られないか。見られるのは、ログインした人だけ（cloud-rank.js の OPEN_TO_ALL）
+    get closed() { return closed(); },
     // 自分が載るか：'' ＝ 載る、'out' ＝ ログインしていない、'hide' ＝ 載らないにしている、'debug' ＝ デバッグで書きかえた記録、'wait' ＝ まだ番号をもらっていない・記録を選ぶのを待っている
     get state() { return !cloud.on ? 'out' : save.data.profile.hide ? 'hide' : save.data.debugged ? 'debug' : !meta.no || remote ? 'wait' : ''; },
     get note() { return rank.note; },
     // 画面を開いたとき：いまの記録を、待たずに送る。読めたら true
-    async open() { if (!enabled) return false; try { await load(); } catch { return false; } if (meta.on) { try { await wake(); } catch { return false; } if (!looked || !meta.no) both(); else rank.push(true); } return true; },
+    async open() { if (closed()) return false; try { await load(); } catch { return false; } if (meta.on) { try { await wake(); } catch { return false; } if (closed()) return false; if (!looked || !meta.no) both(); else rank.push(true); } return true; },
     // 板（欄の名前は rank-score.js の fieldOf）。{ rows, mine }。読めなければ、失敗を投げる
-    board: (field) => rank.board(field),
+    board: (field) => (closed() ? Promise.reject(new Error('ログインした人だけ')) : rank.board(field)), // 覚えてある板も、ログアウトしたら出さない
     // 載る・載らない。記録に入るので、どの端末でも同じになる。載らないにしたら、載せてあった物を、すぐに消す
     show(on) { save.data.profile.hide = !on; save.store(); rank.push(true); },
   },
@@ -312,9 +319,11 @@ export const cloud = {
     try {
       if (!(await wake())) return 'expired';
       if (!(await limit(api.fresh()))) return 'again';
+      const first = !meta.removing;
       meta.removing = true; remote = null; keepMeta();
       clearTimeout(timer); timer = 0;
-      await limit(api.erase(uid));
+      // ルールに断られたときは、束ごと断られていて、何も消えていない。「消している途中」のままにすると保存が止まるので、印を戻す（前の回で消えているかもしれないときは、戻さない）
+      await limit(api.erase(uid)).catch((e) => { if (first && why(e) === 'denied') { meta.removing = false; keepMeta(); } throw e; });
       await limit(api.removeUser());
     } catch (e) { console.warn('アカウントを消す:', (e && e.code) || e); return why(e); }
     rank.forget(); stages.forget(); meta = blankMeta(); uid = ''; note = ''; keepMeta();
@@ -337,7 +346,8 @@ export const cloud = {
   take() {
     if (this.due() !== 'take') return false;
     const doc = remote, r = weigh(doc.data);
-    base(doc, r); put(r.rec); rank.again();
+    const rec = keepHidden(r.rec);
+    base(doc, r); put(rec); rank.again();
     return true;
   },
   // 選んだほうを使い、選ばなかったほうを控えに残す。控えを置けなければ、何も変えずに false
@@ -345,7 +355,7 @@ export const cloud = {
     if (this.due() !== 'ask') return false;
     const doc = remote, r = weigh(doc.data);
     rank.again();
-    if (side === 'cloud') { if (!writeKeep('local', text)) return false; base(doc, r); put(r.rec); return true; }
+    if (side === 'cloud') { if (!writeKeep('local', text)) return false; const rec = keepHidden(r.rec); base(doc, r); put(rec); return true; }
     if (!writeKeep('cloud', doc.data)) return false;
     base(doc, r); stayHidden(r); plan(0);
     return true;

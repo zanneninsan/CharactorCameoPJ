@@ -1,9 +1,9 @@
 rules_version = '2';
 
 // 残念院さんアクション：クラウド保存のルール（README「アカウントとクラウド保存」）。
-// 決まり：自分の文書だけ読み書きできる（ランキングを読むことだけは、だれでもできる）。欄は決まった物だけで、大きさと形に上限がある。書きかえは、前の保存から5秒以上あける。ここに書いていない場所は、だれも読み書きできない。
+// 決まり：自分の文書だけ読み書きできる（ランキングを読むことだけは、ログインした人ならだれでもできる）。欄は決まった物だけで、大きさと形に上限がある。書きかえは、前の保存から5秒以上あける。ここに書いていない場所は、だれも読み書きできない。
 // saves＝記録、stages＝自作ステージ（1人に1つの文書で、10本まで）、members＝アカウントID（登録した順の番号）、counters/members＝最後に配った番号、
-// ranks＝ランキング（1人に1つの文書。だれでも読める。名前はアカウントID で、uid は出さない）。
+// ranks＝ランキング（1人に1つの文書。ログインした人が読める。名前はアカウントID で、uid は出さない）。
 // 書く側は src/cloud.js（大きさの上限 DATA_MAX・あらまし outline）と src/cloud-stages.js（1本の大きさの上限 STAGE_LEN。本数は src/userlevels.js の STAGE_MAX）と
 // src/cloud-firebase.js（場所の名前・rev の進め方・書く間の下限 WRITE_GAP）と、
 // ランキングは src/rank-score.js（点数の上限 RANK_CAP）・src/profile.js（名前の長さ NAME_UNITS）・src/cloud-rank.js（1回に読む数 COUNT_MAX）。
@@ -73,6 +73,7 @@ service cloud.firestore {
     }
 
     // アカウントID：1番から、登録した順に1つずつ。番号（members）と「最後に配った番号」（counters/members）を、かならず一緒に書く。
+    // mute（ランキングに載せない印）は、運営がコンソールで足すだけ。本人は、付けることも外すこともできない（欄は no と at だけ、書きかえは無し）。
     // 片方だけ・飛ばした番号・もう配った番号は、断る。付いた番号は変えられない。アカウントを消した番号は、だれにも配り直さない
     match /members/{uid} {
       function noOk(d) {
@@ -83,7 +84,7 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/counters/members).data.n == d.no;
       }
       allow get: if me(uid);
-      // ランキングに載っている間は、番号だけを消せない（一緒に消す）。番号が無くなると、載っている物を、だれも消せなくなるため
+      // 消せるのは、ランキングに載っていないか、載っている物も一緒に消すとき。番号が無くなると、載っている物を、だれも消せなくなるため
       allow delete: if me(uid)
         && (resource == null || !existsAfter(/databases/$(database)/documents/ranks/$(string(resource.data.no))));
       allow create: if me(uid) && noOk(request.resource.data);
@@ -139,8 +140,10 @@ service cloud.firestore {
           && rankOk(request.resource.data);
       }
 
-      // 1回に読める数に上限を置く。順位は「自分より上の人」を数えるので、ふだんの30件より大きい
-      allow list: if request.query.limit <= 1000;
+      // 見られるのは、ログインした人だけ（だれでも読めると、いたずらで1日の読みの枠を使い切られ、記録の保存まで止まるため）。
+      // だれでもにするときは、request.auth != null && を外し、src/cloud-rank.js の OPEN_TO_ALL も true にする。
+      // 1回に読める数にも上限を置く。板は30件。順位は「自分より上の人」を数え、数える問い合わせにも、この決まりがそのまま効くので、100 までにしてある
+      allow list: if request.auth != null && request.query.limit <= 100;
       allow create: if writeOk();
       allow update: if writeOk() && request.time.toMillis() - resource.data.at.toMillis() >= 5000;
       allow delete: if request.auth != null && string(member().no) == no;

@@ -53,7 +53,7 @@ export async function connect(config) {
       t.set(me, { no, at: S.serverTimestamp() });
       return no;
     }),
-    // ランキング：書く（丸ごと置きかえる）・消す・上位を読む・自分より上の人を数える。読むのは、ログインしていなくてもできる
+    // ランキング：書く（丸ごと置きかえる）・消す・上位を読む・自分より上の人を数える。一度に読める・数えられるのは、ルールの上限（COUNT_MAX）まで
     writeRank: (no, body) => S.setDoc(S.doc(db, RANKS, String(no)), { ...body, at: S.serverTimestamp() }),
     eraseRank: (no) => S.deleteDoc(S.doc(db, RANKS, String(no))),
     ranks: async (field, n) => (await S.getDocs(S.query(S.collection(db, RANKS), S.orderBy(field, 'desc'), S.limit(n)))).docs.map((d) => ({ ...plain(d.data()), no: Number(d.id) })),
