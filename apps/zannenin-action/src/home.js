@@ -11,14 +11,14 @@ import { MEDALS, medalCount, DEX, dexCount, completion, nextGoal, storiesOf, sto
 import { STAGES, stageLevel, dailySeed } from './levels.js';
 import { CHARACTERS, charById, colorOf } from './characters.js';
 import { animFrame, sheetScale } from './player.js';
-import { talkName } from './talk.js';
+import { talkName, createSpeaker } from './talk.js';
 import { openPrizes, ownedPrizes } from './gacha.js';
 import { startStory } from './prologue.js';
 import { storyParams, nearLast, loadLastBoss } from './menus.js';
 import { DIFF_COLOR } from './quickmenu.js';
 import { cloud } from './cloud.js';
 import { news } from './news.js';
-import { homeLines } from './home-lines.js';
+import { homeLines, homeVoices, voiceOfLine } from './home-lines.js';
 import { homeLayout, moveFrom, itemAt } from './home-layout.js';
 import { createSettings } from './settings.js';
 import { createMenu } from './ui.js';
@@ -58,6 +58,7 @@ export function bubbleAt(c, sh) {
 
 export function createHomeScene(app) {
   let t = 0, items = [], info = null, later = false, line = null, lineT = 0, hop = 9, told = null, toldT = 0, toldMenu = null, toldCard = null, seenAt = 0, bgCv = null, bgName = '';
+  const speaker = createSpeaker(app.audio); // ひとことの声。前の声を止めてから鳴らし、ボイスの音量が 0 なら鳴らさない（talk.js）
   const settings = createSettings(app, { close: () => closeSettings(), changed: () => refresh() });
   function closeSettings() { settings.shut(); refresh(); cur = 'settings'; if (app.update) app.update.sync(); }
   const openSettings = (how, at) => { settings[how](at); if (app.update) app.update.sync(); };
@@ -79,12 +80,19 @@ export function createHomeScene(app) {
     assets.loadHome(homeSheets(c)[0], info.bg).then(([ok]) => { if (!ok) assets.loadHome(`${c.key}p-idle`); });
   }
   // つぎのひとこと。並びの先頭（進み具合の文）から、入るたび・押すたびに1つずつ
-  function speak() {
+  function nextLine() {
     const l = homeLines(info.c.id, { done: info.done, all: info.all, total: STAGES.length, tickets: info.tickets });
-    if (!l.length) { line = null; return; }
-    const id = info.c.id; let n = ((turns[id] ?? -1) + 1) % l.length;
+    if (!l.length) return null;
+    let n = ((turns[info.c.id] ?? -1) + 1) % l.length;
     if (l[n] === line) n = (n + 1) % l.length;
-    turns[id] = n; line = l[n]; lineT = 0;
+    return { n, line: l[n] };
+  }
+  // aloud：声も鳴らす（人がキャラを押したときだけ。ホームに入って勝手に出るひとことは、文だけ）。声の無い文は、文だけ
+  function speak(aloud) {
+    const x = nextLine(), id = info.c.id;
+    line = x && x.line; lineT = 0; if (x) turns[id] = x.n;
+    if (aloud) { const v = x && voiceOfLine(id, line); speaker.warm([v]); speaker.say(v); }
+    if (x) speaker.warm([voiceOfLine(id, nextLine().line)]); // つぎに押したときに言う1本だけを、先に読む
   }
   // 「第○話」のカード。絵がそろう前は、待ちの画面をはさんでから始める（始めるときに、いまのキャラの絵を見るため）
   const story = () => {
@@ -98,7 +106,7 @@ export function createHomeScene(app) {
     news: () => app.go('history'),
     credits: () => app.go('credits', { back: { scene: 'home', params: { at: 'credits' } } }), // 制作者クレジット（src/credits-scene.js）
     settings: () => openSettings('open'),
-    char: () => { speak(); hop = 0; },
+    char: () => { speak(true); hop = 0; },
     story,
     pick: () => app.go('select'),
     challenge: () => app.go('challenge'),
@@ -134,9 +142,9 @@ export function createHomeScene(app) {
       speak();
       app.audio.bgm('title');
     },
-    exit() { settings.shut(); told = null; },
+    exit() { settings.shut(); told = null; speaker.cut(); speaker.drop(homeVoices(info.c.id).map(([v]) => v)); },
     update(dt) {
-      t += dt; lineT += dt; hop += dt;
+      t += dt; lineT += dt; hop += dt; speaker.tick(dt);
       if (settings.active) { settings.update(); return; }
       // 別の端末で進んだ記録があるとき（src/cloud.js）は、アカウントの画面へ移る
       if (!later && t > 0.5 && cloud.due()) { app.go('account', { auto: true }); return; }

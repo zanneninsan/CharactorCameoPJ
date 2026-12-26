@@ -2,6 +2,7 @@
 // 音声は assets/audio/voice/ にあり、assets/audio/manifest.json の voice に載っている名前だけが鳴る。
 // 台詞と演出は tools/voice-lines.mjs（ゲームの中だけの仮。公式の配役ではない）。
 import { audio } from './audio.js';
+import { HOME_VOICE } from './home-lines.js';
 
 // 声の入り切りは、声の音量（設定の「音量」の ボイス。audio の 'voice'）で決める：0 なら鳴らさない。
 // 前の版の「ボイス：なし」（zanact.voice = '0'）は、はじめて読んだときに音量 0 へ移して、目印を消す。
@@ -47,7 +48,8 @@ const KIND = {
 };
 // そのキャラ専用の声（<キャラのID>_…）を読みはじめる。はじめには読まないので、選んでいるキャラは音の登録のとき（main.js）、
 // ほかは、キャラクターの画面で そのキャラの絵を読むとき（menus.js）と、遊びはじめるとき（play.js）に呼ぶ。2度めからは何もしない。
-export const warmVoice = (c) => { if (c) audio.loadVoices?.(`${c.id}_`); };
+// ホームのひとことの声は、ここでは読まない（ホームで、つぎに言う1本だけを読む。home.js）
+export const warmVoice = (c) => { if (c) audio.loadVoices?.(`${c.id}_`, HOME_VOICE); };
 const lastPick = new Map(); // 場面 -> 前に選んだ声（同じ声が続かないように）
 
 // c：キャラ（characters.js の1件）。key：場面（'atk'、'hurt'、'combo20' など）。鳴らしたら true。
