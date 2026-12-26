@@ -27,7 +27,7 @@ export default async function run(errors) {
   // クリアから結果まで。間のガチャは、押して送る（手を止めてから押さないと送れないので、間をあける）
   const toResult = () => until(() => { if (app.sceneName === 'gacha') { tick(60); if (app.sceneName === 'gacha') window.tapk('Enter'); } return app.sceneName === 'result'; });
 
-  const { RIVALS, rivalStage, setRivals } = await import('/src/dex-rivals.js');
+  const { RIVALS, rivalLink, rivalStage, setRivals } = await import('/src/dex-rivals.js');
   // 1. 出し方：ふだんは行が出ない。隠し操作（左左右右左右）で出る
   app.go('home', { open: 'settings' });
   assert.ok(!labels().includes('デバッグ'));
@@ -247,7 +247,7 @@ export default async function run(errors) {
     for (let i = 0; i < 3; i += 1) window.tapk('ArrowUp'); for (let i = 0; i < 8; i += 1) window.tapk('ArrowLeft');
     for (let i = 0; i < 3; i += 1) window.tapk('ArrowDown'); // 左の列を下りて、相手役の左端へ
     opened.length = 0;
-    for (const r of RIVALS) { const n = opened.length; window.tapk('Enter'); await settle(); assert.equal(opened[n], v && r.link ? r.link : undefined, `${r.name}（段階${v}）の札`); assert.equal(app.sceneName, 'dex'); window.tapk('ArrowRight'); }
+    for (const r of RIVALS) { const n = opened.length; window.tapk('Enter'); await settle(); assert.equal(opened[n], v && rivalLink(r) ? rivalLink(r).url : undefined, `${r.name}（段階${v}）の札`); assert.equal(app.sceneName, 'dex'); window.tapk('ArrowRight'); }
     window.tapk('ArrowDown'); window.tapk('ArrowDown'); window.tapk('Enter'); assert.equal(app.sceneName, 'home', '相手役の段から、メニューへ下りられない');
   }
   window.open = openWas; setR(0);

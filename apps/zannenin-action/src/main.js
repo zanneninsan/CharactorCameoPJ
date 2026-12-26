@@ -1,6 +1,8 @@
 // 起動、画面の切り替え、メインループ。
 import { W, H } from './level.js';
 import { assets } from './assets.js';
+import { fetchJson, QUICK } from './retry.js';
+import { createMenu } from './ui.js';
 import { input, touchOpt } from './input.js';
 import { audio } from './audio.js';
 import { save } from './save.js';
@@ -9,6 +11,7 @@ import { createPlayScene } from './play.js';
 import { createKeysScene, createPadScene } from './keyconfig.js';
 import { createFeatsScene } from './featscene.js';
 import { createHistoryScene } from './historyscene.js';
+import { createCreditsScene } from './credits-scene.js';
 import { createAccountScene } from './account-scene.js';
 import { cloud } from './cloud.js'; // クラウド保存。設定（cloud-config.js）が空なら、何もしない
 import { createEndingScene } from './ending.js';
@@ -23,7 +26,7 @@ import { charById, CHARACTERS, HIDDEN_CHARS, colorOf } from './characters.js';
 import { createEditorScene } from './editor.js';
 import { createGameOverScene } from './gameover.js';
 import { decodeShare } from './userlevels.js';
-import { loadFonts, DISP } from './fonts.js';
+import { loadFonts, DISP, BODY } from './fonts.js';
 import { initUpdate, bootCheck, gameStarted } from './update.js';
 import { uiIdle } from './idle.js';
 import { tutorialDue } from './tutorial-flag.js';
@@ -41,7 +44,7 @@ const g = canvas.getContext('2d');
 
 // 絵が全部そろう前でも開ける画面（題名とホームと、そこから開く設定の画面。ホームの絵は、先に読む：下の loadHome）。
 // ここに無い画面は、絵がそろうまで待ちの画面（scenes.wait）をはさむ。絵を使わない画面を足したら、ここへ足してよい。
-const LIGHT = new Set(['title', 'home', 'keys', 'pad', 'history', 'account']);
+const LIGHT = new Set(['title', 'home', 'keys', 'pad', 'history', 'credits', 'account']);
 
 // 横持ちのタッチ端末では、移動スティックがゲーム画面の左下に重なる。その範囲を、ゲーム画面の座標の円で測る。
 // r：見えている部分の半径。PAD_VIS は、スティックの箱（200×200）の中で見えている半径（css/game.css の .stick・.dp・.arms と合わせる）。
@@ -90,7 +93,8 @@ const app = {
   get padZone() { this._zones(); return this._padZone; },
   get btnZone() { this._zones(); return this._btnZone; },
   // heavyReady：ホームより先の画面に要る絵（残りの読み込みと、前に選んだキャラ・色ちがいの絵）がそろったか
-  heavyReady: false,
+  // heavyFailed：やり直しても、そろわなかった（待ちの画面が、もう一度読むかを聞く）
+  heavyReady: false, heavyFailed: false,
   // portrait：タッチ端末の縦持ち（ボタンが、ゲーム画面の下に並ぶ。resize が決める）
   canvas, ui, input, audio, renderScale: 1, portrait: false,
   // down：主ボタン（左クリック・指・ペン先）を押している間 true（スライダーをなぞるのに使う）
@@ -246,6 +250,7 @@ app.scenes.select = createSelectScene(app);
 app.scenes.chars = createCharsScene(app);
 app.scenes.feats = createFeatsScene(app);
 app.scenes.history = createHistoryScene(app);
+app.scenes.credits = createCreditsScene(app);
 app.scenes.account = createAccountScene(app);
 app.scenes.ending = createEndingScene(app);
 app.scenes.prologue = createPrologueScene(app);
@@ -269,15 +274,18 @@ app.scenes.pad = createPadScene(app);
 
 // 音声ファイル（assets/audio/manifest.json にある物は、合成音の代わりに使う）
 async function loadAudioFiles() {
+  const url = 'assets/audio/manifest.json', opt = { cache: 'no-cache' };
+  const m = await fetchJson(url, QUICK, opt);
+  // 読めなければ、合成音だけで題名を出す。後ろでもう少し読みつづけ、読めたら、そこからファイルの音に替わる
+  if (m) registerAudio(m); else fetchJson(url, undefined, opt).then((late) => { if (late) registerAudio(late); });
+}
+function registerAudio(m) {
   try {
-    const r = await fetch('assets/audio/manifest.json', { cache: 'no-cache' });
-    if (!r.ok) return;
-    const m = await r.json();
     for (const kind of ['sfx', 'bgm', 'voice']) for (const [name, url] of Object.entries(m[kind] || {})) {
       // まだ選べないキャラ（うーぱ）の声は、出てくる話に入ってから読む（boss-upa.js の loadVoices）。小話・掛け合い・博士・おけいこの声も、その場面に入ってから（prologue.js・talk.js）
       audio.registerFile(kind, name, url, { lazy: kind === 'voice' && (name.startsWith(VOICE_HEAD) || name.startsWith(TALK_HEAD) || HIDDEN_CHARS.some((c) => name.startsWith(`${c.id}_`))) });
     }
-  } catch { /* 無ければ合成音だけで鳴らす */ }
+  } catch (e) { console.warn('音の一覧を読めません:', e); }
 }
 
 // 読み込み
@@ -293,16 +301,49 @@ function drawLoading(k = loadK) {
 }
 drawLoading();
 
+// ホームより先の画面に要る絵（残りの絵と、前に選んだキャラ・色ちがいの絵）を読む。もう一度呼ぶと、読めていない物だけを読みにいく
+let heavy = null;
+function loadHeavy() {
+  if (heavy || app.heavyReady) return;
+  app.heavyFailed = false;
+  heavy = Promise.all([assets.loadRest(), assets.loadChar(charById(save.data.char).key), loadSkinNow()])
+    .then((r) => r.every(Boolean), (e) => { console.error(e); return false; })
+    .then((ok) => { heavy = null; if (ok) app.heavyReady = true; else app.heavyFailed = true; });
+}
+
 // 待ちの画面：絵がそろう前に、ホームより先へ進もうとしたときだけ出る（app.go がはさむ）。そろったら、行こうとしていた先へ進む
 // （run を渡されたら、それを呼ぶ）。戻る（キャンセル）でホームへ戻れる。棒は、残りの読み込みの進み具合。
+// やり直しても読めない絵があるときは、もう一度読むか、欠けたまま進むかを聞く（README「読み込みの失敗」）。
 app.scenes.wait = {
-  enter(p) { this.dest = p; },
+  // 前に失敗していたら、聞く前に、まずもう一度読む
+  enter(p) { this.dest = p; this.menu = null; if (app.heavyFailed) loadHeavy(); },
   touchHide: () => 'pad', // 待つだけの画面：スティックは使わない（「戻る」は残す）
   update() {
     if (app.heavyReady) { const d = this.dest; this.dest = null; if (d.run) d.run(); else app.go(d.name, d.params); return; }
+    if (app.heavyFailed) {
+      this.menu ||= createMenu(app, [
+        { label: 'もう一度 読みこむ', onPick: () => { this.menu = null; app.audio.sfx('ui_ok'); loadHeavy(); } },
+        // 欠けた絵は出ないか、かんたんな図形になる。選んでいたキャラの絵が無ければ、残念院さんで始まる
+        { label: 'このまま 進む', onPick: () => { app.audio.sfx('ui_ok'); assets.ready = true; app.heavyReady = true; } },
+      ], { x: W / 2 - 180, y: 400, w: 360, lineH: 62, onCancel: () => app.go('home') });
+      this.menu.update(input);
+      return;
+    }
     if (input.pressed('cancel')) app.go('home');
   },
-  draw() { drawLoading(assets.restK); },
+  draw() {
+    if (!this.menu) { drawLoading(assets.restK); return; }
+    g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
+    g.save(); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.font = `800 40px ${DISP}`; g.fillStyle = '#ffd84a'; g.fillText('絵を ぜんぶは 読みこめませんでした', W / 2, 236);
+    g.font = `700 22px ${BODY}`; g.fillStyle = '#fff3c4';
+    g.fillText('通信の調子が悪いか、配信が 混み合っているようです。', W / 2, 296);
+    g.fillText('少し待ってから、もう一度 読みこんでください。', W / 2, 330);
+    g.font = `700 18px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.75)';
+    g.fillText('「このまま 進む」を選ぶと、足りない絵が 欠けたまま 遊べます。', W / 2, 566);
+    g.restore();
+    this.menu.draw(g);
+  },
 };
 
 const STEP = 1 / 60;
@@ -346,18 +387,20 @@ function loadSkinNow() {
   return col ? assets.loadSkin(col.key, c.key) : Promise.resolve(true);
 }
 
+const boot = window.__boot; // index.html の頭の見張り（読めないときの文と「もう一度」）
 (async () => {
   requestAnimationFrame(frame);
   // 最初に読むのは、題名の画面に要る物だけ（2026-12-24、0.13.3。前は全部の絵＝約39MBを読んでから題名を出していた）。
   // 題名の後ろの絵は、前に選んだキャラの物（持っているキャラだけ）。
   const sel = charById(save.data.char);
-  const ownKv = sel.key && (sel.stills || []).includes('title-kv') ? assets.loadLazy(`${sel.key}title-kv`, `assets/ui/${sel.key}title-kv.jpg`) : Promise.resolve(true);
+  const ownKv = sel.key && (sel.stills || []).includes('title-kv') ? assets.loadLazy(`${sel.key}title-kv`, `assets/ui/${sel.key}title-kv.jpg`, QUICK) : Promise.resolve(true);
   // 残り（動きの絵・敵・舞台・カットイン、前に選んだキャラと色ちがいの絵）は、題名の絵が読めたらすぐ、後ろで読みはじめる。
-  // そろうと heavyReady が立ち、ホームより先の画面へ進める（読めなかったキャラは、今までどおり残念院さんで始まる）。
+  // そろうと heavyReady が立ち、ホームより先の画面へ進める。
   const first = Promise.all([assets.loadFirst((k) => { loadK = k; }), ownKv]);
   // その中でも、ホームに要る絵（選んであるキャラの待機の絵と、うしろの舞台の絵）を先に読む。
-  first.then(() => assets.loadHome(homeSheets(sel)[0], homeBg())).then(() => Promise.all([assets.loadRest(), assets.loadChar(sel.key), loadSkinNow()])).then(() => { app.heavyReady = true; });
-  await Promise.all([first, loadCutinVideos(), loadAudioFiles(), loadFonts().then(() => { fontsReady = true; }), bootCheck()]);
+  first.then(() => assets.loadHome(homeSheets(sel)[0], homeBg(), [])).catch((e) => console.error(e)).then(loadHeavy);
+  // 書体は css/game.css の中で決めているので、CSS のやり直しが済んでから読む
+  await Promise.all([first, loadCutinVideos(), loadAudioFiles(), Promise.resolve(boot && boot.css()).then(() => loadFonts()).then(() => { fontsReady = true; }), bootCheck()]);
   gameStarted();
   // 共有コードつきの URL（#lv=…）なら、そのステージを直接遊ぶ
   const m = /[#&]lv=([^&]+)/.exec(location.hash);
@@ -369,4 +412,5 @@ function loadSkinNow() {
     } catch (e) { console.warn('共有コードを読めませんでした', e); }
   }
   app.go('title');
-})();
+})().then(() => { if (boot) boot.done(); }, (e) => { console.error(e); if (boot) boot.fail('start'); });
+if (boot) boot.ok(); // プログラムは全部読めた
