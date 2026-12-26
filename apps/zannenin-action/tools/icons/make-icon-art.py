@@ -4,7 +4,8 @@
 使い方（apps/zannenin-action で）:
   python tools/icons/make-icon-art.py                      # 全部を _demo/icons/png/<id>.png に作り、一覧の絵 _demo/icons/sheet-*.png と、候補の表 candidates.md を作る
   python tools/icons/make-icon-art.py --only zan-tea,...   # 一部だけ（一覧の絵も、その分だけ sheet-only.png）
-  python tools/icons/make-icon-art.py --release            # "status": "adopted" の行だけ、assets/icons/<id>.webp（256×256・品質90）に書き出す
+  python tools/icons/make-icon-art.py --release            # "status": "adopted" の行だけ、assets/icons/<id>.webp（256×256）に書き出す。
+                                                          # 作り方は色のにじみを抑えた品質90（tools/make-webp.py の --sharp と同じ）。1枚 40KB まで
 
 表の1行:
   id      …… アイコンの id（英小文字・数字・ハイフン。いちど公開したら変えない）
@@ -19,11 +20,12 @@
   ground  …… 地の型。scene（もとの絵の背景のまま）／ flat:<色の名前>（単色）／ rays:<色の名前>（放射）
   rarity  …… 段の案（1〜4）
   need    …… 先に見せない条件（ガチャの need と同じ書き方）
-  status  …… candidate（候補）／ adopted（採用）／ spare（予備。出来は良いが、数や似た絵の都合で外した）／ dropped（落とした。why に理由）
+  status  …… candidate（候補。合否の前）／ adopted（採用）／ hold（保留。返事待ちで、書き出さない）／ spare（予備。出来は良いが、数や似た絵の都合で外した）／ dropped（落とした。why に理由）
 
 することは、切り出し・縮小・地の色を敷く・形式の変換だけ。色を替える・形を変える・描き足すことは、しない。
 """
 import argparse
+import importlib.util
 import json
 import math
 import sys
@@ -35,11 +37,19 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 DEMO = ROOT / '_demo' / 'icons'
 SIZE = 256
+LIMIT = 40 * 1024  # 配る絵の1枚の重さの上限
 SS = 3  # 地と円は3倍で描いて縮める
 
 
 def table():
     return json.loads((HERE / 'icons.json').read_text(encoding='utf-8'))
+
+
+def encode(im):
+    spec = importlib.util.spec_from_file_location('make_webp', ROOT / 'tools' / 'make-webp.py')
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m.encode_sharp(im, 90)
 
 
 def ground(spec, colors):
@@ -108,7 +118,7 @@ def sheet(rows, icons, path, cols=5):
         x, y = n % cols * cw + 10, n // cols * ch + 8
         kind = '描き起こし' if r['kind'] == 'draw' else '切り出し'
         d.text((x, y), f"{r['id']}　{r['name']}", font=font, fill='#ffd84a')
-        d.text((x, y + 21), f"{kind}　{'★' * r['rarity']}{'　先に見せない' if r.get('need') else ''}", font=small, fill='#e8e0ee')
+        d.text((x, y + 21), f"{kind}　{'★' * r['rarity']}{'　先に見せない' if r.get('need') else ''}{'　保留' if r.get('status') == 'hold' else ''}", font=small, fill='#e8e0ee')
         im = icons[r['id']]
         s.paste(im, (x, y + 42))
         d.ellipse((x, y + 42, x + 255, y + 42 + 255), outline='#ffffff')
@@ -129,16 +139,22 @@ CHARS = {'zannenin': '残念院さん', 'mahou': '魔法少女', 'erise': 'エ�
 
 def listing(rows, path):
     """候補の一覧の表（人が読む物）。落とした物は、理由と一緒に下へ"""
-    out = ['# アイコンの候補', '', '表の元は tools/icons/icons.json。名前と段は、どれも仮。', '',
-           '| id | キャラ | 名前 | 種類 | もとの絵 | 段 | 先に見せない |', '|---|---|---|---|---|---|---|']
-    drop = ['', '## 外した物（予備をふくむ）', '', '| id | 種類 | もとの絵 | 理由 |', '|---|---|---|---|']
+    head = ['| id | キャラ | 名前 | 種類 | もとの絵 | 段 | 先に見せない |', '|---|---|---|---|---|---|---|']
+    group = {'adopted': [], 'candidate': [], 'hold': []}
+    title = {'adopted': '採る', 'candidate': '合否の前', 'hold': '保留（返事待ち。assets に入れない）'}
+    drop = ['## 落とす（予備をふくむ）', '', '| id | 種類 | もとの絵 | 理由 |', '|---|---|---|---|']
     for r in rows:
         kind = '描き起こし' if r['kind'] == 'draw' else '切り出し'
         src = r['src'] + (f"（{r['frame'] + 1}コマ目）" if 'frame' in r else '')
-        if r.get('status') in ('dropped', 'spare'):
+        status = r.get('status', 'candidate')
+        if status in ('dropped', 'spare'):
             drop.append(f"| {r['id']} | {kind} | {src} | {'予備：' if r['status'] == 'spare' else ''}{r['why']} |")
         else:
-            out.append(f"| {r['id']} | {CHARS[r['char']]} | {r['name']} | {kind} | {src} | {'★' * r['rarity']} | {r.get('need', '')} |")
+            group[status].append(f"| {r['id']} | {CHARS[r['char']]} | {r['name']} | {kind} | {src} | {'★' * r['rarity']} | {r.get('need', '')} |")
+    out = ['# アイコンの候補', '', '表の元は tools/icons/icons.json。名前と段は、どれも仮。', '']
+    for k, some in group.items():
+        if some:
+            out += [f'## {title[k]}：{len(some)}点', '', *head, *some, '']
     path.write_text('\n'.join(out + drop) + '\n', encoding='utf-8')
     print(path.relative_to(ROOT))
 
@@ -164,8 +180,11 @@ def main():
         for r in rows:
             if r.get('status') == 'adopted':
                 p = out / f"{r['id']}.webp"
-                make(r, t['colors']).save(p, 'WEBP', quality=90, method=6)
-                print(p.relative_to(ROOT), f'{p.stat().st_size / 1024:.1f}KB')
+                data = encode(make(r, t['colors']))
+                if len(data) > LIMIT:
+                    sys.exit(f"{r['id']}: {len(data) / 1024:.1f}KB は、上限を超えている")
+                p.write_bytes(data)
+                print(p.relative_to(ROOT), f'{len(data) / 1024:.1f}KB')
         return
     (DEMO / 'png').mkdir(parents=True, exist_ok=True)
     icons = {}
