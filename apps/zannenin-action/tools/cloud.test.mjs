@@ -145,13 +145,13 @@ test('より新しい版で保存された記録・読めない記録には、�
     assert.equal(cloud.note, note); assert.equal(s.docs['user-a'].rev, 4); assert.equal(s.docs['user-a'].data, data); assert.equal(cloud.due(), ''); assert.equal(save.data.coins, 40);
   }
 });
-test('キャラごとの成績と金貨：ほかのキャラの分も丸ごと上がり、別の端末で戻る。あらましは全員の分', async () => {
+test('キャラごとの成績と金の印、共通の金貨：ほかのキャラの分も丸ごと上がり、別の端末で戻る。あらましは全員の分', async () => {
   const s = createServer(); const a = phoneOf(s, NEAR); await a.use(); save.data.char = 'erise'; save.store(); await login(); await pass(20);
-  play((d) => { d.char = 'hanabi'; d.coins = 7; d.cleared.s2 = true; d.best.s2 = { time: 50, maxCombo: 9, rank: 'S' }; }); await pass(30);
-  const up = inCloud(s); assert.deepEqual([up.by.zannenin.coins, up.by.hanabi.coins, up.by.hanabi.best.s2.rank], [40, 7, 'S']);
-  assert.deepEqual([s.docs['user-a'].sum.stages, s.docs['user-a'].sum.coins], [2, 47]);
+  play((d) => { d.char = 'hanabi'; d.coins += 7; d.seals.s1 = 3; d.cleared.s2 = true; d.best.s2 = { time: 50, maxCombo: 9, rank: 'S' }; }); await pass(30);
+  const up = inCloud(s); assert.deepEqual([up.coins, up.by.hanabi.seals.s1, up.by.zannenin.seals.s1, up.by.hanabi.best.s2.rank], [47, 3, undefined, 'S']);
+  assert.deepEqual([s.docs['user-a'].sum.stages, s.docs['user-a'].sum.coins, s.docs['user-a'].sum.seals], [2, 47, 2]);
   const b = phoneOf(s); await b.use(); await login(); await pass(20);
-  assert.equal(cloud.due(), 'take'); assert.equal(cloud.take(), true); assert.deepEqual([b.saved().by.zannenin.coins, b.saved().by.hanabi.coins, b.saved().by.zannenin.cleared.s1], [40, 7, true]);
+  assert.equal(cloud.due(), 'take'); assert.equal(cloud.take(), true); assert.deepEqual([b.saved().coins, b.saved().by.hanabi.seals.s1, b.saved().by.zannenin.cleared.s1], [47, 3, true]);
 });
 test('古い形の記録がクラウドから戻る：済の印は1度だけ起き、二重にならない。起こし終えた印は落ちず、消した済は戻らない', async () => {
   const { SAMPLES, split, raised } = await import('./save-samples.mjs');
@@ -221,8 +221,8 @@ test('引きつぎ先を入れかえた記録を、別の端末で受け取る�
 });
 test('キャラを替えただけ・知らせの札を閉じただけでは、「進みがちがう」と聞かない', async () => {
   const s = createServer(); const a = phoneOf(s, NEAR); await a.use(); await login(); await pass(20);
-  const b = phoneOf(s, NEAR); await b.use(); save.data.char = 'hanabi'; save.data.told = ''; void save.data.coins; save.store(); await login(); await pass(20);
-  assert.equal(cloud.due(), ''); assert.equal(inCloud(s).by.zannenin.coins, 40);
+  const b = phoneOf(s, NEAR); await b.use(); save.data.char = 'hanabi'; save.data.told = ''; void save.data.seals; save.store(); await login(); await pass(20);
+  assert.equal(cloud.due(), ''); assert.equal(inCloud(s).coins, 40);
 });
 test('大きすぎる記録は上げない', async () => {
   const s = createServer(), dex = {}; for (let i = 0; i < 20000; i += 1) dex[`x${i}`] = 1;

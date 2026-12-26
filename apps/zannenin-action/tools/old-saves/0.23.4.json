@@ -4,7 +4,7 @@
  "about": "分ける前の記録の引きつぎ先を、はなびから残念院さんへ選びなおした人",
  "expect": {
   "data": {
-   "coins": 15,
+   "coins": 245,
    "char": "erise",
    "told": "",
    "cleared.s2": true,
@@ -15,8 +15,9 @@
    "ending": false,
    "feats.zannenin.st.s5": true,
    "doctor": true,
-   "seals.s1": 7,
-   "total.clears": 14
+   "total.clears": 14,
+   "moved": "zannenin",
+   "by.zannenin.seals.s1": 7
   },
   "skill": {
    "doubleJump": 1
@@ -27,11 +28,11 @@
     3
    ],
    "zannenin": [
-    230,
+    4,
     8
    ],
    "erise": [
-    15,
+    0,
     2
    ],
    "mahou": [

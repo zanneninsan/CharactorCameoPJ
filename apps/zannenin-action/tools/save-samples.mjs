@@ -1,5 +1,5 @@
 // 記録（localStorage の zanact.save.v1）の見本。記録の形を変えるときの点検に使う（人の記録ではなく、作り物）。
-// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）、raised は 0.23.3 の形（済の印を起こしたあと。ガチャの種 seed は、まだ無い）、swapped は 0.23.4 の形（引きつぎ先を選びなおしたあと）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
+// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）、raised は 0.23.3 の形（済の印を起こしたあと。ガチャの種 seed は、まだ無い）、swapped は 0.23.4 の形（引きつぎ先を選びなおしたあと）、dealt は 0.23.2〜0.23.5 の形で金貨を3人が別々に持つ記録、kept は 0.23.6 の形（金貨は共通、金の印がキャラごと）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
 import { STAGES } from '../src/levels.js';
 
 const flags = (ids) => Object.fromEntries(ids.map((id) => [id, true]));
@@ -54,4 +54,16 @@ export const raised = () => {
   const o = split();
   o.prologue['raised:st'] = true; o.by.zannenin.cleared = flags(['s1', 's2', 's4', 's5']); o.by.erise = { coins: 0, cleared: flags(['s2', 's7']), best: {}, ending: false };
   return { ...o, cleared: o.by.zannenin.cleared, gacha: { tickets: 3, got: {}, mode: 'stock', fast: false } };
+};
+// 0.23.2〜0.23.5 の形：金貨がキャラごと（230・12・40＝282枚）、金の印が共通。split の人に、エリセの分を足した物
+export const dealt = () => {
+  const s = split(); s.by.erise = { coins: 40, cleared: { s2: true }, best: { s2: { time: 33, maxCombo: 9, rank: 'S' } }, ending: true }; s.seals = { s1: 7, s2: 1, s5: 6 };
+  return s;
+};
+// 0.23.6 の形：金貨は頭の coins（by の coins は、開いたままの古い版のための写し）、金の印は by[キャラ].seals（頭の seals は、全員の合わせ）
+export const kept = () => {
+  const s = dealt(); s.coins = 282; s.moved = ''; s.prologue = { 'by:zannenin': true, 'raised:st': true, 'coins:zannenin': true, 'heir:hanabi#0': true };
+  for (const id of Object.keys(s.by)) s.by[id] = { ...s.by[id], coins: id === 'zannenin' ? 282 : 0, seals: {} };
+  s.by.hanabi.seals = { s1: 7, s2: 1 }; s.by.erise.seals = { s2: 1, s5: 6 };
+  return s;
 };

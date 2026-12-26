@@ -1,21 +1,24 @@
 // 進行状況（レベル、経験値、金貨、覚えた技、クリア記録）の保存。
 //
 // 成長（レベル・経験値・布教所で授かった技と強化）は、キャラごとに持つ（2026-12-24 ユーザー指定）。
-//   記録の形：data.grow[キャラのID] = { lv, exp, skills }。クリアの成績と金貨も、いまはキャラごと（すぐ下）。称号・図鑑などは、全キャラ共通のまま。
+//   記録の形：data.grow[キャラのID] = { lv, exp, skills }。クリアの成績と金の印も、いまはキャラごと（すぐ下）。金貨・称号・図鑑などは、全キャラ共通。
 //   data.lv・data.exp・data.skills は「いま選んでいるキャラの成長」を指す窓で、読み書きとも data.grow へ届く。
 //   保存した文字にも、この3つは入る（いま選んでいるキャラの値）。開いたままの古い版のゲームが読んでも、レベル1に戻らないようにするため。
 //   grow の無い記録（キャラごとに分ける前の記録）は、その成長を全キャラへ写す（今あそんでいる人の成長を、一旦全キャラへ）。
 //   二段跳びは、この先ずっと要る技なので、だれか1人が覚えれば全キャラが使える（SKILLS の shared）。
 //
-// クリアの成績と金貨も、キャラごとに持つ（2026-12-27 ユーザー指定）。
-//   記録の形：data.by[キャラのID] = { coins, cleared, best, ending }。称号・金の印・図鑑・ガチャ・合計などは、全キャラ共通のまま。
-//   data.coins・data.cleared・data.best・data.ending は、成長と同じく「いま選んでいるキャラの物」を指す窓。
-//   全キャラを合わせて見るときは whole(data)（終えた話は「だれか1人でも」、成績は話ごとにいちばん良い物、金貨は合計）。
+// クリアの成績と金の印も、キャラごとに持つ（2026-12-27 ユーザー指定）。金貨は、全キャラで1つの財布（data.coins）。
+//   記録の形：data.by[キャラのID] = { cleared, best, ending, seals }。金貨・称号・図鑑・ガチャ・合計などは、全キャラ共通。
+//   data.cleared・data.best・data.ending・data.seals は、成長と同じく「いま選んでいるキャラの物」を指す窓。
+//   全キャラを合わせて見るときは whole(data)（終えた話は「だれか1人でも」、成績は話ごとにいちばん良い物、金の印は話ごとの合わせ）。
 //   by の無い記録（分ける前の記録）は、そのとき選んでいるキャラだけに渡す（成長とは違う）。
 //   ほかのキャラには、実績の記録（feats[キャラ].st。2026-12-23 の 0.7.7 から）に残っている「自分で終えた話」の済の印だけを起こす（2026-12-27 ユーザー指定。raiseCleared）。
-//   ランク・時間・金貨・エンディングを見た印は、もとの記録に「だれの物か」が無いので起こさない。
+//   ランク・時間・エンディングを見た印・金の印は、もとの記録に「だれの物か」が無いので起こさない。
 //   引きつぎ先は、あとから選びなおせる（2026-12-27 ユーザー指定。過渡期の物。swapHeir）。いまの引きつぎ先と、選んだキャラの by を、丸ごと入れかえるだけ。
-//   全員の金貨の合計と、whole() の話・成績は変わらない。成長・実績・選んでいるキャラなども動かない。
+//   whole() の話・成績・金の印は変わらない。金貨・成長・実績・選んでいるキャラなども動かない。
+// 0.23.2〜0.23.5 は、逆に、金貨がキャラごと（by[キャラ].coins）で、金の印が共通（頭の seals）だった（0.23.6 で直した。ユーザーの言う「金貨」は、金の印の事だった）。
+//   その形の記録は、by の中に seals が無いので見分けられる（isKept）。読むときに、金貨は全員の分を合わせて1つにし、金の印は引きつぎ先（いなければ、いま選んでいるキャラ）へ渡す（shareSeals）。
+//   書き出す文字は、開いたままの古い版が読んでも困らない形にする（toJSON）：頭の seals は全員の合わせ、by の coins は、いま選んでいるキャラに財布の全部（ほかは0）。
 import { rivalsFromOld } from './dex-rivals.js';
 
 const KEY = 'zanact.save.v1';
@@ -69,11 +72,13 @@ function growOf(d, id = growKey(d)) {
   if (!has(d.grow, id)) d.grow[id] = d.carry ? growCopy(d.carry) : growBlank();
   return d.grow[id];
 }
-// ---- キャラごとの成績と金貨 ----
+// ---- キャラごとの成績と金の印 ----
 const RANKS = ['C', 'B', 'A', 'S'];
-const runBlank = () => ({ coins: 0, cleared: {}, best: {}, ending: false });
+const runBlank = () => ({ cleared: {}, best: {}, ending: false, seals: {} });
 function runOf(d, id = growKey(d)) { if (!has(d.by, id)) d.by[id] = runBlank(); return d.by[id]; }
-const runEmpty = (r) => !r.coins && !r.ending && !Object.keys(r.cleared).length && !Object.keys(r.best).length;
+const runEmpty = (r) => !r.ending && ![r.cleared, r.best, r.seals].some((o) => Object.keys(o).length);
+// 金の印（話ごとに、取った印のビット）を足し合わせる
+const addSeals = (to, from) => { for (const k of Object.keys(from)) to[k] = (to[k] || 0) | from[k]; return to; };
 // 同じステージの2つの成績を、良いほうを取って1つにする
 function mergeBest(a, b) {
   if (!a) return { ...b };
@@ -89,12 +94,12 @@ function mergeBest(a, b) {
 function mergeRuns(list) {
   const o = runBlank();
   for (const r of list) {
-    o.coins += r.coins; Object.assign(o.cleared, r.cleared); o.ending ||= r.ending;
+    Object.assign(o.cleared, r.cleared); o.ending ||= r.ending; addSeals(o.seals, r.seals);
     for (const k of Object.keys(r.best)) o.best[k] = mergeBest(o.best[k], r.best[k]);
   }
   return o;
 }
-// 全キャラを合わせた記録（見るだけ。書いても残らない）。coins・cleared・best・ending のほかは、もとの記録がそのまま見える
+// 全キャラを合わせた記録（見るだけ。書いても残らない）。cleared・best・ending・seals のほかは、もとの記録がそのまま見える
 export function whole(d) {
   if (!d.by) return d;
   const m = mergeRuns(Object.values(d.by));
@@ -116,11 +121,11 @@ function setHeir(d, now, n = 0) {
   if (now) d.prologue[`${HEIR}${now}#${n}`] = true;
 }
 // 引きつぎ先の移りかわり { n: 入れかえた回数, path: [引きつぎ先…（最後が、いま）] }。記録の中（d.heirs。0.24.0 から）と、端末（HEIR_KEY）の両方に置く。
-// 記録の中にも要る：別の端末で替えた記録をクラウドから受け取ると、順が分からず、開いたままの古い版が書き戻したときに、足す先を読みかえられない（金貨が増える）
+// 記録の中にも要る：別の端末で替えた記録をクラウドから受け取ると、順が分からず、開いたままの古い版が書き戻したときに、足す先を読みかえられない（ほかのキャラの記録がずれる）
 const PATH_MAX = 64; // 覚えておく順の数
 const trailIn = (v) => (isObj(v) && Array.isArray(v.path) && v.path.length && v.path.every((x) => typeof x === 'string' && x && x !== '__proto__' && x.length <= 32) && Number.isInteger(v.n) && v.n >= v.path.length - 1 ? { n: v.n, path: v.path.slice(-PATH_MAX) } : null);
 const fits = (t, h) => !!t && !!h && t.n === h.n && t.path[t.path.length - 1] === h.now; // 記録の中の印と合っているか
-// 2人の成績と金貨を、丸ごと入れかえる。実績から起こした済（最高記録が無く、ほかのキャラの記録にもある話）は、記録ではなく、そのキャラの実績の写しなので、
+// 2人の成績と金の印を、丸ごと入れかえる。実績から起こした済（最高記録が無く、ほかのキャラの記録にもある話）は、記録ではなく、そのキャラの実績の写しなので、
 // 先に外して、入れかえたあとに起こし直す（外さないと、相手へ移って、2回入れかえても元に戻らない）
 function swapRuns(d, a, b) {
   for (const id of [a, b]) {
@@ -133,7 +138,7 @@ function swapRuns(d, a, b) {
 // 引きつぐ元（分ける前の記録の成長）を、まだ成長を持たない全キャラへ写して、片づける。キャラの一覧を知ってから行う。
 function settle(d) {
   if (!GROW_IDS || !d) return;
-  // 一覧を知る前に、知らないキャラの名前で受けた、分ける前の成績と金貨は、残念院さんの物（growKey と同じ扱い）
+  // 一覧を知る前に、知らないキャラの名前で受けた、分ける前の成績と金の印は、残念院さんの物（growKey と同じ扱い）
   if (EARLY.delete(d) && d.told && !GROW_IDS.includes(d.told)) {
     const id = GROW_IDS[0];
     d.by[id] = mergeRuns([runOf(d, id), runOf(d, d.told)]); delete d.by[d.told]; d.told = id;
@@ -169,27 +174,46 @@ function oldSeed(d) {
 }
 
 function fresh() {
-  // lv・exp・skills・coins・cleared・best・ending は、いま選んでいるキャラの物を指す窓（頭の説明）。grow・by より先に置く（書き出すとき、窓を読んでから grow・by を書くため）。
+  // lv・exp・skills・cleared・best・ending・seals は、いま選んでいるキャラの物を指す窓（頭の説明）。grow・by より先に置く（書き出すとき、窓を読んでから grow・by を書くため）。
   const d = {}, box = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   Object.defineProperties(d, {
     lv: { enumerable: true, get() { return growOf(d).lv; }, set(v) { growOf(d).lv = v; } },
     exp: { enumerable: true, get() { return growOf(d).exp; }, set(v) { growOf(d).exp = v; } },
     skills: { enumerable: true, get() { return growOf(d).skills; }, set(v) { growOf(d).skills = box(v); } },
-    coins: { enumerable: true, get() { return runOf(d).coins; }, set(v) { runOf(d).coins = v; } },
     cleared: { enumerable: true, get() { return runOf(d).cleared; }, set(v) { runOf(d).cleared = box(v); } },
     best: { enumerable: true, get() { return runOf(d).best; }, set(v) { runOf(d).best = box(v); } },
     ending: { enumerable: true, get() { return runOf(d).ending; }, set(v) { runOf(d).ending = v === true; } },
+    seals: { enumerable: true, get() { return runOf(d).seals; }, set(v) { runOf(d).seals = box(v); } },
+    // JSON にするときの形（頭の説明の「書き出す文字」）。文字にする所は、どこもこれを通る
+    toJSON: { value() {
+      const o = { ...d }, id = growKey(d);
+      o.seals = whole(d).seals; o.by = Object.fromEntries(Object.entries(d.by).map(([k, r]) => [k, { coins: k === id ? d.coins : 0, ...r }]));
+      return o;
+    } },
   });
   VIEWS.add(d);
-  // told：分ける前の記録を引きついだキャラのID。ホームで1度知らせたら '' に戻す（src/home.js）
-  return Object.assign(d, { grow: {}, by: {}, told: '', char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, seals: {}, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, doctor: false, entry: {}, met: {} });
+  // told：分ける前の記録を引きついだキャラのID。moved：0.23.2〜0.23.5 の形から直したとき、金の印を受けとったキャラのID。どちらも、ホームで1度知らせたら '' に戻す（src/home.js）
+  return Object.assign(d, { coins: 0, grow: {}, by: {}, told: '', moved: '', char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, doctor: false, entry: {}, met: {} });
+}
+
+const num = (v, min, def) => (Number.isFinite(Number(v)) ? Math.max(min, Math.floor(Number(v))) : def);
+// 金の印：話ごとに、取った印のビット（0〜7）
+const sealsIn = (v) => { const o = {}; if (isObj(v)) for (const k of Object.keys(v)) { const b = num(v[k], 0, 0) & 7; if (b && k !== '__proto__') o[k.slice(0, 32)] = b; } return o; };
+// 分けたあとの記録のうち、金の印がキャラごとの形（0.23.6 から）か。0.23.2〜0.23.5 が書くと、by の中の seals は消える
+const isKept = (src) => isObj(src.by) && Object.values(src.by).some((r) => isObj(r) && isObj(r.seals));
+const sumCoins = (by) => Object.keys(by).reduce((n, k) => n + (isObj(by[k]) && k !== '__proto__' ? num(by[k].coins, 0, 0) : 0), 0);
+// 共通だった金の印を、引きつぎ先（いなければ、いま選んでいるキャラ）へ渡す。ほかのキャラは、何も持たない形から
+function shareSeals(d, seals) {
+  const h = heirIn(d.prologue), id = h && (!GROW_IDS || GROW_IDS.includes(h.now)) ? h.now : growKey(d);
+  for (const r of Object.values(d.by)) r.seals = {};
+  if (Object.keys(seals).length) runOf(d, id).seals = seals;
+  d.moved = d.coins || !Object.values(d.by).every(runEmpty) ? id : ''; // まっさらの人には知らせない
 }
 
 // 読み込んだ記録を、1つずつ確かめて取り込む（欄が欠けている・型が違う記録でも起動できるように）。知らない欄は捨てる。
 function clean(src) {
   const d = fresh();
   if (src && typeof src === 'object') {
-    const num = (v, min, def) => (Number.isFinite(Number(v)) ? Math.max(min, Math.floor(Number(v))) : def);
     const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
     // 使うキャラ（'' は残念院さん）。知らない名前は characters.js が残念院さんとして扱う。
     d.char = typeof src.char === 'string' ? src.char.slice(0, 32) : '';
@@ -204,9 +228,9 @@ function clean(src) {
       for (const k of Object.keys(src.grow).slice(0, 16)) if (k !== '__proto__') d.grow[k.slice(0, 32)] = growIn(src.grow[k]);
       if (src.carry && typeof src.carry === 'object' && !Array.isArray(src.carry)) d.carry = growIn(src.carry);
     } else d.carry = growIn(src);
-    // 成績（終えた話・最高記録・エンディングを見た印）と金貨（キャラごと）
+    // 成績（終えた話・最高記録・エンディングを見た印）と金の印（キャラごと）
     const runIn = (v, ending) => {
-      const o = obj(v), cl = obj(o.cleared), bs = obj(o.best), r = { coins: num(o.coins, 0, 0), cleared: {}, best: {}, ending };
+      const o = obj(v), cl = obj(o.cleared), bs = obj(o.best), r = { cleared: {}, best: {}, ending, seals: sealsIn(o.seals) };
       for (const k of Object.keys(cl).slice(0, 256)) if (cl[k] && k !== '__proto__') r.cleared[k.slice(0, 32)] = true;
       for (const k of Object.keys(bs).slice(0, 256)) { const b = bestIn(bs[k]); if (b && k !== '__proto__') r.best[k.slice(0, 32)] = b; }
       return r;
@@ -220,11 +244,14 @@ function clean(src) {
     // そこを終えていれば「見た」とする（2026-12-25 に第十九話を足しても、行が消えないように）。
     const old = src.ending === undefined;
     if (src.by && typeof src.by === 'object' && !Array.isArray(src.by)) {
-      // 分けたあとの記録。頭の coins・cleared・best・ending は窓の写しなので読まない
+      // 分けたあとの記録。頭の cleared・best・ending・seals は窓の写しなので読まない。金貨は、頭の coins（0.23.2〜0.23.5 の形なら、全員の分を合わせる）
       for (const k of Object.keys(src.by).slice(0, 64)) if (k !== '__proto__') d.by[k.slice(0, 32)] = runIn(src.by[k], obj(src.by[k]).ending === true);
       if (typeof src.told === 'string') d.told = src.told.slice(0, 32);
+      d.coins = isKept(src) ? num(src.coins, 0, 0) : sumCoins(src.by);
+      if (isKept(src) && typeof src.moved === 'string') d.moved = src.moved.slice(0, 32);
     } else {
-      // 分ける前の記録：いま選んでいるキャラだけに渡す。渡す物があれば、ホームで1度知らせる
+      // 分ける前の記録：いま選んでいるキャラだけに渡す（金の印も）。渡す物があれば、ホームで1度知らせる。金貨は、そのまま共通の財布へ
+      d.coins = num(src.coins, 0, 0);
       const r = runIn(src, src.ending === true || (old && obj(src.cleared).s18 === true)), id = growKey(d);
       d.by[id] = r;
       if (!runEmpty(r)) d.told = id;
@@ -236,9 +263,7 @@ function clean(src) {
     for (const k of Object.keys(md)) if (md[k] === true) d.medals[k.slice(0, 32)] = true;
     const tt = obj(src.total);
     d.total = { kills: num(tt.kills, 0, 0), coins: num(tt.coins, 0, 0), clears: num(tt.clears, 0, 0), daily: num(tt.daily, 0, 0) };
-    // 金の印：話ごとに、取った印のビット（0〜7）。図鑑：敵の種類ごとの倒した数。
-    const sl = obj(src.seals);
-    for (const k of Object.keys(sl)) { const v = num(sl[k], 0, 0) & 7; if (v) d.seals[k.slice(0, 32)] = v; }
+    // 図鑑：敵の種類ごとの倒した数。
     const dx = obj(src.dex);
     for (const k of Object.keys(dx)) { const v = Math.min(9999999, num(dx[k], 0, 0)); if (v) d.dex[k.slice(0, 32)] = v; }
     // 図鑑の相手役に会った印（src/dex-rivals.js）。欄の無い古い記録は、勝った記録から起こす。勝った数（dex）があれば、会っている
@@ -272,6 +297,7 @@ function clean(src) {
     // 済の印を起こすのは1度だけ：分ける前の記録か、まだ起こしていない（0.23.2 が書いた）記録のとき。起こしたあとは signOwner が印を付ける
     if (!isObj(src.by) || d.prologue[RAISED] !== true) raiseCleared(d);
     if (!isObj(src.by) || (d.told && !heirIn(d.prologue))) setHeir(d, d.told);
+    if (isObj(src.by) && !isKept(src)) shareSeals(d, sealsIn(src.seals));
     signOwner(d);
     // 引きつぎ先を替えた順。1度も替えていなければ、いまの所だけ（ここで置かないと、受け取っただけの記録が、つぎの保存で変わって、上げ直しになる）
     const heir = heirIn(d.prologue), road = trailIn(src.heirs);
@@ -296,17 +322,20 @@ const BACKUP_KEY = 'zanact.save.backup'; // 読み込む前の記録の控え（
 const toB64 = (text) => { let b = ''; for (const c of new TextEncoder().encode(text)) b += String.fromCharCode(c); return btoa(b); };
 const fromB64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
 
-// 開いたままの古い版（0.22.9 まで）は、by を知らないので、書き戻すと by が消える（ほかのキャラの成績と金貨が無くなる）。
+// 開いたままの古い版（0.22.9 まで）は、by を知らないので、書き戻すと by が消える（ほかのキャラの成績と金の印が無くなる）。
 // 保存のたびに、by の写しを別の名前でも置いておき、読むときに by が消えていたら、写しから戻す。
 const BY_KEY = 'zanact.save.by';
-// 頭の coins などが、だれの物かの印。使わなくなった欄 prologue に { 'by:キャラのID': true } の形で置く（古い版は、この欄を中身を見ずに残して書き戻す）
+// 頭の cleared などが、だれの物かの印。使わなくなった欄 prologue に { 'by:キャラのID': true } の形で置く（古い版は、この欄を中身を見ずに残して書き戻す）
 const OWNER = 'by:';
 // 済の印を、実績から起こし終えた印（raiseCleared）。同じ理由で prologue に置く。どの記録にも付ける（これが無いと、あとで消した印が、読むたびに戻る）
 const RAISED = 'raised:st';
+// 頭の coins が、財布の全部だという印（0.23.6 から）。{ 'coins:キャラのID': true } のキャラが OWNER と同じなら、書いた古い版は、この形の記録を読んで持っていた。
+// 0.23.2〜0.23.5 も残して書くが、そこでキャラを替えて書くと OWNER だけが変わるので、頭の coins が1人分になった事が分かる
+const PURSE = 'coins:';
 function signOwner(d) {
-  const o = { [OWNER + growKey(d)]: true, [RAISED]: true };
+  const o = { [OWNER + growKey(d)]: true, [RAISED]: true, [PURSE + growKey(d)]: true };
   for (const k of Object.keys(d.prologue)) if (k.startsWith(HEIR)) o[k] = true; // 読むのは16個までなので、昔の鍵より先に置く
-  for (const k of Object.keys(d.prologue)) if (!k.startsWith(OWNER)) o[k] = true;
+  for (const k of Object.keys(d.prologue)) if (!k.startsWith(OWNER) && !k.startsWith(PURSE)) o[k] = true;
   d.prologue = o;
 }
 const BEFORE_KEY = 'zanact.save.before-by'; // 分ける前の記録の控え（はじめて引きついだときに1度だけ置く）
@@ -317,7 +346,19 @@ const readJson = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'nu
 // はじめと終わりだけでなく、途中も要る：3人以上にわたって替えると、途中のキャラの物も動いている
 const HEIR_KEY = 'zanact.save.heir';
 let trail = null; // いまの記録の移りかわり
-const readTrail = () => trailIn(readJson(HEIR_KEY));
+// 金の印の写し { trail: 書いたときの引きつぎ先の移りかわり, root: 遊びの見分け（rootOf）, by: { キャラ: 金の印 } } の置き場。0.23.2〜0.23.5 は、写し（BY_KEY）ごと by の中の seals を消すので、古い版が知らない名前に分けて置く
+const SEALS_KEY = 'zanact.save.seals';
+const readSeals = () => { const v = readJson(SEALS_KEY); return isObj(v) && isObj(v.by) ? { trail: trailIn(v.trail), root: isObj(v.root) && isObj(v.root.best) ? v.root : null, by: Object.fromEntries(Object.keys(v.by).filter((k) => k !== '__proto__').map((k) => [k, sealsIn(v.by[k])])) } : null; };
+// どの遊びの記録か：いまの形にしたときの、遊びつづけるかぎり減らない数（合計・敵ごとに倒した数）と、縮む一方の、話ごとの時間（だれの物でも）。
+// 古い版のタブが書いた物が、写しと同じ遊びの続きか、「記録を消す」のあとの別の遊びかを見分ける（isOther）
+let root = null;
+function rootOf(d) {
+  const best = {};
+  for (const r of Object.values(d.by)) for (const id of Object.keys(r.best)) (best[id] ||= []).push(r.best[id].time);
+  return Object.keys(best).length || Object.values(d.total).some(Boolean) ? { best, total: { ...d.total }, dex: { ...d.dex } } : null; // まだ何もしていない記録は、見分ける物が無い
+}
+// 引きつぎ先の移りかわり。0.23.4・0.23.5 のタブは HEIR_KEY を書きかえるので、金の印の写しのほうが先へ進んでいれば、そちらを使う
+const readTrail = (kept) => { const t = trailIn(readJson(HEIR_KEY)), k = kept && kept.trail; return t && k && k.n > t.n ? k : t; };
 // mark の印の記録に、まだ効いていない入れかえ（[だれ, だれ] の並び）。印の無い記録は、0.23.4 より前の版が書いた物＝0回。たどれなければ null
 function stepsSince(mark, to) {
   const from = (mark ? mark.n : 0) - (to.n - to.path.length + 1);
@@ -325,10 +366,10 @@ function stepsSince(mark, to) {
   return to.path.slice(from + 1).map((id, i) => [to.path[from + i], id]);
 }
 // 保存してあった記録を読んだときだけの、引きつぎ先の仕上げ。src：写しから戻した（revive）あとの、読んだままの記録
-function settleHeir(d, src) {
+function settleHeir(d, src, kept) {
   const mark = heirIn(src.prologue); let known = false;
   try { known = localStorage.getItem(HEIR_KEY) != null; } catch { /* 読めなければ、まだ無いのと同じ */ }
-  trail = readTrail();
+  trail = readTrail(kept);
   if (!known) {
     // 0.23.4 より前の版が書いた記録を、はじめて読んだ。分けたあとの記録なら、引きつぎ先を、知らせの印（told）か、分ける前の控えから求める。
     // 控えから求めるのは、控えの話が、そのキャラの記録に全部残っているときだけ（記録を消して始め直した人には出さない）
@@ -344,11 +385,46 @@ function settleHeir(d, src) {
   const steps = trail && stepsSince(mark, trail);
   if (!steps) return;
   for (const [a, b] of steps) swapRuns(d, a, b);
-  if (steps.length) d.told = '';
+  if (steps.length) { d.told = ''; d.moved = ''; }
   setHeir(d, trail.path[trail.path.length - 1], trail.n);
 }
-// 保存してあった記録（src）に by が無いとき：写しがあれば戻す。無ければ、分ける前の記録なので、控えを置く
-function revive(src) {
+// 古い版が書いた頭の seals（全員の合わせ）のうち、写しにまだ無い印＝古い版で新しく取った分
+function newSeals(src, kept) {
+  const had = Object.values(kept.by).reduce(addSeals, {}), o = sealsIn(src.seals);
+  for (const k of Object.keys(o)) { o[k] &= ~(had[k] || 0); if (!o[k]) delete o[k]; }
+  return o;
+}
+// 0.23.2〜0.23.5 で「記録を消す」をした直後の記録か（中身が何も無い）
+const isWiped = (src) => !sumCoins(src.by) && !Object.keys(sealsIn(src.seals)).length && !(isObj(src.total) && Object.values(src.total).some(Boolean)) && Object.values(clean(src).by).every(runEmpty);
+// 0.23.2〜0.23.5 が書いた記録が、写しとは別の遊びの物か（消したあとに、また遊んだ物も）。別なら、写しから何も戻さない。
+//   いまの版が書いた記録を読んだタブには PURSE の印が残り、「記録を消す」をすると無くなる。印が無いのは、消したあとか、いまの版より前から開いていたタブ。
+//   後の物なら、いまの形にしたときの話の時間を1つでもそのまま持っているか、減らないはずの物が1つも減っていない（古い版のタブで、時間をぜんぶ縮めた人もいる）。
+//   日替わりの道と生き残り戦の時間は、延びる事があるので、記録があるかだけを見る
+const LONGER = ['daily', 'survival'];
+function isOther(src, kept) {
+  if (isObj(src.prologue) && Object.keys(src.prologue).some((k) => k.startsWith(PURSE))) return false;
+  if (!kept.root) return true;
+  const was = kept.root, d = clean(src), now = rootOf(d) || { best: {} }, up = (a, b) => a - b;
+  const times = Object.keys(was.best).filter((id) => Array.isArray(was.best[id])).map((id) => [id, [...was.best[id]].sort(up), [...(now.best[id] || [])].sort(up)]);
+  if (times.some(([, a, b]) => b.some((t) => a.includes(t)))) return false;
+  const less = (a, b) => isObj(a) && Object.keys(a).some((k) => num(b[k], 0, 0) < num(a[k], 0, 0));
+  return less(was.total, d.total) || less(was.dex, d.dex) || times.some(([id, a, b]) => b.length < a.length || (!LONGER.includes(id) && a.some((t, i) => b[i] > t)));
+}
+// 0.23.2〜0.23.5 が書き戻した記録（金の印がキャラごとの形を、もう持っているとき）：新しく取った印だけを、そこで選んでいたキャラの物にする。
+// 前からの印は、引きつぎ先を仕上げたあとに、写しから足す（returnSeals）。金貨は、書いた版が全員の分を持っているので、その合計
+function reclaim(src, kept) {
+  const by = Object.fromEntries(Object.entries(src.by).map(([k, r]) => [k, { ...(isObj(r) ? r : {}), seals: {} }])), who = growKey({ char: src.char });
+  by[who] = { ...by[who], seals: newSeals(src, kept) };
+  return { ...src, coins: sumCoins(src.by), by };
+}
+// 写しの金の印を足す。写しを書いたあとに、古い版で引きつぎ先を入れかえていたら、写しのほうも同じ順に入れかえてから
+function returnSeals(d, kept) {
+  const by = { ...kept.by }, k = kept.trail, steps = (k && trail && stepsSince({ now: k.path[k.path.length - 1], n: k.n }, trail)) || [];
+  for (const [a, b] of steps) [by[a], by[b]] = [by[b] || {}, by[a] || {}];
+  for (const id of Object.keys(by)) if (Object.keys(by[id]).length) addSeals(runOf(d, id).seals, by[id]);
+}
+// 保存してあった記録（src）に by が無いとき：写しがあれば戻す。無ければ、分ける前の記録なので、控えを置く。kept：金の印の写し（無ければ null）
+function revive(src, kept) {
   if (!isObj(src) || isObj(src.by)) return src;
   const k = readJson(BY_KEY);
   if (!isObj(k) || !isObj(k.by)) {
@@ -358,25 +434,34 @@ function revive(src) {
   // 古い版で進んだ分（頭の値）が、だれの物か：
   //   持ち主の印（OWNER）があれば、そのキャラ（古い版が、分けたあとの記録を読んだ）。
   //   無ければ、分ける前から開いたままの古い版の物なので、分ける前の記録を引きついだキャラ。引きつぐ物が無かったなら、いま選んでいるキャラ
-  const mark = Object.keys(isObj(src.prologue) ? src.prologue : {}).find((x) => x.startsWith(OWNER)), before = readJson(BEFORE_KEY);
+  const marks = isObj(src.prologue) ? src.prologue : {}, mark = Object.keys(marks).find((x) => x.startsWith(OWNER)), before = readJson(BEFORE_KEY);
   const old = isObj(before) && !Object.values(clean(before).by).every(runEmpty) ? before : src;
   const whose = growKey({ char: mark ? mark.slice(OWNER.length) : (typeof old.char === 'string' ? old.char : '') });
   // 写しのほうが、あとで引きつぎ先を入れかえた形なら、足す先も読みかえる
-  const to = readTrail(), steps = to && stepsSince(heirIn(src.prologue), to);
-  let owner = whose;
-  for (const [a, b] of steps || []) owner = owner === a ? b : (owner === b ? a : owner);
-  // 終えた話は足し合わせ、成績は良いほう、金貨は多いほう
-  // 順がたどれないとき（受け取った記録と、別の順に入れかえた物を持っていた古い版など）は、だれの金貨と成績か分からない。二重に増やさないように、終えた話だけを足す
+  const to = readTrail(kept), steps = to && stepsSince(heirIn(src.prologue), to);
+  const follow = (id) => { for (const [a, b] of steps || []) id = id === a ? b : (id === b ? a : id); return id; };
+  const owner = follow(whose);
+  // 終えた話は足し合わせ、成績は良いほう。
+  // 順がたどれないとき（受け取った記録と、別の順に入れかえた物を持っていた古い版など）は、だれの成績か分からないので、終えた話だけを足す
   const lost = to && !steps;
-  const now = clean({ by: { [owner]: { coins: lost ? 0 : src.coins, cleared: src.cleared, best: lost ? {} : src.best, ending: !lost && src.ending } } }).by[owner];
+  const now = clean({ by: { [owner]: { cleared: src.cleared, best: lost ? {} : src.best, ending: !lost && src.ending } } }).by[owner];
   const was = clean({ by: { [owner]: k.by[owner] } }).by[owner];
   // 足す先が変わったら、実績から起こした済は足さない（swapRuns と同じ理由）
   const st = isObj(src.feats) && isObj(src.feats[whose]) && isObj(src.feats[whose].st) ? src.feats[whose].st : {};
   if (owner !== whose) for (const s of Object.keys(now.cleared)) if (st[s] && !now.best[s] && Object.values(k.by).some((r) => isObj(r) && isObj(r.cleared) && r.cleared[s])) delete now.cleared[s];
+  // 金貨（財布の全部）。頭の coins が財布の全部だと分かるとき（PURSE）は、その値：レベル・技・ガチャも、この記録の物になるので、使った分も合う。
+  //   分からないとき（1人分か、分ける前から開いたままの古い版）は、写しとの多いほう。足さない（二重に増やさないため）。
+  //   写しが 0.23.2〜0.23.5 の物（k.coins が無い）なら、頭の coins は1人分なので、その人の分だけを多いほうにする
+  const had = num(src.coins, 0, 0), sum = sumCoins(k.by), own = isObj(k.by[owner]) ? num(k.by[owner].coins, 0, 0) : 0, full = !!mark && marks[PURSE + mark.slice(OWNER.length)] === true;
+  let coins = Math.max(sum, had);
+  if (Number.isFinite(k.coins)) { if (full) coins = had; } else if (!full) coins = sum - own + Math.max(own, had);
   // 起こし終えた印は外して渡す：古い版で、別のキャラが終えた話（実績には、そのキャラの物として入る）も、もう1度起こす
-  const { [RAISED]: raised, ...prologue } = isObj(src.prologue) ? src.prologue : {}; void raised;
+  const { [RAISED]: raised, ...prologue } = marks; void raised;
   if (steps) { for (const x of Object.keys(prologue)) if (x.startsWith(HEIR)) delete prologue[x]; prologue[`${HEIR}${to.path[to.path.length - 1]}#${to.n}`] = true; }
-  return { ...src, told: '', prologue, by: { ...k.by, [owner]: { ...mergeRuns([was, now]), coins: Math.max(was.coins, now.coins) } } };
+  // 金の印は、ここでは付けない（写しがあれば reclaim と returnSeals、無ければ clean の shareSeals）
+  const by = Object.fromEntries(Object.entries({ ...k.by, [owner]: mergeRuns([was, now]) }).map(([id, r]) => { const { seals, ...o } = isObj(r) ? r : {}; void seals; return [id, { ...o, coins: id === owner ? coins : 0 }]; }));
+  const next = { ...src, told: '', prologue, by };
+  return kept ? { ...reclaim({ ...next, char: follow(growKey({ char: src.char })) }, kept), char: src.char } : next;
 }
 
 export const LV_MAX = 50; // レベルの上限（経験値で上がるのは、ここまで）
@@ -389,11 +474,19 @@ export const save = {
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
-        const src = revive(JSON.parse(raw)), d = clean(src);
-        if (isObj(src)) settleHeir(d, src);
-        this.data = d; this.heirText();
+        const read = JSON.parse(raw), kept = readSeals();
+        let src = revive(read, kept);
+        const old = isObj(src) && isObj(src.by) && !isKept(src), other = old && (kept ? isOther(src, kept) : isWiped(src)); // old：0.23.2〜0.23.5 の形
+        if (old && kept && !other) src = reclaim(src, kept);
+        const d = clean(src);
+        if (other) { trail = null; if (kept) d.moved = ''; } else if (isObj(src)) settleHeir(d, src, kept);
+        if (kept && isKept(src) && !isKept(read)) returnSeals(d, kept);
+        else if (old && !kept) shareSeals(d, sealsIn(src.seals)); // 引きつぎ先が、いま分かった人もいる
+        root = kept && !other ? kept.root : rootOf(d);
+        this.data = d;
+        this.heirText();
       }
-    } catch { this.data = fresh(); }
+    } catch { this.data = fresh(); root = null; }
     return this.data;
   },
   // hold：保存を止める（デバッグの「記録しない回」の間だけ。src/debug.js）
@@ -403,8 +496,11 @@ export const save = {
   store() {
     if (this.hold) return;
     signOwner(this.data);
-    const heirs = this.heirText(), text = JSON.stringify(this.data);
-    try { localStorage.setItem(KEY, text); localStorage.setItem(BY_KEY, JSON.stringify({ by: this.data.by })); localStorage.setItem(HEIR_KEY, heirs); } catch { /* 保存できない環境では何もしない */ }
+    const heirs = this.heirText(), text = JSON.stringify(this.data), { coins, by } = this.data.toJSON();
+    try {
+      localStorage.setItem(KEY, text); localStorage.setItem(BY_KEY, JSON.stringify({ coins, by })); localStorage.setItem(HEIR_KEY, heirs);
+      localStorage.setItem(SEALS_KEY, JSON.stringify({ trail, root, by: Object.fromEntries(Object.entries(this.data.by).map(([k, r]) => [k, r.seals])) }));
+    } catch { /* 保存できない環境では何もしない */ }
     if (this.onStore) this.onStore(text);
   },
   // 引きつぎ先の移りかわりを、いまの記録の印に合わせて、記録の中（heirs）に置き、その文字を返す。
@@ -417,12 +513,12 @@ export const save = {
   },
   // 分ける前の記録の、いまの引きつぎ先のキャラのID（引きついだ物が無い記録では ''）
   heir() { const h = heirIn(this.data.prologue); return h && (!GROW_IDS || GROW_IDS.includes(h.now)) ? h.now : ''; },
-  // 引きつぎ先を選びなおす：いまの引きつぎ先と、選んだキャラの、成績と金貨を入れかえて保存する。変えられないときは、何もせずに false
+  // 引きつぎ先を選びなおす：いまの引きつぎ先と、選んだキャラの、成績と金の印を入れかえて保存する。変えられないときは、何もせずに false
   swapHeir(id) {
     const now = this.heir();
     if (this.hold || !now || id === now || !GROW_IDS || !GROW_IDS.includes(id)) return false;
     this.heirText(); trail = { n: trail.n + 1, path: [...trail.path, id].slice(-PATH_MAX) };
-    swapRuns(this.data, now, id); setHeir(this.data, id, trail.n); this.data.told = '';
+    swapRuns(this.data, now, id); setHeir(this.data, id, trail.n); this.data.told = ''; this.data.moved = '';
     this.store();
     return true;
   },
@@ -441,7 +537,7 @@ export const save = {
       if (!src || typeof src !== 'object' || Array.isArray(src) || !Number.isFinite(Number(src.lv)) || Number(src.lv) < 1) return false;
       const next = clean(src);
       try { localStorage.setItem(BACKUP_KEY, JSON.stringify(this.data)); } catch { /* 控えを置けなくても読み込む */ }
-      this.data = next; this.store();
+      this.data = next; root = rootOf(next); this.store();
       return true;
     } catch { return false; }
   },
@@ -453,7 +549,7 @@ export const save = {
       if (!raw) return false;
       const prev = clean(JSON.parse(raw));
       localStorage.setItem(BACKUP_KEY, JSON.stringify(this.data));
-      this.data = prev; this.store();
+      this.data = prev; root = rootOf(prev); this.store();
       return true;
     } catch { return false; }
   },
@@ -463,11 +559,11 @@ export const save = {
     const b = readJson(BEFORE_KEY);
     if (!isObj(b)) return false;
     try { localStorage.setItem(BACKUP_KEY, JSON.stringify(this.data)); } catch { return false; }
-    this.data = clean(b); this.store();
+    this.data = clean(b); root = rootOf(this.data); this.store();
     return true;
   },
   // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）は残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
-  reset() { const { char, diff, gacha: { mode, fast } } = this.data; this.data = fresh(); Object.assign(this.data, { char, diff }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },
+  reset() { const { char, diff, gacha: { mode, fast } } = this.data; this.data = fresh(); root = null; Object.assign(this.data, { char, diff }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },
   diff() { return DIFFS.find((x) => x.id === this.data.diff) || DIFFS[1]; },
   // いま選んでいるキャラが覚えている技の数（全キャラ共通の技は、だれか1人が覚えていれば 1）。
   skill(id) { return skillIn(this.data, this.data, id); },
@@ -475,7 +571,7 @@ export const save = {
   learn(id, n = 1) { this.data.skills[id] = n; },
   // キャラの成長を見る（キャラを選ぶ画面などの表示用。記録は変えない）。
   growOf(id) { const d = this.data; return (has(d.grow, id) && d.grow[id]) || d.carry || growBlank(); },
-  // キャラの成績と金貨を見る（表示用。記録は変えない）
+  // キャラの成績と金の印を見る（表示用。記録は変えない）
   runOf(id) { const d = this.data; return (has(d.by, id) && d.by[id]) || runBlank(); },
   maxHp() { return 100 + (this.data.lv - 1) * 12 + this.skill('hpUp') * 20; },
   atk() { return 1 + (this.data.lv - 1) * 0.08 + this.skill('atkUp') * 0.15; },
