@@ -1,7 +1,7 @@
 // キャラ紹介PVを撮る。表示なしの Edge（か Chrome）で撮影台（index.html）を開き、ショットごとに ffmpeg へ流す。
 // 先にゲームのサーバーを立てておく（tools/serve.mjs）。依存パッケージは無い（Node 22 以上・ffmpeg・Edge か Chrome）。
 //   node tools/char-pv/shoot.mjs --char vanilla --out <フォルダ> [--base http://localhost:4998] [--jobs 3] [--only a,b]
-//     → <フォルダ>/shots/<ショット>.mkv（画素を落とさない RGB）、<ショット>.json（鳴った効果音）。すでにある物は撮らない（撮り直すときは --only で名指しすると、前の物を -old へよけて撮る）
+//     → <フォルダ>/shots/<ショット>.mkv（H.264 の高画質。色は間引かない。30秒ぶんで約0.2GB。--lossless で画素を落とさない RGB＝約3GB）、<ショット>.json（鳴った効果音）。すでにある物は撮らない（撮り直すときは --only で名指しすると、前の物を -old へよけて撮る）
 //   --stride 15 --stills <フォルダ>   15コマに1枚だけ JPEG で出す（下見。動画は作らない）
 //   --sound                          全ショットの効果音を、<フォルダ>/se.wav に組み立てる（ショットを撮り終えてから）
 import { spawn } from 'node:child_process';
@@ -16,6 +16,7 @@ const char = arg('char', 'vanilla'), out = path.resolve(arg('out', '.')), base =
 const jobs = Number(arg('jobs', '3')), only = arg('only')?.split(','), stride = Number(arg('stride', '1')), stills = arg('stills');
 const exe = arg('browser') || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find((p) => fs.existsSync(p));
 if (!exe) { console.error('Edge か Chrome が見つからない（--browser）'); process.exit(2); }
+const ENC = flag('lossless') ? ['-c:v', 'libx264rgb', '-qp', '0', '-preset', 'ultrafast'] : ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv444p', '-c:v', 'libx264', '-preset', 'fast', '-crf', '8', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const FF = ['-hide_banner', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', '1920x1080', '-framerate', '60', '-i', '-'];
 
@@ -74,7 +75,7 @@ if (flag('sound')) {
         if (stills) sinks.set(s.id, (buf, f) => new Promise((r) => { const p = spawn('ffmpeg', [...FF, '-frames:v', '1', '-vf', 'scale=960:540', '-q:v', '3', '-y', path.join(stills, `${String(f).padStart(4, '0')}-${s.id}.jpg`)], { stdio: ['pipe', 'inherit', 'inherit'] }); p.on('close', r); p.stdin.end(buf); }));
         else {
           for (const e of ['mkv', 'json']) { const p = path.join(dir, `${s.id}.${e}`); if (fs.existsSync(p)) fs.renameSync(p, path.join(dir, `${s.id}-old-${Math.round(fs.statSync(p).mtimeMs / 1000)}.${e}`)); }
-          ff = spawn('ffmpeg', [...FF, '-c:v', 'libx264rgb', '-qp', '0', '-preset', 'ultrafast', '-g', '60', '-n', file], { stdio: ['pipe', 'inherit', 'inherit'] });
+          ff = spawn('ffmpeg', [...FF, ...ENC, '-g', '60', '-n', file], { stdio: ['pipe', 'inherit', 'inherit'] });
           done = new Promise((r) => ff.on('close', r));
           sinks.set(s.id, (buf) => new Promise((ok) => { if (ff.stdin.write(buf)) ok(); else ff.stdin.once('drain', ok); }));
         }
