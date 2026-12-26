@@ -17,7 +17,7 @@ import { canon, hash } from './cloud-hash.js';
 import { createStageSync } from './cloud-stages.js';
 import { userStages } from './userlevels.js';
 
-const META = 'zanact.cloud.v1', KEEP = 'zanact.cloud.backup';
+const META = 'zanact.cloud.v1', KEEP = 'zanact.cloud.backup', BASE = 'zanact.cloud.base';
 export const DATA_MAX = 200000;  // 上げる記録の文字の数の上限（firestore.rules と合わせる）
 const WAIT = 4000, GAP = 15000;  // 変わってから上げるまでの間と、上げる間の下限（ミリ秒）
 const RETRY = 60000, LOOK = 60000; // つながらなかったあとの間と、題名でクラウドを見に行く間の下限
@@ -83,6 +83,15 @@ function readMeta() {
   return m;
 }
 const keepMeta = () => { userStages.owner = enabled && meta.on ? meta.uid : ''; try { localStorage.setItem(META, JSON.stringify(meta)); } catch { /* 覚えられなくても、この回のうちは動く */ } };
+// もとになった記録の文字も、番号と一緒に置いておく。要約（all・prog）の出し方は、記録の形が変わった版でちがうので、
+// 起動のときに、いまの版で計算し直す。そうしないと、版が上がっただけの端末が「こちらでも進んでいる」と取りちがえて、要らない事を聞く
+const keepBase = (rec) => { try { localStorage.setItem(BASE, JSON.stringify({ uid: meta.uid, rev: meta.rev, text: JSON.stringify(rec) })); } catch { /* 置けなければ、要約だけで見くらべる */ } };
+function readBase() {
+  try {
+    const b = JSON.parse(localStorage.getItem(BASE) || 'null'), w = b && meta.rev > 0 && b.uid === meta.uid && b.rev === meta.rev && typeof b.text === 'string' ? weigh(b.text) : null;
+    if (w) { meta.all = w.all; meta.prog = w.prog; }
+  } catch { /* 読めなければ、要約だけで見くらべる */ }
+}
 const limit = (p) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('時間切れ'), { code: 'timeout' })), TIMEOUT); })]).finally(() => clearTimeout(t)); };
 
 // 失敗のわけを、画面で出し分ける数だけにまとめる
@@ -118,7 +127,7 @@ const dirty = () => { const l = local(); return !!l && l.all !== meta.all && !(l
 const stopped = () => note === 'newer' || note === 'broken' || meta.removing;
 const active = () => enabled && meta.on && !!api && !!uid;
 
-function base(doc, w) { meta.rev = doc.rev; meta.all = w.all; meta.prog = w.prog; meta.at = doc.at || meta.at; meta.sent = ''; if (w.prog === local().prog) meta.wiped = false; remote = null; keepMeta(); }
+function base(doc, w) { meta.rev = doc.rev; meta.all = w.all; meta.prog = w.prog; meta.at = doc.at || meta.at; meta.sent = ''; if (w.prog === local().prog) meta.wiped = false; remote = null; keepMeta(); keepBase(w.rec); }
 // 見つけた記録を、どうするか。'' ＝ もう片づいた（同じ、または、この端末の記録を上げればよい）、'take' ＝ クラウドを使う、'ask' ＝ 選んでもらう
 function decide() {
   if (!remote) return '';
@@ -223,7 +232,7 @@ async function wake() {
 // ---- 控え（選ばなかったほうの記録。1つだけ） ----
 function readKeep() { try { const b = JSON.parse(localStorage.getItem(KEEP) || 'null'); return b && typeof b.text === 'string' && weigh(b.text) ? b : null; } catch { return null; } }
 function writeKeep(from, t) { try { localStorage.setItem(KEEP, JSON.stringify({ from, at: Date.now(), text: t })); return true; } catch { return false; } }
-const put = (rec) => { meta.wiped = false; keepMeta(); save.data = plain(rec); save.store(); };
+const put = (rec) => { meta.wiped = false; keepMeta(); save.replace(plain(rec)); };
 
 export const cloud = {
   get enabled() { return enabled; },
@@ -244,7 +253,7 @@ export const cloud = {
   // 起動のとき（記録を読んだあと）に1度
   init() {
     if (!enabled) return;
-    meta = readMeta(); userStages.owner = meta.on ? meta.uid : ''; text = JSON.stringify(save.data);
+    meta = readMeta(); readBase(); userStages.owner = meta.on ? meta.uid : ''; text = JSON.stringify(save.data);
     stages.start();
     save.onStore = (t) => { text = t; if (meta.on && !timer) plan(Math.max(WAIT, wrote + GAP - Date.now())); };
     if (wired || typeof window === 'undefined' || !window.addEventListener) return;
@@ -302,6 +311,7 @@ export const cloud = {
       await limit(api.removeUser());
     } catch (e) { console.warn('アカウントを消す:', (e && e.code) || e); return why(e); }
     stages.forget(); meta = blankMeta(); uid = ''; note = ''; keepMeta();
+    try { localStorage.removeItem(BASE); } catch { /* 番号が合わないので、残っていても使われない */ }
     return '';
   },
   // 本人の確かめ（もう一度ログイン）。人が押した直後に呼ぶ

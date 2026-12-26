@@ -403,12 +403,15 @@ const isWiped = (src) => !sumCoins(src.by) && !Object.keys(sealsIn(src.seals)).l
 const LONGER = ['daily', 'survival'];
 function isOther(src, kept) {
   if (isObj(src.prologue) && Object.keys(src.prologue).some((k) => k.startsWith(PURSE))) return false;
-  if (!kept.root) return true;
-  const was = kept.root, d = clean(src), now = rootOf(d) || { best: {} }, up = (a, b) => a - b;
+  return !kept.root || !goesOn(kept.root, clean(src));
+}
+// was（rootOf の形）の遊びの続きに見えるか
+function goesOn(was, d) {
+  const now = rootOf(d) || { best: {} }, up = (a, b) => a - b;
   const times = Object.keys(was.best).filter((id) => Array.isArray(was.best[id])).map((id) => [id, [...was.best[id]].sort(up), [...(now.best[id] || [])].sort(up)]);
-  if (times.some(([, a, b]) => b.some((t) => a.includes(t)))) return false;
+  if (times.some(([, a, b]) => b.some((t) => a.includes(t)))) return true;
   const less = (a, b) => isObj(a) && Object.keys(a).some((k) => num(b[k], 0, 0) < num(a[k], 0, 0));
-  return less(was.total, d.total) || less(was.dex, d.dex) || times.some(([id, a, b]) => b.length < a.length || (!LONGER.includes(id) && a.some((t, i) => b[i] > t)));
+  return !(less(was.total, d.total) || less(was.dex, d.dex) || times.some(([id, a, b]) => b.length < a.length || (!LONGER.includes(id) && a.some((t, i) => b[i] > t))));
 }
 // 0.23.2〜0.23.5 が書き戻した記録（金の印がキャラごとの形を、もう持っているとき）：新しく取った印だけを、そこで選んでいたキャラの物にする。
 // 前からの印は、引きつぎ先を仕上げたあとに、写しから足す（returnSeals）。金貨は、書いた版が全員の分を持っているので、その合計
@@ -502,6 +505,13 @@ export const save = {
       localStorage.setItem(SEALS_KEY, JSON.stringify({ trail, root, by: Object.fromEntries(Object.entries(this.data.by).map(([k, r]) => [k, r.seals])) }));
     } catch { /* 保存できない環境では何もしない */ }
     if (this.onStore) this.onStore(text);
+  },
+  // 別の端末の記録（クラウド）で置きかえて保存する。遊びの見分け（root）は、受け取った記録がこの端末の遊びの続きなら、そのまま：
+  // 新しいほうへ進めると、受け取る前から開いていた古い版のタブが書き戻したときに、別の遊びと取りちがえて、金の印を戻せない
+  replace(rec) {
+    this.data = clean(rec);
+    if (!root || !goesOn(root, this.data)) root = rootOf(this.data);
+    this.store();
   },
   // 引きつぎ先の移りかわりを、いまの記録の印に合わせて、記録の中（heirs）に置き、その文字を返す。
   // 記録が持って来た順（クラウド・引っこし・控え）を先に使い、無ければ端末の順。どちらも印と合わなければ、いまの所から数え直す
