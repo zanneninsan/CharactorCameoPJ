@@ -2,18 +2,18 @@
 // 絵の接頭辞（characters.js の key・色ちがいの key）→ 絵の名前 → [作り方（品質の数字・'sharp95'＝色のにじみを抑えた品質95・'lossless'）, もとの PNG の要約]
 export const WEBP_SHEETS = {
   "": {
-    "p-attack": ["sharp95", "be9fbbbf71"],
-    "p-attack2": ["sharp95", "17f57d5e61"],
-    "p-attack3": ["sharp95", "315a930ff9"],
-    "p-idle": ["sharp95", "8ee303fdb1"],
-    "p-kick": ["sharp95", "4c310d202c"],
-    "p-move": ["sharp95", "1d32e90191"],
-    "p-palm": ["sharp95", "3b225a42f8"],
-    "p-palm2": ["sharp95", "3fad76dec3"],
-    "p-run": ["sharp95", "3eab32c977"],
-    "p-shot": ["sharp95", "d6915cfac2"],
-    "p-special": ["sharp95", "36c3d1bd67"],
-    "p-trans": ["sharp95", "7b2f37d6e6"]
+    "p-attack": ["sharp95", "20655a8a47"],
+    "p-attack2": ["sharp95", "11da994697"],
+    "p-attack3": ["sharp95", "d276ba3920"],
+    "p-idle": ["sharp95", "6c882a3573"],
+    "p-kick": ["sharp95", "7e0f70ca3e"],
+    "p-move": ["sharp95", "234358fc73"],
+    "p-palm": ["sharp95", "7dec39b71f"],
+    "p-palm2": ["sharp95", "a897b4a842"],
+    "p-run": ["sharp95", "e7a95084d8"],
+    "p-shot": ["sharp95", "1c33c403e9"],
+    "p-special": ["sharp95", "334061ce21"],
+    "p-trans": ["sharp95", "80fe12a2a6"]
   },
   "erise-2p/": {
     "p-attack": ["sharp95", "c140e4812d"],
