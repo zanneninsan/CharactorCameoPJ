@@ -14,3 +14,6 @@ export const SWITCH_H = 120;
 export const TURN_AT = 2.2, TURN_LEN = 4.4;
 // 声の波（ライバルの必殺技）の高さ。ひと跳び（およそ160）で越えられる低さにしてある。
 export const SONIC_H = 110;
+// クリアのごほうびで金貨を吸い寄せる範囲と速さ（数字は仮）。margin：画面の外へ、画面の幅・高さの何割まで拾うか。
+// wait：クリアしてから飛びはじめるまでの秒。v0・acc：飛ぶ速さ（世界の画素／秒）と、その増え方。画面の端からでも1秒ほどで届く。
+export const CLEAR_SUCK = { margin: 0.25, wait: 0.3, v0: 520, acc: 2600 };
