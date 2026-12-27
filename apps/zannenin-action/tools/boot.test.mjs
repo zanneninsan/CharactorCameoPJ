@@ -127,5 +127,5 @@ test('画面：絵が読めないとき、待ちの画面が聞く。欠けた�
 });
 test('画面：選んでいるキャラの絵だけが読めないとき、だまって残念院さんにせず、かえて進むかを聞く。動く人と記録の付く人が、いつも同じ', async () => {
   const a = await game('hanabi/p-attack', 'tools/art-play.mjs');
-  assert.equal((a.match(/^ok /gm) || []).length, 7, a);
+  assert.equal((a.match(/^ok /gm) || []).length, 8, a);
 });

@@ -9,7 +9,7 @@ export default async function run(errors) {
   const until = async (fn, what, max = 1500) => { for (let i = 0; i < max && !fn(); i += 1) { tick(1); await new Promise((r) => setTimeout(r, 10)); } assert.ok(fn(), what); };
   const labels = () => wait.menu.items.map((r) => r.label);
   const { save } = await import('/src/save.js'), { assets } = await import('/src/assets.js');
-  const { CHARACTERS, charById, setChar } = await import('/src/characters.js');
+  const { CHARACTERS, charById, setChar, setColor } = await import('/src/characters.js');
   const { goalSpot } = await import('/src/debug.js'), { storyParams } = await import('/src/debug-menu.js');
   const params = () => ({ ...storyParams('s1', () => app.go('home')), skipOpening: true, skipEntry: true });
   const me = () => charById(save.data.char).id, of = (id) => JSON.stringify([save.data.grow[id], save.data.by[id], save.data.feats[id]]);
@@ -65,6 +65,15 @@ export default async function run(errors) {
   app.go('play', params()); await until(() => wait.menu, '聞く画面が出ない'); assert.deepEqual(labels(), ['もう一度 読みこむ', 'このまま 進む']);
   wait.menu.index = 1; window.tapk('Enter'); await until(() => app.sceneName === 'play', '進まない'); assert.equal(W().player.char.id, b.id); assert.equal(me(), b.id);
   ok(`敵の絵（${foe}）だけが無いときは、キャラを替えずに進む`);
+
+  // 色ちがいの絵だけが無い：だまって元の色で始めずに聞く。戻して進んだら、選んでいる色も本当に元の色になる。読めるようになっていれば、その色で始まる
+  const key = b.colors[0].key, dress = () => { app.go('home'); tick(5); save.data.feats[b.id] = { kills: 9999, combo: 99, st: { s1: true, s2: true, s3: true } }; delete assets.charState[key]; delete assets.sheets[`${key}p-attack`]; setColor(b, b.colors[0].id); };
+  window.__fail = new RegExp(`${key}p-attack`); dress(); app.go('play', params()); assert.equal(app.sceneName, 'wait', '色ちがいの絵が無いのに、始まる'); await until(() => wait.menu, '聞く画面が出ない');
+  assert.deepEqual(labels(), ['もう一度 読みこむ', '元の色に もどして 進む']); wait.menu.index = 1; window.tapk('Enter'); await until(() => app.sceneName === 'play', '進まない');
+  assert.deepEqual([W().player.char.id, W().player.char.skey, save.data.colors[b.id]], [b.id, b.key, undefined]);
+  dress(); app.go('play', params()); await until(() => wait.menu, '聞く画面が出ない'); window.__fail = null; wait.menu.index = 0; window.tapk('Enter'); await until(() => app.sceneName === 'play', '進まない');
+  assert.deepEqual([W().player.char.id, W().player.char.skey], [b.id, key]);
+  ok('色ちがいの絵だけが無いときは、だまって元の色で始めずに聞く');
 
   // 遊びの中で、絵の無いキャラになったら（待ちの画面を通らない道ができたら）、コンソールのエラーで分かる
   save.data.char = c.id; app.scenes.play.enter(params());

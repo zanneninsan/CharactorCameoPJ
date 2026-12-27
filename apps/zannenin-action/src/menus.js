@@ -335,12 +335,14 @@ export function createCharsScene(app) {
     panelTop = MENU_Y + rows * lineH - 8 + GAP;
     return { lineH, maxRows: rows, w: rows < n ? 462 : 560 }; // ▲▼（88 と、すき間 10）を足すと、札の右端とそろう
   }
-  // 色を1つ進める（元の色 → 色ちがい → … → 元の色）。解放した色が無ければ、何もしない
+  // 色を1つ進める（元の色 → 色ちがい → … → 元の色）。解放した色が無ければ、何もしない。
+  // 替えた色は、その場で覚える（「決定」を押さずに「戻る」で出ても残る。0.25.8）。選んでいるキャラは、替えない
   function cycle(c, dir) {
     const list = ['', ...openColors(c).map((col) => col.id)];
     if (list.length < 2) return false;
     const i = Math.max(0, list.indexOf(pick[c.id] || ''));
     pick[c.id] = list[(i + dir + list.length) % list.length];
+    setColor(c, pick[c.id]);
     const col = picked(c);
     if (col) loadLook(c, col.key);
     app.audio.sfx('ui_move');
@@ -378,7 +380,8 @@ export function createCharsScene(app) {
       queue.start(CHARACTERS, last);
     },
     // まだ読みはじめていない分は、捨てる（開いてすぐ閉じた人に、全員ぶんを落とさせない）
-    exit() { pend = null; queue.stop(); ahead.stop(); },
+    // 選んでいるキャラの色を替えて出たら、その色の遊ぶための絵を、後ろで読みはじめる（そろう前に始めようとしたら、待ちの画面が待つ）
+    exit() { pend = null; queue.stop(); ahead.stop(); if (!app.heavyReady) app.loadHeavy(); },
     update(dt) {
       t += dt; k = Math.max(0, Math.min(1, k + (open ? dt : -dt) / 0.12));
       watchDevice(app.input);

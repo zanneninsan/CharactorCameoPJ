@@ -122,6 +122,36 @@ export default async function run(errors) {
   app.go('chars'); tick(1); app.input.padHeld = [4]; watchDevice(app.input); assert.equal(menuButton('ultimate'), padOpt.label(4)); app.input.padHeld = []; app.input._keys.add('F9'); watchDevice(app.input); app.input._keys.delete('F9'); assert.equal(menuButton('ultimate'), 'B');
   ok('ボタンの出し分け');
 
+  // 7. 色を替えたら、「決定」を押さずに出ても残る（0.25.8）。替え方（キー・色の行を押す）× 出方（右クリック・Esc・「もどる」を押す）の全部で
+  {
+    const { assets } = await import('/src/assets.js'), { setChar } = await import('/src/characters.js'), { homeSheets } = await import('/src/home.js'), { storyParams } = await import('/src/debug-menu.js');
+    const all = { kills: 9999, combo: 99, st: { s1: true, s2: true, s3: true } }, kept = () => JSON.parse(localStorage.getItem('zanact.save.v1')).colors || {}, me = () => charById(save.data.char).id;
+    const at = (id) => { const m = window.__menu, i = CHARACTERS.findIndex((c) => c.id === id); while (m.index !== i) key(m.index < i ? 'ArrowDown' : 'ArrowUp'); };
+    const until = async (fn, what) => { for (let i = 0; i < 600 && !fn(); i += 1) { tick(1); await new Promise((r) => setTimeout(r, 2)); } assert.ok(fn(), what); };
+    const press = () => { const x = look().find((v) => /カラー：/.test(v.s)); click(x.x, x.y - 6); };
+    // 右クリックは、メニューの「戻る」の印になる（src/input.js の mousedown）。「もどる」は、乗せるのと押すのが同じコマ（タップの順番）
+    const right = () => { app.input._menuLatch.add('cancel'); tick(2); }, last = () => { const m = window.__menu; for (let i = 0; i < 20 && m.scroll + m.maxRows < m.items.length; i += 1) { const v = m.navs(m.place()).find((x) => x.d === 1); click(v.hit.x + 40, v.hit.y + 40); } const r = m.place().rect(m.items.length - 1 - m.scroll); click(r.x + 60, r.y + r.h / 2); };
+    save.data.feats = { erise: { ...all }, hanabi: { ...all } }; save.data.colors = {};
+    for (const [how, change] of [['キー', () => key('ArrowRight')], ['色の行を押す', press]]) for (const [exit, out] of [['右クリック', right], ['Esc', () => key('Escape')], ['「もどる」を押す', last]]) {
+      const what = `${how} → ${exit}`; setChar('erise'); save.data.colors = {}; save.store(); app.go('chars'); tick(2);
+      assert.equal(cur().c.id, 'erise'); change(); out(); assert.equal(app.sceneName, 'home', `${what}：出ない`);
+      assert.deepEqual([save.data.colors, kept(), me()], [{ erise: '2p' }, { erise: '2p' }, 'erise'], `${what}：色が残らない`); assert.equal(homeSheets()[0], 'erise-2p/p-idle');
+      app.go('chars'); tick(1); assert.ok(look().some((x) => /カラー：2P/.test(x.s)), `${what}：開きなおすと、元の色`); change(); out(); assert.deepEqual(kept(), {}, `${what}：元の色へ戻したのが、残らない`);
+      // 選んでいないキャラの色：覚えるだけ。選んでいるキャラは替わらず、進むのも待たせない
+      setChar(''); app.go('chars'); tick(2); at('hanabi'); change(); out(); assert.deepEqual([kept(), me()], [{ hanabi: '2p' }, 'zannenin'], `${what}：選んでいないキャラ`); assert.equal(app.heavyReady, true);
+    }
+    // 絵がそろう前に始めようとしたら、待ってから、その色で始まる（だまって元の色で始めない）
+    setChar('erise'); save.data.colors = {}; save.store(); await until(() => app.heavyReady, 'そろわない'); app.go('chars'); tick(2); key('ArrowRight'); delete assets.charState['erise-2p/'];
+    const go = () => app.go('play', { ...storyParams('s1', () => app.go('home')), skipOpening: true, skipEntry: true });
+    right(); assert.equal(app.sceneName, 'home'); assert.equal(app.heavyReady, false, '色の絵が無いのに、進んでよいことになっている'); go(); assert.equal(app.sceneName, 'wait');
+    await until(() => app.sceneName === 'play', 'そろっても、進まない'); assert.deepEqual([window.W().player.char.id, window.W().player.char.skey], ['erise', 'erise-2p/']);
+    // 「決定」を待っている間の「戻る」は、キャラの切り替えだけを とりやめる。替えた色は残る
+    setChar(''); save.data.colors = {}; save.store(); app.go('chars'); tick(2); at('hanabi'); key('ArrowRight'); delete assets.charState['hanabi-2p/']; key('Enter'); assert.ok(sc.waiting, '待たない'); right();
+    assert.deepEqual([app.sceneName, !!sc.waiting, me(), kept()], ['chars', false, 'zannenin', { hanabi: '2p' }]); right(); assert.equal(app.sceneName, 'home'); assert.equal(me(), 'zannenin');
+    save.data.colors = {}; save.data.feats = {}; save.store();
+    ok('替えた色は、戻っても残る');
+  }
+
   app.go('title'); tick(1); assert.deepEqual(errors, []);
   console.log('キャラクターの画面：すべて通った');
 }

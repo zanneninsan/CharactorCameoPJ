@@ -24,7 +24,7 @@ import { createEntryScene } from './entry.js';
 import { createDoctorScene } from './dopa-doctor.js';
 import { createHomeScene, homeSheets, homeBg } from './home.js';
 import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene, createDexScene } from './menus.js';
-import { charById, CHARACTERS, HIDDEN_CHARS, colorOf, setChar } from './characters.js';
+import { charById, CHARACTERS, HIDDEN_CHARS, colorOf, setChar, setColor } from './characters.js';
 import { warmVoice } from './voice.js';
 import { voiceGain } from './voice-gain.js';
 import { createEditorScene } from './editor.js';
@@ -100,10 +100,11 @@ const app = {
   },
   get padZone() { this._zones(); return this._padZone; },
   get btnZone() { this._zones(); return this._btnZone; },
-  // heavyReady：ホームより先の画面へ進んでよいか。残りの絵がそろい（restOk。「このまま 進む」を選んだときも）、いま選んでいるキャラの、遊ぶのに要る絵もある
+  // heavyReady：ホームより先の画面へ進んでよいか。残りの絵がそろい（restOk。「このまま 進む」を選んだときも）、いま選んでいるキャラ・色ちがいの、遊ぶのに要る絵もある
   // heavyFailed：やり直しても、そろわなかった（待ちの画面が、もう一度読むかを聞く）
   restOk: false, heavyFailed: false,
-  get heavyReady() { return this.restOk && charArt(); },
+  get heavyReady() { return this.restOk && charArt() && skinArt(); },
+  loadHeavy() { loadHeavy(); },
   // portrait：タッチ端末の縦持ち（ボタンが、ゲーム画面の下に並ぶ。resize が決める）
   canvas, ui, input, audio, renderScale: 1, portrait: false,
   // down：主ボタン（左クリック・指・ペン先）を押している間 true（スライダーをなぞるのに使う）
@@ -317,18 +318,20 @@ const WAIT_LINES = ['待てるあなたは、もう立派ですわ。', '急が�
 
 // いま選んでいるキャラの、遊ぶのに要る絵（動きの絵）がそろっているか
 function charArt() { return assets.charReady(charById(save.data.char).key); }
+// 選んでいる色ちがいの絵がそろっているか（元の色なら true）。だまって元の色で始めないため
+function skinArt() { const col = colorOf(charById(save.data.char)); return !col || assets.charReady(col.key); }
 // ホームより先の画面に要る絵（残りの絵と、いま選んでいるキャラ・色ちがいの絵）を読む。もう一度呼ぶと、読めていない物だけを読みにいく
 let heavy = null;
 function loadHeavy() {
   if (heavy || app.heavyReady) return;
   app.heavyFailed = false;
-  const id = save.data.char;
-  heavy = Promise.all([app.restOk || assets.loadRest(), assets.loadChar(charById(id).key), loadSkinNow()])
+  const who = () => { const c = charById(save.data.char), col = colorOf(c); return `${c.id}:${col ? col.id : ''}`; }, was = who();
+  heavy = Promise.all([app.restOk || assets.loadRest(), assets.loadChar(charById(save.data.char).key), loadSkinNow()])
     .then((r) => r.every(Boolean), (e) => { console.error(e); return false; })
     .then((ok) => {
       heavy = null;
       if (ok) app.restOk = true; else app.heavyFailed = true;
-      if (save.data.char !== id) loadHeavy(); // 読んでいる間に、クラウドの記録の受け取りなどで、選んでいるキャラが替わった
+      if (who() !== was) loadHeavy(); // 読んでいる間に、選んでいるキャラか色が替わった（クラウドの記録の受け取り、キャラクターの画面）
     });
 }
 // 欠けたまま進む（欠けた絵は、出ないか、かんたんな図形になる）
@@ -347,7 +350,10 @@ app.scenes.wait = {
       this.menu ||= createMenu(app, [
         { label: 'もう一度 読みこむ', onPick: () => { this.menu = null; app.audio.sfx('ui_ok'); loadHeavy(); } },
         // 選んでいるキャラの絵が無いままでは遊べない。だまって残念院さんで始めず、選んでいるキャラを本当に替えてから進む（記録も、その人に付く。文は仮）
-        charArt() ? { label: 'このまま 進む', onPick: goOn } : { label: '残念院さんに かえて 進む', onPick: () => { setChar(CHARACTERS[0].id); goOn(); } },
+        // 色ちがいの絵だけが無いときも、だまって元の色で始めず、選んでいる色を本当に戻してから進む
+        !charArt() ? { label: '残念院さんに かえて 進む', onPick: () => { setChar(CHARACTERS[0].id); goOn(); } }
+          : !skinArt() ? { label: '元の色に もどして 進む', onPick: () => { setColor(charById(save.data.char), ''); goOn(); } }
+            : { label: 'このまま 進む', onPick: goOn },
       ], { x: W / 2 - 220, y: 400, w: 440, lineH: 62, onCancel: () => app.go('home') });
       this.menu.update(input);
       return;
@@ -363,9 +369,10 @@ app.scenes.wait = {
     g.fillText('通信の調子が悪いか、配信が 混み合っているようです。', W / 2, 296);
     g.fillText('少し待ってから、もう一度 読みこんでください。', W / 2, 330);
     g.font = `700 18px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.75)';
-    if (charArt()) g.fillText('「このまま 進む」を選ぶと、足りない絵が 欠けたまま 遊べます。', W / 2, 566);
+    const c = charById(save.data.char), col = colorOf(c);
+    if (charArt() && skinArt()) g.fillText('「このまま 進む」を選ぶと、足りない絵が 欠けたまま 遊べます。', W / 2, 566);
     else {
-      g.fillText(`いま選んでいる「${charById(save.data.char).name}」の絵が 足りません。かえて進むと、記録も 残念院さんに つきます。`, W / 2, 566);
+      g.fillText(charArt() ? `いま選んでいる「${c.name}」の、${col.label}カラー（${col.name}）の絵が 足りません。` : `いま選んでいる「${c.name}」の絵が 足りません。かえて進むと、記録も 残念院さんに つきます。`, W / 2, 566);
       g.fillText('あとで、キャラクターの画面から 戻せます。', W / 2, 594);
     }
     g.restore();
@@ -421,7 +428,7 @@ window.__tick = (n = 1) => {
   app.scene.draw(g); padNotice.draw(g); quick.draw(g); debug.draw(g, app); shade();
 };
 
-// 前に選んだ色ちがいの絵（解放済みの色を選んでいるときだけ。読めなければ、元の色で始まる）
+// いま選んでいる色ちがいの絵（解放済みの色を選んでいるときだけ。読めなければ、待ちの画面が聞く）
 function loadSkinNow() {
   const c = charById(save.data.char), col = colorOf(c);
   return col ? assets.loadSkin(col.key, c.key) : Promise.resolve(true);
