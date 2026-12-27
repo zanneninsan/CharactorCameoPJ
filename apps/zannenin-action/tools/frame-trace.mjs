@@ -1,13 +1,14 @@
-// 本物のゲームを決まった操作で動かし、1コマごとの「乱数・音・描く命令・世界の値」を、順番どおりに要約して書き出す（画面は出さない）。
+// 本物のゲームを決まった操作で動かし、1コマごとの「乱数・音・描く命令・世界の値・保存」を、順番どおりに要約して書き出す（画面は出さない）。
 // 前の版と並べて比べるのは tools/frame-same.mjs（ふつうはそちらを使う）。単独なら：
 //   node tools/headless-duel.mjs --run tools/frame-trace.mjs [--src 別の src] [--only 場面の名前] [--out 結果.json] [--dump コマの番号 か '{"場面の名前":コマの番号}']
 //   --touch を付けると、タッチ端末のふりで、タッチの場面だけを動かす
 // 要約は「そのコマまでに起きた事の全部」から作るので、一度ちがうと、その組は最後までちがう。はじめてちがったコマが、原因の場所。
-// 場面を足すとき：下の scene(名前, 中身) を1つ。操作と待ちは step・mash・tap で書く。Math.random は使わない（ゲームの乱数の並びに混ざるため）。
+// 場面を足すとき：下の scene(名前, 中身) を1つ（メニューの画面の中は tools/frame-menus.mjs）。操作と待ちは step・mash・tap・rest で書く。Math.random は使わない（ゲームの乱数の並びに混ざるため）。
 import fs from 'node:fs';
+import { menuScenes } from './frame-menus.mjs';
 
 const arg = (k) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? '' : process.argv[i + 1]; };
-export const KINDS = ['乱数', '描く間の乱数', '音', '描く', '世界'];
+export const KINDS = ['乱数', '描く間の乱数', '音', '描く', '世界', '保存'];
 
 // 値の書き方。小数は4けたまで（前と後で同じ計算なら、ぴったり同じになる）
 const num = (v) => (Number.isInteger(v) ? String(v) : Number.isFinite(v) ? v.toFixed(4) : String(v));
@@ -41,6 +42,16 @@ export default async function run(errors) {
   globalThis.Date = class extends Date { constructor(...a) { super(...(a.length ? a : [1.8e12 + clock])); } }; // 日替わりの面と、日付の表示
   Math.random = () => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; put(drawing ? '描く間の乱数' : '乱数', seed); return seed / 0x7fffffff; };
   for (const k of ['sfx', 'bgm', 'voice', 'stopBgm', 'warmVoices']) { const f = app.audio[k]; app.audio[k] = function (...a) { put('音', `${k} ${JSON.stringify(a)}`); return f.apply(this, a); }; }
+  // 保存：端末への書きこみと消しを、欄と中身ごと、順番どおりに
+  const { setItem, removeItem } = localStorage;
+  localStorage.setItem = (k, v) => { put('保存', `${k} ${v}`); return setItem(k, v); }; localStorage.removeItem = (k) => { put('保存', `${k} （消す）`); return removeItem(k); };
+  // 読みこみなどが済むまで待つ（コマは進めない）。動きがあるか、短い待ち（0.1秒まで。待たずに済ませる）が残っている間は、待ちつづける
+  let moves = 0; const soon = new Set(), wait = globalThis.setTimeout, stop = globalThis.clearTimeout, idle = () => new Promise((r) => { setImmediate(r); });
+  for (const k of ['fetch', 'queueMicrotask']) { const f = globalThis[k]; globalThis[k] = (...a) => { moves += 1; return f(...a); }; }
+  globalThis.setTimeout = (f, ms = 0, ...a) => { if (ms > 100) return wait(f, ms, ...a); const id = wait(() => { soon.delete(id); moves += 1; f(...a); }, 1); soon.add(id); return id; };
+  globalThis.clearTimeout = (id) => { soon.delete(id); stop(id); };
+  const rest = async () => { for (let i = 0, same = 0, was = -1; i < 4000 && same < 6; i += 1) { await idle(); same = was === moves && !soon.size ? same + 1 : 0; was = moves; } };
+  const until = async (ok, ms = 8000) => { const end = process.hrtime.bigint() + BigInt(ms) * 1000000n; while (!ok() && process.hrtime.bigint() < end) await new Promise((r) => { wait(r, 1); }); await rest(); };
   // 描く先：命令と、色・太さなどの設定を、順番どおりに
   const made = (k) => (...a) => { put('描く', `${k}(${a.map(val).join()})`); return { __n: k, addColorStop(p, c) { put('描く', `stop ${val(p)} ${c}`); } }; };
   const canvas = (o) => new Proxy(o, {
@@ -95,7 +106,7 @@ export default async function run(errors) {
   const results = {}, only = arg('only');
   const scene = async (name, f, onTouch = false) => {
     if (onTouch !== touch || (only && !name.includes(only))) return;
-    for (const k of KINDS) { sum[k] = 0x811c9dc5; count[k] = 0; }
+    await rest(); for (const k of KINDS) { sum[k] = 0x811c9dc5; count[k] = 0; }
     seed = 12345; n = 0; clock = 5e6; frames = []; dump = typeof marks === 'number' ? marks : marks[name] ?? -1; log = dump >= 0 ? [] : null;
     const t0 = process.hrtime.bigint();
     await f();
@@ -239,10 +250,11 @@ export default async function run(errors) {
   // メニューの画面。1つずつ開いて、矢印で動かし、決定と戻るを押す（絵の読みこみを待ってから書きとめる。待つ間は進めないので、早さではぶれない）
   const MENUS = ['home', 'select', 'chars', 'shop', 'userlevels', 'medals', 'dex', 'challenge', 'tricks', 'gachabox', 'gachalist', 'history', 'credits', 'account', 'profile', 'rank', 'keys', 'pad'];
   for (const name of MENUS) await scene(`画面：${name}`, async () => {
-    await who(); save.data.coins = 5000; app.go(name); step(2); await new Promise((r) => setTimeout(r, 150)); step(40);
+    await who(); save.data.coins = 5000; app.go(name); step(2); await rest(); step(40);
     for (const k of ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowRight']) tap(k, 8);
     tap('Enter', 40); for (const k of ['ArrowDown', 'ArrowRight', 'Enter', 'Escape', 'Escape']) tap(k, 20);
   });
+  html = true; await menuScenes({ app, scene, step, tap, who, rest, until, put, errors, kit, sounds: () => count['音'] }); html = false;
   for (const btns of ['full', 'compact']) await scene(`タッチ：おけいことポーズ（${btns}）`, async () => {
     await who(); touchOpt.btns = btns; html = true; app.go('play', tutorialParams(app, { first: btns === 'full' })); step(60); mash(10, 61);
     tap('Escape', 10); tap('ArrowDown', 4); tap('Enter', 10); tap('ArrowDown'); tap('Escape', 4); tap('Escape', 10);

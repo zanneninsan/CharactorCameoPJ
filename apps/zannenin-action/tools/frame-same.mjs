@@ -2,7 +2,7 @@
 // 使い方（apps/zannenin-action で）:
 //   node tools/frame-same.mjs                     origin/main から枝分かれした所の src と、いまの src を比べる
 //   node tools/frame-same.mjs --before <コミットか src のフォルダ> [--after <同じ>] [--only 場面の名前]
-// 比べる物：乱数を引いた順と値・音を鳴らした順・描く命令の順・世界の値（場面は tools/frame-trace.mjs）。
+// 比べる物：乱数を引いた順と値・音を鳴らした順・描く命令の順・世界の値・保存した順と中身（場面は tools/frame-trace.mjs と tools/frame-menus.mjs）。
 // 1コマでもちがえば、場面・コマ・組と、そのコマで はじめてちがった1件を出して、終わりの番号が 1。
 // 動きを変える直しでは、ちがって当たり前（この道具は使わない）。絵と道具は、前も後も、いまのフォルダの物を使う。
 // 見えない物：画素（色のまじり方など。仕上げに load-measure.mjs same）、ブラウザごとの差、台本が通らない行（check-names.mjs で読みこみ忘れだけは拾う）。
@@ -11,9 +11,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { KINDS } from './frame-trace.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-export const KINDS = ['乱数', '描く間の乱数', '音', '描く', '世界'];
 const git = (args, o) => execFileSync('git', args, { cwd: ROOT, maxBuffer: 1 << 28, ...o });
 
 // そのコミットの src/ を、dir へ書き出す
