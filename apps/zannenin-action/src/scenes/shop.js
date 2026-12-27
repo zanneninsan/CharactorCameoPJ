@@ -2,7 +2,8 @@
 import { assets, drawFrame } from '../assets.js';
 import { DISP, BODY, tracking } from '../fonts.js';
 import { createMenu } from '../ui.js';
-import { save, skillsOf } from '../save.js';
+import { save, skillsOf, priceOf } from '../save.js';
+import { comma } from '../rank-score.js';
 import { checkMedals } from '../records.js';
 import { playerScale, menuFit } from '../player-look.js';
 import { currentChar, skillName, skillDesc } from '../characters.js';
@@ -21,26 +22,24 @@ export function createShopScene(app) {
     const skills = skillsOf(currentChar(assets));
     const items = skills.map((sk) => {
       const have = save.skill(sk.id);
-      const full = have >= sk.max;
+      const full = have >= sk.max, price = priceOf(sk, have);
       return {
         label: skillName(currentChar(assets), sk) + (sk.max > 1 ? `　${have}/${sk.max}` : ''),
-        sub: full ? '習得済み' : `金貨 ${sk.price}`,
+        // 段で上がる強化は、つぎの1段の お代（段ごとに高くなる）
+        sub: full ? '習得済み' : `${sk.max > 1 ? 'つぎの段　' : ''}金貨 ${comma(price)}`,
+        subShort: full ? '済み' : `金貨 ${comma(price)}`,
         sk,
         disabled: false,
         onPick: () => {
           if (full) { note = 'もう覚えている。'; app.audio.sfx('ui_cancel'); return; }
-          if (save.data.coins < sk.price) { note = '金貨が足りない。'; app.audio.sfx('ui_cancel'); return; }
-          save.data.coins -= sk.price; save.learn(sk.id, have + 1); save.store();
+          if (save.data.coins < price) { note = `金貨が あと ${comma(price - save.data.coins)}枚 足りない。`; app.audio.sfx('ui_cancel'); return; }
+          save.data.coins -= price; save.learn(sk.id, have + 1); save.store();
           app.audio.sfx('levelup'); say(currentChar(assets), 'buy'); note = `「${skillName(currentChar(assets), sk)}」を授かった。`;
           medalNote();
           build(menu.index);
         },
       };
     });
-    items.push({ label: '全部授かる（開発中のお試し）', sub: '無料', sk: { name: 'お試し', desc: 'いまのキャラが、技と強化を\nすべて覚えた状態にする。確認用。' }, onPick: () => {
-      for (const sk of skills) save.learn(sk.id, sk.max);
-      save.store(); app.audio.sfx('levelup'); note = 'すべて授かった。'; medalNote(); build(menu.index);
-    } });
     items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: '全キャラのレベル・技・金貨・記録を消す。\n選ぶと、確認の画面が出る。' }, onPick: () => askReset(menu.index) });
     items.push({ label: 'もどる', onPick: () => app.go(back) });
     menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: Math.min(45, Math.floor(585 / items.length)), onCancel: () => app.go(back) });
@@ -66,7 +65,7 @@ export function createShopScene(app) {
     draw(g) {
       backdrop(g);
       // いまのキャラの名前は、見出しの帯の札（サブメニュー）に出る。確認の途中は札が出ないので、ここに書く
-      heading(g, asking ? '布教所　記録を消す' : '布教所', `${asking ? `${currentChar(assets).name}　` : ''}レベル ${save.data.lv}　金貨 ${save.data.coins}`);
+      heading(g, asking ? '布教所　記録を消す' : '布教所', `${asking ? `${currentChar(assets).name}　` : ''}レベル ${save.data.lv}　金貨 ${comma(save.data.coins)}`);
       menu.draw(g);
       const it = menu.items[menu.index];
       g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(770, 130, 450, 200);
@@ -76,7 +75,7 @@ export function createShopScene(app) {
       g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`;
       // 技の説明（キャラごとに中身が違う技は、そのキャラの説明。\n で2行）
       (it && it.sk ? skillDesc(currentChar(assets), it.sk) : '').split('\n').forEach((ln, i) => g.fillText(ln, 794, 214 + i * 27));
-      g.fillStyle = asking ? '#ff9d8a' : '#9dffb0'; g.fillText(note, 794, 300);
+      g.fillStyle = asking ? '#ff9d8a' : '#9dffb0'; g.fillText(note, 794, 300, 408); // 称号も一緒に出ると長いので、札に収まるまで縮める
       // 立ち絵。頭が説明の札（下のへりは y=330）にかかるキャラは、かからない大きさまで詰める（札の下の行に、知らせの文が出るため）
       const C = currentChar(assets), sh = assets.sheet(`${C.skey}p-special`), bb = sh && sh.bbox && sh.bbox[6];
       let sc = playerScale('p-special', C, 6) * 1.9 * menuFit(C);

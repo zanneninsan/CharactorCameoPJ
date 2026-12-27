@@ -1,6 +1,6 @@
 // 遊ぶ画面の、出張布教所（第一話の屋台）の画面。開いている間、ゲームは止まる（play.js の update）。
 import { W, H } from '../level.js';
-import { save, SKILLS } from '../save.js';
+import { save, SKILLS, priceOf } from '../save.js';
 import { createMenu } from '../ui.js';
 import { DISP, BODY, tracking, outlined } from '../fonts.js';
 import { say } from '../voice.js';
@@ -11,7 +11,7 @@ import { say } from '../voice.js';
 export function openStall(app, w, pr, syncMouse) {
   const p = w.player;
   const sk = SKILLS.find((s) => s.id === 'doubleJump');
-  const pay = Math.min(save.data.coins, sk.price), short = pay < sk.price;
+  const price = priceOf(sk, 0), pay = Math.min(save.data.coins, price), short = pay < price;
   p.vx = 0;
   const buy = () => {
     save.data.coins -= pay; save.learn(sk.id, 1); save.store();
@@ -21,8 +21,8 @@ export function openStall(app, w, pr, syncMouse) {
     w.fx.text(p.x, p.y - 250 * p.k, '二段跳びを 授かった！', { size: 34, color: '#ffd84a', life: 1.6 });
     say(p.char, 'buy');
   };
-  const label = short ? (pay > 0 ? `あるだけ納めて 授かる（金貨${pay}枚）` : 'お気持ちだけで 授かる（金貨0枚）') : `二段跳びを 授かる（金貨${sk.price}枚）`;
-  w.stallUI = { pr, t: 0, short, coins: save.data.coins, price: sk.price, menu: createMenu(app, [{ label, onPick: buy }], { x: W / 2 - 250, y: 500, w: 500 }) };
+  const label = short ? (pay > 0 ? `あるだけ納めて 授かる（金貨${pay}枚）` : 'お気持ちだけで 授かる（金貨0枚）') : `二段跳びを 授かる（金貨${price}枚）`;
+  w.stallUI = { pr, t: 0, short, coins: save.data.coins, price, menu: createMenu(app, [{ label, onPick: buy }], { x: W / 2 - 250, y: 500, w: 500 }) };
   app.audio.sfx('ui_ok');
   syncMouse();
 }

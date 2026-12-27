@@ -1,12 +1,12 @@
 // 遊ぶ画面の、しかけ・立て札・旗など（props）の絵と、立て札の吹き出し。
 import { ZOOM } from '../level.js';
 import { assets, drawFrame } from '../assets.js';
-import { save, SKILLS } from '../save.js';
+import { save, SKILLS, priceOf } from '../save.js';
 import { DISP, BODY, outlined } from '../fonts.js';
 import { mouseOpt } from '../input.js';
 import { VW, GEYSER_H, SWITCH_H } from './const.js';
 
-const STALL_PRICE = (SKILLS.find((s) => s.id === 'doubleJump') || { price: 30 }).price;
+const STALL_PRICE = priceOf(SKILLS.find((s) => s.id === 'doubleJump'), 0);
 
 export function drawProp(g, pr, w) {
   const t = w.time;

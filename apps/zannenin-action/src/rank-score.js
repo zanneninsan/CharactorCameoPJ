@@ -32,7 +32,7 @@ export const FEATS_ALL = FEATS.length * CHARACTERS.length;
 export const COLL_ALL = PRIZES.length;
 // 率：小数1桁まで、切り捨て（全部そろうまで 100% にならない）
 export const pct = (n, all) => `${(Math.floor((Math.min(n, all) / all) * 1000) / 10).toFixed(1)}%`;
-const comma = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+export const comma = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
 
 // 板。name：見出し、text(点数)：[大きく出す字, そえる字]。chars：キャラごとに分かれている
 export const BOARDS = [

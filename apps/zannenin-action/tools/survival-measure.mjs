@@ -50,7 +50,7 @@ export default async function run(errors) {
   for (const [n, lv] of lvs.entries()) for (const dodge of dodges) {
     const res = [], at = {}, ex = {};
     for (let r = 0; r < runs; r += 1) {
-      const kind = sks[Math.min(n, sks.length - 1)], grow = () => { save.data.lv = lv; save.data.exp = 0; save.data.skills = {}; for (const s of SKILLS) save.data.skills[s.id] = kind === 'max' ? s.max : (kind === 'some' ? (s.max > 1 ? 1 : (s.price <= 40 ? 1 : 0)) : 0); };
+      const kind = sks[Math.min(n, sks.length - 1)], grow = () => { save.data.lv = lv; save.data.exp = 0; save.data.skills = {}; for (const s of SKILLS) save.data.skills[s.id] = kind === 'max' ? s.max : (kind === 'some' ? (s.max > 1 ? 1 : (['doubleJump', 'launcher', 'dive', 'airDash'].includes(s.id) ? 1 : 0)) : 0); };
       grow(); sum = 0;
       app.go('play', { level: L.survivalLevel(), from: 'survival', skipEntry: true, onExit: () => app.go('home') }); tick(2);
       const act = pilot(dodge, tempo, idle), down = new Set(); let wave = 0, sec = 0, goal = 0;
