@@ -1,5 +1,5 @@
 // 画面で共通に使う部品：背景・見出し・絵を画面いっぱいに敷く・文の折り返し。
-// どの画面からも読む側なので、ここから個別の画面（menus.js・gacha-scene.js など）を読みこまない（読むと、互いに読みこむ輪になる）。
+// どの画面からも読む側なので、ここから個別の画面（src/scenes/・gacha-scene.js など）を読みこまない（読むと、互いに読みこむ輪になる）。
 import { W, H } from '../level.js';
 import { assets } from '../assets.js';
 import { DISP, BODY, tracking, outlined } from '../fonts.js';

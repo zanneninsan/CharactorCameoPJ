@@ -253,7 +253,7 @@ group('台詞と文', CHARACTERS);
   // 公式の決まりで「非公式ファンメイド」などの明記が要るキャラ：キャラ選びの札（notice）、シェアのカードと投稿の文・題名とホームの画面・公開ページ（fanwork）
   const marked = (f) => (c) => (c.notice || c.fanwork ? half(f(c)) : null);
   if (CHARACTERS.some((c) => c.notice || c.fanwork)) {
-    row('notice-select', 'ことわり書き：キャラ選びの札（notice）', marked((c) => (!c.notice ? 'notice が無い' : /fillText\(c\.notice/.test(menuSrc(root)) ? '' : 'menus.js が、描いていない')));
+    row('notice-select', 'ことわり書き：キャラ選びの札（notice）', marked((c) => (!c.notice ? 'notice が無い' : /fillText\(c\.notice/.test(menuSrc(root)) ? '' : 'scenes/chars.js が、描いていない')));
     row('notice-share', 'ことわり書き：シェアのカードと投稿の文（fanwork）', marked((c) => {
       if (!c.fanwork) return 'fanwork が無い';
       if (!shareData) return 'share.js が、まだ無い';

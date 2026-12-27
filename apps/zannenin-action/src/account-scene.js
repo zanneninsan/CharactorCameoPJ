@@ -61,7 +61,7 @@ export function createAccountScene(app) {
   const set = (m) => { mode = m; sig = ''; };
   const ask = (m) => { tell(''); set(m); }; // 確かめる画面へ。前の知らせは消す
 
-  // 記録が入れかわったあと：使うキャラの絵がまだ無ければ、読み終わるまで待つ（絵が無いまま始めると、残念院さんになるため。menus.js の swapped と同じ）
+  // 記録が入れかわったあと：使うキャラの絵がまだ無ければ、読み終わるまで待つ（絵が無いまま始めると、残念院さんになるため）
   function swapped(text) {
     const c = charById(save.data.char), col = colorOf(c), mine = visit;
     const done = (ok) => {

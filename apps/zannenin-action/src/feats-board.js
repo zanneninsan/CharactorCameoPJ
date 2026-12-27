@@ -1,6 +1,6 @@
-// 「実績の板」。キャラクターの画面（src/menus.js の createCharsScene）の右側に、場面を替えずに開く。2026-12-27 追加（0.22.8。ユーザー指定：
+// 「実績の板」。キャラクターの画面（src/scenes/chars.js の createCharsScene）の右側に、場面を替えずに開く。2026-12-27 追加（0.22.8。ユーザー指定：
 // 「キャラを選んだ状態で実績見れるみたいな感じが良い」「実績5/15みたいな書いてあるのにその場で実績見えないのがなー」）。並び・文言は仮。
-// 開け閉め・キャラの切り替えは menus.js。ここは、札の中の「実績 n / 12」の行と、板を描くだけ。
+// 開け閉め・キャラの切り替えは scenes/chars.js。ここは、札の中の「実績 n / 12」の行と、板を描くだけ。
 // 実績の中身と数え方は src/feats.js、色ちがいの決まりは src/characters.js（colors）。
 import { drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking } from './fonts.js';
