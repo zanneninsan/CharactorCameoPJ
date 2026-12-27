@@ -134,7 +134,7 @@ def sheet(rows, icons, path, cols=5):
 
 
 CHARS = {'zannenin': '残念院さん', 'mahou': '魔法少女', 'erise': 'エリセ', 'hanabi': 'はなび', 'upa': 'うーぱ', 'nike': 'AIニケちゃん',
-         'oto': 'おと', 'niku': '大鹿ニク', 'vanilla': 'バニラ', 'non': 'ノン', 'foe': '敵', 'boss': 'ボス', 'item': '小物'}
+         'oto': 'おと', 'niku': '大鹿ニク', 'vanilla': 'バニラ', 'non': 'ノン', 'fio': 'フィオ', 'foe': '敵', 'boss': 'ボス', 'item': '小物'}
 
 
 def listing(rows, path):

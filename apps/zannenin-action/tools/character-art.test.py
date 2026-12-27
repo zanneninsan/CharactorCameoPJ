@@ -211,7 +211,7 @@ class RealTable(unittest.TestCase):
     def test_real_config_covers_real_folders(self):
         sys.path.insert(0, str(REPO / 'tools' / 'art-cleanup'))
         from artcleanup import files
-        for c in ('oto', 'vanilla', 'niku'):
+        for c in ('oto', 'vanilla', 'non', 'fio', 'niku'):
             for f in [*(APP / 'assets/sprites' / c).glob('p-*.png'), *(APP / 'assets/ui' / c).glob('*.jpg')]:
                 with self.assertRaises(files.Refused, msg=str(f)):
                     files.guard(f)

@@ -72,6 +72,21 @@ export function drawShots(g, w, p) {
       g.fillStyle = `${col}55`; for (let i = 1; i < 4; i += 1) g.fillRect(-22 - i * 17, -11 + i * 2, 9, 22 - i * 4);
       g.restore();
       drawWindow(g, 0, 0, two ? 46 : 58, col, Math.sin(s.rot * 0.7) * 0.16, 1, two ? 1 : 0);
+    } else if (skin === 'uni') {
+      // うに。キャラクター固有の1枚絵は、選んだときにだけ読む。回線不調では丸い代役で続ける。
+      const uni = assets.img(`${p.char.key}uni`), size = s.kind === 'tarako' ? 66 : 78;
+      if (uni) {
+        const h = size * uni.height / uni.width;
+        g.save();
+        if (s.vx < 0) g.scale(-1, 1);
+        g.rotate(Math.atan2(s.vy, Math.abs(s.vx)));
+        g.drawImage(uni, -size / 2, -h / 2, size, h);
+        g.restore();
+      } else {
+        g.fillStyle = '#28232a'; g.beginPath(); g.arc(0, 0, size * 0.33, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#6f5a59'; g.lineWidth = 5;
+        for (let i = 0; i < 8; i += 1) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(Math.cos(a) * size * 0.18, Math.sin(a) * size * 0.18); g.lineTo(Math.cos(a) * size * 0.48, Math.sin(a) * size * 0.48); g.stroke(); }
+      }
     } else if (s.kind === 'tarako') {
       g.rotate(Math.atan2(s.vy, s.vx));
       g.fillStyle = '#ff8fb0'; g.beginPath(); g.ellipse(0, 0, 20, 11, 0, 0, Math.PI * 2); g.fill();

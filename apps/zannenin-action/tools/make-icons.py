@@ -26,6 +26,7 @@ ICONS = {
     'face-niku': ('assets/ui/niku/hud-face.jpg', 24, 0, 272),
     'face-oto': ('assets/ui/oto/hud-face.jpg', 24, 0, 272),
     'face-vanilla': ('assets/ui/vanilla/hud-face.jpg', 24, 0, 272),
+    'face-fio': ('assets/ui/fio/hud-face.jpg', 24, 8, 272),
     'face-non': ('assets/ui/non/hud-face.jpg', 24, 14, 272),
 }
 

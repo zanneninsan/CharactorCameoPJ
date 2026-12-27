@@ -16,6 +16,13 @@ export const VOICE_GAIN_DB = {
   talk_live_vanilla_3_5: -0.7, // -14.9
   erise_heavy: -0.6,          // -15.0
   erise_bosskill: -0.5,       // -15.1
+  fio_levelup: -1.9,          // -13.7
+  fio_atk3: -1.0,             // -14.6
+  fio_bosskill: -0.5,         // -15.1
+  fio_icetea: -0.3,           // -15.3
+  fio_boss: -0.2,             // -15.4
+  fio_ramen: -0.2,            // -15.4
+  fio_result: -0.2,           // -15.4
   talk_live_common_3_4: 0.8,  // -24.4
 };
 // 鳴らすときに掛ける倍率（表に無い声は1）

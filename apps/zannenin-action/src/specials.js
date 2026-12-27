@@ -432,7 +432,8 @@ export function createSpecials(p, world, C, S, K) {
       audio.sfx('levelup'); audio.sfx('gauge_full', { vol: 0.5 }); fx.flash('#fff1d6', 0.5, 0.3);
       fx.ring(p.x, p.y - 100 * K, { r0: 220, r1: 20, life: 0.35, color: BUFFS.backup.color, width: 14 });
       fx.text(p.x, p.y - 236 * K, '復元しました！', { size: 32, color: BUFFS.backup.color, life: 1.6 });
-      fx.text(p.x, p.y - 200 * K, '記憶が ちょっと とびました', { size: 19, color: '#ffffff', life: 1.8 });
+      const said = slot('tea').said ?? '記憶が ちょっと とびました'; // 復元したときのひとこと。書かなければ AIニケちゃんの文、'' なら出さない
+      if (said) fx.text(p.x, p.y - 200 * K, said, { size: 19, color: '#ffffff', life: 1.8 });
       return true;
     },
     // 受ける傷の倍率と、ひるまないか
@@ -664,9 +665,9 @@ export function createSpecials(p, world, C, S, K) {
         g.restore();
       }
       if (has('backup')) {
-        // 頭の横に浮かぶ、焼き芋（復元の1回ぶん）。残りが少なくなると点滅する
-        const b = buffs.backup, a = b.t < 3 && Math.floor(b.t * 6) % 2 ? 0.35 : 0.95;
-        drawImo(g, p.x - p.facing * 62 * K, p.y - 196 * K + Math.sin(world.time * 3) * 5, a);
+        // 頭の横に浮かぶ、復元の1回ぶんの印（焼き芋。special.tea の mark が 'window' のキャラは、小窓）。残りが少なくなると点滅する
+        const b = buffs.backup, a = b.t < 3 && Math.floor(b.t * 6) % 2 ? 0.35 : 0.95, mx = p.x - p.facing * 62 * K, my = p.y - 196 * K + Math.sin(world.time * 3) * 5;
+        if (slot('tea').mark === 'window') drawWindow(g, mx, my, 44, C.color, 0, a, 2); else drawImo(g, mx, my, a);
       }
       for (const s of shards) {
         if (s.skin === 'self') {

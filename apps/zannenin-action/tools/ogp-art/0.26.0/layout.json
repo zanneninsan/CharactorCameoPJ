@@ -1,0 +1,22 @@
+{
+  "kv": { "zoom": 0.92, "fx": 1, "fy": 0.08 },
+  "veil": [24, 16, 58],
+  "veilAlpha": 0.86,
+  "edge": 0.34,
+  "ink": [30, 20, 62],
+  "accent": [96, 236, 226],
+  "logoW": 280,
+  "newsW": 460,
+  "newsX": 10,
+  "newsY": 170,
+  "subW": 480,
+  "tagX": 306,
+  "tagY": 66,
+  "thumbs": [
+    "assets/ui/fio/cutin-special.jpg",
+    "assets/ui/fio/cutin-pillar.jpg"
+  ],
+  "thumbScale": 1.0,
+  "thumbFocus": [[0.5, 0.3], [0.5, 0.3]],
+  "who": "フィオ"
+}
