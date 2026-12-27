@@ -129,8 +129,10 @@ const stages = createStageSync({ wake: async () => enabled && meta.on && wake(),
 const rank = createRankSync({ limit, why,
   link: () => (active() && !meta.removing && local() ? { api, no: meta.no, rec: local().rec, ready: looked > 0 && !remote && !stopped() } : null),
   open: () => (closed() ? Promise.reject(new Error('ログインした人だけ')) : load()) });
-// ランキングを見られないか（設定が空・ログインしていない）
-const closed = () => !enabled || !(OPEN_TO_ALL || meta.on);
+// ランキングを見られないか（設定が空、またはログインしていなくて、だれでも見られる形でない）
+// shut：ログインしていない人の読みを、ルールが断った（ルールが、ログインした人だけの形のとき）。ページを読み直すまで、くり返し読みに行かない
+let shut = false;
+const closed = () => !enabled || !(meta.on || (OPEN_TO_ALL && !shut));
 // プロフィール（名前・アイコン・「載らない」）は、どちらの記録を使うときも、欄ごとに、前に合わせたあとで変えたほうを残す（どちらも変えていれば、使うほうの物）。
 // 記録の中身ぜんぶの要約（all）では見分けない：プレイ時間は開いているだけで増えるので、別の端末で変えた名前や「載る」を、変えていない端末が前の物で上書きしてしまう。
 // 前に合わせた記録が分からないときは、使うほうの物にして、「載らない」だけは、どちらかがそうなら残す（知らないうちに、また載らないように）。
@@ -301,7 +303,7 @@ export const cloud = {
   get stages() { return stages.info(); },
   // ランキング（画面は src/rank-scene.js）
   rank: {
-    // 見られないか。見られるのは、ログインした人だけ（cloud-rank.js の OPEN_TO_ALL）
+    // 見られないか。だれでも見られる（cloud-rank.js の OPEN_TO_ALL）。ルールに断られたら、ログインした人だけ
     get closed() { return closed(); },
     // 自分が載るか：'' ＝ 載る、'out' ＝ ログインしていない、'hide' ＝ 載らないにしている、'debug' ＝ デバッグで書きかえた記録、'wait' ＝ まだ番号をもらっていない・記録を選ぶのを待っている
     get state() { return !cloud.on ? 'out' : save.data.profile.hide ? 'hide' : save.data.debugged ? 'debug' : !meta.no || remote ? 'wait' : ''; },
@@ -309,7 +311,7 @@ export const cloud = {
     // 画面を開いたとき：いまの記録を、待たずに送る。読めたら true
     async open() { if (closed()) return false; try { await load(); } catch { return false; } if (meta.on) { try { await wake(); } catch { return false; } if (closed()) return false; if (!looked || !meta.no) both(); else rank.push(true); } return true; },
     // 板（欄の名前は rank-score.js の fieldOf）。{ rows, mine }。読めなければ、失敗を投げる
-    board: (field) => (closed() ? Promise.reject(new Error('ログインした人だけ')) : rank.board(field)), // 覚えてある板も、ログアウトしたら出さない
+    board: (field) => (closed() ? Promise.reject(new Error('ログインした人だけ')) : rank.board(field).catch((e) => { if (!meta.on && why(e) === 'denied') shut = true; throw e; })),
     // 載る・載らない。記録に入るので、どの端末でも同じになる。載らないにしたら、載せてあった物を、すぐに消す
     show(on) { save.data.profile.hide = !on; save.store(); rank.push(true); },
   },
@@ -440,7 +442,7 @@ export const cloud = {
     clearTimeout(timer);
     enabled = fake ? true : configured(config);
     connect = async () => (fake ? fake() : (await import('./cloud-firebase.js')).connect(config));
-    api = null; loading = null; uid = ''; remote = null; note = ''; running = null; naming = null; again = false; timer = 0; looked = 0; wrote = 0; save.onStore = null; stages.stop(); rank.stop(); rank.clearBoards(); userStages.owner = ''; userStages.onChange = null; userStages.onDrop = null;
+    api = null; loading = null; uid = ''; remote = null; note = ''; running = null; naming = null; again = false; timer = 0; looked = 0; wrote = 0; shut = false; save.onStore = null; stages.stop(); rank.stop(); rank.clearBoards(); userStages.owner = ''; userStages.onChange = null; userStages.onDrop = null;
     this.init();
   },
 };

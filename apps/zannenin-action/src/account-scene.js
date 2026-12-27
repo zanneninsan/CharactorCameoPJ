@@ -228,7 +228,7 @@ export function createAccountScene(app) {
       else list.push(['記録とステージが変わると、自動で保存する。別の端末でログインすると、続きから遊べる', DIM, 18]);
       if (!cloud.removing && cloud.rank.state === 'hide') list.push(['ランキングには、載っていない', DIM, 18]);
     } else {
-      list.push(['ログインすると、記録と、作ったステージをクラウドに保存できる。別の端末でも、続きから遊べる'], ['ログインすると、プレイヤー名・アイコン・アカウントID・成績が、ランキングで、ログインした人に見える（設定で、載らないようにもできる）', '#fff3c4', 18], ['ログインしなくても、今までどおり遊べる', DIM, 18], ['配信中は注意：ログインの小窓に、メールアドレスが出ることがある', DIM, 18]);
+      list.push(['ログインすると、記録と、作ったステージをクラウドに保存できる。別の端末でも、続きから遊べる'], ['ログインすると、プレイヤー名・アイコン・アカウントID・成績が、ランキングに載り、だれでも見られる（設定で、載らないようにもできる）', '#fff3c4', 18], ['ログインしなくても、今までどおり遊べる', DIM, 18], ['配信中は注意：ログインの小窓に、メールアドレスが出ることがある', DIM, 18]);
       if (NOTE[cloud.note]) list.unshift([NOTE[cloud.note], RED, 18]);
       if (inApp(navigator.userAgent || '', !!navigator.standalone)) list.unshift([OPEN_OUT, RED, 18]);
       if (ready === false) list.unshift(['いまはつながらない。ゲームは、このまま遊べる', RED, 18]);
