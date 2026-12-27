@@ -2,6 +2,7 @@
 import { ENT_DEFS } from './level.js';
 import { save, whole } from './save.js';
 import { CHARACTERS, charById } from './characters.js';
+import { rankValue } from './records.js';
 
 // 話の概要。文は、ゲームの中だけの仮（キャラの設定や、満足教の教義にしない）。
 //   話のID: [1行め, 2行め]。1行は全角22字まで、2行まで。書いていない話は、概要の欄を出さない。
@@ -39,6 +40,18 @@ export const STATE_SHORT = { other: '他キャラ済', '': '未クリア' }; // 
 // その話を終えた、選んでいるキャラのほかのキャラ（一覧の並びのまま）
 export const othersDone = (id) => CHARACTERS.filter((c) => c !== charById(save.data.char) && // char は、残念院さんのとき ''（characters.js の setChar）。じかに比べない
   save.runOf(c.id).cleared[id]);
+// その話の、全員（選んでいるキャラも）の中でいちばんの記録と、その人：{ time: { c, v } | null, rank: { c, v } | null }。
+// 同じ値の人が何人もいたら、キャラクターの一覧で先の人（あとの人は、上回ったときだけ替わる）
+export function topOf(id) {
+  const top = { time: null, rank: null };
+  for (const c of CHARACTERS) {
+    const r = save.runOf(c.id), b = r.cleared[id] && r.best[id];
+    if (!b) continue; // 済の印だけの人（実績から起こした物。save.js の raiseCleared）は、数えない
+    if (b.time && (!top.time || b.time < top.time.v)) top.time = { c, v: b.time };
+    if (b.rank && (!top.rank || rankValue(b.rank) > rankValue(top.rank.v))) top.rank = { c, v: b.rank };
+  }
+  return top;
+}
 
 // その話のボス（ステージの中身から引く。手で表を作らない）
 export const bossesOf = (level) => level.ents.filter((e) => /^boss\d*$/.test(e.t)).map((e) => e.t);
