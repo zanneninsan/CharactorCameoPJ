@@ -11,7 +11,7 @@ import { STAGES } from '../levels.js';
 import { nextInChapter } from '../chapters.js';
 import { currentChar } from '../characters.js';
 import { say } from '../voice.js';
-import { drawGachaNote } from '../gacha-scene.js';
+import { drawGachaNote, drawLostNote } from '../gacha-scene.js';
 import { startStory } from '../prologue.js';
 import { resultPlan, QUIET as RESULT_QUIET } from '../result-show.js';
 import { createShare } from '../share.js';
@@ -150,6 +150,7 @@ export function createResultScene(app) {
         g.restore();
       }
       drawGachaNote(g, p.gacha, t - plan.gacha); // クリアのガチャで出た物（貯める設定なら、チケットの枚数）
+      if (p.lost) drawLostNote(g, t - plan.done);
       if (t >= plan.done) menu.draw(g); // メニューは、出そろってから
       share.draw(g);
     },

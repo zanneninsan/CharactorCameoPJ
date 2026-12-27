@@ -38,6 +38,13 @@ export default async function run(errors) {
   const die = (w) => { w.player.inv = 0; w.player.damage(1e6, null); assert.ok(w.player.dead); };
   const toResult = () => { assert.ok(until(() => { if (app.sceneName === 'gacha') { tick(60); if (app.sceneName === 'gacha') window.tapk('Enter'); } return app.sceneName === 'result'; }), `結果へ進まない（${app.sceneName}）`); };
 
+  // 結果の画面に「やられたので チケットは なし」の字が出ているか（出そろうまで進めて、描いた字を拾う）
+  const lostNote = () => {
+    tick(600); const g = document.createElement('canvas').getContext('2d'), said = [], fill = g.fillText;
+    g.fillText = function (s, ...r) { said.push(String(s)); return fill?.call(this, s, ...r); };
+    res.draw(g); return said.includes('やられたので チケットは なし');
+  };
+
   // 1. ゴールの波を倒し切ると終わる。区切りの波で、突破の字と差し入れ
   let w = go(), n0 = count();
   assert.equal(w.survival.wave, 0);
@@ -89,17 +96,21 @@ export default async function run(errors) {
   const x0 = w.player.x; window.hold(['ArrowRight'], 20); assert.ok(w.player.x > x0, '動けない');
   reach(w, GOAL_WAVE + 3); assert.equal(w.survival.menu, null);
   die(w); toResult(); p = shown;
-  assert.equal(p.stats.goal, true); assert.equal(p.stats.extra, true); assert.equal(p.stats.wave, GOAL_WAVE + 3); assert.ok(!p.gacha, '延長戦でやられたのに、もらえた');
+  assert.equal(p.stats.goal, true); assert.equal(p.stats.extra, true); assert.equal(p.stats.wave, GOAL_WAVE + 3); assert.ok(!p.gacha, '延長戦でやられたのに、もらえた'); assert.equal(lostNote(), true);
   assert.deepEqual(count(), { gacha: n0.gacha, clears: n0.clears + 1, kills: n0.kills + w.kills, coins: n0.coins + w.coinsGot });
   assert.equal(save.data.best.survival.wave, GOAL_WAVE + 3); assert.equal(save.data.cleared.survival, true); assert.match(survivalNote(save.data), /ゴール済.*第18波/);
   ok('延長戦へ進める。やられたらチケットは無く、記録は残る。合計は1回だけ');
   // 延長戦を、ポーズから終える
   n0 = count(); w = go(); reach(w, GOAL_WAVE); toMenu(w); more(w); tick(5);
   const pause = (label) => { window.tapk('Escape'); assert.ok(w.paused); const m = window.__menu, i = m.items.findIndex((r) => r.label === label); assert.ok(i >= 0, m.items.map((r) => r.label).join()); assert.match(m.items[i].sub, /チケットは もらえない/); m.index = i; window.tapk('Enter'); };
-  pause('延長戦を 終える'); toResult(); assert.equal(shown.stats.goal, true); assert.ok(!shown.gacha); assert.equal(got(), n0.gacha); assert.equal(save.data.best.survival.wave, GOAL_WAVE + 3, '最高の波が減った');
+  pause('延長戦を 終える'); toResult(); assert.equal(shown.stats.goal, true); assert.ok(!shown.gacha); assert.equal(lostNote(), false, 'やめただけなのに「やられたので」'); assert.equal(got(), n0.gacha); assert.equal(save.data.best.survival.wave, GOAL_WAVE + 3, '最高の波が減った');
   // ゴールの前に、ポーズでやめる。第5波を抜けていても、0枚
   n0 = count(); w = go(); reach(w, 7); pause('やめる'); assert.equal(app.sceneName, 'home'); tick(30); assert.equal(got(), n0.gacha);
   ok('ポーズから終えると、チケットは無い');
+  // 結果の「やられたので チケットは なし」：切り上げればもらえた回（第5波を突破した）で、やられたときだけ
+  for (const [n, want] of [[5, false], [6, true]]) { w = go(); reach(w, n); die(w); toResult(); assert.ok(!shown.gacha); assert.equal(lostNote(), want, `第${n}波でやられた`); }
+  w = go(); reach(w, 5); toMenu(w); stop(w); toResult(); assert.ok(shown.gacha); assert.equal(lostNote(), false, 'もらえたのに「なし」');
+  ok('結果の「チケットは なし」は、切り上げればもらえた回で、やられたときだけ');
 
   // 3-2. 切り上げた波で、枚数が決まる。貯める設定なら、チケットのまま（確定の分だけは、その場で引く）。二重にはもらえない
   for (const [n, mode] of [[5, 'stock'], [10, 'quick'], [25, 'stock'], [25, 'show']]) {
