@@ -14,7 +14,7 @@ export function createEncore(p, world) {
       if (p.locked()) { drop(); return; } // low は残す：ひるむ・必殺技のたびに「LAST LIVE!」を出し直さない
       if (finale(p) && !low) world.fx.text(p.x, p.y - 260, 'LAST LIVE!', { color: pink, size: 26, life: 1 });
       low = finale(p);
-      if (input.down('shot') || input.compactShotHeld) {
+      if (input.down('shot') || input.compactShotHeld || input.mouseShotHeld) {
         if (!held) mouse = input.byMouse('shot');
         const before = level();
         held = Math.min(1, held + dt * (fast ? 1.6 : 1));

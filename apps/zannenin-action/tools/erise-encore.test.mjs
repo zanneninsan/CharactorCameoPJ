@@ -41,3 +41,22 @@ test('LAST LIVE! は、体力が3割を切ったときに1回だけ出る（ひ�
   step({ hp: 80 }); step({ hp: 20 }); assert.equal(shown, 2, '回復してから、また切ったら出る');
   step({ hp: 0, dead: true }); step({ hp: 20, dead: false }); assert.equal(shown, 3, 'やられたら、はじめから');
 });
+
+test('マウスを押しっぱなしでも、ため撃ちがたまる（連射の押し直しで切れない）', async () => {
+  const { input } = await import('../src/input.js'), { createEncore } = await import('../src/erise-encore.js');
+  const p = { x: 0, y: 0, hp: 100, maxHp: 100, dead: false, locked: () => false };
+  const run = (frames) => {
+    const e = createEncore(p, { fx: { text() {}, ring() {} }, app: { audio: { sfx() {} } } });
+    const step = () => { input.step(); e.update(1 / 60, input, false); };
+    input.setContext('play'); input._mouseOn = true;
+    input._mouseHeld.add('shot'); input._mouseLatch.add('shot');
+    let early = 0;
+    for (let i = 0; i < frames; i++) { step(); early = Math.max(early, e.ready); }
+    assert.equal(early, 0, '押している間は、まだ放たない');
+    input._mouseHeld.delete('shot'); step();
+    assert.ok(!e.ready || e.mouse, 'カーソルの向きへ撃つ');
+    const got = e.ready; input.clear(); input._mouseOn = false; input.step();
+    return got;
+  };
+  assert.deepEqual([run(6), run(40), run(70)], [0, 1, 2]);
+});

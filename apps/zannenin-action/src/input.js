@@ -440,6 +440,8 @@ export const input = {
       if (on) { n[a] = true; this.mouseT[a] = 0; }
     }
     this._mouseLatch.clear();
+    // 弾のボタンを、マウスで本当に押しているか（上の「押し直し」では切れない。エリセのため撃ちが見る）
+    this.mouseShotHeld = this._mouseOn && !menu && this._mouseHeld.has('shot');
     // ゲームパッド（つないである全部を、1つとして読む）
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const held = new Set();
