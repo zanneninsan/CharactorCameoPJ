@@ -55,8 +55,8 @@ const STAGE_NOTE = {
 
 export function createAccountScene(app) {
   // mode：main／wait（小窓を開いている）／ask（どちらを使うか）／keep（控えへ戻す確認）／erase・relogin（消す確認）／busy（待つだけ）
-  let mode = 'main', menu = null, sig = '', msg = '', bad = false, live = false, visit = 0, ready = null, busy = '', auto = false, later = false, turn = 0, retry = null;
-  const leave = () => app.go('home', auto ? { later: true } : { open: 'settings', at: 'アカウント' });
+  let mode = 'main', menu = null, sig = '', msg = '', bad = false, live = false, visit = 0, ready = null, busy = '', auto = false, later = false, turn = 0, retry = null, from = '';
+  const leave = () => (from ? app.go(from) : app.go('home', auto ? { later: true } : { open: 'settings', at: 'アカウント' }));
   const tell = (t, isBad = false) => { msg = t; bad = isBad; };
   const set = (m) => { mode = m; sig = ''; };
   const ask = (m) => { tell(''); set(m); }; // 確かめる画面へ。前の知らせは消す
@@ -149,8 +149,10 @@ export function createAccountScene(app) {
       // 選ぶまでは保存を止めているので、「いま保存する」の代わりに出す
       cloud.due() === 'ask' ? { label: 'どちらの記録を使うか選ぶ', onPick: () => { later = false; set('ask'); } }
         : { label: 'いま保存する', sub: cloud.waiting ? 'まだの分がある' : '保存ずみ', onPick: () => wait('保存している…', async () => { const n = await cloud.saveNow(); const bad = NOTE[n] || STAGE_NOTE[cloud.stages.note] || ''; if (!bad && !cloud.waiting) tell('保存した'); return bad; }) },
+      // ランキングに載るか（src/cloud-rank.js）。記録に入るので、どの端末でも同じになる
+      { label: `ランキングに載る：${save.data.profile.hide ? 'いいえ' : 'はい'}`, sub: '名前・成績の公開', onPick: () => { const on = save.data.profile.hide; cloud.rank.show(on); tell(on ? 'ランキングに載るようにした' : 'ランキングから消す。ほかの人には見えなくなる'); } },
       ...kept, policy,
-      { label: 'ログアウト', sub: '記録は端末に残る', onPick: () => wait('ログアウトしている…', async () => { await cloud.logout(); tell('ログアウトした。記録は、この端末に残っている'); return ''; }) },
+      { label: 'ログアウト', sub: '記録は端末に残る', onPick: () => wait('ログアウトしている…', async () => { const left = await cloud.logout(); tell(left ? 'ログアウトした。ランキングからは、まだ消えていない。つぎにログインしたときに消す' : 'ログアウトした。記録は、この端末に残っている', left); return ''; }) },
       idle, back,
     ];
   }
@@ -161,7 +163,7 @@ export function createAccountScene(app) {
     sig = s;
     const cancel = mode === 'main' || mode === 'wait' ? leave : mode === 'busy' ? undefined : mode === 'ask' ? list[0].onPick : () => set('main');
     menu = createMenu(app, list, { x: 90, y: 132, w: 500, lineH: 56, onCancel: cancel });
-    const i = sameMode && old ? list.findIndex((r) => r.label === old.label && !r.disabled) : -1;
+    const i = sameMode && old ? list.findIndex((r) => r.label.split('：')[0] === old.label.split('：')[0] && !r.disabled) : -1; // 「：」のうしろは、押すと変わる所
     if (i >= 0) menu.index = i;
   }
 
@@ -224,8 +226,9 @@ export function createAccountScene(app) {
       else if (cloud.due() === 'ask') list.push(['別の端末で進んだ記録がある。どちらを使うか選ぶまで、保存を止めている', RED, 18]);
       else if (STAGE_NOTE[s.note]) list.push([STAGE_NOTE[s.note], RED, 18]);
       else list.push(['記録とステージが変わると、自動で保存する。別の端末でログインすると、続きから遊べる', DIM, 18]);
+      if (!cloud.removing && cloud.rank.state === 'hide') list.push(['ランキングには、載っていない', DIM, 18]);
     } else {
-      list.push(['ログインすると、記録と、作ったステージをクラウドに保存できる。別の端末でも、続きから遊べる'], ['ログインしなくても、今までどおり遊べる', DIM, 18], ['配信中は注意：ログインの小窓に、メールアドレスが出ることがある', DIM, 18]);
+      list.push(['ログインすると、記録と、作ったステージをクラウドに保存できる。別の端末でも、続きから遊べる'], ['ログインすると、プレイヤー名・アイコン・アカウントID・成績が、ランキングで、ログインした人に見える（設定で、載らないようにもできる）', '#fff3c4', 18], ['ログインしなくても、今までどおり遊べる', DIM, 18], ['配信中は注意：ログインの小窓に、メールアドレスが出ることがある', DIM, 18]);
       if (NOTE[cloud.note]) list.unshift([NOTE[cloud.note], RED, 18]);
       if (inApp(navigator.userAgent || '', !!navigator.standalone)) list.unshift([OPEN_OUT, RED, 18]);
       if (ready === false) list.unshift(['いまはつながらない。ゲームは、このまま遊べる', RED, 18]);
@@ -236,9 +239,10 @@ export function createAccountScene(app) {
   }
 
   return {
+    // p.back：もどる先の場面（ランキングから来たとき）
     // p.auto：題名の画面から、別の端末で進んだ記録のことで来た（終わったら題名へ戻る）
     enter(p) {
-      live = true; visit += 1; auto = !!(p && p.auto); later = false; menu = null; tell(''); next = 'main'; set('main'); ready = cloud.ready ? true : null;
+      live = true; visit += 1; auto = !!(p && p.auto); from = (p && p.back) || ''; later = false; menu = null; tell(''); next = 'main'; set('main'); ready = cloud.ready ? true : null;
       prepare(); refresh(); app.audio.bgm('title');
     },
     exit() { live = false; },

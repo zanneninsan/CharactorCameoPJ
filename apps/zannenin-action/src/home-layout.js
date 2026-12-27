@@ -4,7 +4,8 @@ export const TAP = 88;
 const M = 16, GAP = 8, R = 1264;
 
 // allDone：全部の話を終えた人（「つづきの話」が無いので、大きなカードを、そのまま話えらびにする）
-export function homeLayout({ allDone = false } = {}) {
+// ranks：ランキングとプロフィールの入口を出すか（クラウド保存の設定が空なら出さない）
+export function homeLayout({ allDone = false, ranks = false } = {}) {
   const row = ['chars', 'gacha', 'list', 'dex', 'medals', 'prologue', 'editor', 'user'];
   const w = (R - M - GAP * (row.length - 1)) / row.length;
   return [
@@ -23,6 +24,7 @@ export function homeLayout({ allDone = false } = {}) {
     ...row.map((key, i) => ({ key, x: M + i * (w + GAP), y: 600, w, h: TAP })),
     // 上の帯の左（「題名へ」の右の空き）。下の列は、これ以上ふやすと字が詰まる
     { key: 'credits', x: 116, y: 8, w: 92, h: TAP },
+    ...(ranks ? [{ key: 'profile', x: 216, y: 8, w: 92, h: TAP }, { key: 'rank', x: 316, y: 8, w: 92, h: TAP }] : []),
   ];
 }
 

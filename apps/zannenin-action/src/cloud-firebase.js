@@ -13,6 +13,7 @@ export const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 export const COLLECTION = 'saves'; // firebase/firestore.rules と合わせる
 export const STAGES = 'stages';    // 自作ステージ。1人に1つの文書（同上）
 export const MEMBERS = 'members';  // アカウントID。登録した順の番号（同上）。最後に配った番号は counters/members
+export const RANKS = 'ranks';      // ランキング。文書の名前は、アカウントID（番号の文字）。uid は、名前にも中身にも出さない
 export const WRITE_GAP = 5000;     // 書きかえの間の下限（ミリ秒）。これより早いと、ルールが断る。firebase/firestore.rules と合わせる
 const FRESH_MS = 4 * 60 * 1000;    // アカウントを消せる「ログインしたばかり」のめやす。これより古ければ、先にログインし直してもらう
 
@@ -52,8 +53,18 @@ export async function connect(config) {
       t.set(me, { no, at: S.serverTimestamp() });
       return no;
     }),
-    // 記録・ステージ・番号を、一度に消す（どれかだけ残らないように）
-    erase: (uid) => { const b = S.writeBatch(db); for (const where of [COLLECTION, STAGES, MEMBERS]) b.delete(S.doc(db, where, uid)); return b.commit(); },
+    // ランキング：書く（丸ごと置きかえる）・消す・上位を読む・自分より上の人を数える。一度に読める・数えられるのは、ルールの上限（COUNT_MAX）まで
+    writeRank: (no, body) => S.setDoc(S.doc(db, RANKS, String(no)), { ...body, at: S.serverTimestamp() }),
+    eraseRank: (no) => S.deleteDoc(S.doc(db, RANKS, String(no))),
+    ranks: async (field, n) => (await S.getDocs(S.query(S.collection(db, RANKS), S.orderBy(field, 'desc'), S.limit(n)))).docs.map((d) => ({ ...plain(d.data()), no: Number(d.id) })),
+    rankAbove: async (field, score, max) => (await S.getCount(S.query(S.collection(db, RANKS), S.where(field, '>', score), S.limit(max)))).data().count,
+    // 記録・ステージ・番号・ランキングを、一度に消す（どれかだけ残らないように。ランキングを残して番号だけ消すことは、ルールが断る）
+    erase: async (uid) => {
+      const me = await S.getDoc(S.doc(db, MEMBERS, uid)), b = S.writeBatch(db);
+      for (const where of [COLLECTION, STAGES, MEMBERS]) b.delete(S.doc(db, where, uid));
+      if (me.exists()) b.delete(S.doc(db, RANKS, String(me.data().no)));
+      return b.commit();
+    },
     // アカウントを消すには、ログインしたばかりでないといけない（Firebase の決まり）
     fresh: async () => { const r = await U.getIdTokenResult(auth.currentUser); return Date.now() - Date.parse(r.authTime) < FRESH_MS; },
     reauth: async () => { await U.reauthenticateWithPopup(auth.currentUser, provider()); await auth.currentUser.getIdToken(true); },

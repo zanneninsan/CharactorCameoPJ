@@ -195,7 +195,7 @@ function fresh() {
   });
   VIEWS.add(d);
   // told：分ける前の記録を引きついだキャラのID。moved：0.23.2〜0.23.5 の形から直したとき、金の印を受けとったキャラのID。どちらも、ホームで1度知らせたら '' に戻す（src/home.js）
-  return Object.assign(d, { coins: 0, grow: {}, by: {}, told: '', moved: '', char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, time: { all: 0, by: {} }, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, doctor: false, entry: {}, met: {} });
+  return Object.assign(d, { coins: 0, grow: {}, by: {}, told: '', moved: '', char: '', diff: 'normal', medals: {}, total: { kills: 0, coins: 0, clears: 0, daily: 0 }, time: { all: 0, by: {} }, dex: {}, feats: {}, colors: {}, gacha: gachaBlank(), prologue: {}, doctor: false, entry: {}, met: {}, profile: { name: '', icon: '', hide: false } });
 }
 
 const num = (v, min, def) => (Number.isFinite(Number(v)) ? Math.max(min, Math.floor(Number(v))) : def);
@@ -219,6 +219,7 @@ const timeIn = (v) => {
   return { all: sec(o.all), by };
 };
 
+const profileIn = (p) => ({ name: typeof p.name === 'string' ? p.name.slice(0, 40) : '', icon: typeof p.icon === 'string' && /^[a-z0-9-]{1,32}$/.test(p.icon) ? p.icon : '', hide: p.hide === true });
 // 読み込んだ記録を、1つずつ確かめて取り込む（欄が欠けている・型が違う記録でも起動できるように）。知らない欄は捨てる。
 function clean(src) {
   const d = fresh();
@@ -317,6 +318,8 @@ function clean(src) {
     // 登場のムービーを見たキャラ（キャラのID → true。src/entry.js）。この欄の無い古い記録は「見ていない」
     const en = obj(src.entry);
     for (const k of Object.keys(en).slice(0, 16)) if (en[k] === true && k !== '__proto__') d.entry[k.slice(0, 32)] = true;
+    // プレイヤー名（決まりは src/profile.js。ここでは落とさず、使う所で確かめる）・アイコンの id（src/icons.js）・ランキングに載らない印。欄の無い古い記録は、どれも空
+    d.profile = profileIn(obj(src.profile));
     // デバッグで書きかえたことのある記録の印（src/debug.js の write が付ける。付いていない記録には、この欄そのものが無い）
     if (src.debugged === true) d.debugged = true;
   }
@@ -361,6 +364,7 @@ let trail = null; // いまの記録の移りかわり
 // 金の印の写し { trail: 書いたときの引きつぎ先の移りかわり, root: 遊びの見分け（rootOf）, by: { キャラ: 金の印 } } の置き場。0.23.2〜0.23.5 は、写し（BY_KEY）ごと by の中の seals を消すので、古い版が知らない名前に分けて置く
 const SEALS_KEY = 'zanact.save.seals';
 const readSeals = () => { const v = readJson(SEALS_KEY); return isObj(v) && isObj(v.by) ? { trail: trailIn(v.trail), root: isObj(v.root) && isObj(v.root.best) ? v.root : null, by: Object.fromEntries(Object.keys(v.by).filter((k) => k !== '__proto__').map((k) => [k, sealsIn(v.by[k])])) } : null; };
+const PROFILE_KEY = 'zanact.save.profile'; // プロフィールの写し。0.24.0 までの版は、書き戻すときに data.profile を落とす（消えると、「ランキングに載らない」にした人が、知らないうちに載る）
 const TIME_KEY = 'zanact.save.time'; // プレイ時間だけの置き場（src/playtime.js が、遊んでいる間に1分ごとに書く）
 // 時間を数えている遊びの見分け（rootOf の形）。時間と一緒に置く。数えはじめたときの物。まだ何も進めていなかった遊びは、進むまでは無く、そのあとは、いちばん新しく書いた物（late）
 let played = { root: null, late: true };
@@ -498,7 +502,7 @@ export const save = {
   // ただの入れ物（JSON から戻した記録など）を置かれても、確かめ直して、成長の窓が付いた形にする（撮影の道具が、控えた記録を戻すときに置く）。
   set data(v) { current = VIEWS.has(v) ? v : clean(v); played = playedAt(current); },
   load() {
-    let gone = false; const at = readJson(TIME_KEY); // gone：時間を知らない版で「記録を消す」をしたあとの記録か（置き場の時間を戻さない）
+    let gone = false; const at = readJson(TIME_KEY), pf = readJson(PROFILE_KEY); // gone：時間を知らない版で「記録を消す」をしたあとの記録か（置き場の時間を戻さない）
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
@@ -508,6 +512,7 @@ export const save = {
         if (old && kept && !other) src = reclaim(src, kept);
         gone = lostTime(src, at);
         const d = clean(src);
+        if (isObj(src) && src.profile === undefined && isObj(pf)) d.profile = profileIn(pf); // プロフィールを知らない版（0.24.0 まで）のタブが書き戻した
         if (other) { trail = null; if (kept) d.moved = ''; } else if (isObj(src)) settleHeir(d, src, kept);
         if (kept && isKept(src) && !isKept(read)) returnSeals(d, kept);
         else if (old && !kept) shareSeals(d, sealsIn(src.seals)); // 引きつぎ先が、いま分かった人もいる
@@ -537,7 +542,7 @@ export const save = {
     const heir = this.heirText(), text = JSON.stringify(this.data), { coins, by } = this.data.toJSON(), ok = put(KEY, text);
     if (ok && played.late) played.root = rootOf(this.data);
     const seals = Object.fromEntries(Object.entries(this.data.by).map(([k, r]) => [k, r.seals]));
-    if (ok) for (const [k, v] of [[BY_KEY, JSON.stringify({ coins, by })], [HEIR_KEY, heir], [SEALS_KEY, JSON.stringify({ trail, root, by: seals })], [TIME_KEY, timeText(this.data)]]) if (!put(k, v)) drop(k);
+    if (ok) for (const [k, v] of [[BY_KEY, JSON.stringify({ coins, by })], [HEIR_KEY, heir], [SEALS_KEY, JSON.stringify({ trail, root, by: seals })], [TIME_KEY, timeText(this.data)], [PROFILE_KEY, JSON.stringify(this.data.profile)]]) if (!put(k, v)) drop(k);
     return { ok, text };
   },
   // プレイ時間だけを置く（記録の本体は書かない。クラウドへも知らせない）
@@ -558,6 +563,7 @@ export const save = {
     try { old = localStorage.getItem(BACKUP_KEY); kept = localStorage.getItem(KEY) != null; } catch { /* 下の put も失敗する */ }
     this.full = !put(BACKUP_KEY, text) && kept;
     if (this.full) return false;
+    if (was.profile.hide) next.profile.hide = true; // ランキングに「載らない」は、入れかえても残す（知らないうちに、また載らないように）
     this.data = next; root = rootOf(next);
     const r = this.write();
     if (!r.ok && kept) { this.full = true; this.data = was; root = wasRoot; trail = wasTrail; played = wasPlayed; if (old == null || !put(BACKUP_KEY, old)) drop(BACKUP_KEY); return false; }
@@ -615,6 +621,8 @@ export const save = {
       return this.swapIn(clean(src));
     } catch { return false; }
   },
+  // 控えを取らずに入れかえて保存する（デバッグの控えへ戻すとき。src/debug.js）。ランキングに「載らない」は残す（swapIn と同じ）
+  swap(next) { if (this.data.profile.hide) next.profile.hide = true; this.data = next; this.store(); },
   hasBackup() { try { return localStorage.getItem(BACKUP_KEY) != null; } catch { return false; } },
   // 読み込む前の記録へ戻す（控えと、いまの記録を入れかえる。もう一度選ぶと、読み込んだ記録へ戻る）。
   restoreBackup() {
@@ -630,8 +638,8 @@ export const save = {
     const b = readJson(BEFORE_KEY);
     return isObj(b) && this.swapIn(clean(b));
   },
-  // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）は残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
-  reset() { const { char, diff, gacha: { mode, fast } } = this.data; this.data = fresh(); root = null; Object.assign(this.data, { char, diff }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },
+  // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）と、プロフィールは残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
+  reset() { const { char, diff, profile, gacha: { mode, fast } } = this.data; this.data = fresh(); root = null; Object.assign(this.data, { char, diff, profile: { ...profile } }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },
   diff() { return DIFFS.find((x) => x.id === this.data.diff) || DIFFS[1]; },
   // いま選んでいるキャラが覚えている技の数（全キャラ共通の技は、だれか1人が覚えていれば 1）。
   skill(id) { return skillIn(this.data, this.data, id); },

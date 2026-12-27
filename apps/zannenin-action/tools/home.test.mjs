@@ -14,11 +14,11 @@ const { homeLayout, moveFrom, itemAt, TAP } = await import('../src/home-layout.j
 const { HOME_LINES, homeLines, homeVoices, voiceOfLine } = await import('../src/home-lines.js');
 const { CHARACTERS } = await import('../src/characters.js');
 
-const KEYS = ['back', 'credits', 'news', 'settings', 'char', 'story', 'challenge', 'shop', 'chars', 'gacha', 'list', 'dex', 'medals', 'prologue', 'editor', 'user'];
+const KEYS = ['back', 'credits', 'news', 'settings', 'char', 'story', 'challenge', 'shop', 'chars', 'gacha', 'list', 'dex', 'medals', 'prologue', 'editor', 'user', 'profile', 'rank'];
 const CHIP = { key: 'quick', x: 440, y: 8, w: 400, h: 88 }; // サブメニューの札（押せる範囲）
 
 for (const allDone of [false, true]) {
-  const items = homeLayout({ allDone }), name = allDone ? '全部終えた人' : '途中の人';
+  const items = homeLayout({ allDone, ranks: true }), name = allDone ? '全部終えた人' : '途中の人';
   test(`配置（${name}）：行き先がそろい、押せる大きさで、重ならない`, () => {
     assert.deepEqual(items.map((i) => i.key).sort(), [...KEYS, ...(allDone ? [] : ['pick'])].sort());
     for (const i of items) {
@@ -44,6 +44,9 @@ for (const allDone of [false, true]) {
   });
 }
 
+test('クラウド保存の設定が空なら、プロフィールとランキングの入口を出さない', () => {
+  assert.ok(!homeLayout().some((i) => ['profile', 'rank'].includes(i.key)));
+});
 test('ひとこと：全キャラに5つ以上、2行・1行22字まで、同じ文が無い', () => {
   const seen = new Set();
   for (const c of CHARACTERS) {

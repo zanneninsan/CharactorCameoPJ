@@ -450,7 +450,7 @@ test('アプリの中のブラウザの見分け', () => {
 });
 // ルールそのものは、ここでは動かせない（エミュレーターに JDK が要る）。書く側と、欄・上限・場所の名前がそろっているかだけを見る
 test('Firestore のルールと、書く側の欄・上限・場所がそろっている', async () => {
-  const R = src('firebase/firestore.rules').replace(/\/\/.*/g, ''), F = src('src/cloud-firebase.js').replace(/\/\/.*/g, '');
+  const ALL = src('firebase/firestore.rules').replace(/\/\/.*/g, ''), RANK = /match \/ranks\/\{no\} \{[\s\S]*?\n    \}/.exec(ALL)[0], R = ALL.replace(RANK, ''), F = src('src/cloud-firebase.js').replace(/\/\/.*/g, '');
   for (const n of ['COLLECTION', 'STAGES', 'MEMBERS']) assert.ok(R.includes(`match /${new RegExp(`${n} = '(\\w+)'`).exec(F)[1]}/{uid}`), n); assert.match(R, /function me\(uid\) \{\s*return request\.auth != null && request\.auth\.uid == uid;\s*\}/); assert.ok(R.includes(`d.data.size() <= ${DATA_MAX}`));
   assert.ok(R.includes(`request.resource.data.rev == resource.data.rev + 1`)); assert.ok(R.includes(`request.time.toMillis() - resource.data.at.toMillis() >= ${/WRITE_GAP = (\d+)/.exec(F)[1]};`));
   assert.equal((R.match(/allow update: if me\(uid\) && shapeOk\(request\.resource\.data\) && nextOk\(\);/g) || []).length, 2); assert.equal((R.match(/allow create: if me\(uid\) && shapeOk\(request\.resource\.data\) && request\.resource\.data\.rev == 1;/g) || []).length, 2);
@@ -466,8 +466,8 @@ test('Firestore のルールと、書く側の欄・上限・場所がそろっ�
   assert.ok(M.includes('/counters/members).data.n + 1') && /getAfter\([^;]*counters\/members\)\.data\.n == d\.no;/.test(M)); assert.ok(!/allow[^;]*(update|write)/.test(M));
   assert.ok(C.includes('!exists(/databases/$(database)/documents/members/$(request.auth.uid))') && C.includes('.data.no == d.n;') && C.includes('request.resource.data.n == resource.data.n + 1') && C.includes('request.resource.data.n == 1')); assert.ok(!/allow[^;]*delete/.test(C));
   assert.match(VERSION, /^[0-9]{1,4}[.][0-9]{1,4}[.][0-9]{1,4}$/);
-  // だれでも通る決まり・一覧の読み取りが無い
-  assert.ok(!/if true/.test(R)); assert.ok(!/allow[^;]*\b(list|read|write)\b/.test(R)); assert.equal((R.match(/allow /g) || []).length, 11); for (const l of R.match(/allow [^;]*;/g)) assert.ok(l.includes(C.includes(l) ? 'if request.auth != null' : 'if me(uid)'), l);
+  // だれでも通る決まり・一覧の読み取りが無い（ランキングの ranks だけは別。tools/rank.test.mjs が見る）
+  assert.ok(!/if true/.test(R)); assert.ok(!/allow[^;]*\b(list|read|write)\b/.test(R)); assert.equal((R.match(/allow /g) || []).length, 12); for (const l of R.match(/allow [^;]*;/g)) assert.ok(l.includes(C.includes(l) ? 'if request.auth != null' : 'if me(uid)'), l);
   // はみ出す数は、上限で切って送る
   const max = Object.fromEntries([...R.matchAll(/count\(s\.(\w+), (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
   for (const [k, v] of Object.entries(outline(cleanRecord({ coins: 1e15, grow: { zannenin: { lv: 1e9 } } })))) assert.ok(v <= max[k], k);
@@ -514,7 +514,7 @@ test('アカウントID：もらえなくても、記録の保存は止まらな
   a.dev.api.member = real; const p = cloud.saveNow(); await pass(8); await p; assert.equal(cloud.id, '000001');
 });
 test('メールアドレス・名前・アイコンを、読まない・出さない・送らない', () => {
-  for (const f of ['cloud', 'cloud-firebase', 'cloud-stages', 'account-scene']) { const t = src(`src/${f}.js`).split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'); assert.ok(!/\bemail\b|displayName|photoURL|providerData/.test(t), f); }
+  for (const f of ['cloud', 'cloud-firebase', 'cloud-stages', 'cloud-rank', 'account-scene', 'profile', 'profile-scene', 'rank-scene']) { const t = src(`src/${f}.js`).split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'); assert.ok(!/\bemail\b|displayName|photoURL|providerData/.test(t), f); }
 });
 for (const more of [[], ['--touch']]) test(`画面：本物のゲームで、ログインから消すまで${more.length ? '（タッチ）' : ''}`, async () => {
   const { execFile } = await import('node:child_process'), { fileURLToPath } = await import('node:url');

@@ -1,5 +1,5 @@
 // 記録（localStorage の zanact.save.v1）の見本。記録の形を変えるときの点検に使う（人の記録ではなく、作り物）。
-// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）、raised は 0.23.3 の形（済の印を起こしたあと。ガチャの種 seed は、まだ無い）、swapped は 0.23.4 の形（引きつぎ先を選びなおしたあと）、dealt は 0.23.2〜0.23.5 の形で金貨を3人が別々に持つ記録、kept は 0.23.6 の形（金貨は共通、金の印がキャラごと）、timed は 0.23.8 の形（プレイ時間が付いた）、carried は 0.24.0 の形（ガチャの種 seed と、引きつぎ先を替えた順 heirs を足した物）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
+// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）、raised は 0.23.3 の形（済の印を起こしたあと。ガチャの種 seed は、まだ無い）、swapped は 0.23.4 の形（引きつぎ先を選びなおしたあと）、dealt は 0.23.2〜0.23.5 の形で金貨を3人が別々に持つ記録、kept は 0.23.6 の形（金貨は共通、金の印がキャラごと）、timed は 0.23.8 の形（プレイ時間が付いた）、carried は 0.24.0 の形（ガチャの種 seed と、引きつぎ先を替えた順 heirs を足した物）、named は 0.25.0 の形（プロフィールつき）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
 import { STAGES } from '../src/levels.js';
 
 const flags = (ids) => Object.fromEntries(ids.map((id) => [id, true]));
@@ -75,3 +75,5 @@ export const carried = () => {
   s.heirs = { n: 2, path: ['hanabi', 'zannenin', 'erise'] }; s.gacha = { tickets: 2, got: {}, mode: 'stock', fast: false, seed: 1234567 };
   return s;
 };
+// 0.25.0 の形：プロフィール（名前・アイコン・ランキングに載らない印）が付いた。中身は carried と同じ人
+export const named = () => ({ ...carried(), profile: { name: 'ためし', icon: 'face-hanabi', hide: true } });
