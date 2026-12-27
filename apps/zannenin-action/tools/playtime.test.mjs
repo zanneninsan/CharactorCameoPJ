@@ -35,7 +35,15 @@ test('称号：1・5・20時間で、1つずつ', () => {
 });
 test('画面に出す形', () => { assert.deepEqual([0, 59, 60, 3599, 3600, 45296, 360000].map(fmtPlay), ['0分', '0分', '1分', '59分', '1時間0分', '12時間34分', '100時間0分']); });
 test('最後に触ってからの秒数は、遊んでいる最中でも数える（ボタンを隠す秒数とは別）', () => {
-  uiIdle._poked = false; for (let i = 0; i < 100; i += 1) uiIdle.update(0.1, false, false);
+  uiIdle._poked = false; uiIdle.away = 0; for (let i = 0; i < 100; i += 1) { uiIdle.pass(0.1); uiIdle.update(0.1, false, false); }
   assert.ok(Math.abs(uiIdle.away - 10) < 0.01); assert.equal(uiIdle.t, 0); uiIdle.poke(); uiIdle.update(0.1, false, false); assert.equal(uiIdle.away, 0);
-  uiIdle.update(0.1, false, true); assert.equal(uiIdle.away, 0);
+  uiIdle.pass(0.1); uiIdle.update(0.1, false, true); assert.equal(uiIdle.away, 0);
+  uiIdle.pass(9000); assert.equal(uiIdle.away, 1);
+});
+test('重くてコマが落ちる端末でも、3分で止まる（ゲームの中の時間は、本当の時間より遅れる）', () => {
+  for (const fps of [60, 7, 3]) {
+    save.reset(); uiIdle.away = 0;
+    for (let i = 0; i < 400 * fps; i += 1) { uiIdle.pass(1 / fps); playtime.step(1 / fps, uiIdle.away); for (let n = 0; n < Math.min(4, 60 / fps); n += 1) uiIdle.update(1 / 60, false, false); }
+    near(save.data.time.all, AWAY_SEC);
+  }
 });
