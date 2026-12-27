@@ -100,7 +100,7 @@ const lost = (rel) => !!globalThis.__fail && globalThis.__fail.test(rel);
 def('Image', class {
   set src(u) {
     const rel = decodeURIComponent(String(u).split('?')[0]), f = path.join(ROOT, rel);
-    let ok = false;
+    this.__src = rel; let ok = false; // __src：どの絵か（tools/frame-trace.mjs が、描いた絵を見分けるのに使う）
     try {
       if (lost(rel)) throw new Error('fail');
       const fd = fs.openSync(f, 'r'); const b = Buffer.alloc(24); fs.readSync(fd, b, 0, 24, 0); fs.closeSync(fd);

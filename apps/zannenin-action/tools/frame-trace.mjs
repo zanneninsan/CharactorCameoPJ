@@ -11,7 +11,7 @@ export const KINDS = ['乱数', '描く間の乱数', '音', '描く', '世界']
 
 // 値の書き方。小数は4けたまで（前と後で同じ計算なら、ぴったり同じになる）
 const num = (v) => (Number.isInteger(v) ? String(v) : Number.isFinite(v) ? v.toFixed(4) : String(v));
-const val = (v) => (typeof v === 'number' ? num(v) : typeof v === 'string' ? v : v == null || typeof v === 'boolean' ? String(v) : v.__n ? `#${v.__n}` : v.src ? `img:${v.src}` : typeof v === 'object' && 'width' in v ? `cv${v.width}x${v.height}` : 'o');
+const val = (v) => (typeof v === 'number' ? num(v) : typeof v === 'string' ? v : v == null || typeof v === 'boolean' ? String(v) : v.__n ? `#${v.__n}` : v.__src ? `img:${v.__src}` : typeof v === 'object' && 'width' in v ? `cv${v.width}x${v.height}` : 'o');
 // 世界の値：数・文字・入／切だけを、欄の名前の順に。中の物は3段まで。大きい物・持ち主へ戻る物は飛ばす
 const SKIP = new Set(['app', 'level', 'fx', 'w', 'world', 'char', 'def', 'cutin', 'danmaku', 'dopa', 'live', 'talk', 'entry', 'tutorial', 'map', 'diff', 'menu', 'terrain']);
 function flat(v, depth, out) {
@@ -19,7 +19,7 @@ function flat(v, depth, out) {
   if (v instanceof Map) { out.push('{'); for (const [k, x] of v) { out.push(String(k)); flat(x, depth - 1, out); } out.push('}'); return; }
   if (v instanceof Set) { out.push(`set${v.size}`); return; }
   if (Array.isArray(v)) { out.push(`[${v.length}`); if (depth > 0) for (const x of v) flat(x, depth - 1, out); return; }
-  if (v.getContext || v.src) { out.push('絵'); return; }
+  if (v.getContext || v.__src) { out.push('絵'); return; }
   if (depth <= 0) return;
   for (const k of Object.keys(v).sort()) if (!SKIP.has(k) && typeof v[k] !== 'function') { out.push(k); flat(v[k], depth - 1, out); }
 }
