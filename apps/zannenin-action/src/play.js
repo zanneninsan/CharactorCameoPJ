@@ -21,31 +21,29 @@ import { parTime, recordClear, recordSurvival } from './records.js';
 import { gachaForClear, goResult } from './gacha.js';
 import { sealSpots, drawSeal } from './seals.js';
 import { drawAmbient } from './ambient.js';
-import { createMenu, volumeItems, volumeNote, controlItems, btnTop } from './ui.js';
-import { DISP, BODY, tracking, outlined } from './fonts.js';
-import { createDanmaku, danmakuOpt } from './danmaku.js';
+import { createDanmaku } from './danmaku.js';
 import { currentChar, charText } from './characters.js';
-import { mouseOpt, MOUSE_CAPABLE, touchOpt } from './input.js';
+import { mouseOpt, MOUSE_CAPABLE } from './input.js';
 import { say, voiceOpt, warmVoice } from './voice.js';
 import { MOUSE_DEF } from './ctltext.js';
-import { createTutorial, schemeNotes } from './tutorial.js';
+import { createTutorial } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
-import { createDopa, dopaOpt, dopaRows, DOPA_MENU } from './dopa.js'; // ドパモード（演出を大きく盛る設定）。w.dopa はノーマルでは null で、呼び出し口（w.dopa?.…）は何もしない
+import { createDopa, dopaOpt } from './dopa.js'; // ドパモード（演出を大きく盛る設定）。w.dopa はノーマルでは null で、呼び出し口（w.dopa?.…）は何もしない
 import { turnLine, turnVoice } from './prologue-lines.js';
 import { byline } from './credits.js';
 import { isRival, meetRival } from './dex-rivals.js';
 import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
-import { openDebug, DEBUG_MENU } from './debug-menu.js';
-import { createMinimap, minimapItem } from './minimap.js'; // 広域マップ。上下に広いステージだけ（ほかでは w.map が null）
+import { createMinimap } from './minimap.js'; // 広域マップ。上下に広いステージだけ（ほかでは w.map が null）
 import { startStory } from './prologue.js';
 import { GOAL_WAVE, goalLeft, isStep, leftOk, waveFoes, waveTough, waveHurt } from './survival.js'; // 生き残り戦の決まり
 import { createGoalMenu, PRAISE_SEC, BANNER_SEC, GOAL_BANNER_SEC } from './survival-show.js';
 import { T, Z, VW, VH, ITEM_FRAME, GEYSER_H, SWITCH_H, TURN_AT, TURN_LEN, SONIC_H } from './play/const.js';
-import { TOUCH_UI, touchSignText, keySignText, mouseSignText, drawControls } from './play/controls-help.js';
+import { TOUCH_UI, touchSignText, keySignText, mouseSignText } from './play/controls-help.js';
 import { drawProp, signBubble, drawSignBubble } from './play/draw-props.js';
 import { drawBoxes, drawShots } from './play/draw-shots.js';
 import { drawDark, isPinch, drawPinchEdge, drawPlayerUnder, drawPlayerOver, drawOver, drawHud } from './play/draw-hud.js';
 import { openStall, drawStallUI } from './play/stall.js';
+import { createPause } from './play/pause.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
 const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
@@ -74,7 +72,6 @@ const SHOW_BOXES = typeof location !== 'undefined' && /[?&]box\b/.test(location.
 export function createPlayScene(app) {
   let world = null;
   let params = null;
-  let pauseMenu = null;
 
 
   function build(p) {
@@ -1166,22 +1163,7 @@ export function createPlayScene(app) {
     }
     if (w.stallUI) drawStallUI(g, w);
     w.survival?.menu?.draw(g);
-    if (w.paused && pauseMenu) {
-      g.fillStyle = 'rgba(8,6,12,0.72)'; g.fillRect(0, 0, W, H);
-      g.font = `800 60px ${DISP}`; g.textAlign = 'center'; tracking(g, 14); outlined(g, 'ひとやすみ', W / 2 + 7, 190, '#ffd84a', 8); tracking(g, 0);
-      pauseMenu.draw(g);
-      if (pauseMenu.scheme) drawSchemeNotes(g);
-      else if (w.map) drawPauseMap(g, w);
-      // タッチ操作では出さない（移動スティックと「決定」「戻る」のボタンの下に重なる）。操作は、「操作のおけいこ」（設定 → 操作の設定）で見られる
-      if (!TOUCH_UI) drawControls(g, 170, 580);
-    }
-  }
-
-  // 広域マップの大きい版：ポーズのメニュー（と、送りの ▲▼）の右。下は、PC では操作の一覧、タッチでは「決定」「戻る」の手前まで。上は、タッチでは全画面のボタンの下から
-  function drawPauseMap(g, w) {
-    const pl = pauseMenu.place(), x = Math.max(...[{ x: pl.mx, w: pl.mw }, ...pauseMenu.navs(pl).map((n) => n.hit)].map((r) => r.x + r.w)) + 26;
-    const y = TOUCH_UI ? 246 : 214, bw = W - 24 - x;
-    w.map.drawBig(g, { x, y, w: bw, h: Math.min(556, btnTop(app, x, x + bw)) - y });
+    pause.draw(g, w);
   }
 
   // マウス操作を、遊んでいる間だけ効かせる（ポーズ中のクリックで攻撃が出ないように）。カーソルは十字にする。
@@ -1190,84 +1172,7 @@ export function createPlayScene(app) {
     app.input.setMouse(on);
     if (app.canvas) app.canvas.style.cursor = on && mouseOpt.aim ? 'crosshair' : '';
   }
-  function setPaused(v) {
-    world.paused = v;
-    world.live?.pause(v); world.talk?.pause(v);
-    world.entry?.pause(v);
-    syncMouse();
-    // チュートリアル：ポーズの間は、手引きの札を隠す。開いて閉じたら、「ひとやすみ」の段が済む。
-    const tut = world.tutorial;
-    if (tut) { tut.setPaused(v); if (!v) world.pausedOnce = true; }
-    if (v) { buildPause(); app.audio.sfx('ui_ok'); } else pauseMenu = null;
-  }
-  // ポーズのメニュー。音量（全体・BGM・効果音・ボイス）は、中で分ける（src/ui.js の volumeItems）。
-  function buildPause(at) {
-    const tut = world.tutorial;
-    const ctl = controlItems(); // 操作の形（設定と同じ行）。PC は1行なので、じかに出す。タッチは2行あるので、中で分ける
-    const items = [
-      { label: 'つづける', onPick: () => setPaused(false) },
-      // 掛け合いの間：まるごと飛ばす（画面の右下の「とばす」と同じ。キーボード・パッドは、ここから）
-      ...(world.live?.talking || world.talk?.talking ? [{ label: '掛け合いを とばす', onPick: () => { setPaused(false); world.live?.skipTalk(); world.talk?.skipTalk(); } }] : []),
-      ...(ctl.length > 1 ? [{ label: '操作の設定', sub: touchOpt.btnsName, onPick: () => buildControls() }] : ctl),
-      { label: danmakuOpt.label, onPick: (it) => { danmakuOpt.next(); it.label = danmakuOpt.label; } },
-      ...(world.map ? [minimapItem()] : []), // 広域マップの出るステージだけ
-      // 演出（ノーマル／ドパ）。遊びながら見比べられるように、ポーズからも切り替え・内わけの入り切りができる
-      { label: dopaOpt.label, onPick: () => { dopaOpt.on = !dopaOpt.on; syncDopa(); buildPause(dopaOpt.label); } },
-      ...(dopaOpt.on ? [{ label: 'ドパの内わけ', sub: dopaOpt.count, onPick: () => {
-        const back = () => buildPause('ドパの内わけ');
-        pauseMenu = createMenu(app, dopaRows(back), { x: W / 2 - DOPA_MENU.w / 2, y: 226, ...DOPA_MENU, maxRows: 7, onCancel: back });
-      } }] : []),
-      { label: '音量', sub: volumeNote(app), onPick: () => {
-        const back = () => buildPause('音量');
-        const rows = [...volumeItems(app, () => say(currentChar(assets), 'select')), { label: 'もどる', onPick: back }];
-        pauseMenu = createMenu(app, rows, { x: W / 2 - 200, y: 214, w: 400, onCancel: back });
-      } },
-      ...(debug.shown ? [{ label: 'デバッグ', sub: debug.on ? `${debug.marks().length}つ` : '', onPick: () => buildDebug() }] : []),
-      { label: '最初からやり直す', onPick: again },
-      // チュートリアル：はじめての回は「スキップ」（済みの目印を立てて先へ）、もう一度遊んでいる回は「やめる」
-      tut ? { label: params.first ? 'スキップして はじめる' : 'やめる', onPick: () => leaveTutorial(params.first ? 'skip' : 'quit') }
-        : world.survival?.extra ? { label: '延長戦を 終える', sub: '結果へ', onPick: () => finishSurvival() } // ゴールはしているので、結果とガチャを見せて終わる
-          : { label: params.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => exitToCaller() },
-    ];
-    // タッチで9行以上になると（ドパ・デバッグ・マップなどの行が重なったとき）、指で押すには細いので、7行ずつ送る
-    const long = TOUCH_UI && items.length > 8, fit = long ? { lineH: 50, maxRows: 7, nav: 'side' } : (items.length > 6 ? { lineH: Math.floor(350 / items.length) } : {});
-    pauseMenu = createMenu(app, items, { x: W / 2 - 200, y: items.length > 4 ? 214 : 240, w: 400, ...fit, onCancel: () => setPaused(false) });
-    if (at) pauseMenu.index = Math.max(0, items.findIndex((i) => i.label === at));
-    pauseMenu.scroll = Math.max(0, pauseMenu.index - pauseMenu.maxRows + 1);
-  }
-  // 操作の設定（タッチ）。選んだ形の押し方を、下に出す：ポーズ中は動作のボタンが隠れていて、替えた形が見えないため（draw の drawSchemeNotes）
-  function buildControls() {
-    const back = () => buildPause('操作の設定');
-    pauseMenu = createMenu(app, [...controlItems(), { label: 'もどる', onPick: back }], { x: W / 2 - 230, y: 214, w: 460, onCancel: back });
-    pauseMenu.scheme = true;
-  }
-  function drawSchemeNotes(g) {
-    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-    schemeNotes().forEach((s, i) => {
-      g.font = `700 22px ${BODY}`; outlined(g, s.note, W / 2, 424 + i * 34, '#fff3c4', 4);
-    });
-  }
-  function buildDebug() {
-    openDebug({
-      app, world, close: () => buildPause('デバッグ'), resume: () => setPaused(false), clear,
-      show: (rows, onCancel, at) => { pauseMenu = createMenu(app, rows, { x: W / 2 - DEBUG_MENU.w / 2, y: 226, ...DEBUG_MENU, maxRows: 7, onCancel }); pauseMenu.index = at; },
-      showing: (rows) => app.sceneName === 'play' && world.paused && !!pauseMenu && pauseMenu.items === rows,
-    });
-  }
-  // 演出の切り替えを、いま遊んでいる画面へ反映する
-  function syncDopa() { world.dopa?.destroy(); world.dopa = dopaOpt.on ? createDopa(world, app) : null; }
-  function exitToCaller() {
-    save.store();
-    if (params.onExit) params.onExit(); else app.go('home');
-  }
-  // チュートリアルを出る。how：'clear'（最後までやった）／'skip'（とばした）／'quit'（もう一度遊んでいて、やめた）
-  // 済みの目印は、次の画面へ進む前に立てる（立てずに進むと、またここへ回される）。
-  // 'quit' は、済ませた人がもう一度遊んでいるときだけ通る道で、目印は変えない。万一まだ立っていなければ、とばした扱いで立てる（出られなくならないように）。
-  function leaveTutorial(how) {
-    if (how === 'clear' || how === 'skip') tutorialFlag.mark(how);
-    else if (!tutorialFlag.done) tutorialFlag.mark('skip');
-    exitToCaller();
-  }
+  const pause = createPause(app, { get world() { return world; }, get params() { return params; } }, { syncMouse, again, finishSurvival, clear });
 
   // タッチのスティックとボタンを、いま消すか（消し方は src/input.js の setTouchHide）。ポーズと出張布教所のメニューの間は消さない。広域マップも、これで隠れる。
   function touchHide() {
@@ -1289,23 +1194,23 @@ export function createPlayScene(app) {
       if (p.stageId === 'special1') world.live = createEriseLive(app.audio, key => assets.img(key), world.player.char);
       if (p.stageId === 's19') world.talk = createUpaTalk(app.audio, key => assets.img(key), world.player.char);
       if (world.turnSay) app.audio.warmVoices([world.turnSay]);
-      pauseMenu = null;
+      pause.reset();
       const th = THEMES[world.level.theme];
       app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
-    exit() { debug.end(); world?.live?.destroy(); world?.talk?.destroy(); world?.entry?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pauseMenu = null; syncMouse(); app.input.setUltReady(false); },
+    exit() { debug.end(); world?.live?.destroy(); world?.talk?.destroy(); world?.entry?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pause.reset(); syncMouse(); app.input.setUltReady(false); },
     update(dt) {
       const input = app.input;
       if (!world) return;
       if (world.tutorial) {
         const tut = world.tutorial;
         // 札の「スキップ」「修了式へ」など：ここで画面を出る
-        if (tut.leave) { const how = tut.leave; tut.leave = null; leaveTutorial(how); return; }
+        if (tut.leave) { const how = tut.leave; tut.leave = null; pause.leaveTutorial(how); return; }
         // Enter（かパッドのポーズのボタン）は、「これで はじめる」「修了式へ」が出ている間、その決定に使う（ポーズより先）
         if (input.confirm && tut.confirm()) return;
       }
-      if (world.paused) { if (pauseMenu) pauseMenu.update(input); return; }
+      if (world.paused) { pause.update(input); return; }
       // 出張布教所の画面：開いている間、ゲームは止まる（時間も進まない）
       if (world.stallUI) { world.stallUI.t += dt; if (world.stallUI.t > 0.5) world.stallUI.menu.update(input); return; }
       // 生き残り戦のゴールのあとのメニュー：選ぶまで、ゲームは止まる
@@ -1317,7 +1222,7 @@ export function createPlayScene(app) {
         step(dt * 0.4, input);
         return;
       }
-      if (input.pressed('pause') && (world.live?.busy || world.talk?.busy || (!world.cleared && !world.cutin.active))) { setPaused(true); return; }
+      if (input.pressed('pause') && (world.live?.busy || world.talk?.busy || (!world.cleared && !world.cutin.active))) { pause.setPaused(true); return; }
       if (world.entry?.update(dt)) return; // 変身が終わるまで、時間も敵も進めない
       if (world.live) {
         const hold = world.live.update(dt, readPress(app));
