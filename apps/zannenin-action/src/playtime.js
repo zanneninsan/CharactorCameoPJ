@@ -32,3 +32,5 @@ export function fmtPlay(sec) {
   const m = Math.floor(sec / 60), h = Math.floor(m / 60);
   return h ? `${h}時間${m % 60}分` : `${m}分`;
 }
+// 1回の記録の時間を画面に出す形：「1:05」（分:秒）
+export function fmtTime(sec) { const s = Math.floor(sec); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }

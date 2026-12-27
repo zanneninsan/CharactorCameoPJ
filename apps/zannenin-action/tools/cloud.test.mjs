@@ -2,7 +2,7 @@
 // 雲の口を偽物（tools/cloud-fake.js）に差し替え、時計も止めて、2台の端末のやりとりを通す。本物の Firebase には、つながない。
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1.8e12 });
 const set = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
@@ -42,7 +42,7 @@ test('設定が空：行も見張りも無く、通信もしない。読み込�
   assert.equal(await cloud.prepare(), false); assert.equal(cloud.on, false); assert.equal(cloud.due(), ''); assert.equal(cloud.keep(), null); assert.equal(cloud.ready, false);
   assert.equal(localStorage.getItem('zanact.cloud.v1'), null); assert.deepEqual(Object.keys(heard), []);
   // SDK の場所は1つのファイルだけ。そのファイルは、動的 import からしか読まれない
-  for (const f of ['main', 'menus', 'cloud', 'account-scene', 'save']) { const t = src(`src/${f}.js`); assert.ok(!t.includes('gstatic'), f); assert.ok(!/from '\.\/cloud-firebase/.test(t), f); }
+  for (const f of ['main', 'menus', ...readdirSync(new URL('../src/scenes/', import.meta.url)).map((n) => `scenes/${n.slice(0, -3)}`), 'cloud', 'account-scene', 'save']) { const t = src(`src/${f}.js`); assert.ok(!t.includes('gstatic'), f); assert.ok(!/from '\.\/cloud-firebase/.test(t), f); }
 });
 test('ログインしていない人：設定があっても、画面を開くまで何も読まない', async () => {
   const s = createServer(); await phoneOf(s, NEAR).use();

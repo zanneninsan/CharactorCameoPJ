@@ -1,4 +1,4 @@
-// タイトル、ステージ選択、布教所（強化）、自作ステージ一覧、結果の各画面。文言はすべて仮。
+// 布教所（強化）、キャラクター、自作ステージ一覧、結果、図鑑、うでだめしの各画面。題名・話えらび・称号は src/scenes/。文言はすべて仮。
 import { W, H, THEMES, normalizeLevel } from './level.js';
 import { lintRaw, lintLevel } from './stage-check.js';
 import { assets, drawFrame } from './assets.js';
@@ -7,24 +7,18 @@ import { createMenu, padEdge, padFit, btnEdge, HEAD_DODGE, extMark, EXT_NOTE } f
 import { nextDiff, DIFF_NOTE } from './quickmenu.js';
 import { save, skillsOf, whole, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
-import { VERSION } from './version.js';
-import { talkName } from './talk.js';
-import { fmtPlay } from './playtime.js';
 import { GOAL_WAVE, goalLeft, survivalNote } from './survival.js';
-import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, charCompletion, storiesOf, storiesWhole, bestNote, shortNote } from './records.js';
-import { drawSealPip } from './seals.js';
-import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
+import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealCount, SEAL_TOTAL, charCompletion, storiesOf, bestNote, shortNote } from './records.js';
+import { STAGES, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare, userStages, STAGE_MAX } from './userlevels.js';
 import { playerScale, idleFrame, lookReady, loadLook, menuFit } from './player-look.js';
-import { CHARACTERS, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor, hiddenChar } from './characters.js';
+import { CHARACTERS, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor } from './characters.js';
 import { featCount } from './feats.js';
 import { BOARD, CLOSE_HIT, drawFeatsRow, drawFeatsBoard } from './feats-board.js';
 import { watchDevice, menuButton } from './ctltext.js';
 import { TOUCH_CAPABLE } from './input.js';
 import { createCharQueue, createAhead } from './char-queue.js';
 import { say, warmVoice } from './voice.js';
-import { tutorialParams } from './tutorial.js';
-import { tutorialFlag } from './tutorial-flag.js';
 import { askText } from './dialog.js';
 import { cloud } from './cloud.js';
 import { drawGachaNote } from './gacha-scene.js';
@@ -36,151 +30,8 @@ import { createShare, openPage } from './share.js';
 import { RIVALS, rivalStage, metCount, rivalArt, rivalLink } from './dex-rivals.js';
 import { creditOf } from './credits.js';
 import { cover, backdrop, heading, wrapText } from './ui/screen.js';
-
-export const GAME_TITLE = '残念院さんアクション';
-
-export function createTitleScene(app) {
-  // 「はじめる」のボタン（見た目の置き場所。押すのは、画面のどこでもよい）
-  const START = { x: 92, y: 420, w: 380, h: 92 };
-  let t = 0;
-  const start = () => { app.audio.sfx('ui_ok'); app.go('home', { hello: true }); };
-  return {
-    // どこを押しても始まるので、タッチのボタンは出さない（縦持ちは、画面の下に並ぶので、そのまま）
-    touchHide: () => (app.portrait ? '' : 'cine'),
-    enter() { t = 0; app.audio.bgm('title'); },
-    exit() {},
-    update(dt) {
-      t += dt;
-      const p = app.pointer;
-      if (p.clicked || app.input.pressed('ok') || app.input.pressed('attack')) { p.clicked = false; start(); }
-    },
-    draw(g) {
-      g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
-      // 後ろの絵は、いま選んでいるキャラのもの（assets/ui/<key>title-kv.jpg。characters.js の stills に 'title-kv' を書いたキャラだけ。無ければ残念院さんの絵）
-      // キャラ別の絵は、頭が切れないよう上端をそろえて置く
-      // 題名は、動きの絵がそろう前に出る（0.13.3）。currentChar は絵がそろうまで残念院さんを返すので、ここでは選んであるキャラをじかに見る
-      const own = assets.img(`${charById(save.data.char).key}title-kv`);
-      cover(g, own || assets.img('title-kv'), 1, Math.sin(t * 0.3) * 6, !!own);
-      const grad = g.createLinearGradient(0, 0, W * 0.7, 0);
-      grad.addColorStop(0, 'rgba(21,18,23,0.92)'); grad.addColorStop(0.6, 'rgba(21,18,23,0.45)'); grad.addColorStop(1, 'rgba(21,18,23,0)');
-      g.fillStyle = grad; g.fillRect(0, 0, W, H);
-      // 題字
-      g.save();
-      g.textAlign = 'left'; g.lineJoin = 'round';
-      const logo = assets.img('logo-title');
-      if (logo) {
-        // 題名ロゴ（画像）。出だしは大きく現れて収まり、そのあとはゆっくり光が脈打つ。
-        const k = Math.min(1, t / 0.4), e = 1 - (1 - k) * (1 - k);
-        const lw = 520 * (1.5 - 0.5 * e), lh = lw * logo.height / logo.width;
-        const cx = 64 + 260, cy = 20 + 124;
-        g.globalAlpha = e;
-        g.shadowColor = 'rgba(255,216,74,0.6)'; g.shadowBlur = 22 + Math.sin(t * 2.2) * 10;
-        g.drawImage(logo, cx - lw / 2, cy - lh / 2, lw, lh);
-        g.shadowBlur = 0; g.globalAlpha = Math.min(1, Math.max(0, (t - 0.35) / 0.3));
-        g.font = `800 22px ${DISP}`; tracking(g, 7); outlined(g, '満足教 開祖の 概念兵器活劇', 92, 296, '#ffd84a', 6); tracking(g, 0);
-        g.font = `700 14px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.75)'; g.fillText('（仮題・開発中）', 470, 296);
-        g.restore();
-        g.save();
-      }
-      if (!logo) {
-      g.font = `800 30px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText('満足教 開祖の 概念兵器活劇', 94, 108);
-      g.font = `800 84px ${DISP}`;
-      g.lineWidth = 12; g.strokeStyle = '#151217'; g.strokeText(GAME_TITLE, 86, 200);
-      const tg = g.createLinearGradient(0, 130, 0, 205); tg.addColorStop(0, '#fff3c4'); tg.addColorStop(0.55, '#ffd84a'); tg.addColorStop(1, '#b8860b');
-      g.fillStyle = tg; g.fillText(GAME_TITLE, 86, 200);
-      g.font = `700 18px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText('（仮題・開発中）', 96, 236);
-      }
-      g.restore();
-      // 「はじめる」。押せる物と分かるように、ゆっくり光る
-      {
-        const { x, y, w, h } = START, k = Math.min(1, Math.max(0, (t - 0.45) / 0.35)), glow = 0.5 + 0.5 * Math.sin(t * 2.4);
-        g.save(); g.globalAlpha = k; g.translate(0, (1 - k) * 14);
-        g.shadowColor = `rgba(255,216,74,${0.35 + glow * 0.35})`; g.shadowBlur = 18 + glow * 14;
-        const f = g.createLinearGradient(0, y, 0, y + h); f.addColorStop(0, '#ffe27a'); f.addColorStop(0.5, '#e2b53a'); f.addColorStop(1, '#b8860b');
-        g.fillStyle = f; g.beginPath(); g.roundRect(x, y, w, h, 10); g.fill();
-        g.shadowBlur = 0; g.strokeStyle = 'rgba(21,18,23,0.55)'; g.lineWidth = 2; g.beginPath(); g.roundRect(x + 6, y + 6, w - 12, h - 12, 6); g.stroke();
-        g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#151217';
-        g.font = `800 42px ${DISP}`; tracking(g, 12); g.fillText('はじめる', x + w / 2 + 6, y + h / 2 + 2); tracking(g, 0);
-        g.restore();
-      }
-      // 左下：権利の一言（キャラの定義の fanwork。ゲストの公式の決まりで、公開ページに明記が要る。消さない）。
-      // 題名の絵の人物から離して、左下に置く
-      const fan = CHARACTERS.filter((c) => c.fanwork).map((c) => c.fanwork).join('・');
-      if (fan) {
-        g.save(); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = `700 16px ${BODY}`;
-        outlined(g, `${fan}を含みます`, 94, 709, 'rgba(255,243,196,0.95)', 4); g.restore();
-      }
-      // 右上：バージョン番号（src/version.js）
-      g.save();
-      g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.font = `900 15px ${NUM}`; tracking(g, 1);
-      outlined(g, `VER ${VERSION}`, W - 22, 30, 'rgba(255,243,196,0.9)', 4);
-      tracking(g, 0);
-      g.restore();
-    },
-  };
-}
-
-// ものがたりの話を始めるときに、遊びの画面へ渡す物。back：やめたとき・終えたときの戻り先（話えらび。ホームのカードから始めた回は、ホーム）
-export const storyParams = (app, id, back = 'select') => ({ level: stageLevel(id), from: 'story', stageId: id, par: stagePar(id), back, onExit: () => app.go(back) });
-// 第一章のラスボス（うーぱ）の絵は、第十八話まで来てから読む（はじめから読むには大きいので）。間に合わなければ、boss-upa.js が読む
-export const nearLast = (firstOpen) => firstOpen < 0 || firstOpen >= STAGES.length - 2;
-export function loadLastBoss() { const c = hiddenChar('upa'); if (c && !assets.charReady(c.key)) assets.loadChar(c.key); }
-
-export function createSelectScene(app) {
-  let menu = null, tally = '';
-  return {
-    quick: true, // サブメニュー（src/quickmenu.js）
-    enter() {
-      const me = charById(save.data.char), all = whole(save.data);
-      const mine = storiesOf(me.id), any = storiesWhole();
-      tally = `話 ${mine}/${STAGES.length}${any > mine ? `（全員で ${any}）` : ''}`;
-      const items = STAGES.map((s) => {
-        const lv = s.make();
-        const b = save.data.best[s.id], ab = all.best[s.id];
-        return {
-          label: lv.name,
-          sub: save.data.cleared[s.id] ? `${b && b.luna ? '荒行　' : (b && b.hard ? '苦行　' : '')}${b && b.rank ? `ランク${b.rank}　` : '済　'}${b ? fmtTime(b.time) : ''}` : (all.cleared[s.id] ? `ほかのキャラで済${ab && ab.rank ? `　ランク${ab.rank}` : ''}` : `${THEMES[lv.theme].name}${s.tough > 1 ? '　敵が手ごわい' : ''}`), subShort: !save.data.cleared[s.id] && all.cleared[s.id] ? 'ほかで済' : '',
-          seals: sealsOf(s.id),
-          // 小話のある話は、始めるたびに、先に小話が流れる（src/prologue.js）
-          onPick: () => startStory(app, s.id, storyParams(app, s.id)),
-        };
-      });
-      // 先頭に、操作のおけいこ（チュートリアル）。いつでも、もう一度遊べる。
-      items.unshift({ label: '操作のおけいこ', sub: tutorialFlag.how === 'clear' ? '修了　※ こちらが本編、という声もあります' : 'チュートリアル　世界一 ていねいに、操作を1つずつ', onPick: () => app.go('play', tutorialParams(app, { onExit: () => app.go('select') })) });
-      // 最後の話を終えたキャラには、エンディングをもう一度見る行（第一章のエンディング。2026-12-24）。
-      // save.data.ending：第十八話が最後だったころに終えた人（save.js）と、いちど見た人
-      if (save.data.ending || save.data.cleared[STAGES[STAGES.length - 1].id]) items.push({ label: 'エンディング', sub: '第一章のしめくくりを、もう一度', onPick: () => app.go('ending', { back: 'select' }) });
-      items.push({ label: '修行場', sub: '技を好きなだけ試す', onPick: () => app.go('play', { level: trainingLevel(), from: 'training', onExit: () => app.go('select') }) });
-      items.push({ label: '布教所（強化）', sub: `金貨 ${save.data.coins}`, onPick: () => app.go('shop', { back: 'select' }) });
-      items.push({ label: 'もどる', onPick: () => app.go('home') });
-      // 話数が増えたので、画面に入る行数だけ見せて送る。開いたときは、まだ済んでいない最初の話に合わせる。
-      // 上下に、指で押しやすい大きさの、送りの ▲▼ を置く（2026-12-25 ユーザー指定：1話減らして、押せる幅と矢印を大きく）
-      menu = createMenu(app, items, { x: 90, y: 176, w: 720, lineH: 56, maxRows: 8, nav: 'bands', onCancel: () => app.go('home') });
-      const firstOpen = STAGES.findIndex((s) => !save.data.cleared[s.id]);
-      if (nearLast(firstOpen)) loadLastBoss();
-      // （先頭に「操作のおけいこ」が1行あるので、話の行は1つ下。まだ済んでいない話が無ければ、第一話に合わせる）
-      const at = Math.max(0, firstOpen) + 1;
-      menu.index = at; menu.scroll = Math.max(0, Math.min(items.length - menu.maxRows, at - 3));
-      app.audio.bgm('title');
-    },
-    exit() {},
-    update() { menu.update(app.input); },
-    draw(g) {
-      backdrop(g);
-      heading(g, 'ものがたり', `${tally}　金貨 ${save.data.coins}　金の印 ${sealCount()}/${SEAL_TOTAL}`, 366); // 366：上の中ほどの札（右端は 840）に掛からない幅
-      menu.draw(g);
-      // 各話の右に、金の印（3つ）
-      for (let i = menu.scroll; i < Math.min(menu.items.length, menu.scroll + menu.maxRows); i += 1) {
-        const it = menu.items[i];
-        if (it.seals == null) continue;
-        const y = menu.y + (i - menu.scroll) * menu.lineH + (menu.lineH - 8) / 2;
-        for (let k = 0; k < 3; k += 1) drawSealPip(g, menu.x + menu.w + 26 + k * 24, y, 8, k < it.seals);
-      }
-      const C = currentChar(assets);
-      drawFrame(g, `${C.skey}p-special`, 7, 1040, 660, playerScale('p-special', C, 7) * 2.4 * menuFit(C));
-    },
-  };
-}
+import { storyParams, loadLastBoss } from './story-params.js';
+import { fmtTime } from './playtime.js';
 
 export function createShopScene(app) {
   let menu = null, back = 'home', note = '', asking = false;
@@ -573,8 +424,6 @@ export function createUserLevelsScene(app) {
   };
 }
 
-export function fmtTime(sec) { const s = Math.floor(sec); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
-
 // 成績の行（見出しと値）
 function resultRows(s) {
   const rows = [['時間', fmtTime(s.time)], ['倒した数', s.kills], ['最大連撃', s.maxCombo], ['金貨', s.coins], s.wave != null ? ['進んだ波', s.wave] : ['やられた回数', s.deaths]];
@@ -755,46 +604,6 @@ function drawRankParts(g, s, rec, k) {
   let x = -total / 2;
   for (const sg of segs) { if (sg.gap) { x += sg.gap; continue; } g.font = sg.font; g.fillStyle = sg.color; g.fillText(sg.text, x, 0); x += sg.w; }
   g.restore();
-}
-
-// 称号の一覧。取れたものは金、まだのものは薄く出す（条件はいつでも読める）。
-export function createMedalsScene(app) {
-  let menu = null;
-  const back = () => app.go('home', { at: 'medals' });
-  return {
-    enter() {
-      if (checkMedals().length) save.store(); // プレイ時間の称号は、メニューにいる間にも届く
-      menu = createMenu(app, [{ label: '図鑑を見る', sub: `${dexCount()}/${DEX.length}`, onPick: () => app.go('dex') }, { label: 'もどる', onPick: back }], { x: 960, y: 634, w: 260, lineH: 42, onCancel: back, fit: () => padFit(app, 100, 60), dodge: HEAD_DODGE });
-      app.audio.bgm('title');
-    },
-    exit() {},
-    // 横持ちのスマホでは、見出しより下を少し縮めて、左下の移動スティックをよける（src/ui.js の padFit）
-    update() { padFit(app, 100, 60).point(() => menu.update(app.input)); },
-    draw(g) {
-      backdrop(g);
-      heading(g, '称号', `${medalCount()} / ${MEDALS.length}`);
-      g.save(); padFit(app, 100, 60).apply(g);
-      const rows = Math.ceil(MEDALS.length / 2), rh = Math.min(50, 500 / rows), colW = 580, ck = Math.min(1, (rh - 4) / 28); // ck：印の大きさ。称号が増えて行が細くなっても、上下の印がつながらないように
-      MEDALS.forEach((m, i) => {
-        const x = 60 + Math.floor(i / rows) * colW, y = 124 + (i % rows) * rh, have = !!save.data.medals[m.id];
-        g.fillStyle = have ? 'rgba(212,167,44,0.16)' : 'rgba(21,18,23,0.6)'; g.fillRect(x, y, colW - 20, rh - 6);
-        // 印：取れたら金の十字、まだなら枠だけ
-        if (have) { g.fillStyle = '#ffd84a'; g.fillRect(x + 21, y + rh / 2 - 3 - 14 * ck, 5, 28 * ck); g.fillRect(x + 23.5 - 11.5 * ck, y + rh / 2 - 3 - 6 * ck, 23 * ck, 5 * ck); }
-        else { g.strokeStyle = 'rgba(255,243,196,0.35)'; g.lineWidth = 2; g.strokeRect(x + 14, y + rh / 2 - 12, 18, 18); }
-        g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-        g.font = `800 21px ${DISP}`; g.fillStyle = have ? '#ffd84a' : 'rgba(255,243,196,0.55)'; g.fillText(m.name, x + 48, y + rh / 2 + 4);
-        g.font = `700 15px ${BODY}`; g.fillStyle = have ? '#fff3c4' : 'rgba(255,243,196,0.5)'; g.fillText(m.desc, x + 214, y + rh / 2 + 3, colW - 238);
-      });
-      const tt = save.data.total;
-      g.textAlign = 'left'; g.font = `800 20px ${DISP}`; g.fillStyle = '#fff3c4'; g.fillText('プレイ時間', 64, 650);
-      g.font = `900 26px ${DISP}`; g.fillStyle = '#ffd84a'; g.fillText(fmtPlay(save.data.time.all), 178, 651);
-      g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4';
-      g.fillText(`倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}`, 64, 680, 880);
-      g.fillText(`達成率 全体 ${completion().pct}%・${talkName(charById(save.data.char))} ${charCompletion(charById(save.data.char).id).pct}%　　金の印（全員で） ${sealCount(whole(save.data))}/${SEAL_TOTAL}`, 400, 650, 544);
-      menu.draw(g);
-      g.restore();
-    },
-  };
 }
 
 // 図鑑。倒したことのある敵は絵と名前と数、まだの敵は影だけ出す。

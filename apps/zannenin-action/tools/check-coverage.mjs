@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { playSrc } from './play-src.mjs';
+import { playSrc, menuSrc } from './play-src.mjs';
 
 const arg = process.argv.slice(2), md = arg.includes('--md'), at = arg.indexOf('--root');
 const root = at >= 0 ? path.resolve(arg[at + 1] || '.') : fileURLToPath(new URL('..', import.meta.url));
@@ -253,7 +253,7 @@ group('台詞と文', CHARACTERS);
   // 公式の決まりで「非公式ファンメイド」などの明記が要るキャラ：キャラ選びの札（notice）、シェアのカードと投稿の文・題名とホームの画面・公開ページ（fanwork）
   const marked = (f) => (c) => (c.notice || c.fanwork ? half(f(c)) : null);
   if (CHARACTERS.some((c) => c.notice || c.fanwork)) {
-    row('notice-select', 'ことわり書き：キャラ選びの札（notice）', marked((c) => (!c.notice ? 'notice が無い' : /fillText\(c\.notice/.test(text('src/menus.js')) ? '' : 'menus.js が、描いていない')));
+    row('notice-select', 'ことわり書き：キャラ選びの札（notice）', marked((c) => (!c.notice ? 'notice が無い' : /fillText\(c\.notice/.test(menuSrc(root)) ? '' : 'menus.js が、描いていない')));
     row('notice-share', 'ことわり書き：シェアのカードと投稿の文（fanwork）', marked((c) => {
       if (!c.fanwork) return 'fanwork が無い';
       if (!shareData) return 'share.js が、まだ無い';
@@ -263,7 +263,7 @@ group('台詞と文', CHARACTERS);
       return [!drawn.includes(c.fanwork) && 'カードに出ない', !d.text.includes(c.fanwork) && '投稿の文に入らない', !/shareData\([^\n]*\.fanwork[,)]/.test(text('src/share.js')) && '結果の画面が、渡していない'].filter(Boolean).join('、');
     }));
     row('notice-page', 'ことわり書き：題名とホームの画面、公開ページ（fanwork）', marked((c) => (!c.fanwork ? 'fanwork が無い'
-      : [!/\.filter\(\(c\) => c\.fanwork\)/.test(text('src/menus.js')) && '題名の画面（menus.js）に出ない', !/fillText\([^\n]*\.fanwork|outlined\([^\n]*\.fanwork/.test(text('src/home.js')) && 'ホームの画面（home.js）に出ない', !text('index.html').includes(c.fanwork) && 'index.html に無い'].filter(Boolean).join('、'))));
+      : [!/\.filter\(\(c\) => c\.fanwork\)/.test(menuSrc(root)) && '題名の画面（scenes/title.js）に出ない', !/fillText\([^\n]*\.fanwork|outlined\([^\n]*\.fanwork/.test(text('src/home.js')) && 'ホームの画面（home.js）に出ない', !text('index.html').includes(c.fanwork) && 'index.html に無い'].filter(Boolean).join('、'))));
   }
 }
 
@@ -299,7 +299,7 @@ group('台詞と文', CHARACTERS);
     return inStory.has(t.id) ? (src.includes(`'${t.id}'`) ? '' : 'ending.js の ORDER に無い') : null;
   });
 
-  const menus = [...text('src/menus.js').matchAll(/id: '(special\d+)'/g)].map((m) => m[1]);
+  const menus = [...menuSrc(root).matchAll(/id: '(special\d+)'/g)].map((m) => m[1]);
   const special = [...new Set([...menus, ...Object.keys(SPECIAL || {}).map((k) => `special${k}`)])];
   if (SPECIAL) {
     group('スペシャル', special.map((id) => ({ id })));
@@ -350,7 +350,7 @@ if (PART_TILES.length) {
 if (TRICKS.length) {
   const guide = text('docs/stage-authoring-for-agents.md'), rd = text('README.md'), of = (c) => TRICKS.find((t) => t.id === c.id);
   group('からくりステージ', TRICKS.map((t) => ({ id: t.id, name: `${t.id}　${t.name}` })));
-  row('tk-menu', 'うでだめしの入口と一覧', () => (/go\('tricks'\)/.test(text('src/menus.js')) && /scenes\.tricks\b/.test(text('src/main.js')) && /\bTRICKS\b/.test(text('src/trick-scene.js')) ? '' : '一覧の画面へ行けない'));
+  row('tk-menu', 'うでだめしの入口と一覧', () => (/go\('tricks'\)/.test(menuSrc(root)) && /scenes\.tricks\b/.test(text('src/main.js')) && /\bTRICKS\b/.test(text('src/trick-scene.js')) ? '' : '一覧の画面へ行けない'));
   row('tk-debug', 'デバッグの行き先と、記録の付け外し', () => ((text('src/debug-menu.js').match(/\bTRICKS\.(map|filter)/g) || []).length >= 2 ? '' : 'debug-menu.js に無い'));
   row('tk-power', '敵の強さ（balance.js）', (c) => (MODE_POWER[c.id] ? '' : 'MODE_POWER に無い'));
   row('tk-medal', '称号（文に、ステージの名前がある）', (c) => { const m = MEDALS.find((x) => x.id === c.id); return !m ? 'MEDALS に無い' : m.desc.includes(of(c).name) ? '' : '称号の文の名前が、ステージの名前とちがう'; });
@@ -400,7 +400,7 @@ NAME.all = '全体';
     row('credit-way', '画面が、クレジットの関数を通している', () => {
       const l = under('src', /\.js$/).filter((f) => !/src\/credits(-list)?\.js$/.test(f) && /\bMAKERS\b/.test(text(f))).map((f) => `${f} が MAKERS をじかに読む`);
       for (const c of [...CHARACTERS, ...HIDDEN_CHARS, ...(RIVALS || [])]) if ('link' in c) l.push(`${c.name} の定義に link がある（src/credits.js へ移す）`);
-      return [...l, ...(/scenes\.credits\b/.test(text('src/main.js')) && /go\('credits'/.test(['menus', 'settings', 'home'].map((n) => text(`src/${n}.js`)).join('')) ? [] : ['クレジットの画面へ行けない'])].join('、');
+      return [...l, ...(/scenes\.credits\b/.test(text('src/main.js')) && /go\('credits'/.test(menuSrc(root) + ['settings', 'home'].map((n) => text(`src/${n}.js`)).join('')) ? [] : ['クレジットの画面へ行けない'])].join('、');
     });
   }
 
