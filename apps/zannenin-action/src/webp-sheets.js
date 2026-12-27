@@ -44,26 +44,26 @@ export const WEBP_SHEETS = {
     "tiles-waterway": ["sharp95", "f1bac44a5d"]
   },
   "erise-2p/": {
-    "p-attack": ["sharp95", "c140e4812d"],
-    "p-attack2": ["sharp95", "b9a8ec4d87"],
-    "p-attack3": ["sharp95", "675fdb4f0e"],
-    "p-idle": ["sharp95", "931db2f785"],
-    "p-move": ["sharp95", "9c3f175183"],
-    "p-note": ["sharp95", "f88e90610c"],
-    "p-run": ["sharp95", "b8a91ea6b6"],
-    "p-special": ["sharp95", "cb70df6a76"],
-    "p-trans": ["sharp95", "806a5e35a4"]
+    "p-attack": ["sharp95", "9e52a4b63a"],
+    "p-attack2": ["sharp95", "2b796e0b69"],
+    "p-attack3": ["sharp95", "5f8b4c795c"],
+    "p-idle": [95, "c51a78880a"],
+    "p-move": ["sharp95", "6a8f938ac4"],
+    "p-note": ["sharp95", "d48f44b97b"],
+    "p-run": ["sharp95", "c0b97bc5b9"],
+    "p-special": ["sharp95", "1e80a973ac"],
+    "p-trans": ["sharp95", "168081cb05"]
   },
   "erise/": {
-    "p-attack": ["sharp95", "0a38471fd1"],
-    "p-attack2": ["sharp95", "a30c3f3197"],
-    "p-attack3": ["sharp95", "736918a0ab"],
-    "p-idle": ["sharp95", "3da0a97224"],
-    "p-move": ["sharp95", "fad7d79835"],
-    "p-note": ["sharp95", "7dcdf698de"],
-    "p-run": ["sharp95", "529561072f"],
-    "p-special": ["sharp95", "ff52c79532"],
-    "p-trans": ["sharp95", "13f17325f3"]
+    "p-attack": ["sharp95", "5bf9394c97"],
+    "p-attack2": ["sharp95", "ed0ab93391"],
+    "p-attack3": ["sharp95", "6eab907984"],
+    "p-idle": [95, "f5aca85528"],
+    "p-move": ["sharp95", "30e62e1e0f"],
+    "p-note": ["sharp95", "69711ebbbd"],
+    "p-run": ["sharp95", "40db04587f"],
+    "p-special": ["sharp95", "ec3387ee5a"],
+    "p-trans": ["sharp95", "3298d6feb2"]
   },
   "hanabi-2p/": {
     "p-attack": ["sharp95", "b5905422ba"],

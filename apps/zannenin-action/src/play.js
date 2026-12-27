@@ -333,7 +333,7 @@ export function createPlayScene(app) {
         for (const a of (boost ? [-0.26, -0.13, 0, 0.13, 0.26] : [-0.13, 0, 0.13])) w.shots.push({ kind, x, y, vx: dir * st.speed * Math.cos(base + a), vy: st.speed * Math.sin(base + a), dmg: st.dmg, pierce: st.pierce, life: st.life, r: st.r, dir, set: new Set(), rot: 0, big });
         fx.spark(x, y, w.player.char.fx.shot2Color, 6, 260);
       } else {
-        for (const a of (boost ? [-0.15, 0, 0.15] : [0])) w.shots.push({ kind, x, y, vx: dir * st.speed * Math.cos(base + a), vy: st.speed * Math.sin(base + a), dmg: st.dmg, pierce: st.pierce, life: st.life, r: st.r, dir, set: new Set(), rot: 0, big });
+        for (const a of (boost?.full ? [-0.30, -0.15, 0, 0.15, 0.30] : boost ? [-0.15, 0, 0.15] : [0])) w.shots.push({ kind, x, y, vx: dir * st.speed * Math.cos(base + a), vy: st.speed * Math.sin(base + a), dmg: st.dmg, pierce: st.pierce, life: st.life, r: st.r, dir, set: new Set(), rot: 0, big });
         fx.ring(x, y, { r1: 44, life: 0.15, width: 5, ...(w.player.char.color ? { color: w.player.char.color } : {}) });
       }
     };
@@ -1096,6 +1096,7 @@ export function createPlayScene(app) {
     w.live?.backdrop(g);
     drawAmbient(g, params.ambient || level.theme, w.time, w.camX * Z, w.camY, false);
     w.dopa?.drawFar(g);
+    p.sp?.drawConcertBackdrop?.(g, W, H, camX, camY, Z);
     g.save();
     applyCam();
     // タイル

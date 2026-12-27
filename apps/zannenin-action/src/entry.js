@@ -41,7 +41,7 @@ export const entrySeen = (id) => save.data.entry[id] === true;
 export function pickEntry(c, p, seen) {
   const e = c && c.entry;
   if (!e || p.skipEntry || p.skipOpening || !['story', 'challenge', 'survival'].includes(p.from)) return '';
-  const story = p.from === 'story', own = story && p.stageId === e.stage;
+  const story = p.from === 'story', own = story && !!e.stage && p.stageId === e.stage;
   const kind = own ? (p.entryShown ? 'short' : 'long') : seen || (story && hasTale(p.stageId)) ? '' : 'long';
   return e[kind] ? kind : ''; // 片方だけ持っているキャラでは、無い版の所は出さない
 }
@@ -131,6 +131,14 @@ function drawMovie(g, v, a) {
   g.save(); g.globalAlpha = a;
   g.fillStyle = '#0b0910'; g.fillRect(0, 0, W, H);
   if (v && v.readyState >= 2 && v.videoWidth) {
+    // 横長の登場映像は、縦長用の飾り枠を付けずに全体を収める。
+    if (v.videoWidth > v.videoHeight && v.videoHeight > 0) {
+      const scale = Math.min(W / v.videoWidth, H / v.videoHeight);
+      const w = v.videoWidth * scale, h = v.videoHeight * scale;
+      g.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
+      g.restore();
+      return;
+    }
     // 一度に縮める・のばすと四角いむらが出るので、160 → 40 → 20 → 40 → 160 と、段をふむ
     blur ||= [160, 40, 20].map((n) => { const c = document.createElement('canvas'); c.width = n; c.height = Math.round(n * 0.5625); const b = c.getContext('2d'); b.imageSmoothingEnabled = true; b.imageSmoothingQuality = 'high'; return { c, b }; });
     const [m, n, l] = blur, vh = m.c.width * (v.videoHeight / v.videoWidth), put = (to, from) => to.b.drawImage(from.c, 0, 0, to.c.width, to.c.height);
