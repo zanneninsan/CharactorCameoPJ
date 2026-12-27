@@ -120,7 +120,7 @@ for (const [name, make, par, foe, mob = []] of [['スペシャル（対バン）
   if (of('start').length !== 1) bad.push(`${name}: スタートが1つではない`);
   if (!of('checkpoint').length) bad.push(`${name}: 中間の鐘が無い`);
   // 立て札は2行まで（3行だと、吹き出しが左上の体力・残機の表示に重なる）。吹き出しは幅 420（20px の字）で折り返すので、
-  // 1行の幅を、全角 20・半角 11 のめやすで数える（play.js の drawSignBubble と wrap）。
+  // 1行の幅を、全角 20・半角 11 のめやすで数える（src/play/draw-props.js の drawSignBubble と wrap）。
   for (const s of of('sign')) {
     for (const text of [s.text, s.textMouse].filter(Boolean)) {
       const rows = text.split('\n');

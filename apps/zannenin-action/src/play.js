@@ -3,14 +3,12 @@ import { createEriseLive } from './erise-live.js';
 import { readPress } from './talk.js';
 import { createEntry } from './entry.js'; // 登場のムービー（変身）。持たないキャラでは null で、呼び出し口（w.entry?.…）は何もしない
 import { createUpaTalk } from './upa-talk.js';
-import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawSlopeAt, drawBackground } from './level.js';
+import { W, H, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawSlopeAt, drawBackground } from './level.js';
 import { UNSTEADY, COMEBACK, SLOPES } from './stage-parts.js';
 import { hasSlopes, createTerrain } from './slopes.js';
 import { createGimmicks } from './gimmicks.js';
 import { assets, drawFrame } from './assets.js';
-import { createFx, MINCHO, drawNote, drawGem, drawCard, drawWindow } from './fx.js';
-import { drawPaperBall, drawPlan } from './niku-art.js';
-import { drawMissile } from './vanilla/art.js';
+import { createFx, MINCHO } from './fx.js';
 import { drawDefeatCutin, RESPAWN_DELAY } from './defeat.js';
 import { createCutin } from './cutin.js';
 import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
@@ -21,17 +19,15 @@ import { reinforce } from './lunatic.js';
 import { save, SKILLS } from './save.js';
 import { parTime, recordClear, recordSurvival } from './records.js';
 import { gachaForClear, goResult } from './gacha.js';
-import { sealSpots, drawSeal, drawSealPip } from './seals.js';
+import { sealSpots, drawSeal } from './seals.js';
 import { drawAmbient } from './ambient.js';
 import { createMenu, volumeItems, volumeNote, controlItems, btnTop } from './ui.js';
-import { DISP, POP, BODY, NUM, HIT, tracking, outlined, drawWord, wordSize, drawGlow } from './fonts.js';
+import { DISP, BODY, tracking, outlined } from './fonts.js';
 import { createDanmaku, danmakuOpt } from './danmaku.js';
 import { currentChar, charText } from './characters.js';
 import { mouseOpt, MOUSE_CAPABLE, touchOpt } from './input.js';
-import { keyOpt } from './keys.js';
 import { say, voiceOpt, warmVoice } from './voice.js';
-import { uiIdle } from './idle.js';
-import { K, pair, MOUSE_DEF, MK } from './ctltext.js';
+import { MOUSE_DEF } from './ctltext.js';
 import { createTutorial, schemeNotes } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { createDopa, dopaOpt, dopaRows, DOPA_MENU } from './dopa.js'; // ドパモード（演出を大きく盛る設定）。w.dopa はノーマルでは null で、呼び出し口（w.dopa?.…）は何もしない
@@ -43,58 +39,35 @@ import { openDebug, DEBUG_MENU } from './debug-menu.js';
 import { createMinimap, minimapItem } from './minimap.js'; // 広域マップ。上下に広いステージだけ（ほかでは w.map が null）
 import { startStory } from './prologue.js';
 import { GOAL_WAVE, goalLeft, isStep, leftOk, waveFoes, waveTough, waveHurt } from './survival.js'; // 生き残り戦の決まり
-import { drawSurvivalHud, createGoalMenu, PRAISE_SEC, BANNER_SEC, GOAL_BANNER_SEC } from './survival-show.js';
+import { createGoalMenu, PRAISE_SEC, BANNER_SEC, GOAL_BANNER_SEC } from './survival-show.js';
+import { T, Z, VW, VH, ITEM_FRAME, GEYSER_H, SWITCH_H, TURN_AT, TURN_LEN, SONIC_H } from './play/const.js';
+import { TOUCH_UI, touchSignText, keySignText, mouseSignText, drawControls } from './play/controls-help.js';
+import { drawProp, signBubble, drawSignBubble } from './play/draw-props.js';
+import { drawBoxes, drawShots } from './play/draw-shots.js';
+import { drawDark, isPinch, drawPinchEdge, drawPlayerUnder, drawPlayerOver, drawOver, drawHud } from './play/draw-hud.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
 const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
 
-const T = TILE;
-// 世界は ZOOM 倍に拡大して映す。一度に見える範囲（世界の座標）は VW × VH。
-const Z = ZOOM, VW = W / Z, VH = H / Z;
 // クリアのごほうびで金貨を吸い寄せる範囲と速さ（数字は仮）。margin：画面の外へ、画面の幅・高さの何割まで拾うか。
 // wait：クリアしてから飛びはじめるまでの秒。v0・acc：飛ぶ速さ（世界の画素／秒）と、その増え方。画面の端からでも1秒ほどで届く。
 const CLEAR_SUCK = { margin: 0.25, wait: 0.3, v0: 520, acc: 2600 };
-const ITEM_FRAME = { ramen: 0, drink: 1, tea: 2, tarako: 3, coin: 4, kiku: 5 };
 // 画面の外のアイテムは描かない。絵のいちばん外側は、置いた点から上へ51（揺れを含む）なので、画面の端から、この余白より外だけを飛ばす。描くのを省くだけで、動き・当たり・吸い寄せは変えない
 const ITEM_PAD = 64;
-// 墨の噴き出し口が噴く高さ（口の上から）
-const GEYSER_H = T * 3;
 // ルナティックの撃ち返し：倒した敵がこの距離より近ければ、撃ち返さない
 const REVENGE_NEAR = 220;
 // ゲームオーバーの演出の長さ（秒）
 const OVER_DUR = 2.9;
-// スイッチの高さ（当たりの上端）。立ったまま撃った弾（足もとから124の高さ）が当たるよう、胸の高さまである。
-const SWITCH_H = 120;
-// 話のはじめのひとこと（ボスが待つ話。prologue-lines.js の turns）：話が始まってから出すまでの秒（題の帯が消えるころ）と、出しておく秒
-const TURN_AT = 2.2, TURN_LEN = 4.4;
 // 墨の関所（第一話）：墨の高さ（足もとから。立ち姿の弾と打撃が届く、胸の高さ）、撃ちはじめる距離、開いたときに出す金貨
 const INKPOST_H = 132;
 const INKPOST_RANGE = T * 11;
 const INKPOST_COINS = 14;
 // 出張布教所：屋台からこの距離（右へ）までにいれば、授かる画面が開く。屋台と壁の間（levels.js の第一話で5マス）より長くしておく。
 const STALL_REACH = T * 6;
-const STALL_PRICE = (SKILLS.find((s) => s.id === 'doubleJump') || { price: 30 }).price;
 // 当たりの表示（調整用）。URL に ?box を付けるか、コンソールで window.__boxes = true。
 // 青＝地形との当たり、緑＝攻撃を受ける範囲、赤＝自機の攻撃と弾、黄＝敵が攻撃を受ける範囲。
 const SHOW_BOXES = typeof location !== 'undefined' && /[?&]box\b/.test(location.search);
-// 声の波（ライバルの必殺技）の高さ。ひと跳び（およそ160）で越えられる低さにしてある。
-const SONIC_H = 110;
 
-function drawBoxes(g, w) {
-  const p = w.player;
-  g.save(); g.lineWidth = 2;
-  g.strokeStyle = '#4aa8ff'; g.strokeRect(p.x - p.w / 2, p.y - p.h, p.w, p.h);
-  const ph = p.crouch ? p.crouchH : p.h;
-  g.strokeStyle = '#5dff8a'; g.strokeRect(p.x - p.hurtW / 2 + 3, p.y - ph + 3, p.hurtW - 6, ph - 6);
-  g.strokeStyle = '#ff4a4a'; g.fillStyle = 'rgba(255,74,74,0.18)';
-  for (const r of p.atkRects) { g.fillRect(r.x, r.y, r.w, r.h); g.strokeRect(r.x, r.y, r.w, r.h); }
-  for (const s of w.shots) g.strokeRect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
-  g.strokeStyle = '#ffe24a';
-  for (const e of w.enemies) { if (e.dead) continue; const b = e.box(); g.strokeRect(b.x, b.y, b.w, b.h); }
-  g.strokeStyle = '#ff9f4a';
-  for (const e of w.enemies) if (e.rv && !e.dead) for (const r of e.rv.rects) g.strokeRect(r.x, r.y, r.w, r.h);
-  g.restore();
-}
 // 連撃の合いの手・弾の見た目・クリアの字・顔アイコンは、キャラごと（src/characters.js）。
 
 export function createPlayScene(app) {
@@ -1017,31 +990,6 @@ export function createPlayScene(app) {
     goResult(app, { stats, rec, gacha: kept && kept.gacha, from: 'survival', onExit: params.onExit, retry: () => app.go('play', params) });
   }
 
-  // まっくら：画面を暗くして、提灯・光の玉・自機のまわりだけ、丸く抜く。
-  let darkCv = null;
-  function drawDark(g, w) {
-    const d = w.dark;
-    if (!d) return;
-    const a = Math.max(0, Math.min(1, d.t / 0.5, (d.dur - d.t) / 0.6));
-    if (a <= 0) return;
-    if (!darkCv) { darkCv = document.createElement('canvas'); darkCv.width = W; darkCv.height = H; }
-    const c = darkCv.getContext('2d');
-    c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H);
-    c.fillStyle = 'rgba(3,5,16,0.95)'; c.fillRect(0, 0, W, H);
-    c.globalCompositeOperation = 'destination-out';
-    const hole = (wx, wy, r) => {
-      const x = (wx - w.camX) * Z, y = (wy - w.camY) * Z;
-      const gr = c.createRadialGradient(x, y, r * 0.25, x, y, r);
-      gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      c.fillStyle = gr; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-    };
-    const p = w.player;
-    hole(p.x, p.y - p.h * 0.5, 230);
-    for (const e of w.enemies) if (e.lamp && !e.dead) hole(e.lamp.x, e.lamp.y, 330);
-    for (const s of w.eshots) if (s.kind === 'orb') hole(s.x, s.y, 90);
-    g.save(); g.globalAlpha = a; g.drawImage(darkCv, 0, 0); g.restore();
-  }
-
   function finish() {
     const w = world;
     const stats = {
@@ -1161,133 +1109,7 @@ export function createPlayScene(app) {
     drawPlayerOver(g, w);
     w.dopa?.drawMid(g);
     if (SHOW_BOXES || window.__boxes || debug.boxes) drawBoxes(g, w);
-    // 弾
-    for (const s of w.shots) {
-      g.save(); g.translate(s.x, s.y);
-      if (s.big) g.scale(1.3, 1.3); // 強化された弾は、大きい
-      // 弾の見た目はキャラごと
-      const skin = s.kind === 'tarako' ? p.char.fx.shot2 : p.char.fx.shot1;
-      if (skin === 'note' || skin === 'chord') {
-        const col = s.kind === 'tarako' ? p.char.fx.shot2Color : p.char.fx.shot1Color;
-        g.globalCompositeOperation = 'lighter';
-        const grad = g.createRadialGradient(0, 0, 2, 0, 0, 30);
-        grad.addColorStop(0, 'rgba(255,255,255,0.9)'); grad.addColorStop(0.45, `${col}aa`); grad.addColorStop(1, `${col}00`);
-        g.fillStyle = grad; g.beginPath(); g.arc(0, 0, 30, 0, Math.PI * 2); g.fill();
-        g.save(); g.rotate(Math.atan2(s.vy, s.vx)); g.fillStyle = `${col}66`; g.fillRect(-56, -3, 46, 6); g.restore();
-        g.globalCompositeOperation = 'source-over';
-        drawNote(g, 0, 0, skin === 'chord' ? 40 : 46, col, skin === 'chord' ? 1 : 0, Math.sin(s.rot) * 0.25);
-      } else if (skin === 'gem' || skin === 'shard') {
-        // 結晶の弾（魔法少女）。進む向きへ先をとがらせ、後ろへ光の尾を引く。
-        const col = s.kind === 'tarako' ? p.char.fx.shot2Color : p.char.fx.shot1Color;
-        g.rotate(Math.atan2(s.vy, s.vx));
-        g.globalCompositeOperation = 'lighter';
-        const grad = g.createRadialGradient(0, 0, 2, 0, 0, 30);
-        grad.addColorStop(0, 'rgba(255,255,255,0.9)'); grad.addColorStop(0.45, `${col}99`); grad.addColorStop(1, `${col}00`);
-        g.fillStyle = grad; g.beginPath(); g.arc(0, 0, 30, 0, Math.PI * 2); g.fill();
-        g.fillStyle = `${col}77`; g.beginPath(); g.moveTo(-8, -6); g.lineTo(-66, 0); g.lineTo(-8, 6); g.closePath(); g.fill();
-        g.globalCompositeOperation = 'source-over';
-        drawGem(g, 0, 0, skin === 'shard' ? 36 : 46, col, Math.PI / 2);
-      } else if (skin === 'card') {
-        // カードの弾（夜桜はなび）。回りながら飛び、後ろへ光の尾を引く。弾2は白い面。
-        const col = s.kind === 'tarako' ? p.char.fx.shot2Color : p.char.fx.shot1Color;
-        g.save(); g.rotate(Math.atan2(s.vy, s.vx));
-        g.globalCompositeOperation = 'lighter';
-        g.fillStyle = `${col}66`; g.beginPath(); g.moveTo(-6, -8); g.lineTo(-62, 0); g.lineTo(-6, 8); g.closePath(); g.fill();
-        g.restore();
-        drawCard(g, 0, 0, s.kind === 'tarako' ? 34 : 40, s.kind === 'tarako' ? '#fffaf0' : (p.char.fx.cardColor || col), s.rot * 1.7 * Math.sign(s.vx || 1));
-      } else if (skin === 'ball') {
-        drawPaperBall(g, 0, 0, 44, s.rot); // 丸めた紙（大鹿ニク）
-      } else if (skin === 'plan') {
-        drawPlan(g, 0, 0, 44, Math.sin(s.rot * 0.7) * 0.3 + Math.atan2(s.vy, Math.abs(s.vx)) * Math.sign(s.vx || 1)); // 企画書（大鹿ニク）
-      } else if (skin === 'missile') {
-        // 人参のミサイル（バニラ）。手もとから出て、すっと持ち上がってから、まっすぐ飛ぶ（当たりは、はじめから s.y の高さ）
-        const up = p.crouch || Math.abs(s.vy) > Math.abs(s.vx) * 0.5 ? 0 : 24 * Math.max(0, 1 - s.rot / 1.4), two = s.kind === 'tarako';
-        drawMissile(g, 0, up, two ? 38 : 50, Math.atan2(s.vy, s.vx) - Math.sign(s.vx || 1) * up * 0.012, two ? p.char.fx.shot2Color : p.char.fx.shot1Color, s.rot / 10);
-      } else if (skin === 'window') {
-        // お知らせの小窓の弾（AIニケちゃん）。少し揺れながら、ゆっくり飛ぶ。弾2は、ばつ印の窓。
-        const two = s.kind === 'tarako', col = two ? p.char.fx.shot2Color : p.char.fx.shot1Color;
-        g.save(); g.rotate(Math.atan2(s.vy, s.vx)); g.globalCompositeOperation = 'lighter';
-        g.fillStyle = `${col}55`; for (let i = 1; i < 4; i += 1) g.fillRect(-22 - i * 17, -11 + i * 2, 9, 22 - i * 4);
-        g.restore();
-        drawWindow(g, 0, 0, two ? 46 : 58, col, Math.sin(s.rot * 0.7) * 0.16, 1, two ? 1 : 0);
-      } else if (s.kind === 'tarako') {
-        g.rotate(Math.atan2(s.vy, s.vx));
-        g.fillStyle = '#ff8fb0'; g.beginPath(); g.ellipse(0, 0, 20, 11, 0, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#ffc2d4'; g.beginPath(); g.ellipse(4, -3, 9, 4, 0, 0, Math.PI * 2); g.fill();
-        g.fillStyle = 'rgba(255,143,176,0.4)'; g.beginPath(); g.ellipse(-22, 0, 16, 7, 0, 0, Math.PI * 2); g.fill();
-      } else {
-        g.globalCompositeOperation = 'lighter';
-        const grad = g.createRadialGradient(0, 0, 2, 0, 0, 30);
-        grad.addColorStop(0, '#fff'); grad.addColorStop(0.4, 'rgba(255,216,74,0.9)'); grad.addColorStop(1, 'rgba(255,216,74,0)');
-        g.fillStyle = grad; g.beginPath(); g.arc(0, 0, 30, 0, Math.PI * 2); g.fill();
-        // 尾は進む向きの後ろへ引く
-        g.save(); g.rotate(Math.atan2(s.vy, s.vx)); g.fillStyle = 'rgba(255,216,74,0.5)'; g.fillRect(-60, -4, 50, 8); g.restore();
-        g.globalCompositeOperation = 'source-over';
-        if (!drawGlow(g, '念', 0, 0, 34)) { g.fillStyle = '#5a3d00'; g.font = `800 22px ${DISP}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('念', 0, 1); }
-      }
-      g.restore();
-    }
-    for (const s of w.eshots) {
-      // draw：弾ごとの描き方（カード・火の粉。rival-hanabi.js）
-      if (s.draw) { s.draw(g, s); continue; }
-      if (s.kind === 'note') {
-        // 音符の弾（ライバル）。自機の音符と同じ描き方に、赤い輪を足してある（同じキャラどうしでも、相手の弾と分かるように）。
-        g.save(); g.translate(s.x, s.y);
-        g.globalCompositeOperation = 'lighter';
-        const grad = g.createRadialGradient(0, 0, 2, 0, 0, 30);
-        grad.addColorStop(0, 'rgba(255,255,255,0.9)'); grad.addColorStop(0.45, `${s.col}aa`); grad.addColorStop(1, `${s.col}00`);
-        g.fillStyle = grad; g.beginPath(); g.arc(0, 0, 30, 0, Math.PI * 2); g.fill();
-        g.save(); g.rotate(Math.atan2(s.vy, s.vx)); g.fillStyle = `${s.col}66`; g.fillRect(-56, -3, 46, 6); g.restore();
-        g.globalCompositeOperation = 'source-over';
-        g.strokeStyle = 'rgba(255,70,110,0.9)'; g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, 24, 0, Math.PI * 2); g.stroke();
-        drawNote(g, 0, 0, s.variant ? 40 : 46, s.col, s.variant || 0, Math.sin(s.t * 10) * 0.25);
-        g.restore();
-      } else if (s.kind === 'sonic') {
-        // 声の波：進む向きへふくらむ弧を3枚重ねる
-        g.save(); g.translate(s.x, s.y); g.scale(Math.sign(s.vx) || 1, 1); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
-        for (let i = 0; i < 3; i += 1) {
-          const k = 1 - i * 0.24, x = -i * 30 + Math.sin(s.t * 30 + i) * 3;
-          g.strokeStyle = i === 1 ? s.col2 : s.col; g.globalAlpha = 0.95 - i * 0.25; g.lineWidth = 12 - i * 3;
-          g.beginPath(); g.ellipse(x - 30, -SONIC_H * 0.5 * k - 2, 34, SONIC_H * 0.5 * k, 0, -1.25, 1.25); g.stroke();
-        }
-        g.globalAlpha = 0.35; g.fillStyle = s.col;
-        g.beginPath(); g.ellipse(-20, -3, 70, 7, 0, 0, Math.PI * 2); g.fill();
-        g.restore();
-      } else if (s.kind === 'needle') {
-        g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx));
-        g.fillStyle = '#3a2f20'; g.beginPath(); g.moveTo(22, 0); g.lineTo(-16, -6); g.lineTo(-16, 6); g.fill();
-        g.fillStyle = '#fbf6e6'; g.beginPath(); g.moveTo(18, 0); g.lineTo(-14, -3.6); g.lineTo(-14, 3.6); g.fill();
-        g.restore();
-      } else if (s.kind === 'bubble') {
-        g.save(); g.translate(s.x, s.y);
-        g.fillStyle = 'rgba(170,225,255,0.3)'; g.strokeStyle = 'rgba(240,252,255,0.92)'; g.lineWidth = 3;
-        g.beginPath(); g.arc(0, 0, s.r, 0, Math.PI * 2); g.fill(); g.stroke();
-        g.fillStyle = 'rgba(255,255,255,0.88)'; g.beginPath(); g.ellipse(-s.r * 0.36, -s.r * 0.4, s.r * 0.27, s.r * 0.15, -0.6, 0, Math.PI * 2); g.fill();
-        g.restore();
-      } else if (s.kind === 'jet') {
-        // 水でっぽう：横に長い水のすじ
-        g.save(); g.translate(s.x, s.y); g.scale(Math.sign(s.vx) || 1, 1);
-        g.fillStyle = 'rgba(150,215,255,0.5)'; g.beginPath(); g.ellipse(-30, 0, 50, s.r * 0.8, 0, 0, Math.PI * 2); g.fill();
-        g.fillStyle = 'rgba(240,252,255,0.95)'; g.beginPath(); g.ellipse(0, 0, 22, s.r * 0.55, 0, 0, Math.PI * 2); g.fill();
-        g.restore();
-      } else if (s.kind === 'orb') {
-        // 提灯の光の玉
-        g.save(); g.globalCompositeOperation = 'lighter';
-        const gr = g.createRadialGradient(s.x, s.y, 2, s.x, s.y, s.r * 2.4);
-        gr.addColorStop(0, 'rgba(255,250,210,1)'); gr.addColorStop(0.4, 'rgba(255,226,120,0.75)'); gr.addColorStop(1, 'rgba(255,200,80,0)');
-        g.fillStyle = gr; g.beginPath(); g.arc(s.x, s.y, s.r * 2.4, 0, Math.PI * 2); g.fill();
-        g.restore();
-      } else if (s.kind === 'ink') {
-        const sh = assets.sheet('e-squid');
-        if (sh && sh.n >= 7) { g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(s.vy, s.vx) + Math.PI); drawFrame(g, 'e-squid', 6, 0, s.r, (s.r * 2.6) / sh.bbox[6].h); g.restore(); }
-        else { g.fillStyle = '#1a1f4a'; g.beginPath(); g.arc(s.x, s.y, s.r, 0, Math.PI * 2); g.fill(); g.fillStyle = '#4a55b0'; g.beginPath(); g.arc(s.x - 5, s.y - 5, s.r * 0.35, 0, Math.PI * 2); g.fill(); }
-      } else {
-        g.save(); g.globalCompositeOperation = 'lighter'; g.translate(s.x, s.y); g.scale(Math.sign(s.vx) || 1, 1);
-        g.fillStyle = 'rgba(190,140,255,0.85)'; g.beginPath(); g.moveTo(-40, 0); g.quadraticCurveTo(10, -30, 34, -76); g.quadraticCurveTo(30, -30, 44, 0); g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.moveTo(-10, 0); g.quadraticCurveTo(16, -20, 30, -52); g.quadraticCurveTo(26, -20, 34, 0); g.fill();
-        g.restore();
-      }
-    }
+    drawShots(g, w, p);
     if (w.tutorial) w.tutorial.drawWorldFront(g);
     if (p.drawFront) p.drawFront(g);
     fx.drawWorld(g);
@@ -1327,7 +1149,7 @@ export function createPlayScene(app) {
     for (const b of bubbles) drawSignBubble(g, b);
     g.restore();
     drawPinchEdge(g, w);
-    drawHud(g);
+    drawHud(g, w);
     w.dopa?.drawHud(g);
     fx.drawScreen(g, W, H);
     if (w.tutorial && !w.paused) w.tutorial.drawScreen(g);
@@ -1402,409 +1224,6 @@ export function createPlayScene(app) {
     g.font = `700 16px ${BODY}`; g.fillStyle = '#b9ac93';
     g.fillText('ほかの技は、ホームの「布教所」で授かれます。', W / 2, 468);
     if (ui.t > 0.5) ui.menu.draw(g);
-    g.restore();
-  }
-
-  // ---- 体力とゲージを、自機のまわりで知らせる（2026-12-23。左上の表示を見なくても分かるように） ----
-  // 体力が残り少ないか（3割未満）。おけいこ（やられない）と、クリアの演出中は数えない。
-  const isPinch = (w) => { const p = w.player; return !p.dead && !w.cleared && !w.tut && p.hp / p.maxHp < 0.3; };
-  // 鼓動の強さ（0〜1）。ドッ、ドッ の2回。
-  const beatPulse = (w) => { const a = w.beatAge; return Math.max(Math.exp(-a * 8), a >= 0.17 ? 0.7 * Math.exp(-(a - 0.17) * 8) : 0); };
-  // 画面のふちの赤い脈
-  function drawPinchEdge(g, w) {
-    if (w.pinchK < 0.02) return;
-    const a = w.pinchK * (0.2 + 0.34 * beatPulse(w));
-    const gr = g.createRadialGradient(W / 2, H / 2, H * 0.36, W / 2, H / 2, Math.hypot(W, H) * 0.56);
-    gr.addColorStop(0, 'rgba(190,16,28,0)'); gr.addColorStop(0.7, `rgba(190,16,28,${a * 0.55})`); gr.addColorStop(1, `rgba(150,6,18,${a})`);
-    g.save(); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.restore();
-  }
-  // 自機の後ろ：ピンチの赤い光、ゲージ満タンの金の光
-  function drawPlayerUnder(g, w) {
-    const p = w.player;
-    if (p.dead) return;
-    const cx = p.x, cy = p.y - 96 * p.k, r = 150 * p.k;
-    const glow = (rgb, a) => {
-      const gr = g.createRadialGradient(cx, cy, 8, cx, cy, r);
-      gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`);
-      g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
-    };
-    g.save();
-    if (p.gauge >= GAUGE_MAX) { g.globalCompositeOperation = 'lighter'; glow('255,216,74', 0.5 + Math.sin(w.time * 6) * 0.14); g.globalCompositeOperation = 'source-over'; }
-    if (w.pinchK > 0.02) glow('255,40,48', w.pinchK * (0.16 + 0.34 * beatPulse(w)));
-    g.restore();
-  }
-  // 自機の頭の上：たまったゲージの本数（ひし形）と、体力の棒（傷を受けた直後と、残り少ない間）
-  function drawPlayerOver(g, w) {
-    const p = w.player;
-    if (p.dead || w.cleared) return;
-    const top = p.y - p.char.standH - 14;
-    g.save();
-    const n = Math.floor(p.gauge / 100);
-    if (n > 0) {
-      const full = p.gauge >= GAUGE_MAX, bl = full && Math.floor(w.time * 5) % 2 === 0;
-      for (let i = 0; i < n; i += 1) {
-        const x = p.x + (i - (n - 1) / 2) * 17, r = full ? 7 : 6;
-        g.beginPath(); g.moveTo(x, top - r); g.lineTo(x + r * 0.8, top); g.lineTo(x, top + r); g.lineTo(x - r * 0.8, top); g.closePath();
-        g.fillStyle = full ? (bl ? '#fff3c4' : '#ffd84a') : '#6fb7ff'; g.fill();
-        g.strokeStyle = '#151217'; g.lineWidth = 2; g.stroke();
-      }
-    }
-    const pinch = isPinch(w);
-    if (pinch || p.hurtT > 0) {
-      const bw = 78, bx = p.x - bw / 2, by = top - 24, hk = Math.max(0, p.hp / p.maxHp);
-      g.globalAlpha = pinch ? 1 : Math.min(1, p.hurtT / 0.4);
-      g.fillStyle = 'rgba(21,18,23,0.88)'; g.fillRect(bx - 2, by - 2, bw + 4, 11);
-      g.fillStyle = hk > 0.3 ? '#ffd84a' : (beatPulse(w) > 0.35 ? '#ffb0a8' : '#ff4a4a'); g.fillRect(bx, by, bw * hk, 7);
-      if (pinch) { g.strokeStyle = `rgba(255,80,80,${0.5 + 0.5 * beatPulse(w)})`; g.lineWidth = 2; g.strokeRect(bx - 3, by - 3, bw + 6, 13); }
-      g.globalAlpha = 1;
-    }
-    g.restore();
-  }
-
-  // ゲームオーバーの演出：画面が青黒く沈み、自機へ向かって丸く閉じていく。
-  function drawOver(g, w) {
-    const p = w.player, t = w.over.t;
-    const ease = (k) => 1 - (1 - k) ** 3;
-    g.save();
-    g.fillStyle = `rgba(10,12,28,${0.5 * Math.min(1, t / 0.5)})`; g.fillRect(0, 0, W, H);
-    // 丸の半径：画面いっぱい → 自機のまわり（少し止める） → 閉じる
-    const hold = 120, full = Math.hypot(W, H);
-    const r = t < 0.4 ? full : (t < 1.8 ? full + (hold - full) * ease((t - 0.4) / 1.4) : (t < 2.3 ? hold : hold * Math.max(0, 1 - ease((t - 2.3) / 0.45))));
-    const cx = Math.max(0, Math.min(W, (p.x - w.camX) * Z)), cy = Math.max(0, Math.min(H, (p.y - p.h * 0.5 - w.camY) * Z));
-    g.fillStyle = '#05060c';
-    g.beginPath(); g.rect(0, 0, W, H); g.arc(cx, cy, Math.max(0, r), 0, Math.PI * 2, true); g.fill('evenodd');
-    g.restore();
-  }
-
-  function drawProp(g, pr, w) {
-    const t = w.time;
-    if (pr.t === 'goal') {
-      const locked = w.boss && !w.boss.dead;
-      g.save();
-      g.translate(pr.x, pr.y);
-      const glow = 0.5 + Math.sin(t * 3) * 0.2;
-      if (!locked) { g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(0, -110, 10, 0, -110, 150); gr.addColorStop(0, `rgba(255,216,74,${glow})`); gr.addColorStop(1, 'rgba(255,216,74,0)'); g.fillStyle = gr; g.fillRect(-150, -260, 300, 300); g.globalCompositeOperation = 'source-over'; }
-      g.fillStyle = '#151217'; g.fillRect(-46, -190, 14, 190); g.fillRect(32, -190, 14, 190); g.fillRect(-54, -204, 108, 18);
-      g.fillStyle = locked ? '#756b5e' : '#d4a72c'; g.fillRect(-46, -190, 4, 190); g.fillRect(42, -190, 4, 190); g.fillRect(-54, -204, 108, 4);
-      g.fillRect(-4, -250, 8, 50); g.fillRect(-16, -238, 32, 8);
-      g.fillStyle = locked ? 'rgba(60,50,70,0.8)' : `rgba(255,243,196,${0.25 + glow * 0.4})`; g.fillRect(-32, -186, 64, 186);
-      g.restore();
-    } else if (pr.t === 'checkpoint') {
-      const s = assets.sheet('items');
-      if (s) drawFrame(g, 'items', 7, pr.x, pr.y, 70 / s.bbox[7].h, false, pr.on ? 1 : 0.6);
-      else { g.fillStyle = pr.on ? '#ffd84a' : '#8a7a4a'; g.beginPath(); g.arc(pr.x, pr.y - 30, 22, Math.PI, 0); g.fill(); g.fillRect(pr.x - 26, pr.y - 30, 52, 8); }
-      if (pr.on) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,216,74,${0.15 + Math.sin(t * 4) * 0.08})`; g.beginPath(); g.arc(pr.x, pr.y - 36, 60, 0, Math.PI * 2); g.fill(); g.restore(); }
-    } else if (pr.t === 'chest') {
-      const s = assets.sheet('items');
-      if (pr.open) { g.globalAlpha = 0.35; }
-      if (s) drawFrame(g, 'items', 6, pr.x, pr.y, 60 / s.bbox[6].h);
-      else { g.fillStyle = '#d4a72c'; g.fillRect(pr.x - 28, pr.y - 44, 56, 44); g.fillStyle = '#151217'; g.fillRect(pr.x - 24, pr.y - 40, 48, 36); }
-      g.globalAlpha = 1;
-    } else if (pr.t === 'spring') {
-      const s = assets.sheet('gimmicks');
-      const f = pr.ext > 0 ? 1 : 0;
-      if (s) drawFrame(g, 'gimmicks', f, pr.x, pr.y + 1, 60 / s.bbox[0].w);
-      else { g.fillStyle = '#d4a72c'; g.fillRect(pr.x - 26, pr.y - (f ? 60 : 34), 52, 8); g.fillStyle = '#151217'; g.fillRect(pr.x - 24, pr.y - 10, 48, 10); }
-    } else if (pr.t === 'switch') {
-      const s = assets.sheet('gimmicks');
-      const f = w.gateWant ? 4 : 3;
-      if (s) drawFrame(g, 'gimmicks', f, pr.x, pr.y + 1, (SWITCH_H - 8) / s.bbox[3].h);
-      else { g.fillStyle = '#151217'; g.fillRect(pr.x - 14, pr.y - 70, 28, 70); g.fillStyle = w.gateWant ? '#3d8bff' : '#ff3b3b'; g.beginPath(); g.arc(pr.x, pr.y - 84, 24, 0, Math.PI * 2); g.fill(); }
-      // たたける間は、玉がゆっくり光る
-      if (pr.cd <= 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = w.gateWant ? `rgba(111,183,255,${0.12 + Math.sin(t * 4) * 0.06})` : `rgba(255,107,107,${0.12 + Math.sin(t * 4) * 0.06})`; g.beginPath(); g.arc(pr.x, pr.y - SWITCH_H * 0.7, 44, 0, Math.PI * 2); g.fill(); g.restore(); }
-    } else if (pr.t === 'inkpost') {
-      // 墨の関所：ふじつぼ砲の絵を借りる（こちらは、たたけない・当たらない）。済んだら、口を閉じて色がうすくなる。
-      const s = assets.sheet('e-turret');
-      g.save();
-      g.translate(pr.x, pr.y); g.scale(1 / pr.sq, pr.sq); g.translate(-pr.x, -pr.y);
-      if (pr.done) g.globalAlpha = 0.4;
-      if (s) drawFrame(g, 'e-turret', pr.done ? 0 : 2, pr.x, pr.y + 2, 90 / s.bbox[0].h, false);
-      else { g.fillStyle = '#b0486a'; g.beginPath(); g.roundRect(pr.x - 52, pr.y - 82, 104, 82, 14); g.fill(); }
-      g.restore();
-      if (!pr.done) {
-        // 残りの数（ひし形）と、やること
-        g.save();
-        g.font = `800 20px ${DISP}`; g.textAlign = 'center'; outlined(g, '墨を消すと 門が開く', pr.x - 150, pr.y - 236, '#fff3c4', 5);
-        for (let i = 0; i < pr.need; i += 1) {
-          const x = pr.x - 150 + (i - (pr.need - 1) / 2) * 34, y = pr.y - 204, r = 12;
-          g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath();
-          g.fillStyle = i < pr.count ? '#ffd84a' : 'rgba(21,18,23,0.8)'; g.fill(); g.strokeStyle = '#d4a72c'; g.lineWidth = 3; g.stroke();
-        }
-        g.restore();
-      }
-    } else if (pr.t === 'stall') {
-      // 出張布教所：無人の屋台（柱・しま模様の屋根・のれん・お代の箱）
-      const x = pr.x, y = pr.y, own = save.skill('doubleJump');
-      g.save();
-      g.fillStyle = '#3a2a22'; g.fillRect(x - 58, y - 150, 8, 150); g.fillRect(x + 50, y - 150, 8, 150);
-      g.fillStyle = '#5a3f2c'; g.fillRect(x - 62, y - 62, 124, 14); g.fillStyle = '#4a3324'; g.fillRect(x - 56, y - 48, 112, 48);
-      for (let i = 0; i < 6; i += 1) { g.fillStyle = i % 2 ? '#fff3c4' : '#7a3bd0'; g.beginPath(); g.moveTo(x - 72 + i * 24, y - 150); g.lineTo(x - 48 + i * 24, y - 150); g.lineTo(x - 52 + i * 24, y - 182); g.lineTo(x - 68 + i * 24, y - 182); g.closePath(); g.fill(); }
-      g.fillStyle = '#151217'; g.fillRect(x - 74, y - 152, 148, 6);
-      g.fillStyle = '#fff3c4'; g.fillRect(x - 46, y - 144, 92, 34); g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x - 46, y - 144, 92, 34);
-      g.font = `800 17px ${DISP}`; g.textAlign = 'center'; g.fillStyle = '#151217'; g.fillText('出張布教所', x, y - 121);
-      // お代の箱と、二段跳びのしるし
-      g.fillStyle = '#d4a72c'; g.fillRect(x - 20, y - 84, 40, 22); g.fillStyle = '#151217'; g.fillRect(x - 10, y - 80, 20, 4);
-      if (!own) { g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,216,74,${0.14 + Math.sin(t * 4) * 0.07})`; g.beginPath(); g.arc(x, y - 90, 90, 0, Math.PI * 2); g.fill(); }
-      g.restore();
-      g.font = `700 16px ${BODY}`; g.textAlign = 'center'; outlined(g, own ? '二段跳び：授かり済み' : `二段跳び 金貨${STALL_PRICE}枚`, x, y - 196, own ? '#bfe9ff' : '#ffd84a', 4);
-    } else if (pr.t === 'geyser') {
-      // 噴く墨（口の上から GEYSER_H の高さ）
-      if (pr.on && pr.k > 0) {
-        const hh = GEYSER_H * pr.k, top = pr.y - 50 - hh;
-        g.save();
-        const wob = (yy) => Math.sin(t * 22 + yy * 0.05) * 3;
-        g.fillStyle = '#12163a';
-        g.beginPath(); g.moveTo(pr.x - 15, pr.y - 46);
-        for (let yy = 0; yy <= hh; yy += 16) g.lineTo(pr.x - 21 + wob(yy), pr.y - 50 - yy);
-        g.quadraticCurveTo(pr.x, top - 26, pr.x + 21 + wob(hh), top);
-        for (let yy = hh; yy >= 0; yy -= 16) g.lineTo(pr.x + 21 + wob(yy + 40), pr.y - 50 - yy);
-        g.lineTo(pr.x + 15, pr.y - 46); g.fill();
-        g.fillStyle = '#3848b8';
-        g.beginPath(); g.moveTo(pr.x - 5, pr.y - 46);
-        for (let yy = 0; yy <= hh; yy += 16) g.lineTo(pr.x - 8 + wob(yy + 20), pr.y - 50 - yy);
-        g.lineTo(pr.x + 2 + wob(hh), top + 4);
-        for (let yy = hh; yy >= 0; yy -= 16) g.lineTo(pr.x + 1 + wob(yy + 70), pr.y - 50 - yy);
-        g.fill();
-        g.fillStyle = '#12163a';
-        for (let i = 0; i < 4; i += 1) { const a = t * 9 + i * 1.7; g.beginPath(); g.arc(pr.x + Math.cos(a) * 30, top + 8 + Math.sin(a * 1.3) * 12, 6, 0, Math.PI * 2); g.fill(); }
-        g.restore();
-      }
-      const s = assets.sheet('gimmicks');
-      const jx = pr.warn ? Math.sin(t * 60) * 1.8 : 0;
-      if (s) drawFrame(g, 'gimmicks', 7, pr.x + jx, pr.y + 2, 58 / s.bbox[7].h);
-      else { g.fillStyle = '#151217'; g.beginPath(); g.arc(pr.x + jx, pr.y - 24, 26, 0, Math.PI * 2); g.fill(); g.fillStyle = '#2c3f9a'; g.beginPath(); g.ellipse(pr.x + jx, pr.y - 44, 20, 8, 0, 0, Math.PI * 2); g.fill(); }
-    } else if (pr.t === 'sign') {
-      g.fillStyle = '#6b4a2a'; g.fillRect(pr.x - 4, pr.y - 50, 8, 50);
-      g.fillStyle = '#c9a36a'; g.fillRect(pr.x - 30, pr.y - 76, 60, 34);
-      g.fillStyle = '#6b4a2a'; g.fillRect(pr.x - 22, pr.y - 66, 44, 4); g.fillRect(pr.x - 22, pr.y - 56, 30, 4);
-    }
-  }
-
-  // 立て札の吹き出し（近づくと出る）。弾幕コメントの後に描くので、drawProp とは別にしてある。
-  // 立て札の吹き出しの置き場所（世界の座標）。自機が近くにいないとき・文のない札は null
-  function signBubble(g, pr, w) {
-    const p = w.player;
-    if (!(Math.abs(p.x - pr.x) < 130 && Math.abs(p.y - pr.y) < 160 && pr.text)) return null;
-    g.font = `700 20px ${BODY}`;
-    const lines = wrap(g, (mouseOpt.on && pr.textMouse) || pr.text, 420);
-    const bw = Math.min(500, Math.max(...lines.map((l) => g.measureText(l).width)) + 36), bh = lines.length * 28 + 24;
-    let bx = Math.max(w.camX + 10, Math.min(w.camX + VW - bw - 10, pr.x - bw / 2)), by = pr.y - 262 - bh;
-    // 縦に長いステージでは、吹き出しが画面の上まで行くことがある。画面からはみ出さず、左上の体力・色の表示とも重ならない所へ寄せる
-    if (w.tall) { by = Math.max(by, w.camY + 8); bx = Math.max(bx, w.camX + (by < w.camY + 118 / ZOOM ? 440 : 104) / ZOOM); }
-    return { lines, bx, by, bw, bh };
-  }
-
-  function drawSignBubble(g, b) {
-    g.font = `700 20px ${BODY}`;
-    g.fillStyle = 'rgba(21,18,23,0.92)'; g.beginPath(); g.roundRect(b.bx, b.by, b.bw, b.bh, 8); g.fill();
-    g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
-    g.fillStyle = '#fff3c4'; g.textAlign = 'left'; g.textBaseline = 'top';
-    b.lines.forEach((l, i) => g.fillText(l, b.bx + 18, b.by + 12 + i * 28));
-    g.textBaseline = 'alphabetic';
-  }
-
-  const NO_LINE_HEAD = '。、．，）」』！？…';
-  function wrap(g, text, maxW) {
-    const out = [];
-    for (const para of String(text).split('\n')) {
-      let line = '';
-      // 行の頭に句読点や閉じかっこが来ないようにする（はみ出す1〜2字は、前の行に付ける）
-      for (const ch of para) { if (g.measureText(line + ch).width > maxW && line && !NO_LINE_HEAD.includes(ch)) { out.push(line); line = ch; } else line += ch; }
-      out.push(line);
-    }
-    return out.slice(0, 6);
-  }
-
-  function drawHud(g) {
-    const w = world, p = w.player;
-    g.save();
-    // 顔
-    const look = w.entry?.look || p.char; // 変身の前は、通常の姿の顔
-    const faces = assets.img(`${look.key}hud-face`);
-    const face = faces ? null : assets.img(`${look.key}cutin-special`);
-    g.fillStyle = '#151217'; g.beginPath(); g.arc(62, 62, 46, 0, Math.PI * 2); g.fill();
-    if (faces) {
-      // 顔アイコン（4つの表情：ふだん／攻めている／痛い／あぶない）
-      const cs = faces.width / 2;
-      const fi = (p.dead || p.hp / p.maxHp < 0.3) ? 3 : p.state === 'hurt' ? 2 : (p.state === 'attack' || p.state === 'special' || w.combo >= 5) ? 1 : 0;
-      g.save(); g.beginPath(); g.arc(62, 62, 42, 0, Math.PI * 2); g.clip();
-      g.fillStyle = '#3a2f4a'; g.fillRect(20, 20, 84, 84);
-      g.drawImage(faces, (fi % 2) * cs + cs * 0.17, Math.floor(fi / 2) * cs + cs * 0.1, cs * 0.66, cs * 0.66, 20, 20, 84, 84);
-      g.restore();
-    }
-    if (face) {
-      g.save(); g.beginPath(); g.arc(62, 62, 42, 0, Math.PI * 2); g.clip();
-      const s = 84 / (face.height * 0.62);
-      g.drawImage(face, face.width * 0.5 - (42 / s), face.height * 0.2, 84 / s, 84 / s, 20, 20, 84, 84);
-      g.restore();
-    }
-    g.strokeStyle = '#d4a72c'; g.lineWidth = 4; g.beginPath(); g.arc(62, 62, 44, 0, Math.PI * 2); g.stroke();
-    // 体力
-    // チュートリアルでは、右に手引きの札を出すので、棒の長さを決めておく
-    const hw = w.tut ? 300 : 300 + Math.min(200, (p.maxHp - 100) * 1.2);
-    g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(112, 30, hw + 8, 30);
-    g.fillStyle = '#3a1418'; g.fillRect(116, 34, hw, 22);
-    const hk = Math.max(0, p.hp / p.maxHp);
-    const hg = g.createLinearGradient(0, 34, 0, 56); hg.addColorStop(0, hk > 0.3 ? '#ffe9a0' : '#ff8a8a'); hg.addColorStop(1, hk > 0.3 ? '#d4a72c' : '#c0282d');
-    g.fillStyle = hg; g.fillRect(116, 34, hw * hk, 22);
-    g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(112, 30, hw + 8, 30);
-    // 残り少ない間は、枠が鼓動に合わせて赤く光る
-    if (w.pinchK > 0.02) { g.strokeStyle = `rgba(255,70,70,${w.pinchK * (0.35 + 0.65 * beatPulse(w))})`; g.lineWidth = 4; g.strokeRect(110, 28, hw + 12, 34); }
-    g.font = `900 15px ${NUM}`; g.textAlign = 'right'; outlined(g, `${Math.ceil(p.hp)} / ${p.maxHp}`, 112 + hw, 51, '#fff', 3);
-    // ゲージ（3本）
-    for (let i = 0; i < 3; i += 1) {
-      const x = 116 + i * 84, k = Math.max(0, Math.min(1, (p.gauge - i * 100) / 100));
-      g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(x - 2, 64, 80, 16);
-      g.fillStyle = k >= 1 ? (Math.floor(w.time * 6) % 2 ? '#bfe9ff' : '#6fb7ff') : '#3d6fa8'; g.fillRect(x, 66, 76 * k, 12);
-      g.strokeStyle = k >= 1 ? '#fff' : '#5a6a80'; g.lineWidth = 1.5; g.strokeRect(x - 2, 64, 80, 16);
-    }
-    // （チュートリアルでは、右に手引きの札があるので、ゲージの下に出す）
-    if (p.gauge >= GAUGE_MAX) { g.font = `400 20px ${POP}`; g.textAlign = 'left'; outlined(g, '奥義 発動可', w.tut ? 128 : 374, w.tut ? 124 : 80, Math.floor(w.time * 4) % 2 ? '#ffd84a' : '#fff', 4); }
-    // レベル
-    g.fillStyle = '#151217'; g.beginPath(); g.arc(98, 98, 17, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
-    g.fillStyle = '#ffd84a'; g.font = `900 ${save.data.lv >= 10 ? 14 : 17}px ${NUM}`; g.textAlign = 'center'; g.fillText(save.data.lv, 98, 104);
-    g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(118, 86, 200, 7);
-    g.fillStyle = '#9dffb0'; g.fillRect(118, 86, 200 * Math.min(1, save.data.exp / save.expNext()), 7);
-    // しばらく続く効果（必殺技のあとに付く。specials.js）の名前と残り時間。残りが少なくなると点滅する。
-    if (p.sp) {
-      const bl = p.sp.list();
-      const by = w.tut ? 134 : 118;
-      bl.forEach((b, i) => {
-        const bx = 116 + i * 172, bw = 164, k = Math.max(0, Math.min(1, b.t / b.max));
-        if (!b.count && b.t < 3 && Math.floor(b.t * 6) % 2) g.globalAlpha = 0.55;
-        g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(bx, by, bw, 24);
-        g.fillStyle = b.color; g.globalAlpha *= 0.42; g.fillRect(bx + 2, by + 2, (bw - 4) * k, 20); g.globalAlpha /= 0.42;
-        g.strokeStyle = b.color; g.lineWidth = 1.5; g.strokeRect(bx, by, bw, 24);
-        g.textAlign = 'left'; g.font = `800 13px ${BODY}`; outlined(g, b.name, bx + 7, by + 17, '#fff', 3);
-        g.textAlign = 'right'; g.font = `900 14px ${NUM}`; outlined(g, b.count || String(Math.ceil(b.t)), bx + bw - 6, by + 18, '#fff', 3);
-        g.globalAlpha = 1;
-      });
-    }
-    // 残機（やられても、中間地点からやり直せる回数）。小さな顔を並べる。減った直後は、減ったぶんを点滅させる。
-    if (Number.isFinite(w.lives)) {
-      const n = w.lives, lost = w.lifeFlash > 0 ? 1 : 0;
-      const x0 = 336, y0 = 100;
-      g.textAlign = 'left'; g.font = `800 15px ${DISP}`; outlined(g, '残機', x0, y0 + 5, n > 0 ? '#fff3c4' : '#ff9c8a', 4);
-      const face = (x, alpha) => {
-        g.save(); g.globalAlpha = alpha;
-        g.fillStyle = '#151217'; g.beginPath(); g.arc(x, y0, 12, 0, Math.PI * 2); g.fill();
-        if (faces) { const cs = faces.width / 2; g.save(); g.beginPath(); g.arc(x, y0, 10, 0, Math.PI * 2); g.clip(); g.fillStyle = '#3a2f4a'; g.fillRect(x - 10, y0 - 10, 20, 20); g.drawImage(faces, cs * 0.17, cs * 0.1, cs * 0.66, cs * 0.66, x - 10, y0 - 10, 20, 20); g.restore(); }
-        else { g.fillStyle = '#ffd84a'; g.beginPath(); g.arc(x, y0, 6, 0, Math.PI * 2); g.fill(); }
-        g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.beginPath(); g.arc(x, y0, 11, 0, Math.PI * 2); g.stroke();
-        g.restore();
-      };
-      if (n > 5) { face(x0 + 52, 1); g.font = `900 18px ${NUM}`; outlined(g, `×${n}`, x0 + 68, y0 + 7, '#fff', 4); }
-      else {
-        for (let i = 0; i < n; i += 1) face(x0 + 52 + i * 28, 1);
-        if (lost && Math.floor(w.lifeFlash * 10) % 2) face(x0 + 52 + n * 28, 0.6);
-        if (n <= 0 && !lost) { g.font = `900 16px ${NUM}`; outlined(g, '×0', x0 + 44, y0 + 6, '#ff9c8a', 4); }
-      }
-    }
-    w.gim?.drawHud(g, outlined); // からくり：色の入・切と、持っている鍵（顔の下）
-    // 右上：金貨、たらこ、時間
-    // 数字は碑文の書体、品目は絵で示す
-    const its = assets.sheet('items');
-    const stat = (y, frame, label, color, px) => {
-      g.textAlign = 'right'; g.font = `900 ${px}px ${NUM}`; outlined(g, label, W - 24, y, color, 5);
-      const tw = g.measureText(label).width;
-      if (its && frame != null) drawFrame(g, 'items', frame, W - 24 - tw - px * 0.7, y + 4, (px * 1.05) / its.bbox[frame].h);
-    };
-    // （チュートリアルでは出さない。そこに手引きの札が出る）
-    if (!w.tut) stat(48, ITEM_FRAME.coin, String(save.data.coins), '#ffd84a', 30);
-    if (!w.tut && p.ammo > 0) stat(82, ITEM_FRAME.tarako, `×${p.ammo}`, '#ff8fb0', 24);
-    const tt = Math.floor(w.time); if (!w.tut) stat(p.ammo > 0 ? 110 : 78, null, `${Math.floor(tt / 60)}:${String(tt % 60).padStart(2, '0')}`, '#fff3c4', 19);
-    // 金の印（この話で持っている数）
-    w.seals.forEach((s, i) => drawSealPip(g, W - 34 - (w.seals.length - 1 - i) * 26, (p.ammo > 0 ? 110 : 78) + 22, 9, s.got));
-    // レベルが上がった知らせ
-    if (w.lvToast > 0) {
-      const k = Math.min(1, w.lvToast / 0.3), pop = 1 + Math.max(0, w.lvToast - 2.0) * 3;
-      g.globalAlpha = k; g.textAlign = 'left'; g.font = `400 ${Math.round(34 * pop)}px ${POP}`;
-      outlined(g, `レベル ${save.data.lv}！`, 128, 138, '#ffd84a', 7);
-      g.globalAlpha = 1;
-    }
-    // コンボ
-    if (w.combo >= 2 && !w.dopa?.combo(g)) {
-      const k = Math.min(1, w.comboT / 0.4);
-      g.globalAlpha = k; g.textAlign = 'right';
-      const pop = 1 + Math.max(0, w.comboT - 2.25) * 2.5;
-      g.font = `400 ${Math.round(88 * pop)}px ${HIT}`; g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = '#151217'; g.strokeText(String(w.combo), W - 120, 190);
-      const cg = g.createLinearGradient(0, 130, 0, 190); cg.addColorStop(0, '#fff3c4'); cg.addColorStop(1, '#d4a72c');
-      g.fillStyle = cg; g.fillText(String(w.combo), W - 120, 190);
-      g.font = `400 30px ${POP}`; g.lineWidth = 6; g.strokeText('連撃', W - 44, 188); g.fillStyle = '#fff3c4'; g.fillText('連撃', W - 44, 188);
-      g.fillStyle = 'rgba(21,18,23,0.7)'; g.fillRect(W - 220, 200, 196, 6); g.fillStyle = '#ffd84a'; g.fillRect(W - 220, 200, 196 * Math.min(1, w.comboT / 2.4), 6);
-      g.globalAlpha = 1;
-    }
-    // ボスの体力
-    if (w.boss && w.boss.awake && !w.boss.dead) {
-      const bw = 760, x = (W - bw) / 2, y = H - 58;
-      g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(x - 4, y - 4, bw + 8, 26);
-      // ライバル：覚醒すると色が変わる。覚醒の境（半分）と、奥義の境（4分の1）に目印。
-      const rv = w.boss.rv;
-      const ratio = w.boss.hp / w.boss.maxHp;
-      // rv.bar・rv.tag・rv.marksAt：その相手だけの色・段階の字・目印（段階が3つある うーぱ。boss-upa.js）
-      g.fillStyle = (rv && rv.bar) || (rv && rv.phase === 2 ? '#ff9fd6' : (w.boss.def.color || '#7a3bd0')); g.fillRect(x, y, bw * (w.live ? w.live.ratio(ratio) : Math.max(0, ratio)), 18);
-      if (rv && !w.live) { g.fillStyle = 'rgba(21,18,23,0.8)'; for (const m of rv.marksAt || [0.5, 0.25]) g.fillRect(x + bw * m - 1.5, y - 2, 3, 22); }
-      g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x - 4, y - 4, bw + 8, 26);
-      g.font = `800 24px ${DISP}`; g.textAlign = 'left'; tracking(g, 4); outlined(g, w.boss.def.title || '大ぬるぬる', x, y - 12, '#fff3c4', 5); tracking(g, 0);
-      // 段階の字（rv.tag）は、名前のすぐ右に出す（棒の右端は、スマホ横持ちで「攻」のボタンに掛かる）
-      if (!w.live && rv && rv.tag) { tracking(g, 4); const nw = g.measureText(w.boss.def.title).width; tracking(g, 0); outlined(g, rv.tag, x + nw + 24, y - 12, '#ff9fd6', 5); }
-      else if (w.live || (rv && rv.phase >= 2)) { g.textAlign = 'right'; outlined(g, w.live ? ['','01  FRAME011','02  薄明Refrain','03  ワガママナアンコール'][w.live.phase] : '覚醒', x + bw, y - 12, '#ff9fd6', 5); g.textAlign = 'left'; }
-      // ぬるぬるの膜を張っている間：体力の棒をうす緑で囲み、割り方を書く
-      if (w.boss.veil > 0) {
-        g.strokeStyle = `rgba(159,240,216,${0.7 + Math.sin(w.time * 8) * 0.3})`; g.lineWidth = 4; g.strokeRect(x - 8, y - 8, bw + 16, 34);
-        g.font = `800 20px ${DISP}`; g.textAlign = 'right'; outlined(g, `膜 のこり${w.boss.veil}　弾は効かない　打撃で割る`, x + bw, y - 12, '#9ff0d8', 5); g.textAlign = 'left';
-      }
-    }
-    if (w.bossBanner > 0) {
-      const k = Math.min(1, w.bossBanner / 0.3, (2.6 - w.bossBanner) / 0.3);
-      g.globalAlpha = Math.max(0, k);
-      if (w.bossRival) {
-        // ゲストとの対決：水色の帯に「登場」。第一章のラスボスは、紫の帯
-        const edge = w.bossLast ? '#2a0f36' : '#0a2a36';
-        g.fillStyle = w.bossLast ? 'rgba(74,28,96,0.86)' : 'rgba(14,74,96,0.82)'; g.fillRect(0, 250, W, 110);
-        g.fillStyle = 'rgba(255,159,214,0.9)'; g.fillRect(0, 250, W, 4); g.fillRect(0, 356, W, 4);
-        g.textAlign = 'center';
-        g.font = `800 24px ${DISP}`; tracking(g, 10); outlined(g, w.bossLast ? '第一章　最後の相手' : 'スペシャルステージ', W / 2, 288, '#ffd6ee', 5, edge); tracking(g, 0);
-        g.font = `800 56px ${DISP}`; tracking(g, 4); outlined(g, `${w.bossName} 登場`, W / 2, 342, '#fff', 8, edge); tracking(g, 0);
-      } else if (wordSize('警告', 100)) {
-        g.fillStyle = 'rgba(122,20,30,0.75)'; g.fillRect(0, 250, W, 110);
-        const sh = Math.sin(w.time * 40) * 3;
-        drawWord(g, '警告', W / 2 - 400 + sh, 356, 100);
-        g.font = `800 60px ${DISP}`; g.textAlign = 'left'; tracking(g, 4); outlined(g, `${w.bossName || '大ぬるぬる'} 出現`, W / 2 - 170, 330, '#fff', 8, '#3a0a10'); tracking(g, 0);
-      } else { g.fillStyle = 'rgba(122,20,30,0.75)'; g.fillRect(0, 250, W, 110); g.fillStyle = '#fff'; g.font = `800 72px ${DISP}`; g.textAlign = 'center'; g.fillText(`警告　${w.bossName || '大ぬるぬる'} 出現`, W / 2, 330); }
-      g.globalAlpha = 1;
-    }
-    if (w.survival) drawSurvivalHud(g, w); // 生き残り戦：いまの波、のこりの敵、ゴールまでの波
-    // ステージ名
-    if (w.introT > 0 && w.bossBanner <= 0 && !w.paused) {
-      const k = Math.min(1, w.introT / 0.4, (2.4 - w.introT) / 0.3);
-      g.globalAlpha = Math.max(0, k);
-      g.fillStyle = 'rgba(21,18,23,0.8)'; g.fillRect(0, 270, W, 120);
-      g.fillStyle = '#d4a72c'; g.fillRect(0, 270, W, 3); g.fillRect(0, 387, W, 3);
-      g.textAlign = 'center'; g.font = `800 58px ${DISP}`; tracking(g, 8); g.fillStyle = '#fff3c4'; g.fillText(w.level.name, W / 2 + 4, 338);
-      g.font = `800 20px ${DISP}`; tracking(g, 12); g.fillStyle = '#d4a72c';
-      const tn = THEMES[w.level.theme].name, tnw = g.measureText(tn).width;
-      g.fillText(tn, W / 2 + 6, 374); tracking(g, 0);
-      g.fillRect(W / 2 - tnw / 2 - 120, 366, 96, 2); g.fillRect(W / 2 + tnw / 2 + 24, 366, 96, 2);
-      if (w.byline) { g.font = `700 20px ${BODY}`; outlined(g, w.byline, W / 2, 418, '#fff3c4', 5); }
-      g.globalAlpha = 1;
-    }
-    // 話のはじめのひとこと（題の帯が消えたあと、下のまん中に。スマホでは、スティックとボタンの間）
-    if (w.turn && w.turnT > TURN_AT && w.turnT < TURN_AT + TURN_LEN && w.bossBanner <= 0 && !w.paused && !w.over) {
-      const k = Math.max(0, Math.min(1, (w.turnT - TURN_AT) / 0.35, (TURN_AT + TURN_LEN - w.turnT) / 0.4));
-      g.save(); g.globalAlpha = k;
-      g.font = `700 23px ${BODY}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-      const tw = g.measureText(w.turn).width + 56, ty = H - 40 + (1 - k) * 8;
-      g.fillStyle = 'rgba(21,18,23,0.82)'; g.fillRect(W / 2 - tw / 2, ty - 31, tw, 46);
-      g.fillStyle = '#d4a72c'; g.fillRect(W / 2 - tw / 2, ty - 31, tw, 2); g.fillRect(W / 2 - tw / 2, ty + 13, tw, 2);
-      g.fillStyle = '#fff3c4'; g.fillText(w.turn, W / 2, ty);
-      g.restore();
-    }
-    if (w.msg && w.msg.t > 0) {
-      g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(W / 2 - 200, 130, 400, 44);
-      g.fillStyle = '#fff3c4'; g.font = `700 22px ${BODY}`; g.textAlign = 'center'; g.fillText(w.msg.text, W / 2, 160);
-    }
     g.restore();
   }
 
@@ -1958,92 +1377,4 @@ export function createPlayScene(app) {
     draw(g) { if (world) draw(g); },
     get world() { return world; },
   };
-}
-
-// 操作説明（PC のポーズ画面で使う。タッチ操作では呼ばない）。キーは「キーの形」で見せる。(x, y) は1行目の左端・行の中央。
-// タッチ端末では、キーの代わりに画面のボタンの字（丸い形）で見せる。
-const TOUCH_UI = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-// 案内に出すキーの名前（K・pair・MOUSE_DEF・MK）は、src/ctltext.js（チュートリアルの手引きと共通）。
-const SIGN_ACT = { Shift: 'dash', Z: 'jump', X: 'attack', C: 'shot', V: 'special', B: 'ultimate' };
-// 物語ステージの立て札に書いたキー名を、画面のボタンの字に読み替える（自作ステージの文は変えない）。
-// ボタンを減らした配置（4つ・3つ）では、弾・奥義の出し方が違う。3つでは、ダッシュの出し方も違う。
-function touchSignText(s) {
-  const c = touchOpt.compact, f = touchOpt.few, pad = touchOpt.move === 'dpad' ? '十字キー' : 'スティック';
-  const T = { Shift: c ? '同じ向きへ2回' : '「避」', Z: '「跳」', X: '「攻」', C: f ? '「攻」長押し' : '「弾」', V: f ? '「技」' : '「必」', B: f ? '「技」長押し' : '「超」' };
-  return s.replace(/\b(Shift|Z|X|C|V|B)\b/g, (m) => T[m]).replace(/←→/g, pad).replace(/↑/g, `${pad}上`).replace(/↓/g, `${pad}下`);
-}
-// キーボード：割り当てを変えてあれば、立て札のキー名を、割り当てたキーに読み替える。
-function keySignText(s) {
-  if (keyOpt.isDefault()) return s;
-  return s.replace(/\b(Shift|Z|X|C|V|B)\b/g, (m) => K(SIGN_ACT[m])).replace(/←→/g, pair(K('left'), K('right'))).replace(/↑/g, K('up')).replace(/↓/g, K('down'));
-}
-// マウス操作のとき：キー名を、マウスのボタンと WASD まわりのキーに読み替える。
-function mouseSignText(s) {
-  const M = { Shift: MK('dash'), Z: MK('jump'), X: '左クリック', C: '右クリック', V: MK('special'), B: MK('ultimate') };
-  return s.replace(/\b(Shift|Z|X|C|V|B)\b/g, (m) => M[m]).replace(/←→/g, `${MK('left')} ${MK('right')}`).replace(/↑/g, MK('up')).replace(/↓/g, MK('down'));
-}
-// opt（題名の画面が、横持ちのスマホで渡す）：{ left, right }＝使ってよい左右の端。入らなければ、その間に収まるまで縮める。
-export function drawControls(g, x, y, opt) {
-  // しばらく操作が無いと、案内は消える（スクリーンショット用。src/idle.js）
-  if (uiIdle.alpha <= 0) return;
-  g.save();
-  g.globalAlpha *= uiIdle.alpha;
-  const MOUSE_UI = mouseOpt.on;
-  const padName = touchOpt.move === 'dpad' ? '十字キー' : 'スティック';
-  const items = TOUCH_UI
-    ? (touchOpt.few
-      ? [['移動', [padName]], ['しゃがみ', ['真下']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['攻 長押し']], ['ダッシュ', [touchOpt.compact ? '同じ向きへ2回' : '避']], ['必殺', ['技']], ['奥義', ['技 長押し']], ['ポーズ', ['Ⅱ']]]
-      : [['移動', [padName]], ['しゃがみ', ['真下']], ['ジャンプ', ['跳']], ['攻撃', ['攻']], ['弾', ['弾']], ['ダッシュ', ['避']], ['必殺', ['必']], ['奥義', ['超']], ['ポーズ', ['Ⅱ']]])
-    : MOUSE_UI ? [['移動', [MK('left'), MK('right')]], ['しゃがみ', [MK('down')]], ['ジャンプ', [MK('jump')]], ['攻撃', ['左クリック']], ['弾', ['右クリック']], ['ダッシュ', [MK('dash')]], ['必殺', [MK('special')]], ['奥義', [MK('ultimate')]], ['ポーズ', [MK('pause')]], ['戻る', ['右クリック']]]
-    : [['移動', [K('left'), K('right')]], ['しゃがみ', [K('down')]], ['ジャンプ', [K('jump')]], ['攻撃', [K('attack')]], ['弾', [K('shot')]], ['ダッシュ', [K('dash')]], ['必殺', [K('special')]], ['奥義', [K('ultimate')]], ['ポーズ', [K('pause')]], ['決定', [K('ok')]], ['戻る', [K('cancel')]]];
-  // 1行目の幅を先に測り、右へはみ出すときは左へ寄せる。それでも入らなければ（長い名前のキーを割り当てたとき）、全体を縮める。
-  let total = -16;
-  for (const [label, keys] of items) {
-    g.font = `700 16px ${BODY}`; total += g.measureText(label).width + 8;
-    g.font = `900 14px ${BODY}`; for (const k of keys) total += Math.max(28, g.measureText(k).width + 16) + 4;
-    total += 16;
-  }
-  const left = opt ? opt.left : 20, right = opt ? opt.right : W - 20;
-  const fit = Math.min(1, Math.max(0.4, (right - left) / total));
-  x = Math.max(left, Math.min(x, right - total * fit));
-  const tipW = opt ? Math.max(40, (right - x) / fit) : undefined; // 下の2行の文が入る幅（縮めたあとの座標で）
-  if (fit < 1) { g.translate(x, y); g.scale(fit, fit); g.translate(-x, -y); }
-  let cx = x;
-  g.textBaseline = 'middle';
-  for (const [label, keys] of items) {
-    g.font = `700 16px ${BODY}`; g.textAlign = 'left'; g.fillStyle = '#fff3c4';
-    g.fillText(label, cx, y + 1); cx += g.measureText(label).width + 8;
-    for (const k of keys) {
-      g.font = `900 14px ${BODY}`;
-      const kw = Math.max(28, g.measureText(k).width + 16);
-      g.fillStyle = '#241d14'; g.beginPath(); g.roundRect(cx, y - 14, kw, 28, TOUCH_UI ? 14 : 6); g.fill();
-      g.strokeStyle = '#d4a72c'; g.lineWidth = 1.5; g.stroke();
-      if (!TOUCH_UI) { g.fillStyle = 'rgba(212,167,44,0.35)'; g.fillRect(cx + 3, y + 10, kw - 6, 2); }
-      g.fillStyle = '#ffd84a'; g.textAlign = 'center'; g.fillText(k, cx + kw / 2, y);
-      cx += kw + 4;
-    }
-    cx += 16;
-  }
-  g.font = `700 14px ${BODY}`; g.textAlign = 'left'; g.fillStyle = 'rgba(255,243,196,0.72)';
-  // 1行目：最初から出せる動作。2行目：布教所で覚える技。
-  const A = K('attack'), U = K('up'), D = K('down'), LR = pair(K('left'), K('right')), SP = K('special');
-  const mU = MK('up'), mD = MK('down'), mLR = `${MK('left')} ${MK('right')}`, mSP = MK('special');
-  g.fillText(TOUCH_UI
-    ? (touchOpt.few
-      ? '攻 連打で連撃、押しつづけると弾　／　ななめ上＋攻 突き上げ　／　空中でななめ下＋攻 飛び蹴り　／　技は、ゲージが満タンのとき押しつづけると奥義'
-      : '攻 連打で連撃　／　ななめ上＋攻 突き上げ　／　空中でななめ下＋攻 飛び蹴り　／　弾は上下・ななめにも撃てる、しゃがむと低く出る')
-    : MOUSE_UI ? (mouseOpt.aim
-      ? `攻撃と弾はカーソルの側へ出る。押しっぱなしで連撃・連射　／　弾はカーソルの向きへ飛ぶ　／　${mU}＋${mLR}＋左クリック 突き上げ　／　空中で ${mD}＋${mLR}＋左クリック 飛び蹴り`
-      : `攻撃と弾は、向いている側へ出る（向きは移動のキー）。押しっぱなしで連撃・連射　／　${mU}＋${mLR}＋左クリック 突き上げ　／　空中で ${mD}＋${mLR}＋左クリック 飛び蹴り`)
-    : `${A} 連打で連撃　／　${U}＋${LR}＋${A} 突き上げ　／　空中で ${D}＋${LR}＋${A} 飛び蹴り　／　${K('shot')} の弾は ${pair(U, D)} でその向きへ、しゃがむと低く出る　／　ゲームパッドでも遊べる`, x, y + 34, tipW);
-  // 技の呼び名はキャラごと（呼び名を持たないキャラは、共通の言い方）
-  const C = currentChar(assets);
-  const nm = (id, base) => (C.skillNames && C.skillNames[id]) || base;
-  const up = nm('launcher', '打ち上げ'), dn = nm('dive', '急降下'), pl = C.cutin.pillar.title, te = C.cutin.tea.title;
-  const tSp = touchOpt.few ? '技' : '必';
-  g.fillText(TOUCH_UI
-    ? `覚えた技：真上＋攻 ${up}・空中で真下＋攻 ${dn}・上＋${tSp} ${pl}・下＋${tSp} ${te}`
-    : MOUSE_UI ? `覚えた技：${mU}＋左クリック ${up}・空中で ${mD}＋左クリック ${dn}（${mLR} は入れない）・${mU}＋${mSP} ${pl}・${mD}＋${mSP} ${te}　／　必殺は中クリックでも出せる`
-    : `覚えた技：${U}＋${A} ${up}・空中で ${D}＋${A} ${dn}（左右は入れない）・${U}＋${SP} ${pl}・${D}＋${SP} ${te}`, x, y + 56, tipW);
-  g.restore();
 }
