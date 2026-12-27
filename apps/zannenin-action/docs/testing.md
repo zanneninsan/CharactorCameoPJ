@@ -188,6 +188,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `stage-fuzz.mjs 1 100` | ステージの検査の、探索と「行けない」の食い違い | 20面で47 | 短い版が `stage-check.test.mjs` に入っている。`src/stage-check.js`・`src/stage-bound.js` を直したとき |
 | `loading-look.mjs`（`measure`・`shots`・`video`） | 読み込み画面の、遅い回線での時間と見た目 | 形による | 人が見て決める。`index.html`・`src/main.js` の起動まわりを直したとき |
 | `rank-look.mjs` | ランキングとプロフィールの見た目（偽物の雲で、20の場面を写す） | 1つの大きさ約20 | 人が見て決める。画面を直したとき |
+| `level-measure.mjs`・`survival-measure.mjs`（`headless-duel.mjs --run`） | 話を順に自動で遊んで着くレベルと1分あたりの経験値、生き残り戦の波の時間・届く波 | 話の全部で約60、生き残り戦は1回数秒 | 乱数で揺れる物さしなので、合否は無い。曲線・敵の強さ・波を変えたとき |
 | `load-measure.mjs`（`chars`・`pace`・`draw`・`same`） | キャラクターの画面の取得量と待ち時間、アイテムの描画の時間、前の版と同じ絵か | 形による | 時間は PC の混みぐあいで揺れる。`src/char-queue.js`・`src/menus.js` の `createCharsScene`・`src/play.js` の描画を直したとき。前の版の `src` を取り出して `--with` で並べる |
 | `check-character-art.py` | キャラの絵（ふち・緑残り・まつ毛・頭身） | 1体3 | Python と画像の部品が要る。絵を足した・直したとき |
 | `check-lash.py` | 残念院さんのまつ毛が黒くないか | 8 | 同じ |
