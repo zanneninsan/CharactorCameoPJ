@@ -28,6 +28,13 @@ test('一覧の絵は、もとの PNG と写しの両方があり、大きさが
   }
 });
 
+// ゲームが画素の色を読んで形を決めている絵は、色が少し動くだけで形が変わる。読む所（getImageData）を足したら、ここと make-webp.py の COLOR_READ も見直す
+test('画素の色を読む絵は、劣化なしの写しにする', () => {
+  const at = fs.readdirSync(file('src/'), { recursive: true }).map(String).filter((f) => f.endsWith('.js')).flatMap((f) => (fs.readFileSync(file(`src/${f.replaceAll('\\', '/')}`), 'utf8').match(/getImageData|readPixels/g) || []).map(() => f));
+  assert.deepEqual(at, ['level.js'], '色を読む所が変わった。読んでいる絵を確かめ、劣化なしにする');
+  assert.equal(WEBP_SHEETS['']?.gimmicks?.[0], 'lossless', 'gimmicks は、紫のぬるぬるを色で抜き出す（src/level.js の paintGimmickTile）');
+});
+
 test('assets/sprites の WebP は、全部が一覧に載っている', () => {
   const root = file('assets/sprites/');
   for (const f of fs.readdirSync(root, { recursive: true })) {
