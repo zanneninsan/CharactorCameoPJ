@@ -176,6 +176,14 @@ for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data)
     ok(gachaForClear({ from: 'story' }, 6)?.results?.length === 1, '話のクリアで、2回以上引けてしまう');
     save.data.gacha.mode = 'stock'; const t0 = save.data.gacha.tickets, s = gachaForClear({ from: 'survival' }, 10);
     ok(s.add === 10 && s.tickets === t0 + 10 && !s.results && JSON.parse(mem.get('zanact.save.v1')).gacha.tickets === t0 + 10, '生き残り戦のチケットが、枚数どおりに貯まらない');
+    // 確定の分：貯める設定でも、その場で引く。決めた段より下は出ず、いちばん上の段の出やすさは変わらない
+    const h = gachaForClear({ from: 'survival' }, 5, 3, 2);
+    ok(h.add === 2 && h.results.length === 3 && h.results.every((x) => prizeById(x.id).r >= 2), '確定の分が、決めた枚数・段で出ない');
+    ok(!gachaForClear({ from: 'story' }, 5, 3, 2).results, '話のクリアに、確定が付いてしまう');
+    setGachaRng(null); const list = openPrizes(), N2 = 40000; let top = 0, low = 0;
+    for (let i = 0; i < N2; i += 1) { const { r } = rollPrize(list, 2); if (r === 3) top += 1; if (r < 2) low += 1; }
+    ok(low === 0 && Math.abs(top / N2 * 100 - RARITY[3].rate) < 1, `確定の1回で、いちばん上の段が ${(top / N2 * 100).toFixed(1)}%（ふつうの1回は ${RARITY[3].rate}%）`);
+    setGachaRng(() => 0);
     save.data = JSON.parse(keep); save.store(); }
   // 出し方の切り替えと、チケット
   ok(gachaMode().id === 'show' && nextGachaMode().id === 'stock', '出し方の順が違う');
@@ -190,6 +198,9 @@ for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data)
   goResult(app, { gacha: null }); goResult(app, { gacha: { mode: 'stock', tickets: 1 } }); goResult(app, { gacha: { mode: 'quick', results: [first.results[0]] } });
   ok(went.map((x) => x[0]).join() === 'result,result,gacha' && went[2][1].fast === true, '結果の画面への進み方が違う');
   went[2][1].next(); ok(went.at(-1)[0] === 'result', 'ガチャのあと、結果の画面へ進まない');
+  // 1画面に入り切らない数：10個ずつ、ぜんぶ見せてから結果へ。貯める設定の、確定の分も見せる
+  { const all = Array.from({ length: 23 }, () => first.results[0]), at = went.length; goResult(app, { gacha: { mode: 'stock', tickets: 1, add: 1, results: all } });
+    for (let i = 0; i < 3; i += 1) went.at(-1)[1].next(); ok(went.slice(at).map((x) => (x[0] === 'gacha' ? x[1].results.length : x[0])).join() === '10,10,3,result', 'たくさん引いたときに、ぜんぶを見せていない'); }
   // 全部そろえたあとは、必ず金貨
   clearAll();
   for (const p of PRIZES) save.data.gacha.got[p.id] = 1;

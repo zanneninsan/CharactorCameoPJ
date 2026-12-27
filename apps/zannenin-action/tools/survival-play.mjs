@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 
 export default async function run(errors) {
   const { save, whole } = await import('/src/save.js');
-  const { GOAL_WAVE, FOE_MAX, EXP_RATE, leftOk, stepTickets, waveSec, goalDone, survivalNote } = await import('/src/survival.js');
+  const { GOAL_WAVE, FOE_MAX, EXP_RATE, COIN_RATE, SURE_TIER, leftOk, stepSure, stepTickets, waveSec, goalDone, survivalNote } = await import('/src/survival.js');
+  const { prizeById } = await import('/src/gacha.js');
   const { survivalLevel } = await import('/src/levels.js');
   const { charById } = await import('/src/characters.js');
   const { assets } = await import('/src/assets.js');
@@ -100,12 +101,14 @@ export default async function run(errors) {
   n0 = count(); w = go(); reach(w, 7); pause('やめる'); assert.equal(app.sceneName, 'home'); tick(30); assert.equal(got(), n0.gacha);
   ok('ポーズから終えると、チケットは無い');
 
-  // 3-2. 切り上げた波で、枚数が決まる。貯める設定なら、チケットのまま。1画面に入り切らない数も、全部もらえる（二重にはもらえない）
+  // 3-2. 切り上げた波で、枚数が決まる。貯める設定なら、チケットのまま（確定の分だけは、その場で引く）。二重にはもらえない
   for (const [n, mode] of [[5, 'stock'], [10, 'quick'], [25, 'stock'], [25, 'show']]) {
+    const sure = stepSure(n);
     save.data.gacha.mode = mode; n0 = count(); const t0 = save.data.gacha.tickets, all = stepTickets(n);
     w = go(); reach(w, n); toMenu(w); stop(w); window.tapk('Enter'); toResult(); p = shown;
     assert.equal(got(), n0.gacha + all, `第${n}波・${mode}`); assert.equal(p.stats.deaths, 0); assert.equal(p.stats.wave, n); assert.equal(p.stats.goal, n >= GOAL_WAVE);
-    if (mode === 'stock') { assert.equal(save.data.gacha.tickets, t0 + all); assert.equal(p.gacha.add, all); assert.equal(p.gacha.tickets, t0 + all); } else assert.equal(p.gacha.results.length, all);
+    if (mode === 'stock') { assert.equal(save.data.gacha.tickets, t0 + all - sure); assert.equal(p.gacha.add, all - sure); assert.equal(p.gacha.tickets, t0 + all - sure); assert.equal((p.gacha.results || []).length, sure); } else assert.equal(p.gacha.results.length, all);
+    if (sure) assert.ok(p.gacha.results.slice(-sure).every((x) => prizeById(x.id).r >= SURE_TIER), '確定の段より下が出た');
     assert.equal(disk().gacha ? disk().gacha.tickets : save.data.gacha.tickets, save.data.gacha.tickets, '保存されていない');
     assert.deepEqual({ ...count(), gacha: 0 }, { gacha: 0, clears: n0.clears + (n >= GOAL_WAVE ? 1 : 0), kills: n0.kills + w.kills, coins: save.data.total.coins });
     tick(200); assert.equal(got(), n0.gacha + all, '結果の画面で、また増えた');
@@ -131,7 +134,11 @@ export default async function run(errors) {
     const gain = (w2) => { tick(5); sum = 0; const e = w2.spawnEnemy('crab', w2.player.x + 300, w2.player.y); const k0 = w2.kills; e.hp = 1; e.veil = 0; for (let i = 0; i < 9 && !e.dead; i += 1) e.takeHit({ dmg: 1e6, kb: [0, 0], special: true }, 1); assert.equal(w2.kills, k0 + 1); return sum; };
     const a = gain(go()); app.go('play', { level: survivalLevel(), from: 'story', skipEntry: true, onExit: () => app.go('home') }); const b = gain(W()); save.addExp = add;
     assert.ok(a > 0 && Math.abs(a - b * EXP_RATE) <= 1, `経験値 ${a}／話 ${b}`); }
-  ok('経験値は少なめ');
+  // 金貨も少なめ：同じ敵をたくさん倒して、落とした数の平均を比べる
+  { const avg = (w2) => { tick(5); w2.items.length = 0; for (let i = 0; i < 300; i += 1) { const e = w2.spawnEnemy('slime', w2.player.x + 500, w2.player.y); e.hp = 1; e.veil = 0; for (let k = 0; k < 9 && !e.dead; k += 1) e.takeHit({ dmg: 1e6, kb: [0, 0], special: true }, 1); w2.enemies.length = 0; } return w2.items.filter((it) => it.type === 'coin').length / 300; };
+    const a = avg(go()); app.go('play', { level: survivalLevel(), from: 'story', skipEntry: true, onExit: () => app.go('home') }); const b = avg(W());
+    assert.ok(b > 1.3 && Math.abs(a / b - COIN_RATE) < 0.12, `金貨 ${a}／話 ${b}`); }
+  ok('経験値と金貨は少なめ');
 
   // 4. ゴールの前にやられたら、今までどおり
   const best = { ...save.data.best.survival };

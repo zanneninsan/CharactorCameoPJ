@@ -38,7 +38,7 @@ export default async function run(errors) {
   const app = window.__app, W = window.W, tick = window.__tick;
   const { save, SKILLS } = await import('/src/save.js');
   const L = await import('/src/levels.js');
-  const { stepTickets, leftOk } = await import('/src/survival.js');
+  const { stepTickets, stepSure, leftOk } = await import('/src/survival.js');
   const { charById } = await import('/src/characters.js');
   const { assets } = await import('/src/assets.js');
   const char = opt('char', ''), diff = opt('diff', 'normal'), dodges = String(opt('dodge', '0.5')).split(',').map(Number), runs = Number(opt('runs', 3)), maxSec = Number(opt('sec', 900)), tempo = Math.round(9 / Number(opt('combo', 1))), idle = Number(opt('idle', 0));
@@ -76,11 +76,11 @@ export default async function run(errors) {
       app.go('home'); tick(2);
     }
     const w = res.map((x) => x.wave);
-    console.log(JSON.stringify({ char: char || 'zannenin', diff, lv, skills: sks[Math.min(n, sks.length - 1)], dodge, waves: w, med: med(w), goals: `${res.filter((x) => x.goal).length}/${runs}`, goalSec: res.filter((x) => x.goal).map((x) => x.goal), sec: res.map((x) => x.sec), endLv: res.map((x) => x.lv), exp: res.map((x) => x.exp), coins: res.map((x) => x.coins), perMin: Math.round(res.reduce((a, x) => a + x.exp, 0) / Math.max(1, res.reduce((a, x) => a + x.sec, 0)) * 60) }));
+    console.log(JSON.stringify({ char: char || 'zannenin', diff, lv, skills: sks[Math.min(n, sks.length - 1)], dodge, waves: w, med: med(w), goals: `${res.filter((x) => x.goal).length}/${runs}`, goalSec: res.filter((x) => x.goal).map((x) => x.goal), sec: res.map((x) => x.sec), endLv: res.map((x) => x.lv), exp: res.map((x) => x.exp), coins: res.map((x) => x.coins), coinsPerMin: Math.round(res.reduce((a, x) => a + x.coins, 0) / Math.max(1, res.reduce((a, x) => a + x.sec, 0)) * 60), perMin: Math.round(res.reduce((a, x) => a + x.exp, 0) / Math.max(1, res.reduce((a, x) => a + x.sec, 0)) * 60) }));
     console.log(`  時間切れで来た波：${res.map((x) => x.timed).join(' ')}　同時の敵の最大：${res.map((x) => x.foes).join(' ')}`);
     for (const s of String(opt('stop', '5,10,15,20,25')).split(',').map(Number)) {
       const won = res.filter((x) => x.steps[s]).length, spent = res.reduce((a, x) => a + (x.steps[s] || x.sec) + 25, 0);
-      console.log(`  第${s}波で切り上げ：${won}/${runs} 回　${won ? `${Math.round(med(res.filter((x) => x.steps[s]).map((x) => x.steps[s])))}秒　` : ''}1時間に ${Math.round((won * stepTickets(s) / spent) * 3600)}枚（1回 ${stepTickets(s)}枚）`);
+      console.log(`  第${s}波で切り上げ：${won}/${runs} 回　${won ? `${Math.round(med(res.filter((x) => x.steps[s]).map((x) => x.steps[s])))}秒　` : ''}1時間に ${Math.round((won * stepTickets(s) / spent) * 3600)}枚（1回 ${stepTickets(s)}枚、うち確定 ${stepSure(s)}）　極満足 ${(won * stepTickets(s) * 0.1 / spent * 3600).toFixed(1)}　大満足いじょう ${(won * ((stepTickets(s) - stepSure(s)) * 0.28 + stepSure(s)) / spent * 3600).toFixed(1)}`);
     }
     if (opt('waves', false)) console.log(`  波の始まり（秒、まん中の値）：${Object.keys(at).map((k) => `${k}:${Math.round(med(at[k]))}`).join(' ')}\n  それまでの経験値：${Object.keys(ex).map((k) => `${k}:${med(ex[k])}`).join(' ')}`);
   }

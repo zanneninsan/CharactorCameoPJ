@@ -47,8 +47,9 @@ function pick(list, weight) {
 // 話を終えたかは、全キャラを合わせて見る（だれか1人でも終えていれば、出る）。
 export const openPrizes = () => { const d = whole(save.data); return PRIZES.filter((p) => needMet(p.need, d)); };
 // 景品を1つ選ぶ：先にレア度、つぎに、その中から。景品の無いレア度は飛ばす。
-export function rollPrize(prizes = openPrizes()) {
-  const tiers = RARITY.map((q, r) => ({ rate: q.rate, list: prizes.filter((p) => p.r === r) })).filter((x) => x.list.length);
+// min：この段いじょうが確定（生き残り戦のごほうび）。下の段が出るはずの分は、すべて min の段になる。それより上の段の出やすさは、変わらない
+export function rollPrize(prizes = openPrizes(), min = 0) {
+  const tiers = RARITY.map((q, r) => ({ rate: r === min ? RARITY.slice(0, min + 1).reduce((a, v) => a + v.rate, 0) : q.rate, list: r < min ? [] : prizes.filter((p) => p.r === r) })).filter((x) => x.list.length);
   return pick(pick(tiers, (x) => x.rate).list, (p) => p.w ?? 1);
 }
 
@@ -60,10 +61,10 @@ export const genrePrizes = (id) => openPrizes().filter((p) => id === 'all' || (i
 export const genreCount = (id) => { const l = genrePrizes(id); return id === 'rest' ? `残り ${l.length}` : `${ownedPrizes(l)} / ${l.length}`; };
 
 // 1回ぶんを引いて、記録の中身へ入れる（保存は呼ぶ側）。返すのは、演出と結果の画面へ渡す物。
-function drawOne() {
+function drawOne(min = 0) {
   const g = save.data.gacha;
   turn = seeded(ensureSeed(), Object.values(g.got).reduce((a, v) => a + v, 0));
-  let prize; try { prize = rollPrize(); } finally { turn = null; }
+  let prize; try { prize = rollPrize(openPrizes(), min); } finally { turn = null; }
   const type = typeOf(prize);
   const isNew = !ownedCount(prize.id), dup = !isNew && !type.repeat;
   const coins = dup ? RARITY[prize.r].coins : 0;
@@ -73,16 +74,20 @@ function drawOne() {
   return { id: prize.id, isNew, dup, coins };
 }
 
-// クリアのごほうび。引けないステージなら null。params は play.js が受け取ったもの。count：生き残り戦でもらえる枚数（ほかのステージは、いつも1回）
-// 返す物：貯める設定なら { mode, add：もらった枚数, tickets：いまの枚数 }、その場で引く設定なら { mode, results }
+// クリアのごほうび。引けないステージなら null。params は play.js が受け取ったもの。count：生き残り戦でもらえる枚数（ほかのステージは、いつも1回）。sure：そのうち、tier の段いじょうが確定の枚数
+// 返す物：貯める設定なら { mode, add：貯めた枚数, tickets：いまの枚数 }、その場で引く設定なら { mode, results }
+// 確定の分は、貯める設定でも、その場で引く（記録のチケットは枚数だけなので、「確定」を貯めておけない）。そのときは、results も付く
 const CLEAR_FROM = new Set(['story', 'challenge']);
-export function gachaForClear(params, count = 0) {
+export function gachaForClear(params, count = 0, sure = 0, tier = 0) {
   const n = CLEAR_FROM.has(params.from) ? 1 : (params.from === 'survival' ? count : 0);
   if (!(n > 0)) return null;
   const mode = gachaMode().id;
   const out = { mode };
   ensureSeed();
-  if (mode === 'stock') { save.data.gacha.tickets += n; out.add = n; out.tickets = save.data.gacha.tickets; } else out.results = Array.from({ length: n }, drawOne);
+  const hot = CLEAR_FROM.has(params.from) ? 0 : Math.min(n, sure), plain = n - hot, res = [];
+  if (mode === 'stock') { save.data.gacha.tickets += plain; out.add = plain; out.tickets = save.data.gacha.tickets; } else for (let i = 0; i < plain; i += 1) res.push(drawOne());
+  for (let i = 0; i < hot; i += 1) res.push(drawOne(tier));
+  if (res.length) out.results = res;
   if (mode === 'show') warmGachaVideo(Math.max(...out.results.slice(0, PAGE).map((r) => prizeById(r.id).r)), n > 1);
   save.store();
   return out;
@@ -93,7 +98,7 @@ export function goResult(app, result) {
   const ga = result.gacha, all = (ga && ga.results) || [];
   const page = (at) => {
     if (at >= all.length) { app.go('result', result); return; }
-    app.go('gacha', { results: all.slice(at, at + PAGE), fast: ga.mode === 'quick', next: () => page(at + PAGE), clear: true, dbg: !!(result.rec && result.rec.debug) });
+    app.go('gacha', { results: all.slice(at, at + PAGE), fast: ga.mode !== 'show', next: () => page(at + PAGE), clear: true, dbg: !!(result.rec && result.rec.debug) });
   };
   page(0);
 }
@@ -103,7 +108,7 @@ export function useTickets(n) {
   const g = save.data.gacha;
   if (!(n > 0) || g.tickets < n) return null;
   g.tickets -= n;
-  const results = Array.from({ length: n }, drawOne);
+  const results = Array.from({ length: n }, () => drawOne());
   save.store();
   return results;
 }

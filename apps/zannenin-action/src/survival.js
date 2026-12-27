@@ -21,10 +21,15 @@ export const TIMED_FROM = 5;
 export const waveSec = (wave) => (wave <= TIMED_FROM || isStep(wave) ? 0 : Math.max(12, 18 - 0.4 * (wave - TIMED_FROM - 1)));
 // 同時に出ている敵の上限（重さと、画面の見やすさのため）。次の波を足すとこれを超える間は、時間が切れても待つ
 export const FOE_MAX = 36;
-// 区切りの波で切り上げたときの、チケットの枚数：1・3・6・10・15…（越えるたびに、足す枚数が1ずつ増える）。やられた・ポーズでやめたときは0枚
-export const stepTickets = (wave) => { const k = Math.floor(wave / STEP_WAVE); return isStep(wave) ? (k * (k + 1)) / 2 : 0; };
+// 区切りの波で切り上げたときの、チケットの枚数：1・2・3・4・5…。やられた・ポーズでやめたときは0枚
+export const stepTickets = (wave) => (isStep(wave) ? wave / STEP_WAVE : 0);
+// そのうち、SURE_TIER の段（0から数えて2＝大満足）いじょうが確定で出る枚数：第15波で1、第20波で2、第25波で3…。いちばん上の段の出やすさは、ふつうの1回と同じまま（gacha.js の rollPrize）
+export const SURE_TIER = 2;
+export const stepSure = (wave) => (isStep(wave) ? Math.max(0, wave / STEP_WAVE - 2) : 0);
 // 経験値の倍率（敵とアイテムの両方）。ここでレベル上げをさせないため。自動操作で、1分あたりが、同じレベルで話を回すときの半分ほど（README「生き残り戦」の表）
 export const EXP_RATE = 0.35;
+// 敵が落とす金貨の倍率。1分あたりが、話の2倍ほどになって、金貨かせぎの場所になっていたため
+export const COIN_RATE = 0.5;
 
 // その波の敵の並び。波が進むと、数と種類が増え、5波ごとに大型が混じる。ゴールの波は、大型が3種そろう
 const BIGS = ['bigslime', 'bigocto', 'bigsnail'];

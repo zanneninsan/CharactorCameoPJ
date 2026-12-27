@@ -5,7 +5,8 @@ import { W, H } from './level.js';
 import { createMenu } from './ui.js';
 import { DISP, BODY, tracking, outlined } from './fonts.js';
 import { QUIET } from './result-show.js';
-import { GOAL_WAVE, STEP_WAVE, goalLeft, leftOk, stepTickets } from './survival.js';
+import { RARITY } from './gacha-prizes.js';
+import { GOAL_WAVE, STEP_WAVE, SURE_TIER, goalLeft, leftOk, stepSure, stepTickets } from './survival.js';
 
 export const PRAISE_SEC = 2.2; // 「突破！」を出しておく秒
 export const BANNER_SEC = 1.8, GOAL_BANNER_SEC = 2.8; // 「第N波」の字、ゴールの波の帯
@@ -55,6 +56,7 @@ export function drawSurvivalHud(g, w) {
 // 「戻る」は、先頭の行（つづける）へ移るだけ（攻撃と同じキーなので、選ぶのには使わない）
 export function createStepMenu(app, stats, { end, more }) {
   const goal = stats.wave === GOAL_WAVE, now = stepTickets(stats.wave), at = stats.wave + STEP_WAVE;
+  const sure = (n) => (stepSure(n) ? `。うち ${stepSure(n)}枚は「${RARITY[SURE_TIER].name}」いじょう 確定` : '');
   const rows = [
     { label: 'つづける', sub: 'やられると チケットは もらえない', onPick: more },
     { label: `ここで 切り上げる（チケット ${now}枚）`, onPick: end },
@@ -80,10 +82,11 @@ export function createStepMenu(app, stats, { end, more }) {
       g.strokeStyle = '#d4a72c'; g.lineWidth = 3; g.stroke();
       g.textAlign = 'center';
       g.font = `800 56px ${DISP}`; tracking(g, 8); outlined(g, goal ? '生き残った！' : `第 ${stats.wave} 波　突破！`, W / 2 + 4, 226, '#ffd84a', 8); tracking(g, 0);
-      g.font = `800 26px ${DISP}`; tracking(g, 2); g.fillStyle = '#fff3c4'; g.fillText(`${goal ? `第${stats.wave}波まで しのいだ　` : ''}${time(stats.time)}`, W / 2, 280); tracking(g, 0);
+      g.font = `800 26px ${DISP}`; tracking(g, 2); g.fillStyle = '#fff3c4'; g.fillText(`${goal ? `第${stats.wave}波まで しのいだ　` : ''}${time(stats.time)}`, W / 2, 276); tracking(g, 0);
       g.font = `700 21px ${BODY}`; g.fillStyle = '#bfe9ff';
-      g.fillText(goal ? 'ゴールの記録は、もう のこした。ここから先は 延長戦。' : (stats.extra ? '延長戦は、どこまでも つづく。' : `ゴールまで あと ${goalLeft(stats.wave)} 波。`), W / 2, 334);
-      g.fillText(`つぎに 切り上げられるのは 第${at}波（チケット ${stepTickets(at)}枚）`, W / 2, 366);
+      g.fillText(goal ? 'ゴールの記録は、もう のこした。ここから先は 延長戦。' : (stats.extra ? '延長戦は、どこまでも つづく。' : `ゴールまで あと ${goalLeft(stats.wave)} 波。`), W / 2, 318);
+      g.fillStyle = '#fff3c4'; g.fillText(`いま 切り上げると　${now}枚${sure(stats.wave)}`, W / 2, 354);
+      g.fillStyle = '#bfe9ff'; g.fillText(`第${at}波まで 行けば　${stepTickets(at)}枚${sure(at)}`, W / 2, 386);
       // 受けつけるまでは、行をうすく出す（押せない間が分かるように）
       if (!ready) g.globalAlpha = k * 0.45;
       menu.draw(g);

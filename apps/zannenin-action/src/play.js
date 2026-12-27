@@ -29,7 +29,7 @@ import { turnLine, turnVoice } from './prologue-lines.js';
 import { byline } from './credits.js';
 import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
 import { createMinimap } from './minimap.js'; // 広域マップ。上下に広いステージだけ（ほかでは w.map が null）
-import { EXP_RATE } from './survival.js'; // 生き残り戦の決まり
+import { EXP_RATE, COIN_RATE } from './survival.js'; // 生き残り戦の決まり
 import { T, Z, VW, VH, ITEM_FRAME, TURN_AT, TURN_LEN, CLEAR_SUCK } from './play/const.js';
 import { drawProp, signBubble, drawSignBubble } from './play/draw-props.js';
 import { drawBoxes, drawShots } from './play/draw-shots.js';
@@ -105,6 +105,7 @@ export function createPlayScene(app) {
     //   p.startWave：デバッグの行き先（その波から始める）
     w.survival = p.from === 'survival' ? { wave: p.debug && p.startWave ? p.startWave - 1 : 0, wait: 2.4, banner: 0, floorY: start.y, praise: null, told: 0, clock: null, ask: 0, goal: false, menu: null, extra: false, kept: null } : null;
     w.expRate = w.survival ? EXP_RATE : 1; // もらえる経験値の倍率（敵もアイテムも。combat.js の gainExp）
+    w.coinRate = w.survival ? COIN_RATE : 1; // 敵が落とす金貨の倍率（combat.js の killed）
     w.bgmBack = 0;
     // まっくら（大あんこう）：{ t, dur }。提灯と自機のまわりしか見えない。
     w.dark = null;

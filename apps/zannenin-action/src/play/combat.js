@@ -147,7 +147,8 @@ export function setupCombat(app, w, { footY }) {
     w.player.addGauge(12);
     gainExp(Math.round(e.def.exp * w.diff.gain * w.tough), e.x, e.y - e.h);
     const [c0, c1] = e.def.coins;
-    const n = Math.round((c0 + Math.floor(Math.random() * (c1 - c0 + 1))) * w.diff.gain * w.tough);
+    const drop = (c0 + Math.floor(Math.random() * (c1 - c0 + 1))) * w.diff.gain * w.tough;
+    const n = w.coinRate === 1 ? Math.round(drop) : Math.floor(drop * w.coinRate + Math.random()); // 生き残り戦は少なめ。1〜2枚の敵でも平均が倍率どおりになるように、端数は運で決める
     for (let i = 0; i < n; i += 1) w.spawnItem('coin', e.x, e.y - e.h / 2, (Math.random() - 0.5) * 460, -300 - Math.random() * 380);
     // 回復（ラーメン）の出やすさは、難しさで変わる（ルナティックでは落とさない）
     const r = Math.random(), pr = 0.1 * w.diff.drop;

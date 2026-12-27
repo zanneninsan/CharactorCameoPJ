@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { GOAL_WAVE, STEP_WAVE, FOE_MAX, EXP_RATE, goalLeft, isStep, leftOk, stepTickets, waveFoes, waveSec, waveSize, waveTough, waveHurt, goalDone, survivalNote } from '../src/survival.js';
+import { GOAL_WAVE, STEP_WAVE, FOE_MAX, EXP_RATE, COIN_RATE, SURE_TIER, goalLeft, isStep, leftOk, stepSure, stepTickets, waveFoes, waveSec, waveSize, waveTough, waveHurt, goalDone, survivalNote } from '../src/survival.js';
 
 const BIG = ['bigslime', 'bigocto', 'bigsnail'];
 test('波の並び：ゴールの波は大型が3種。区切りの波は1体。ほかの波には居ない', () => {
@@ -33,12 +33,16 @@ test('時間で来る波：第5波のあとから。区切りの波は、時間�
     assert.ok(s >= 10 && s <= last, `第${n}波 ${s}秒`); last = s;
   }
   assert.ok(FOE_MAX > 13 * 2, '2波ぶんは重なれる（重ならないと、押しつぶされない）');
-  assert.ok(EXP_RATE > 0 && EXP_RATE < 1);
+  assert.ok(EXP_RATE > 0 && EXP_RATE < 1 && COIN_RATE > 0 && COIN_RATE < 1);
 });
 test('チケットの枚数：区切りの波だけ。波が伸びるほど多い', () => {
   let last = 0;
   for (let n = 1; n <= 60; n += 1) { const t = stepTickets(n); assert.ok(Number.isInteger(t)); if (!isStep(n)) assert.equal(t, 0); else { assert.ok(t > last, `第${n}波`); last = t; } }
   assert.equal(stepTickets(0), 0); assert.equal(stepTickets(STEP_WAVE), 1);
+  // 確定の枚数：第10波までは無く、そのあとは波が伸びるほど多い。もらう枚数は超えない
+  let sure = 0;
+  for (let n = 1; n <= 60; n += 1) { const s = stepSure(n); if (!isStep(n) || n <= 10) assert.equal(s, 0, `第${n}波`); else { assert.ok(s > sure && s <= stepTickets(n), `第${n}波`); sure = s; } }
+  assert.ok(SURE_TIER < 3, 'いちばん上の段は、確定にしない（話を回すより、ずっと出やすくなる）');
 });
 test('ゴール済：印がある人と、前の版でゴールの波より先まで進んだ人。ちょうどの波は、倒し切ったか分からないので数えない', () => {
   const d = (wave, cleared = {}) => ({ cleared, best: wave ? { survival: { wave } } : {} });

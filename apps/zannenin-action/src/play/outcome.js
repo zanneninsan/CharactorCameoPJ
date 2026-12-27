@@ -4,7 +4,7 @@ import { parTime, recordClear, recordSurvival } from '../records.js';
 import { gachaForClear, goResult } from '../gacha.js';
 import { say } from '../voice.js';
 import { startStory } from '../prologue.js';
-import { GOAL_WAVE, FOE_MAX, goalLeft, isStep, leftOk, stepTickets, waveFoes, waveSec, waveSize, waveTough, waveHurt } from '../survival.js'; // 生き残り戦の決まり
+import { GOAL_WAVE, FOE_MAX, SURE_TIER, goalLeft, isStep, leftOk, stepSure, stepTickets, waveFoes, waveSec, waveSize, waveTough, waveHurt } from '../survival.js'; // 生き残り戦の決まり
 import { createStepMenu, PRAISE_SEC, BANNER_SEC, GOAL_BANNER_SEC } from '../survival-show.js';
 import { T } from './const.js';
 import { clear } from './items.js';
@@ -70,7 +70,7 @@ export function createOutcome(app, play, { syncMouse }) {
   function openStep() {
     const w = play.world, sv = w.survival;
     sv.praise = null;
-    sv.menu = createStepMenu(app, survivalStats(), { end: () => finishSurvival(stepTickets(sv.wave)), more: sv.wave === GOAL_WAVE ? goExtra : goOn });
+    sv.menu = createStepMenu(app, survivalStats(), { end: () => finishSurvival(true), more: sv.wave === GOAL_WAVE ? goExtra : goOn });
     syncMouse();
   }
   function goOn() { const sv = play.world.survival; sv.menu = null; sv.wait = 1.5; syncMouse(); }
@@ -111,15 +111,15 @@ export function createOutcome(app, play, { syncMouse }) {
     };
   };
   // 生き残り戦の終わり：やられた・確認で切り上げた・延長戦をやめた。ゴールのときに残した分（kept）は、二重に数えない。
-  // tickets：もらえるチケットの枚数（切り上げたときだけ）。記録とガチャを、ここで1度に済ませる（done：2度は通らない）
-  function finishSurvival(tickets = 0) {
+  // prize：チケットをもらえるか（確認で切り上げたときだけ。枚数は波で決まる）。記録とガチャを、ここで1度に済ませる（done：2度は通らない）
+  function finishSurvival(prize = false) {
     if (play.world.done) return;
     play.world.done = true;
     const w = play.world, kept = w.survival.kept, fresh = !kept || w.survival.extra;
     const stats = fresh ? survivalStats() : kept.stats;
     const rec = fresh ? recordSurvival(stats, !w.dbg, kept) : kept.rec; // w.dbg：デバッグの、記録しない回
     if (w.dbg) rec.debug = true;
-    goResult(app, { stats, rec, gacha: gachaForClear(play.params, tickets), from: 'survival', onExit: play.params.onExit, retry: () => app.go('play', play.params) });
+    goResult(app, { stats, rec, gacha: prize ? gachaForClear(play.params, stepTickets(w.survival.wave), stepSure(w.survival.wave), SURE_TIER) : null, from: 'survival', onExit: play.params.onExit, retry: () => app.go('play', play.params) });
   }
 
   function finish() {
