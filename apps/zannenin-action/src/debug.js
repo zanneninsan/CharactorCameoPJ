@@ -7,7 +7,7 @@
 // 記録を汚さない決まり：
 // - 項目が1つでも効いた回・「いまの話」の操作をした回・行き先から飛んだ回は「記録しない回」（w.dbg）になる。
 //   そうなった瞬間の記録を控え（run.snap）、回が終わったら（play.js の exit）控えへ戻す。その間の保存は save.hold で止める。
-//   ランク・称号・実績は、play.js が recordClear へ話のID を渡さない事で、数えない。
+//   ランク・称号・実績は、play/outcome.js が recordClear へ話のID を渡さない事で、数えない。
 // - レベル・金貨・解放は、押した人がわざとやる書きかえなので、debug.write で本当の記録へ書く。
 //   はじめて書くときに、書きかえる前の記録を zanact.debug.backup へ控える（「デバッグ前へ戻す」で戻る）。
 import { save, cleanRecord } from './save.js';

@@ -549,7 +549,7 @@ export function special2Level() {
   b.ground(2).box(-2, 1, 2, 11, '#');
   return b.done();
 }
-// 生き残り戦：広場（ゴールの置き物は無い）。敵は play.js が波ごとに出し、決まった波を倒し切るとゴール（survival.js）。
+// 生き残り戦：広場（ゴールの置き物は無い）。敵は play/outcome.js が波ごとに出し、決まった波を倒し切るとゴール（survival.js）。
 export function survivalLevel() {
   const b = builder('生き残り戦', 'harbor');
   b.ent('start', 17);
@@ -690,7 +690,7 @@ export function stagePower(id) {
   const i = STAGES.findIndex((x) => x.id === id);
   return i >= 0 ? powerOfIndex(i) : (MODE_POWER[id] || 1);
 }
-// めやすの時間を決め打ちした話の秒数（無ければ undefined。play.js の params.par へ渡す）
+// めやすの時間を決め打ちした話の秒数（無ければ undefined。play/outcome.js の params.par へ渡す）
 export function stagePar(id) {
   const s = STAGES.find((x) => x.id === id);
   return (s && s.par) || undefined;

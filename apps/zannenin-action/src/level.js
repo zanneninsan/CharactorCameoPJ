@@ -87,7 +87,7 @@ export const ENT_DEFS = {
   boss6: { name: 'ゲスト：夜桜はなび', group: 'enemy', w: 1, h: 3, unique: true, hidden: true, color: '#ffb7d5', sheet: 'hanabi/p-move', frame: 0 },
   // 第一章のラスボス（第十九話）。hidden のわけは、ゲストと同じ
   boss7: { name: 'うーぱ', group: 'enemy', w: 1, h: 3, unique: true, hidden: true, color: '#ff9fc6', sheet: 'upa/p-move', frame: 0 },
-  // 第一話のおけいこ用のしかけ（hidden：エディタの一覧には出さない。play.js の「出張布教所」「墨の関所」）
+  // 第一話のおけいこ用のしかけ（hidden：エディタの一覧には出さない。play/items.js の「出張布教所」「墨の関所」）
   stall: { name: '出張布教所（二段跳びを授かる）', group: 'gimmick', w: 1, h: 2, hidden: true, color: '#d4a72c' },
   inkpost: { name: '墨の関所（墨を3つ消すと門が開く）', group: 'gimmick', w: 2, h: 1, hidden: true, color: '#b0486a', sheet: 'e-turret', frame: 2 },
   coin: { name: '金貨', group: 'item', w: 1, h: 1, color: '#ffd84a', sheet: 'items', frame: 4 },
