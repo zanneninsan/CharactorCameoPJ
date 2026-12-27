@@ -88,7 +88,7 @@ export function gachaForClear(params, goal = false) {
 // 結果の画面へ進む（ガチャを引いたときは、演出か、引いた物を見せる画面を先にはさむ）。
 export function goResult(app, result) {
   const next = () => app.go('result', result), ga = result.gacha;
-  if (ga && ga.results) app.go('gacha', { results: ga.results, fast: ga.mode === 'quick', next, clear: true });
+  if (ga && ga.results) app.go('gacha', { results: ga.results, fast: ga.mode === 'quick', next, clear: true, dbg: !!(result.rec && result.rec.debug) });
   else next();
 }
 
