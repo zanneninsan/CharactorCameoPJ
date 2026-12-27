@@ -225,7 +225,7 @@ export function createGimmicks(w, env) {
       }
       watch();
     },
-    // 攻撃・弾が当たった（play.js の hitEnemies から）。必殺技・奥義では動かない
+    // 攻撃・弾が当たった（play/combat.js の hitEnemies から）。必殺技・奥義では動かない
     hit(rect, spec) {
       if (spec.special) return;
       for (const o of orbs) {

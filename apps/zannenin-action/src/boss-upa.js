@@ -18,7 +18,7 @@ const RUN = 300, ACC = 2600, GRAV = 2700, MAXFALL = 1300;
 const RUN_CYCLE = 210;
 const TAU = Math.PI * 2;
 const SEE = 500; // 見えている距離（画面の幅 984 の半分）。これより遠くへは撃たない
-// 技ごとの、もとの傷（受ける傷は、難しさなどを掛けて play.js が決める）。tools/check-balance.mjs がこの表を読む。
+// 技ごとの、もとの傷（受ける傷は、難しさなどを掛けて play/combat.js が決める）。tools/check-balance.mjs がこの表を読む。
 export const UPA_DMG = { a1: 9, a2: 9, a3: 11, a4: 15, sweep: 13, bubble: 7, water: 8, dive: 16, tide: 17 };
 // 段階の境（体力の割合）。HUD の目印にも使う。
 export const UPA_PHASES = [0.6, 0.3];

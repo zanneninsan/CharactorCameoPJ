@@ -51,7 +51,7 @@ export const skillsOf = (c) => SKILLS.concat((c && c.extraSkills) || []);
 //        育って攻撃力が増えても、「むずかしい」より上では、敵がそれ以上は早く倒れなくなる。
 //   lives：残機（やられても、中間地点からやり直せる回数。使い切ってやられると、ゲームオーバー）。
 //   drop：倒した敵が回復（ラーメン）を落とす出やすさの倍率。speed：敵と敵の弾の速さの倍率。
-//   luna：ルナティックだけの強化（敵の増援、離れて倒すと撃ち返す。src/lunatic.js と play.js）。
+//   luna：ルナティックだけの強化（敵の増援、離れて倒すと撃ち返す。src/lunatic.js と play/combat.js）。
 export const DIFFS = [
   { id: 'easy', name: 'やさしい', dmg: 0.8, floor: 0, hp: 0.8, foe: 0, gain: 1, lives: 4, drop: 1.5, speed: 1 },
   { id: 'normal', name: 'ふつう', dmg: 1.4, floor: 0.07, hp: 1, foe: 0, gain: 1, lives: 2, drop: 1, speed: 1 },

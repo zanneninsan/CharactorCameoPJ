@@ -25,7 +25,7 @@ const RUN = 380, ACC_G = 4200, ACC_A = 2600, GRAV = 2700, JUMP = 930, MAXFALL = 
 const RUN_CYCLE = 200;
 const TAU = Math.PI * 2;
 const MELEE = new Set(['a1', 'a2', 'a3', 'a4', 'up', 'air', 'dup', 'adup', 'akick', 'dive']);
-// 技ごとの、もとの傷（受ける傷は、難しさなどを掛けて play.js が決める）
+// 技ごとの、もとの傷（受ける傷は、難しさなどを掛けて play/combat.js が決める）
 const DMG = { a1: 13, a2: 13, a3: 16, a4: 22, up: 15, dup: 15, air: 13, adup: 13 };
 const DMG_CARD = 8, DMG_FAN = 18, DMG_FAN_BACK = 12, DMG_BLAST = 24, DMG_EMBER = 4, DMG_STAR = 26;
 // 奥義を止めるのに要る傷（体力の上限に対する割合）
@@ -156,7 +156,7 @@ export function setupHanabiRival(e, world) {
     return false;
   }
 
-  // ---- 弾（敵の弾として play.js が動かす。描き方と、戻る動きは、ここで持つ） ----
+  // ---- 弾（敵の弾として play/combat.js が動かす。描き方と、戻る動きは、ここで持つ） ----
   // 赤い輪：同じキャラどうしでも、相手のカードと分かるように。金の輪：たたき落とせないカード（ファイブカード）。
   function drawShot(g, q) {
     g.save(); g.translate(q.x, q.y);

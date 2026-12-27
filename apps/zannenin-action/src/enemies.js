@@ -137,7 +137,7 @@ export function createEnemy(world, type, x, y) {
     }
     if (e.veil > 0 && !spec.special) {
       if (spec.shot) {
-        // 弾ははじく（play.js が spec.bounced を見て、弾を消す）
+        // 弾ははじく（play/combat.js が spec.bounced を見て、弾を消す）
         spec.bounced = true; e.veilFlash = 0.25;
         audio.sfx('guard', { rate: 1.35 }); fx.spark(cx, cy, '#9ff0d8', 8, 340); fx.text(cx, cy - 46, 'はじいた！', { size: 22, color: '#9ff0d8' });
         return false;
