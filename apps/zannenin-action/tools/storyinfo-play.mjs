@@ -83,6 +83,11 @@ export default async function run(errors) {
   for (const s of STAGES) assert.equal(info(s.id).includes('小話あり'), Object.hasOwn(TALES, s.id), `${s.id}：小話の印`);
   t = info('s2'); for (const w of ['未クリア', '他キャラでクリア済', '全員のベスト　ランクS　1:05', 'AIニケちゃんの非公式ファンメイド作品', 'ふつう（残機2）']) assert.ok(t.includes(w), w);
   assert.ok(!info('s3').includes('他キャラでクリア済')); info('s2');
+  // 自分だけが終えた話を、「他キャラ」に数えない（はじめのキャラは、記録の上の名前が空）
+  for (const id of ['zannenin', 'erise']) {
+    rec({ [id]: { cleared: { s1: true } } }); await be(id); t = info('s1'); assert.ok(t.includes('クリア済') && t.includes('まだ、だれもクリアしていない') && !t.includes('他キャラでクリア済'), `${id}：自分だけが終えた話`);
+  }
+  rec({ nike: { cleared: { s2: true }, best: { s2: { time: 65, maxCombo: 1, rank: 'S' } } } }); await be('zannenin'); info('s2');
   key('KeyV'); key('ArrowDown'); key('Enter'); key('KeyV'); assert.ok(words().some((w) => w.startsWith('むずかしい（')), '替えた難しさが出ない'); assert.equal(app.sceneName, 'storyinfo');
   // サブメニューからキャラを替えて戻ると、同じ話のまま、その人の記録になる
   key('KeyV'); key('Enter'); assert.equal(app.sceneName, 'chars'); await be('nike'); tick(2); key('Escape'); for (let i = 0; i < 200 && app.sceneName !== 'storyinfo'; i += 1) { tick(1); await new Promise((r) => setTimeout(r, 2)); }

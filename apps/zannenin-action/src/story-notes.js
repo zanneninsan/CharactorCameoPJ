@@ -1,7 +1,7 @@
 // 話の概要と、話えらび・話のくわしい画面が見る「この話は、いまどうなっているか」。描く所は src/scenes/select.js と src/scenes/storyinfo.js。
 import { ENT_DEFS } from './level.js';
 import { save, whole } from './save.js';
-import { CHARACTERS } from './characters.js';
+import { CHARACTERS, charById } from './characters.js';
 
 // 話の概要。文は、ゲームの中だけの仮（キャラの設定や、満足教の教義にしない）。
 //   話のID: [1行め, 2行め]。1行は全角22字まで、2行まで。書いていない話は、概要の欄を出さない。
@@ -37,7 +37,8 @@ export const storyState = (id, d = save.data) => (d.cleared[id] ? 'mine' : (whol
 export const STATE_NOTE = { other: '他キャラでクリア済', '': '未クリア' };
 export const STATE_SHORT = { other: '他キャラ済', '': '未クリア' }; // せまい画面用（src/ui.js の subShort）
 // その話を終えた、選んでいるキャラのほかのキャラ（一覧の並びのまま）
-export const othersDone = (id) => CHARACTERS.filter((c) => c.id !== save.data.char && save.runOf(c.id).cleared[id]);
+export const othersDone = (id) => CHARACTERS.filter((c) => c !== charById(save.data.char) && // char は、残念院さんのとき ''（characters.js の setChar）。じかに比べない
+  save.runOf(c.id).cleared[id]);
 
 // その話のボス（ステージの中身から引く。手で表を作らない）
 export const bossesOf = (level) => level.ents.filter((e) => /^boss\d*$/.test(e.t)).map((e) => e.t);
