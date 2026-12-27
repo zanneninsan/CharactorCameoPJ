@@ -58,6 +58,7 @@ const ASK = {
   'credit:zannenin': 'このゲームの作り手の活動名・リンクを、どこに、どう出すか（src/credits.js の owner）',
   'credit:mahou': '同上（src/credits.js の owner）',
   'credit:upa': '同上。「クレジット不要」と聞いているので、出さないなら、出さないと書き分ける（src/credits.js の owner）',
+  'credit:fio': '活動名・リンクを出すか、どこに出すかを、作者へ確かめている（docs/guests/fio.md）',
   'credit:vanilla': '活動名・リンクを出すか、どこに出すかを、作者へ確かめている（docs/guests/vanilla.md）',
   'credit:niku': '公式サイトへのリンクを、ゲームの画面にも出すか（いまは README だけ。docs/guests/niku.md）',
   'tales-voice:vanilla': 'うーぱと残念院さんの相づち（小話14行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
