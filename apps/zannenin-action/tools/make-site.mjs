@@ -79,6 +79,7 @@ export function buildActionSite(outDir) {
   copyDir('assets/entry');
   copyDir('assets/gacha', (n) => !n.startsWith('_'));
   copyDir('assets/gallery');
+  copyDir('assets/story'); // 話のくわしい画面のうしろの絵（tools/make-story-shots.mjs）
   copyDir('assets/fonts');
   copyDir('assets/video', (n) => !n.startsWith('_'));
 

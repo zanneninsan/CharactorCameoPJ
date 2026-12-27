@@ -1,6 +1,6 @@
 // 話のくわしい画面。話えらびで話を選ぶと、始める前に1枚はさまる（クリアの状況・ベスト・概要・ボスの有無）。文言はすべて仮。
 // 話えらびのほかの入口（ホームのカード、結果の「つぎの話へ」「もう一度」、デバッグの行き先）からは、はさまずに始まる。
-// 開くのに待たせないよう、読む絵は、小さな顔のアイコンと、その話の舞台の背景1枚だけ（main.js の LIGHT）。どちらも、読めるのを待たずに出す。
+// 開くのに待たせないよう、読む絵は、小さな顔のアイコンと、その話の場面の絵1枚だけ（main.js の LIGHT）。どちらも、読めるのを待たずに出す。
 import { W, H, THEMES } from '../level.js';
 import { assets } from '../assets.js';
 import { DISP, BODY, tracking } from '../fonts.js';
@@ -23,20 +23,23 @@ import { backdrop, cover, heading } from '../ui/screen.js';
 
 export const INFO_WAIT = 0.25; // 開いてから、押しを受けない秒数（話えらびの決定・同じ指で、そのまま始まらないように。仮）
 const X = 90, R = 1190, GAP = 20, HALF = (R - X - GAP) / 2;
+const shotOf = (id) => `story/${id}`; // 場面の絵の名前（assets/story/<話>.webp）
 const PALE = '#fff3c4', DIM = 'rgba(255,243,196,0.72)', GOLD = '#d4a72c';
 
 export function createStoryInfoScene(app) {
-  let menu = null, wait = 0, scroll, st = null, info = null;
+  let menu = null, wait = 0, scroll, st = null, info = null, seen = 0; // seen：場面の絵の、出てきた割合
   const right = () => (TOUCH_CAPABLE && !app.portrait ? 1140 : R); // スマホの横持ちでは、右上の全画面のボタンをよける
   const back = () => app.go('select', { at: st.id, scroll });
-  // うしろ：その話の舞台の背景（遊ぶ画面と同じ絵）を、暗くして敷く。まだ読めていない・読めなかったときは、ほかの画面と同じ背景
+  // うしろ：その話の場面の絵（遊ぶ画面から写した物。tools/make-story-shots.mjs）を、暗くして敷く。
+  // まだ読めていない・読めなかったときは、舞台の背景（はじめの読み込みの分）。それも無ければ、ほかの画面と同じ背景
   function ground(g) {
-    const img = assets.img(info.bg);
-    if (!img) { backdrop(g); return; }
+    const shot = assets.img(shotOf(st.id)), stage = assets.img(info.bg);
+    if (!shot && !stage) { backdrop(g); return; }
     g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
-    cover(g, img, 0.62);
+    if (stage && (!shot || seen < 1)) cover(g, stage, 0.75);
+    if (shot) cover(g, shot, stage && seen < 1 ? seen : 0.75); // 途中で読めたら、すっと替える
     const dark = g.createLinearGradient(0, 0, W, 0); // 字の多い左を、濃くする
-    dark.addColorStop(0, 'rgba(21,18,23,0.62)'); dark.addColorStop(0.6, 'rgba(21,18,23,0.42)'); dark.addColorStop(1, 'rgba(21,18,23,0.3)');
+    dark.addColorStop(0, 'rgba(21,18,23,0.62)'); dark.addColorStop(0.55, 'rgba(21,18,23,0.45)'); dark.addColorStop(1, 'rgba(21,18,23,0.18)');
     g.fillStyle = dark; g.fillRect(0, 0, W, H);
     g.fillStyle = '#d4a72c'; g.fillRect(0, 96, W, 2);
   }
@@ -67,7 +70,8 @@ export function createStoryInfoScene(app) {
     // id：話のID。scroll：話えらびの送りの位置（戻ったときに、元の見え方へ戻す）
     enter(p = {}) {
       st = counted().find((s) => s.id === p.id) || STAGES[0]; scroll = p.scroll; info = read(st); wait = INFO_WAIT;
-      assets.loadLazy(info.bg, `assets/bg/${info.bg}.jpg`); // ふつうは、もう読めている（はじめの読み込みの分）。無ければ、この1枚だけ読む（やり直しつき）
+      seen = assets.img(shotOf(st.id)) ? 1 : 0;
+      assets.loadLazy(shotOf(st.id), `assets/${shotOf(st.id)}.webp`); // その話の1枚だけ読む（やり直しつき）
       menu = createMenu(app, [
         { label: 'はじめる', onPick: () => startStory(app, st.id, storyParams(app, st.id)) },
         { label: 'もどる', onPick: back },
@@ -75,7 +79,7 @@ export function createStoryInfoScene(app) {
       app.audio.bgm('title');
     },
     exit() {},
-    update(dt) { if (wait > 0) { wait -= dt; return; } menu.update(app.input); },
+    update(dt) { if (seen < 1 && assets.img(shotOf(st.id))) seen = Math.min(1, seen + dt / 0.3); if (wait > 0) { wait -= dt; return; } menu.update(app.input); },
     draw(g) {
       ground(g); heading(g, 'ものがたり', '');
       g.save(); g.textBaseline = 'alphabetic'; tracking(g, 0);

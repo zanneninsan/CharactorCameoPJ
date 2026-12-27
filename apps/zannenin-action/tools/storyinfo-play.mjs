@@ -114,15 +114,21 @@ export default async function run(errors) {
   // どの名前でも、字をつぶさずに収まる（全角は字の大きさ、半角は6割で数える）
   for (const c of CHARACTERS) { rec({ [c.id]: run(3599, 'S') }); info('s2'); assert.ok(tops()[0].endsWith(`（${c.name}）`)); for (const w of tops()) assert.ok([...w].reduce((n, ch) => n + (ch < '\u0100' ? 12 : 20), 0) <= 492, `はみ出す：${w}`); } ok('最速記録・最高ランク');
 
-  // 11. うしろの絵：その話の舞台の背景。読めなければ、ほかの画面と同じ背景のまま、始められる
+  // 11. うしろの絵：その話の場面の絵。読めるまでは舞台の背景、それも無ければ、ほかの画面と同じ背景。どのときも、始められる
   const drawn = () => { const out = [], keep = {}; app.scene.draw(new Proxy(keep, { get: (o, k) => (k === 'drawImage' ? (im) => out.push(im) : k in o ? o[k] : k === 'measureText' ? () => ({ width: 9 }) : () => ({ addColorStop() {} })), set: (o, k, v) => { o[k] = v; return true; } })); return out; };
-  for (const s of counted()) { const bg = THEMES[s.make().theme].bg; assert.ok(fs.existsSync(`assets/bg/${bg}.jpg`), bg); info(s.id); assert.ok(assets.img(bg) && drawn()[0] === assets.img(bg), `${s.id}：舞台の背景でない`); }
-  const real = assets.loadLazy, img = assets.images['bg-harbor'], asked = []; assets.loadLazy = (...a) => { asked.push(a); return Promise.resolve(false); }; delete assets.images['bg-harbor'];
+  const { SPOTS } = await import('./make-story-shots.mjs'); assert.deepEqual(Object.keys(SPOTS), counted().map((s) => s.id), '場面を決めていない話か、無い話の場面');
+  for (const s of counted()) {
+    const file = `assets/story/${s.id}.webp`; assert.ok(fs.existsSync(file), `${file} が無い（node tools/make-story-shots.mjs ${s.id}）`); assert.ok(fs.statSync(file).size < 250000, `${file} が重い`);
+    info(s.id); assert.ok(await assets.loadLazy(`story/${s.id}`, file)); tick(30); assert.equal(drawn()[0], assets.img(`story/${s.id}`), `${s.id}：場面の絵でない`); assert.ok(!drawn().includes(assets.img(THEMES[s.make().theme].bg)), '下の絵が残った');
+  }
+  const real = assets.loadLazy, had = { ...assets.images }, asked = []; assets.loadLazy = (...a) => { asked.push(a); return Promise.resolve(false); }; delete assets.images['story/s10'];
+  const begins = () => assert.deepEqual(started(() => key('Enter')), started(() => startStory(app, 's10', storyParams(app, 's10'))), 'うしろの絵が読めないと、始められない');
   try {
-    info('s10'); assert.deepEqual(asked.filter(([n]) => n.startsWith('bg-')), [['bg-harbor', 'assets/bg/bg-harbor.jpg']], 'その話の1枚だけを、読みにいく'); assert.equal(drawn()[0], assets.img('title-kv'), '読めないときの背景');
-    assert.deepEqual(started(() => key('Enter')), started(() => startStory(app, 's10', storyParams(app, 's10'))), '背景が読めないと、始められない');
-  } finally { assets.loadLazy = real; assets.images['bg-harbor'] = img; }
-  assert.equal(drawn()[0], img, 'あとから読めたら、その絵になる'); ok('舞台の背景');
+    info('s10'); assert.deepEqual(asked.filter(([n]) => !n.startsWith('icon/')), [['story/s10', 'assets/story/s10.webp']], 'その話の1枚だけを、読みにいく'); assert.equal(drawn()[0], had['bg-harbor'], '場面の絵が読めないとき'); begins();
+    delete assets.images['bg-harbor']; info('s10'); assert.equal(drawn()[0], had['title-kv'], '舞台の背景も無いとき'); begins();
+    assets.images['bg-harbor'] = had['bg-harbor']; info('s10'); assets.images['story/s10'] = had['story/s10']; tick(3); assert.deepEqual(drawn().slice(0, 2), [had['bg-harbor'], had['story/s10']], '途中で読めたら、重ねて替える'); tick(30); assert.equal(drawn()[0], had['story/s10']);
+  } finally { assets.loadLazy = real; Object.assign(assets.images, had); }
+  ok('場面の絵');
 
   // 知らない話・何も渡さないときも、落ちない
   app.go('storyinfo'); tick(2); assert.ok(words().includes(STAGES[0].make().name)); app.go('storyinfo', { id: 'nai' }); tick(2); words(); ok('知らない話');
