@@ -3,13 +3,13 @@
 //
 // 景品の1行：{ id, type, r, w, name, who, need, data }
 //   id   …… 記録に残る名前（save.data.gacha.got）。いちど出した id は変えない（変えると、持っていた人が失う）。32字まで
-//   type …… 種類。'still'（一枚絵）・'movie'（ムービー）・'song'（曲）。増やすときは、ここへ行を足し、gacha-types.js の TYPES に受け持ちを1つ書く（README「ガチャ」）
+//   type …… 種類。'still'（一枚絵）・'movie'（ムービー）・'song'（曲）・'icon'（プレイヤーのアイコン）。増やすときは、ここへ行を足し、gacha-types.js の TYPES に受け持ちを1つ書く（README「ガチャ」）
 //   r    …… レア度（RARITY の番号。0〜3）
 //   w    …… 同じレア度の中での出やすさ（省くと 1。2 なら2倍）
 //   name / who …… 見出しと、その下の小さい字
 //   need …… 話のID（その話を終えた記録がある人にだけ出る）か、下の NEEDS の名前。省くと、だれにでも出る。満たすまでは、抽選に入らず、一覧・数・「出るもの」にも出さない。
 //             先に見せたくない絵に使う。画面に出す表は、PRIZES でなく openPrizes()（src/gacha.js）を使う
-//   data …… 種類ごとの中身。still：{ img: assets の名前, url }。movie・song：それに { video, audio, gain, frame }（src/gallery-movie.js）。
+//   data …… 種類ごとの中身。icon：{ icon: アイコンの id, note: 明記 }（行は src/icons-gacha.js から、自動で入る）。still：{ img: assets の名前, url }。movie・song：それに { video, audio, gain, frame }（src/gallery-movie.js）。
 //             url は一覧と結果に出す絵。frame（秒）を書くと、動画のその時刻から、tools/make-gacha-art.py が作る
 //             youtube（どの種類でも、書かなくてよい）…… YouTube の URL。作者からもらった物だけを書く（下の youtubeOf）。形は2つ：
 //               ゲームの中でも流せる物 …… video・audio と一緒に書く。再生の帯と大きい表示に「YouTubeで応援する」が出る
@@ -19,6 +19,7 @@ import { CHARACTERS, hiddenChar } from './characters.js';
 import { THEMES } from './level.js';
 import { HISTORY } from './version.js';
 import { liveSong } from './erise-live.js';
+import { ICONS, OFF_ICONS } from './icons.js';
 
 // レア度。rate：出る確率（％。合計 100）。coins：かぶったときに替わる金貨。
 // 金貨の相場：布教所の値段は 30〜80枚。話に置いてある金貨は 3〜27枚（ほかに、宝箱と、敵が落とす分）。
@@ -80,6 +81,11 @@ const media = [
   live('song-refrain', 'song', 2, 1, 'エリセ・ヴーガの曲', { img: 'erise/cutin-special', url: 'assets/ui/erise/cutin-special.jpg' }),
 ];
 
+// プレイヤーのアイコン（2026-12-27 追加、ユーザー指定）。行は src/icons-gacha.js の1か所だけに書く（段・名前・条件が、プロフィールの側と食い違わない）。
+// 持っているかは、景品の印（save.data.gacha.got の icon-<id>）を src/icons.js が見る。使わせないアイコン（OFF_ICONS）は、引けもしない
+const icons = ICONS.filter((i) => i.get === 'gacha' && !OFF_ICONS.includes(i.id))
+  .map((i) => ({ id: `icon-${i.id}`, type: 'icon', r: i.r, name: i.name, who: i.who, need: i.need, data: { icon: i.id, img: i.img, note: i.note || '' } }));
+
 // 話のクリアのほかの条件（need）。ok(d)：満たしているか、fill(d)：満たした記録にする（デバッグと点検用）。d は save.data
 export const NEEDS = {
   // 「対バン！」で、エリセとの戦いを始めたことがある（勝ち負けは問わない）
@@ -98,6 +104,6 @@ export function youtubeOf(p) {
   try { const u = new URL(p.data.youtube); return u.protocol === 'https:' && TUBE.has(u.host) && !u.username && !u.password ? u.href : ''; } catch { return ''; }
 }
 
-export const PRIZES = [...chars, ...secret, ...places, ...news, ...media];
+export const PRIZES = [...chars, ...secret, ...places, ...news, ...media, ...icons];
 const BY_ID = new Map(PRIZES.map((p) => [p.id, p]));
 export const prizeById = (id) => BY_ID.get(id) || null;
