@@ -65,6 +65,16 @@ export const WEBP_SHEETS = {
     "p-special": ["sharp95", "ec3387ee5a"],
     "p-trans": ["sharp95", "3298d6feb2"]
   },
+  "fio/": {
+    "p-attack": ["sharp95", "a0472b5f3a"],
+    "p-attack2": ["sharp95", "eb4c89c9dd"],
+    "p-attack3": ["sharp95", "f6fbbfa443"],
+    "p-idle": ["sharp95", "a1b08ffac1"],
+    "p-move": ["sharp95", "c7a8655416"],
+    "p-run": ["sharp95", "0a6d9cebcc"],
+    "p-special": ["sharp95", "4049de46d1"],
+    "p-trans": ["sharp95", "165012fdeb"]
+  },
   "hanabi-2p/": {
     "p-attack": ["sharp95", "b5905422ba"],
     "p-attack2": ["sharp95", "29582cde0d"],

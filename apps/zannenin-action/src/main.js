@@ -267,7 +267,7 @@ setIconNeed(needMet); // アイコンの「先に見せない条件」は、ガ�
 cloud.init();
 app.update = initUpdate(app);
 // キャラごとの「持っていれば読む絵」を、絵の読み込みへ知らせる
-for (const c of [...CHARACTERS, ...HIDDEN_CHARS]) { assets.charExtra[c.key] = c.stills || []; assets.charSheets[c.key] = c.sheets || []; assets.charOpt[c.key] = c.optSheets || []; assets.charLacks[c.key] = c.lacks || []; }
+for (const c of [...CHARACTERS, ...HIDDEN_CHARS]) { assets.charExtra[c.key] = c.stills || []; assets.charSheets[c.key] = c.sheets || []; assets.charEffects[c.key] = c.effects || []; assets.charOpt[c.key] = c.optSheets || []; assets.charLacks[c.key] = c.lacks || []; }
 
 app.scenes.title = createTitleScene(app);
 app.scenes.home = createHomeScene(app);

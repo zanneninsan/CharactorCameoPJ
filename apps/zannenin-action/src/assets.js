@@ -199,6 +199,8 @@ export const assets = {
   charState: {},
   charExtra: {},
   charSheets: {},
+  // 通常の絵とは別に、弾などで使う1枚絵。無いときは各描画側が図形で代える。
+  charEffects: {},
   // あれば使う動きの絵（characters.js の optSheets。「動きのつなぎ」の p-trans など）。読めなくても、そのキャラ・色ちがいは選べる（その絵を使う動きが、元の絵で出るだけ）
   charOpt: {},
   // まだ無い一枚絵の名前（characters-hidden.js の lacks）。読みにいかない（無いファイルを読むと、コンソールにエラーが出るため）
@@ -208,12 +210,14 @@ export const assets = {
   charJobs(key, opt = {}) {
     const names = [...CHAR_SHEETS, ...(opt.sheets || this.charSheets[key] || [])];
     const stills = opt.spritesOnly ? [] : [...CHAR_IMAGES, ...(this.charExtra[key] || [])].filter((x) => !(this.charLacks[key] || []).includes(x));
+    const effects = opt.spritesOnly ? [] : this.charEffects[key] || [];
     return {
       names, // 追加の動きの絵も、技や待機で使うので、そろっていないと選べない
       run: [
         // あれば使う絵は、そろっているかの判定（names）に入れない
         ...[...names, ...(opt.optSheets || this.charOpt[key] || [])].map((n) => () => this.loadSheet(key + n)),
         ...stills.map((n) => () => this.loadLazy(key + n, `assets/ui/${key}${n}.jpg`)),
+        ...effects.map((n) => () => this.loadLazy(key + n, `assets/sprites/${key}${n}.png`)),
       ],
     };
   },

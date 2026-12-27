@@ -82,6 +82,12 @@ export const MAKERS = [
     consent: { state: 'open', date: '2026-12-26', at: 'docs/guests/vanilla.md', todo: '活動名・リンクを出すか、どこに出すか（作者と相談中）' },
   },
   {
+    id: 'fio-maker',
+    name: { text: '', on: [] }, links: [], // 画面は「フィオ」の名前だけ
+    roles: [{ role: 'character', of: ['fio'] }],
+    consent: { state: 'open', date: '2026-12-28', at: 'docs/guests/fio.md', todo: '活動名・リンクを出すか、どこに出すか（作者の票待ち）' },
+  },
+  {
     // work は「ノンの話やステージを作ったとき、活動名だけ」の返事（いまは、当てはまる物が無い）
     id: 'non-maker',
     name: { text: 'is/Non', on: ['credits', 'card', 'dex', 'work', 'pv', 'post', 'ogp'] },
