@@ -78,13 +78,13 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `userlevels.test.mjs` | 自作ステージの読み書きと、共有コード | 0.3 | 要らない | 動く | PR |
 | `asset-sums.test.mjs` | 変わっていない絵を落とし直さない仕組みと、公開用の組み立て | 9.4 | 要らない | 動く | 公開後 |
 | `boot.test.mjs` | プログラム・CSS・絵が読めないときの、やり直しと案内 | 3.0 | 要らない | 動く | 公開後 |
-| `chars.test.mjs` | キャラクターの画面と実績の板 | 1.8 | 要らない | 動く | 公開後 |
+| `chars.test.mjs` | キャラクターの画面（開いて閉じたあとに読む物・決めたあとの待ち・色ちがい）と実績の板 | 1.8 | 要らない | 動く | 公開後 |
 | `check-balance.mjs` | 傷の重さ・敵の体力が、決めた範囲に入っているか | 0.1 | 要らない | 動く | 公開後 |
 | `check-coverage.mjs` | キャラ・話を足したときの、ほかの所の足し忘れ | 0.9 | 要らない | 動く | 公開後 |
 | `check-dialogs.mjs` | ブラウザのダイアログ（confirm など）を呼んでいないか | 0.3 | 要らない | 動く | 公開後 |
 | `check-levels.mjs` | 全話と日替わりの足場・金の印・坂・増援 | 0.4 | 要らない | 動く | 公開後 |
 | `check-prologue.mjs` | 話の前の小話の文・絵・声 | 0.2 | 要らない | 動く | 公開後 |
-| `check-talk-voice.mjs` | 掛け合いの文と声が合っているか、送り方、キャラ専用の声が はじめの読み込みに入らないか | 0.1 | 要らない | 動く | 公開後 |
+| `check-talk-voice.mjs` | 掛け合いとホームのひとことの、文と声が合っているか。送り方、キャラ専用の声が はじめの読み込みに入らないか | 0.1 | 要らない | 動く | 公開後 |
 | `check-upa-talk.mjs` | うーぱの掛け合いの文・語尾・全キャラぶんあるか | 0.1 | 要らない | 動く | 公開後 |
 | `check-version.mjs` | 版の番号・告知・OGP・`index.html` のそろい | 0.1 | 要らない | 動く | 公開後 |
 | `controls.test.mjs` | 操作の形の切り替え（PC・タッチのふり） | 1.0 | 要らない | 動く | 公開後 |
@@ -94,6 +94,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `entry.test.mjs` | 登場のムービーを出す・出さない、動画の形 | 0.4 | 要らない | 動く | 公開後 |
 | `gallery.test.mjs` | コレクションの並び・再生の帯・YouTube の URL | 7.4 | 要らない | 動く | 公開後 |
 | `guide.test.mjs` | 提供ガイドのページが、手引きの md と合っているか | 0.2 | 要らない | 動く | 公開後 |
+| `items.test.mjs` | 画面の外のアイテムだけを描かないか（画面の中の絵が欠けない・取る判定は変わらない） | 4.6 | 要らない | 動く | 公開後 |
 | `loading.test.mjs` | 読み込み画面の大きさの上限・動かす物の決まり・置く順番・進みの棒・しまい方 | 0.3 | 要らない | 動く | 公開後 |
 | `minimap.test.mjs` | 広域マップの位置と、ほかの表示との重なり | 1.8 | 要らない | 動く | 公開後 |
 | `oto.test.mjs` | 静見おとの技・交代・絵の読み方 | 5.8 | 要らない | 動く | 公開後 |
@@ -105,7 +106,8 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `slide.test.mjs` | 坂のすべり（キャラごと） | 28.2 | 要らない | 動く | 公開後 |
 | `slopes.test.mjs` | 坂の当たり（埋まらない・抜けない） | 1.3 | 要らない | 動く | 公開後 |
 | `stage-check.test.mjs` | ステージの検査が正しいか（でたらめな面と、からくりの面を本物で通す） | 93.7 | 要らない | 動く | 公開後 |
-| `webp.test.mjs` | 軽い絵（WebP）の写しが古くないか、読む順番 | 0.4 | 要らない | 動く | 公開後 |
+| `survival.test.mjs` | 生き残り戦：ゴールの波で終わる・延長戦へ進める・ゴール前にやられたら今までどおり・ガチャと合計は1回だけ・前の記録が減らない・デバッグの回は残らない | 9 | 要らない | 動く | 公開後 |
+| `webp.test.mjs` | 軽い絵（WebP）の写しが古くないか、読む順番と先読み | 0.4 | 要らない | 動く | 公開後 |
 
 ### 公開先を開く検査
 
@@ -129,11 +131,13 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `foe-play.mjs` | どこからも呼ばれない（手） |
 | `gallery-play.mjs` | `gallery.test.mjs` |
 | `home-play.mjs` | `home.test.mjs` |
+| `items-play.mjs` | `items.test.mjs` |
 | `minimap-play.mjs` | `minimap.test.mjs` |
 | `pad-play.mjs` | `pad.test.mjs` |
 | `parts-play.mjs` | `parts.test.mjs` |
 | `slide-play.mjs` | `slide.test.mjs` |
 | `stage-play.mjs` | `stage-check.test.mjs`（でたらめな面と見本だけ。ものがたりの話を通すのは手） |
+| `survival-play.mjs` | `survival.test.mjs`（ほかのキャラは `--char` で手） |
 
 ### 手で回す物
 
@@ -144,6 +148,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `foe-play.mjs` | 敵が坂や地面に埋まらないか（全話） | 22 | どの検査からも呼ばれていないだけ。埋まる・壁に入るは失敗になり、「穴へ落ちた」は数えるだけ（課題-023）。毎晩の、いちばん先の候補 |
 | `stage-fuzz.mjs 1 100` | ステージの検査の、探索と「行けない」の食い違い | 20面で47 | 短い版が `stage-check.test.mjs` に入っている。`src/stage-check.js`・`src/stage-bound.js` を直したとき |
 | `loading-look.mjs`（`measure`・`shots`・`video`） | 読み込み画面の、遅い回線での時間と見た目 | 形による | 人が見て決める。`index.html`・`src/main.js` の起動まわりを直したとき |
+| `load-measure.mjs`（`chars`・`pace`・`draw`・`same`） | キャラクターの画面の取得量と待ち時間、アイテムの描画の時間、前の版と同じ絵か | 形による | 時間は PC の混みぐあいで揺れる。`src/char-queue.js`・`src/menus.js` の `createCharsScene`・`src/play.js` の描画を直したとき。前の版の `src` を取り出して `--with` で並べる |
 | `check-character-art.py` | キャラの絵（ふち・緑残り・まつ毛・頭身） | 1体3 | Python と画像の部品が要る。絵を足した・直したとき |
 | `check-lash.py` | 残念院さんのまつ毛が黒くないか | 8 | 同じ |
 | `check-proportion.py` | ポーズごとの体の大きさ・頭身 | 1体1 | 同じ |

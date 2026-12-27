@@ -1,4 +1,5 @@
-// ホーム（src/home.js）で、選んでいるキャラが言うひとこと。文だけで、声は付けない。すべて仮。2026-12-26 追加。
+// ホーム（src/home.js）で、選んでいるキャラが言うひとこと。すべて仮。2026-12-26 追加。
+// 声（2026-12-27 追加。ユーザー指定）：キャラを押したときに、その文の声があれば鳴る。無ければ、文だけ。声の名前は、下の homeVoice が、文の置き場所から決める。
 // 決まり：
 // - 1つの文は2行まで、1行は全角22字まで（tools/home.test.mjs が数える）。改行は、ここに書いたとおり
 // - どのキャラも lines を5つ以上。キャラを足したら、ここへも足す（tools/check-coverage.mjs が、漏れを見る）
@@ -125,6 +126,18 @@ export const HOME_LINES = {
     done: ['全部の話を、聴き終えましたね。', '……もう一度、最初からでも。'],
   },
 };
+
+// ひとことの声の名前：<キャラのID>_home_<lines の何番めか（1から）、または start・ticket・done>。
+// 文を入れかえる・途中へ足すと、番号も動く。声も合わせる（tools/check-talk-voice.mjs が、文と声の食い違いを知らせる）
+export const HOME_VOICE = '_home_';
+const homeVoice = (id, key) => `${id}${HOME_VOICE}${key}`;
+// 1人分の [声の名前, 文] の並び（声が、まだ無いキャラの分も返す）
+export function homeVoices(id) {
+  const v = HOME_LINES[id];
+  return v ? [...v.lines.map((l, i) => [homeVoice(id, i + 1), l]), ...['start', 'ticket', 'done'].filter((k) => v[k]).map((k) => [homeVoice(id, k), v[k]])] : [];
+}
+// homeLines が返した文の、声の名前
+export const voiceOfLine = (id, line) => (homeVoices(id).find(([, l]) => l === line) || [''])[0];
 
 // いまの進み具合で言うひとことの並び。先頭ほど先に言う（進み具合の文 → ふだんの文）。
 //   done・total：終えた話の数と、話の数（いまのキャラ）。all：だれか1人でも終えた話の数（あれば、「はじめて」の文は言わない）。tickets：ガチャのチケットの数

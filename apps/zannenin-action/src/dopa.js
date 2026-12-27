@@ -288,7 +288,7 @@ export function createDopa(w, app, { all = false } = {}) {
   const bang = (t) => '！'.repeat(t >= 4 ? 3 : t >= 2 ? 2 : 1);
   // key：何をしたか。pri：強さ（強い褒めは、前の褒めに割りこむ）。n：COUNTED の数
   function praise(key, pri = 1, n = 0) {
-    if (!has('praise') || w.cleared) return false;
+    if (!has('praise') || w.cleared || w.survival?.praise) return false; // 生き残り戦の「突破！」と、字を重ねない
     const p = w.player;
     if (p.dead || w.cutin.active || (banner && !banner.low)) return false; // 大きな字が出ている間は、そちらに ゆずる
     if (cur && !(pri > cur.pri && cur.t > 0.3) && !(cur.t > (pri >= DROP_PRI ? 0.7 : HOLD))) return false;
@@ -326,7 +326,7 @@ export function createDopa(w, app, { all = false } = {}) {
     if (queue.length >= 2) { const i = queue.findIndex((q) => q.pri < b.pri); if (i < 0) return; queue.splice(i, 1); }
     queue.push(b); queue.sort((x, y) => y.pri - x.pri);
   }
-  const bannerFree = () => !(w.bossBanner > 0) && !(w.introT > 0) && !(w.msg && w.msg.t > 0) && !w.cutin.active && !w.player.dead && !w.cleared && w.player.state !== 'special';
+  const bannerFree = () => !(w.bossBanner > 0) && !(w.introT > 0) && !(w.msg && w.msg.t > 0) && !w.cutin.active && !w.player.dead && !w.cleared && w.player.state !== 'special' && !(w.survival && (w.survival.banner > 0 || w.survival.praise));
   // 大きな字が出た瞬間の、音と光
   function openBanner(b) {
     if (cur && !b.low) cur.t = Math.max(cur.t, 1.65); // 頭の上の褒めは、すぐ引っこめる
@@ -522,6 +522,8 @@ export function createDopa(w, app, { all = false } = {}) {
       show({ kind: 'bossintro', big: big + '！', sub, note, pri: 3, life: 2.4 });
       crowd('boss', 5, true);
     },
+    hush() { cur = null; }, // 頭の上の褒めを、すぐ消す（生き残り戦の「突破！」「延長戦」の字が出るとき）
+    get bannerOn() { return !!banner; }, // 大きな字を出しているか（生き残り戦の波の字が、よけて出る）
     clear() {
       cur = null;
       if (S.fever > 0) S.fever = Math.min(S.fever, 0.4);

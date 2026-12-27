@@ -3,7 +3,7 @@
 // 行：作品の名前（右に、活動名・公式の決まりで要る明記・開けるページ）。リンクが2つ以上か、活動名もあるときは、リンクごとに行を分ける。
 // 外のページを開く行には、印が付く（ext。src/ui.js の extMark）。
 import { W } from './level.js';
-import { assets, drawFrame } from './assets.js';
+import { drawFrame } from './assets.js';
 import { BODY } from './fonts.js';
 import { createMenu, padEdge, btnEdge } from './ui.js';
 import { backdrop, heading } from './menus.js';
@@ -12,7 +12,7 @@ import { creditSections } from './credits-list.js';
 import { CHARACTERS, HIDDEN_CHARS, BASE_STAND_H } from './characters.js';
 import { RIVALS, rivalStage } from './dex-rivals.js';
 import { save } from './save.js';
-import { playerScale, idleFrame } from './player.js';
+import { playerScale, idleFrame, lookReady, loadLook } from './player.js';
 
 const NOTE = '制作者から「載せてよい」と返事をもらった物だけを、載せています。';
 
@@ -56,14 +56,14 @@ export function createCreditsScene(app) {
     update(dt) {
       t += dt;
       const it = menu.items[menu.index], c = it && it.r && it.r.role === 'character' && CHARACTERS.find((x) => x.id === it.r.id);
-      if (c && c !== last) { last = c; if (app.heavyReady && !assets.charReady(c.key)) assets.loadChar(c.key); } // 立ち姿の絵。読めなければ、出さないだけ
+      if (c && c !== last) { last = c; if (app.heavyReady && !lookReady(c)) loadLook(c); } // 立ち姿の絵だけ（遊ぶための絵は読まない）。読めなければ、出さないだけ
       menu.update(app.input);
     },
     draw(g) {
       backdrop(g);
       heading(g, 'クレジット');
       // 右に、選んでいる行のキャラの立ち姿（いつもの待機の絵）
-      if (last && assets.charReady(last.key)) {
+      if (last && lookReady(last)) {
         g.fillStyle = 'rgba(21,18,23,0.6)'; g.beginPath(); g.ellipse(1060, 664, 130, 15, 0, 0, Math.PI * 2); g.fill();
         const f = idleFrame(last, t); drawFrame(g, last.key + f.sheet, f.frame, 1060, 660, playerScale(f.sheet, last, f.frame) * 2 * Math.sqrt(BASE_STAND_H / last.standH));
       }
