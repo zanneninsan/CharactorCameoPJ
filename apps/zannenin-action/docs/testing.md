@@ -120,7 +120,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | 台本 | 呼んでいる検査 |
 | --- | --- |
 | `account-play.mjs` | `cloud.test.mjs` |
-| `boot-play.mjs` | `boot.test.mjs` |
+| `boot-play.mjs`・`art-play.mjs` | `boot.test.mjs` |
 | `bound-play.mjs` | `stage-check.test.mjs`（36面だけ。`src/stage-bound.js` を直したら `--n 100` を手で） |
 | `chars-play.mjs` | `chars.test.mjs` |
 | `controls-play.mjs` | `controls.test.mjs` |
