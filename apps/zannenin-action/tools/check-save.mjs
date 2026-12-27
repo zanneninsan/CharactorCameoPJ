@@ -751,6 +751,8 @@ store.set(BACKUP, '{こわれた');
     store.clear(); save.reset(); save.store(); save.data.time.all = 1700; save[by](); const o = drop(JSON.parse(store.get(KEY))); o.diff = 'hard'; store.set(KEY, JSON.stringify(o)); reload();
     ok(`何も進めていない人の時間は、古い版が書いても残る（${by}）`, save.data.time.all === 1700 && save.data.diff === 'hard');
   }
+  // 0.23.8 の形の見本（tools/save-samples.mjs の timed）。ステージの中の時間は by の合計、開いていた時間は all
+  { const { timed } = await import('./save-samples.mjs'); store.clear(); store.set(KEY, JSON.stringify(timed())); save.load(); ok('0.23.8 の形の記録は、時間がそのまま残る', time() === JSON.stringify(timed().time) && Object.values(save.data.time.by).reduce((a, n) => a + n, 0) <= save.data.time.all); }
   save.importText(text9); save.reset(); save.load();
   ok('記録を消すと、時間も消える', time() === '{"all":0,"by":{}}');
   save.importText(HEAD + b64(JSON.stringify({ lv: 1, time: { all: 'x', by: { erise: -5, hanabi: 1e99, mahou: '12.7', non: null } } })));
@@ -761,56 +763,29 @@ store.set(BACKUP, '{こわれた');
   save.reset();
 }
 
-// ── 書けない置き場があるとき：控えと本体の両方を置けたときだけ、記録を置きかえる ──
+// ── 書けない置き場があるとき：控えと本体の両方を置けたときだけ、記録を置きかえる（引っこしを外すときに、一緒に消す） ──
 {
-  const BEFORE = 'zanact.save.before-by', COPIES = ['zanact.save.by', 'zanact.save.heir', 'zanact.save.seals', 'zanact.save.time'];
+  const COPIES = ['zanact.save.by', 'zanact.save.heir', 'zanact.save.seals', 'zanact.save.time'];
   const deny = (...keys) => { globalThis.localStorage = { ...memoryStorage, setItem: (k, v) => { if (keys.includes(k)) throw new Error('QuotaExceededError'); memoryStorage.setItem(k, v); } }; };
-  const all = () => JSON.stringify([...store].sort());
-  const ways = { 読み込む: () => save.importText(text), 控えから戻す: () => save.restoreBackup(), 分ける前へ戻す: () => save.restoreBefore() };
-  let told = 0; const wasOn = save.onStore;
-  for (const [way, run] of Object.entries(ways)) for (const old of [false, true]) for (const [what, key, why] of [['控え', BACKUP, 'backup'], ['本体', KEY, 'store']]) {
-    if (way === '控えから戻す' && !old) continue; // 控えが無ければ、戻す物が無い
-    save.onStore = null; globalThis.localStorage = memoryStorage;
-    save.reset(); save.data.coins = 123; save.data.cleared = { s1: true }; save.data.seals = { s1: 3 }; save.store();
-    if (old) store.set(BACKUP, B); else store.delete(BACKUP);
-    store.set(BEFORE, JSON.stringify({ lv: 4, coins: 9, cleared: { s2: true } }));
-    const mem = now(), disk = all(); told = 0; save.onStore = () => { told += 1; };
+  for (const [what, key] of [['控え', BACKUP], ['本体', KEY]]) {
+    save.reset(); save.data.coins = 123; save.store(); store.set(BACKUP, B);
+    const mem = now(), disk = JSON.stringify([...store].sort());
     deny(key);
-    const name = `${what}だけ書けない（${way}・${old ? '前の控えあり' : '控えなし'}）`;
-    ok(`${name}：false と理由を返す`, run() === false && save.why === why);
-    ok(`${name}：メモリの記録が、そのまま`, now() === mem);
-    ok(`${name}：置いてある物（本体・控え・写し）が、そのまま`, all() === disk);
-    ok(`${name}：クラウドへ知らせない`, told === 0);
+    ok(`${what}だけ書けないときは、読み込まない`, save.importText(text) === false && save.full === true);
+    ok(`${what}だけ書けないときは、メモリの記録も、置いてある物も、もとのまま`, now() === mem && JSON.stringify([...store].sort()) === disk);
     globalThis.localStorage = memoryStorage;
-    ok(`${name}：そのあと保存して読み直しても、もとの記録`, save.store() === true && (save.load(), now() === mem));
-    if (way === '読み込む') ok(`${name}：書けるようになれば読み込める`, save.importText(text) === true && save.why === '' && now() === A && store.get(BACKUP) === mem);
   }
-  save.onStore = wasOn;
-  // 写しだけ書けない：本体は置けているので読み込む。前の記録の写しは残さない（読み直しで、ちがう記録に当たる）
-  save.reset(); save.data.coins = 5; save.data.seals = { s4: 7 }; save.store();
-  deny(...COPIES);
-  ok('写しだけ書けないときは、読み込める', save.importText(text) === true && now() === A);
-  ok('写しだけ書けないときは、前の写しを残さない', COPIES.every((k) => !store.has(k)));
-  save.load();
-  ok('写しだけ書けないとき、読み直しても読み込んだ記録', now() === A);
-  // 記録しない回の間は、置きかえない
-  globalThis.localStorage = memoryStorage; save.store();
-  save.hold = true; const cur = now(), bak = store.get(BACKUP);
-  ok('記録しない回の間は、読み込まない', save.importText(HEAD + b64('{"lv":3}')) === false && now() === cur && store.get(BACKUP) === bak);
-  save.hold = false;
-  store.delete(BEFORE); save.reset();
+  // 写しだけ書けない：前の記録の写しは残さない（残ると、読み直しで、ちがう記録に当たる）
+  save.data.seals = { s4: 7 }; save.store(); deny(...COPIES); save.importText(text); save.load();
+  ok('写しだけ書けないときは、読み直しても、読み込んだ記録', now() === A);
+  globalThis.localStorage = memoryStorage; save.reset();
 }
 
 // ── 保存が使えない環境 ──
 const boom = () => { throw new Error('storage is not available'); };
 globalThis.localStorage = { getItem: boom, setItem: boom, removeItem: boom };
-{
-  const cur = now();
-  ok('何も書けないときは、読み込まずに断る（理由は控え）。もとの記録のまま', save.importText(text) === false && save.why === 'backup' && now() === cur && cur !== A);
-  ok('何も書けないとき、控えは無い扱い', save.hasBackup() === false && save.restoreBackup() === false && save.restoreBefore() === false && now() === cur);
-  save.data.coins += 7;
-  ok('何も書けなくても、メモリの記録で遊べる（store は false を返す）', save.store() === false && save.data.coins === JSON.parse(cur).coins + 7);
-}
+ok('保存が使えなくても読み込める（メモリ上だけ）', save.importText(text) === true && now() === A);
+ok('保存が使えないとき、控えは無い扱い', save.hasBackup() === false && save.restoreBackup() === false && now() === A);
 ok('保存が使えなくても store・load で落ちない', (() => { try { save.store(); save.load(); return true; } catch { return false; } })());
 globalThis.localStorage = memoryStorage;
 

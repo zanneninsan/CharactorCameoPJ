@@ -527,19 +527,18 @@ export const save = {
     for (const k of Object.keys(o.by)) t.by[k] = Math.max(t.by[k] || 0, o.by[k]);
   },
   // 記録を丸ごと置きかえる（引っこし・控えから戻す）。いまの記録を控えに置けて、新しい記録も保存できたときだけ true。
-  // どちらかがだめなら、メモリの中身も控えも、もとのまま false。why に理由（'text'：文字や控えを読めない／'backup'：控えを置けない／'store'：保存できない）
-  why: '',
+  // どちらかがだめなら、メモリの中身も控えも、もとのまま false（full が true）。端末に記録が何も無い（保存がまるごと使えない）ときは、守る物が無いので、メモリの中だけ替える
+  full: false,
   swapIn(next) {
     const was = this.data, wasRoot = root, wasTrail = trail, wasPlayed = played, text = JSON.stringify(was);
-    let old = null;
-    this.why = 'store';
+    let old = null, kept = false;
     if (this.hold) return false; // 記録しない回の間は、置く先が無い
-    try { old = localStorage.getItem(BACKUP_KEY); } catch { /* 下の put も失敗する */ }
-    if (!put(BACKUP_KEY, text)) { this.why = 'backup'; return false; }
+    try { old = localStorage.getItem(BACKUP_KEY); kept = localStorage.getItem(KEY) != null; } catch { /* 下の put も失敗する */ }
+    this.full = !put(BACKUP_KEY, text) && kept;
+    if (this.full) return false;
     this.data = next; root = rootOf(next);
     const r = this.write();
-    if (!r.ok) { this.data = was; root = wasRoot; trail = wasTrail; played = wasPlayed; if (old == null || !put(BACKUP_KEY, old)) drop(BACKUP_KEY); return false; }
-    this.why = '';
+    if (!r.ok && kept) { this.full = true; this.data = was; root = wasRoot; trail = wasTrail; played = wasPlayed; if (old == null || !put(BACKUP_KEY, old)) drop(BACKUP_KEY); return false; }
     if (this.onStore) this.onStore(r.text);
     return true;
   },
@@ -563,10 +562,10 @@ export const save = {
   },
   // 記録を、引っこし用の文字にする。
   exportText() { return PORT_HEAD + toB64(JSON.stringify(this.data)); },
-  // 引っこし用の文字から読み込む。読めたら、いまの記録を控えへ移してから置きかえて true。読めない・控えを置けない・保存できないときは、何も変えずに false（理由は why）。
+  // 引っこし用の文字から読み込む。読めたら、いまの記録を控えへ移してから置きかえて true。読めない・控えを置けない・保存できないときは、何も変えずに false。
   // 中身は、起動のときと同じ確かめ方（clean）を通す。
   importText(text) {
-    this.why = 'text';
+    this.full = false;
     try {
       const t = String(text).trim();
       if (t.length > PORT_MAX || !t.startsWith(PORT_HEAD)) return false;
@@ -581,7 +580,6 @@ export const save = {
   hasBackup() { try { return localStorage.getItem(BACKUP_KEY) != null; } catch { return false; } },
   // 読み込む前の記録へ戻す（控えと、いまの記録を入れかえる。もう一度選ぶと、読み込んだ記録へ戻る）。
   restoreBackup() {
-    this.why = 'text';
     try {
       const raw = localStorage.getItem(BACKUP_KEY);
       if (!raw) return false;
@@ -592,7 +590,6 @@ export const save = {
   hasBefore() { return isObj(readJson(BEFORE_KEY)); },
   restoreBefore() {
     const b = readJson(BEFORE_KEY);
-    this.why = 'text';
     return isObj(b) && this.swapIn(clean(b));
   },
   // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）は残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
