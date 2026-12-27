@@ -1,23 +1,23 @@
-// キャラクターの画面。ほかの画面は src/scenes/。文言はすべて仮。
-import { W } from './level.js';
-import { assets, drawFrame } from './assets.js';
-import { DISP, BODY, tracking } from './fonts.js';
-import { createMenu, padEdge, extMark, EXT_NOTE } from './ui.js';
-import { save } from './save.js';
-import { sealCount, SEAL_TOTAL, charCompletion, storiesOf } from './records.js';
-import { STAGES } from './levels.js';
-import { playerScale, idleFrame, lookReady, loadLook } from './player-look.js';
-import { CHARACTERS, setChar, charById, colorsOf, colorOpen, colorOf, setColor } from './characters.js';
-import { featCount } from './feats.js';
-import { BOARD, CLOSE_HIT, drawFeatsRow, drawFeatsBoard } from './feats-board.js';
-import { watchDevice, menuButton } from './ctltext.js';
-import { TOUCH_CAPABLE } from './input.js';
-import { createCharQueue, createAhead } from './char-queue.js';
-import { say, warmVoice } from './voice.js';
-import { hasPickEntry, warmEntry } from './entry.js';
-import { openPage } from './share.js';
-import { creditOf } from './credits.js';
-import { backdrop, heading } from './ui/screen.js';
+// キャラクターの画面。文言はすべて仮。
+import { W } from '../level.js';
+import { assets, drawFrame } from '../assets.js';
+import { DISP, BODY, tracking } from '../fonts.js';
+import { createMenu, padEdge, extMark, EXT_NOTE } from '../ui.js';
+import { save } from '../save.js';
+import { sealCount, SEAL_TOTAL, charCompletion, storiesOf } from '../records.js';
+import { STAGES } from '../levels.js';
+import { playerScale, idleFrame, lookReady, loadLook } from '../player-look.js';
+import { CHARACTERS, setChar, charById, colorsOf, colorOpen, colorOf, setColor } from '../characters.js';
+import { featCount } from '../feats.js';
+import { BOARD, CLOSE_HIT, drawFeatsRow, drawFeatsBoard } from '../feats-board.js';
+import { watchDevice, menuButton } from '../ctltext.js';
+import { TOUCH_CAPABLE } from '../input.js';
+import { createCharQueue, createAhead } from '../char-queue.js';
+import { say, warmVoice } from '../voice.js';
+import { hasPickEntry, warmEntry } from '../entry.js';
+import { openPage } from '../share.js';
+import { creditOf } from '../credits.js';
+import { backdrop, heading } from '../ui/screen.js';
 
 // キャラクターを選ぶ画面。左で名前を選ぶと、右に立ち姿と紹介が出る。決めるとホームへ戻る
 // （サブメニューから来たときは、来た画面へ戻る。p.back = { scene, params }）。
