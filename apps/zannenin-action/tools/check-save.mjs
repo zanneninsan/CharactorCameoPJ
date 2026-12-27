@@ -219,7 +219,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 
 // ── 物語の導入を見たキャラ（いまは使っていない欄。古い記録で落ちないことを見る） ──
 {
-  const seen = () => Object.keys(save.data.prologue).filter((k) => !k.startsWith('by:') && !k.startsWith('heir:') && !k.startsWith('coins:') && k !== 'raised:st'); // by:… は金貨と成績の持ち主の印、raised:st は済の印を起こし終えた印（どちらも save.js の signOwner）
+  const seen = () => Object.keys(save.data.prologue).filter((k) => !k.startsWith('by:') && !k.startsWith('heir:') && !k.startsWith('coins:') && !['raised:st', 'time:1'].includes(k)); // by:… は金貨と成績の持ち主の印、raised:st は済の印を起こし終えた印（どちらも save.js の signOwner）
   ok('導入の欄が無い古い記録も読める（だれも見ていない扱い）', save.importText(HEAD + b64(JSON.stringify({ lv: 9, exp: 3, cleared: { s1: true } }))) === true
     && seen().length === 0 && save.data.cleared.s1 === true);
   save.data.prologue.erise = true;
@@ -715,6 +715,78 @@ store.set(BACKUP, '{こわれた');
 {
   const cur = now();
   ok('控えが壊れているときは、戻さずに断る', save.restoreBackup() === false && now() === cur);
+}
+
+// ── プレイ時間（data.time。数え方は tools/playtime.test.mjs） ──
+{
+  const TIME = 'zanact.save.time', time = () => JSON.stringify(save.data.time), read = () => JSON.parse(store.get(KEY));
+  // 起動しなおす：いまの版が書いた本体を old で書きかえて（古い版のタブが書いた形にして）読む
+  const reload = (old = (s) => s) => { store.set(KEY, JSON.stringify(old(read()))); save.load(); };
+  const drop = (s) => { delete s.time; return s; };
+  save.reset();
+  ok('時間の欄の無い記録は、0から', save.importText(HEAD + b64('{"lv":3}')) === true && time() === '{"all":0,"by":{}}');
+  Object.assign(save.data, { coins: 50, time: { all: 7300, by: { erise: 4000 } } }); save.data.total.kills = 9; save.store();
+  const full = time(); save.load();
+  ok('時間は、保存と読み直しで残る', time() === full);
+  const text9 = save.exportText();
+  reload(drop);
+  ok('時間を知らない版のタブが書き戻しても、置き場から戻る', time() === full);
+  save.data.time.all += 60; save.data.time.by.hanabi = 20; const main = store.get(KEY); let told = 0; const on = save.onStore; save.onStore = () => { told += 1; };
+  save.keepTime();
+  ok('時間だけを書くときは、本体を書かず、クラウドへも知らせない', store.get(KEY) === main && told === 0);
+  save.onStore = on; save.load();
+  ok('本体を書く前に閉じても、時間は残る', save.data.time.all === 7360 && save.data.time.by.hanabi === 20 && save.data.time.by.erise === 4000);
+  store.delete(KEY); save.data.time = { all: 0, by: {} }; save.load();
+  ok('まだ何も保存していない人の時間も残る', save.data.time.all === 7360);
+  save.importText(text9);
+  ok('引っこしでは、読み込んだ記録の時間になる', time() === full && (save.load(), time() === full));
+  save.restoreBackup(); ok('控えから戻すと、時間も戻る', save.data.time.all === 7360);
+  save.importText(text9); save.store();
+  { const blank = JSON.parse(JSON.stringify(save.data)); save.reset(); const wiped = drop(JSON.parse(JSON.stringify(save.data))); delete wiped.prologue['time:1']; /* 古い版は、この印を付けない */ save.data = blank; save.store(); reload(() => wiped); }
+  ok('時間を知らない版で記録を消したあとは、時間を戻さない', time() === '{"all":0,"by":{}}');
+  { const o = JSON.parse(store.get(KEY)); delete o.time; delete o.prologue['time:1']; o.total.kills = 1; o.dex = { 'e-slime': 1 }; store.set(KEY, JSON.stringify(o)); reload(); ok('消したあとの記録を1度読めば、古い版でまた遊んでも、消す前の時間は戻らない', time() === '{"all":0,"by":{}}'); }
+  // 時間を知らない版の記録（0.23.6 の「記録を消す」は、印 coins:・raised:st を付けなおすが、time:1 は付けない）
+  const old9 = (f) => { const o = drop(JSON.parse(store.get(KEY))); delete o.prologue['time:1']; f(o); return o; };
+  for (const late of [true, false]) {
+    store.clear(); save.reset(); save.data.total.kills = 9; save.data.dex = { 'e-slime': 9 }; save.store(); if (!late) { store.delete(TIME); save.load(); }
+    save.data.total.kills = 60; save.data.time.all = 7300; save.store(); const body = store.get(KEY), side = store.get(TIME), again = (o) => { store.set(TIME, side); store.set(KEY, JSON.stringify(o)); save.load(); return save.data.time.all; }, name = late ? 'はじめから数えた人' : '途中から数えた人';
+    ok(`${name}：古い版で消して、少し遊んだあとでも、消す前の時間は戻らない`, again(old9((o) => { o.total.kills = 1; o.dex = { 'e-slime': 1 }; })) === 0);
+    store.set(KEY, body); ok(`${name}：この版の記録を読んだタブが、前の形を書き戻しても、時間は残る`, again((() => { const o = drop(JSON.parse(body)); o.total.kills = 20; return o; })()) === 7300);
+    store.set(KEY, body); if (!late) ok(`${name}：この版より前から開いていたタブが、前の形を書き戻しても、時間は残る`, again(old9((o) => { o.total.kills = 10; })) === 7300);
+  }
+  // 話をまだ何も進めていない人：古い版のタブが設定だけを変えて書いても、消したのではないので、時間は残る
+  for (const by of ['store', 'keepTime']) {
+    store.clear(); save.reset(); save.store(); save.data.time.all = 1700; save[by](); const o = drop(JSON.parse(store.get(KEY))); o.diff = 'hard'; store.set(KEY, JSON.stringify(o)); reload();
+    ok(`何も進めていない人の時間は、古い版が書いても残る（${by}）`, save.data.time.all === 1700 && save.data.diff === 'hard');
+  }
+  // 0.23.8 の形の見本（tools/save-samples.mjs の timed）。ステージの中の時間は by の合計、開いていた時間は all
+  { const { timed } = await import('./save-samples.mjs'); store.clear(); store.set(KEY, JSON.stringify(timed())); save.load(); ok('0.23.8 の形の記録は、時間がそのまま残る', time() === JSON.stringify(timed().time) && Object.values(save.data.time.by).reduce((a, n) => a + n, 0) <= save.data.time.all); }
+  save.importText(text9); save.reset(); save.load();
+  ok('記録を消すと、時間も消える', time() === '{"all":0,"by":{}}');
+  save.importText(HEAD + b64(JSON.stringify({ lv: 1, time: { all: 'x', by: { erise: -5, hanabi: 1e99, mahou: '12.7', non: null } } })));
+  ok('おかしな時間は、0か上限に直る', time() === '{"all":0,"by":{"hanabi":359999999,"mahou":12}}');
+  for (const v of [null, 5, 'x', [], [1]]) ok(`時間の欄が ${JSON.stringify(v)} でも読める`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, time: v }))) === true && time() === '{"all":0,"by":{}}');
+  save.hold = true; store.set(TIME, 'そのまま'); save.keepTime(); ok('記録しない回の間は、時間も書かない', store.get(TIME) === 'そのまま'); save.hold = false;
+  save.reset(); save.data.time.all = 5; store.set(TIME, 'こわれた'); save.store(); store.set(TIME, 'こわれた'); save.load(); ok('時間の置き場が壊れていても読める', save.data.time.all === 5);
+  save.reset();
+}
+
+// ── 書けない置き場があるとき：控えと本体の両方を置けたときだけ、記録を置きかえる（引っこしを外すときに、一緒に消す） ──
+{
+  const COPIES = ['zanact.save.by', 'zanact.save.heir', 'zanact.save.seals', 'zanact.save.time'];
+  const deny = (...keys) => { globalThis.localStorage = { ...memoryStorage, setItem: (k, v) => { if (keys.includes(k)) throw new Error('QuotaExceededError'); memoryStorage.setItem(k, v); } }; };
+  for (const [what, key] of [['控え', BACKUP], ['本体', KEY]]) {
+    save.reset(); save.data.coins = 123; save.store(); store.set(BACKUP, B);
+    const mem = now(), disk = JSON.stringify([...store].sort());
+    deny(key);
+    ok(`${what}だけ書けないときは、読み込まない`, save.importText(text) === false && save.full === true);
+    ok(`${what}だけ書けないときは、メモリの記録も、置いてある物も、もとのまま`, now() === mem && JSON.stringify([...store].sort()) === disk);
+    globalThis.localStorage = memoryStorage;
+  }
+  // 写しだけ書けない：前の記録の写しは残さない（残ると、読み直しで、ちがう記録に当たる）
+  save.data.seals = { s4: 7 }; save.store(); deny(...COPIES); save.importText(text); save.load();
+  ok('写しだけ書けないときは、読み直しても、読み込んだ記録', now() === A);
+  globalThis.localStorage = memoryStorage; save.reset();
 }
 
 // ── 保存が使えない環境 ──

@@ -24,6 +24,7 @@ import { hasTale } from './prologue-lines.js';
 import { openPrizes, ownedPrizes, rollPrize, ownedCount } from './gacha.js';
 import { RARITY, PRIZES, needFill } from './gacha-prizes.js';
 import { typeOf } from './gacha-types.js';
+import { fmtPlay, HOUR } from './playtime.js';
 
 // メニューの置き方（幅が要るので、ふつうの設定より広い）。y と maxRows は呼ぶ側で決める
 export const DEBUG_MENU = { w: 640, lineH: 44, nav: 'side' };
@@ -197,6 +198,10 @@ export function openDebug(host) {
     // 分ける前の記録の控え（はじめて引きついだときの物）。絵を読み直すので、題名・ホームからだけ
     if (!w) rows.push({ label: 'キャラごとに分ける前の記録へ戻す', sub: save.hasBefore() ? '引きつぎも やり直す' : '控えが無い', disabled: !save.hasBefore(),
       onPick: () => ask('分ける前の記録へ戻す', 'いまの記録は消える', () => putBack(() => { let ok = false; debug.write(() => { ok = save.restoreBefore(); }); return ok; }, () => records(m + 2)), records, m + 2) });
+    // プレイ時間（称号の「1時間」などを試す）。＋1時間は、いまのキャラの分にも足す
+    const p = rows.length, id = me().id, now = `いま ${fmtPlay(save.data.time.all)}`;
+    rows.push({ label: 'プレイ時間 ＋1時間', sub: now, onPick: () => write(() => { const t = save.data.time; t.all += HOUR; t.by[id] = (t.by[id] || 0) + HOUR; }, records, p) });
+    rows.push({ label: 'プレイ時間を 0 に', sub: now, onPick: () => write(() => { save.data.time = { all: 0, by: {} }; }, records, p + 1) });
     // 登場のムービー（変身）を見た印。持っているキャラを選んでいるときだけ（第一話は、印によらず毎回流れる）
     const c = me(), seen = save.data.entry[c.id] === true, k = rows.length;
     if (c.entry) rows.push({ label: `変身のムービー：${seen ? 'まだに戻す' : '見たことにする'}`, sub: seen ? 'いま 見た' : 'いま まだ', onPick: () => write(() => { if (seen) delete save.data.entry[c.id]; else save.data.entry[c.id] = true; }, records, k) });

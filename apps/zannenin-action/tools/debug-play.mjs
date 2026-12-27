@@ -58,6 +58,7 @@ export default async function run(errors) {
     pick(name); assert.ok(labels().find((l) => l.startsWith(name)).endsWith('消す'), `${name} がそろわない`);
     pick(name); assert.ok(labels().find((l) => l.startsWith(name)).endsWith('そろえる'), `${name} が消えない`);
   }
+  pick('プレイ時間 ＋1時間'); assert.ok(disk().time.all >= 3600 && Object.values(disk().time.by).some((v) => v >= 3600)); pick('プレイ時間を 0'); assert.ok(disk().time.all < 60);
   pick('ガチャチケ ＋10'); pick('ガチャチケ ＋10'); assert.equal(disk().gacha.tickets, 20); pick('ガチャチケを 0'); assert.equal(disk().gacha.tickets, 0);
   // 図鑑の相手役：まだ → 会った → 勝った → まだ
   for (const want of ['1', '2', '0']) { pick('図鑑の相手役'); assert.equal(RIVALS.map((r) => rivalStage(r.id, disk())).join(''), want.repeat(RIVALS.length)); }

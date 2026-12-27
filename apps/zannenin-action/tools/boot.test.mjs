@@ -118,9 +118,14 @@ test('retry：読めるまで、毎回ちがうアドレスで読む。読めた
   assert.deepEqual(await fetchJson('c.json', [1, 1]), { a: 1 });
 });
 
-const play = (...more) => new Promise((done) => { execFile(process.execPath, ['tools/headless-duel.mjs', '--fail', '\\.(png|jpg|webp)$', '--run', 'tools/boot-play.mjs', ...more], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }, (e, a, b) => done(e ? `${a}\n${b}` : a)); });
+const game = (fail, file, ...more) => new Promise((done) => { execFile(process.execPath, ['tools/headless-duel.mjs', '--fail', fail, '--run', file, ...more], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }, (e, a, b) => done(e ? `${a}\n${b}` : a)); });
+const play = (...more) => game('\\.(png|jpg|webp)$', 'tools/boot-play.mjs', ...more);
 test('画面：絵が読めないとき、待ちの画面が聞く。欠けたまま進んでも、どの場面も止まらない', async () => {
   const [a, b] = await Promise.all([play(), play('--skip')]);
   assert.equal((a.match(/^ok /gm) || []).length, 3, a);
   assert.equal((b.match(/^ok /gm) || []).length, 6, b);
+});
+test('画面：選んでいるキャラの絵だけが読めないとき、だまって残念院さんにせず、かえて進むかを聞く。動く人と記録の付く人が、いつも同じ', async () => {
+  const a = await game('hanabi/p-attack', 'tools/art-play.mjs');
+  assert.equal((a.match(/^ok /gm) || []).length, 6, a);
 });

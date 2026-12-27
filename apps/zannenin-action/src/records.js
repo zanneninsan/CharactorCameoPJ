@@ -4,6 +4,7 @@ import { STAGES, stageLevel, dailySeed } from './levels.js';
 import { ENT_DEFS } from './level.js';
 import { recordFeats, featCount, setStories, FEATS } from './feats.js';
 import { charById, colorsOf } from './characters.js';
+import { HOUR } from './playtime.js';
 
 export const RANK_ORDER = ['C', 'B', 'A', 'S'];
 export const RANK_COLOR = { S: '#ffd84a', A: '#ff7a6b', B: '#7ecbff', C: '#c9c2b0' };
@@ -124,6 +125,10 @@ export const MEDALS = [
   { id: 'coins500', name: 'お布施あつめ', desc: '金貨を合わせて500枚ひろう', test: (d) => d.total.coins >= 500 },
   { id: 'skills', name: '免許皆伝', desc: '布教所の技と強化をすべて授かる', test: (d) => growAll(d).some((g) => SKILLS.every((sk) => skillIn(d, g, sk.id) >= sk.max)) },
   { id: 'lv10', name: '修行の成果', desc: 'レベル10になる', test: (d) => growAll(d).some((g) => g.lv >= 10) },
+  // プレイ時間（全員で1つ。src/playtime.js）。名前と時間は仮。足し算で届くのは、つぎに称号を数えるとき（ステージを終えた・称号の画面を開いた など）
+  { id: 'time1', name: '腰をすえて', desc: 'プレイ時間が、合わせて1時間になる', test: (d) => d.time.all >= HOUR },
+  { id: 'time5', name: '入りびたり', desc: 'プレイ時間が、合わせて5時間になる', test: (d) => d.time.all >= 5 * HOUR },
+  { id: 'time20', name: '住みこみ信者', desc: 'プレイ時間が、合わせて20時間になる', test: (d) => d.time.all >= 20 * HOUR },
   { id: 'hard', name: '苦行', desc: '「むずかしい」で話を終える', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].hard) },
   { id: 'hardAll', name: '大苦行', desc: '「むずかしい」ですべての話を終える', test: (d) => allStages(d, (b) => !!b.hard) },
   { id: 'luna', name: '荒行', desc: '「ルナティック」で話を終える', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].luna) },

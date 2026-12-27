@@ -67,6 +67,8 @@ export const kept = () => {
   s.by.hanabi.seals = { s1: 7, s2: 1 }; s.by.erise.seals = { s2: 1, s5: 6 };
   return s;
 };
+// 0.23.8 の形：プレイ時間（all はゲームを開いていた時間、by はそのキャラでステージの中にいた時間）と、prologue の印 time:1 が付いた。中身は kept と同じ人
+export const timed = () => { const s = kept(); s.prologue['time:1'] = true; s.time = { all: 7300, by: { hanabi: 4000, erise: 900 } }; return s; };
 // 0.24.0 の形：kept の人が、引きつぎ先を、はなび → 残念院さん → エリセ と替えたことがある。順（heirs）は記録の中にも持つ。ガチャの種（seed）は、いちど決まったら変わらない
 export const carried = () => {
   const s = kept(); s.prologue = { 'by:zannenin': true, 'raised:st': true, 'coins:zannenin': true, 'heir:erise#2': true };

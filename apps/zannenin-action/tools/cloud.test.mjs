@@ -271,6 +271,63 @@ test('キャラを替えただけ・知らせの札を閉じただけでは、�
   const b = phoneOf(s, NEAR); await b.use(); save.data.char = 'hanabi'; save.data.told = ''; void save.data.seals; save.store(); await login(); await pass(20);
   assert.equal(cloud.due(), ''); assert.equal(inCloud(s).coins, 40);
 });
+test('プレイ時間：増えただけでは「進みがちがう」と聞かない。どちらの記録を使っても、多いほうが残る', async () => {
+  const s = createServer(), a = phoneOf(s, NEAR), b = phoneOf(s, NEAR);
+  await a.use(); await login(); await pass(20); await b.use(); await login(); await pass(20);
+  // 時間だけの置き場へ書いても、上げない。つぎの保存で上がる
+  const n = s.docs['user-a'].rev; save.data.time.all += 600; save.keepTime(); await pass(120); assert.equal(s.docs['user-a'].rev, n);
+  play(() => {}); await pass(30); assert.equal(inCloud(s).time.all, 600);
+  // a は、進みが同じで時間だけ短い → 聞かずに、多いほうになる。上げるときも、短くしない
+  await a.use(); save.data.time.all = 100; save.data.time.by.erise = 40; save.store(); cloud.visit(); await pass(60);
+  assert.equal(cloud.due(), ''); assert.equal(save.data.time.all, 600); play(() => {}); await pass(30); assert.deepEqual(inCloud(s).time, { all: 600, by: { erise: 40 } });
+  // b が進んだ → a は続きを使うが、a で長く遊んだ時間は減らない
+  await b.use(); cloud.visit(); await pass(60); assert.equal(cloud.due(), 'take'); cloud.take(); play((d) => { d.coins = 90; }); await pass(30); await a.use(); play((d) => { d.time.all = 900; }); cloud.visit(); await pass(60);
+  assert.equal(cloud.due(), 'take'); cloud.take(); assert.equal(save.data.coins, 90); assert.equal(save.data.time.all, 900);
+  // 別の端末で「記録をすべて消す」をしていたら、時間も0へ
+  play(() => {}); await pass(30); await b.use(); cloud.visit(); await pass(60); if (cloud.due() === 'take') cloud.take(); play((d) => Object.assign(d, cleanRecord(null))); cloud.wiped(); await pass(60); assert.equal(inCloud(s).time.all, 0);
+  await a.use(); cloud.visit(); await pass(60); assert.equal(cloud.due(), 'take'); cloud.take(); assert.equal(save.data.time.all, 0);
+  // 別の端末が時間だけ延ばしたあとに、こちらで難しさだけ変えて上げても、クラウドの時間を短くしない
+  await b.use(); cloud.visit(); await pass(60); if (cloud.due() === 'take') cloud.take(); play((d) => { d.time.all = 700; }); await pass(30); assert.equal(inCloud(s).time.all, 700);
+  await a.use(); play((d) => { d.diff = d.diff === 'hard' ? 'normal' : 'hard'; }); await pass(60); assert.equal(save.data.time.all, 700); assert.equal(inCloud(s).time.all, 700); assert.equal(inCloud(s).diff, save.data.diff);
+  // 両方で進んで、選んでもらったとき：どちらを選んでも、多いほう
+  for (const side of ['local', 'cloud']) {
+    await b.use(); cloud.visit(); await pass(60); if (cloud.due() === 'take') cloud.take(); await a.use(); cloud.visit(); await pass(60); if (cloud.due() === 'take') cloud.take();
+    const top = save.data.time.all + 50; await b.use(); play((d) => { d.coins += 3; if (side === 'local') d.time.all = top; }); await pass(30);
+    await a.use(); play((d) => { d.coins += 7; if (side === 'cloud') d.time.all = top; }); await pass(60);
+    assert.equal(cloud.due(), 'ask'); assert.equal(cloud.pick(side), true); assert.equal(save.data.time.all, top, side); play(() => {}); await pass(60); assert.equal(inCloud(s).time.all, top, side);
+  }
+  // こちらで消した直後に、別の端末が時間だけ上げていても、消した時間は戻らない
+  play((d) => { d.coins = 5; d.time.all = 300; }); await pass(30); await b.use(); cloud.visit(); await pass(60); if (cloud.due() === 'take') cloud.take(); play((d) => { d.time.all = 5000; }); await pass(30); assert.equal(inCloud(s).time.all, 5000);
+  await a.use(); play((d) => Object.assign(d, cleanRecord(null))); cloud.wiped(); await pass(60); assert.equal(save.data.time.all, 0); assert.equal(inCloud(s).time.all, 0);
+});
+test('プレイ時間：まだ何も進めていない人は多いほうが残り、別の端末で消して遊びなおした記録には、消す前の時間を足さない', async () => {
+  // どちらも進みが無いまま、別の端末が設定だけを変えた → 消したのではないので、この端末の長い時間を残す
+  const s = createServer(), a = phoneOf(s, NEAR), b = phoneOf(s, {}), sync = async (d) => { await d.use(); cloud.visit(); await pass(60); if (cloud.due() === 'take') cloud.take(); };
+  await a.use(); await login(); await pass(20); save.reset(); cloud.wiped(); play((d) => { d.time.all = 100; }); await pass(60); assert.equal(inCloud(s).time.all, 100); await b.use(); await login(); await pass(20); await sync(b);
+  play((d) => { d.diff = 'hard'; }); await pass(30); assert.equal(inCloud(s).diff, 'hard');
+  await a.use(); save.data.time.all = 1700; save.keepTime(); cloud.visit(); await pass(60); assert.equal(cloud.due(), 'take'); cloud.take();
+  assert.equal(save.data.diff, 'hard'); assert.equal(save.data.time.all, 1700);
+  // 進んだあと、別の端末で消して、少し遊んだ → 前の遊びの時間は足さない。ふつうに進んだだけなら、長いほうが残る
+  play((d) => { d.total.kills = 50; }); await pass(60); await sync(b); play((d) => { d.total.kills = 60; }); await pass(60); await sync(a); assert.equal(save.data.total.kills, 60); assert.equal(save.data.time.all, 1700);
+  play(() => {}); await pass(60); await sync(b); save.reset(); cloud.wiped(); play((d) => { d.total.kills = 1; d.time.all = 30; }); await pass(60); assert.equal(inCloud(s).time.all, 30);
+  await sync(a); assert.equal(save.data.total.kills, 1); assert.equal(save.data.time.all, 30);
+});
+test('プレイ時間：消して遊びなおした記録と、前の遊びの記録とでは、どう合わせても時間を足し引きしない', async () => {
+  const wipeOld = () => save.reset(); // 古い版で消したとき：クラウドの「消した」印（wiped）は付かない
+  for (const [who, side] of [['b', 'cloud'], ['b', 'local'], ['a', 'cloud'], ['a', 'local'], ['same', 'cloud'], ['same', 'local']]) {
+    const s = createServer(), a = phoneOf(s, { total: { kills: 50 }, time: { all: 5000, by: { erise: 4000 } } }), b = phoneOf(s, {});
+    await a.use(); await login(); await pass(20); await b.use(); await login(); await pass(20); if (cloud.due() === 'take') cloud.take(); await pass(60);
+    if (who === 'b') { save.reset(); cloud.wiped(); } play((d) => { d.total.kills += 1; d.time.all += 30; }); await pass(60); // b が進む（who が b なら、消してから）
+    await a.use(); if (who === 'a') wipeOld(); play((d) => { d.total.kills += 2; d.time.all += 70; }); cloud.visit(); await pass(60);
+    assert.equal(cloud.due(), 'ask', who); assert.equal(cloud.pick(side), true);
+    const want = who === 'same' ? 5070 : (who === 'b') === (side === 'cloud') ? (who === 'b' ? 30 : 70) : (who === 'b' ? 5070 : 5030);
+    assert.equal(save.data.time.all, want, `${who}・${side}`); play(() => {}); await pass(60); assert.equal(inCloud(s).time.all, want, `${who}・${side}（クラウド）`);
+  }
+  // こちらだけ、古い版で消して遊びなおした（クラウドは前のまま）→ 聞かずに上げる。前の時間は戻らない
+  const s = createServer(), a = phoneOf(s, { total: { kills: 50 }, time: { all: 5000 } }), b = phoneOf(s, {});
+  await a.use(); await login(); await pass(20); await b.use(); await login(); await pass(20); if (cloud.due() === 'take') cloud.take(); play((d) => { d.diff = 'hard'; }); await pass(60);
+  await a.use(); wipeOld(); play((d) => { d.total.kills = 1; d.time.all = 30; }); cloud.visit(); await pass(60); assert.equal(cloud.due(), ''); assert.equal(save.data.time.all, 30); await pass(60); assert.equal(inCloud(s).time.all, 30);
+});
 test('大きすぎる記録は上げない', async () => {
   const s = createServer(), dex = {}; for (let i = 0; i < 20000; i += 1) dex[`x${i}`] = 1;
   await phoneOf(s, { ...NEAR, dex }).use(); await login(); await pass(30);

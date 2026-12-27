@@ -66,8 +66,9 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 
 | 検査 | 守っている物 | 秒 | ブラウザ | GitHub | いつ |
 | --- | --- | --- | --- | --- | --- |
-| `check-save.mjs` | 記録の読み書き・引っこし・キャラごとの成長と、クリア・金の印、全員で1つの金貨、こわれた記録・古い版が書き戻したとき（見本は `save-samples.mjs`） | 0.1 | 要らない | 動く | PR |
-| `old-saves.test.mjs` | 12の版（0.1.0〜0.24.0）が書いた記録を、いまの版が読めるか。分ける前の記録は、選んでいたキャラだけが金の印とランクを受けとり、ほかのキャラには実績に残る「済」だけが起きるか | 0.2 | 要らない | 動く | PR |
+| `check-save.mjs` | 記録の読み書き・引っこし・キャラごとの成長と、クリア・金の印、全員で1つの金貨、プレイ時間、こわれた記録・古い版が書き戻したとき、保存できないときの引っこし（見本は `save-samples.mjs`） | 0.1 | 要らない | 動く | PR |
+| `old-saves.test.mjs` | 13の版（0.1.0〜0.24.0）が書いた記録を、いまの版が読めるか。分ける前の記録は、選んでいたキャラだけが金の印とランクを受けとり、ほかのキャラには実績に残る「済」だけが起きるか | 0.2 | 要らない | 動く | PR |
+| `playtime.test.mjs` | プレイ時間の数え方（触らないと止まる・1回に足す上限・キャラごと）と、書き方、称号 | 0.2 | 要らない | 動く | PR |
 | `cloud.test.mjs` | クラウド保存（偽物の雲で、2台の端末のやりとり。古い形の記録や、引きつぎ先を入れかえた記録が、クラウドから戻るときも）とアカウントの画面 | 2.4 | 要らない | 動く | PR |
 | `cloud-stages.test.mjs` | 自作ステージのクラウド保存（10本の上限・直しと削除の行き来・アカウントの切りかえ） | 0.7 | 要らない | 動く | PR |
 | `debug.test.mjs` | デバッグが記録を汚さない・元へ戻せる・切なら何も変えない | 4.7 | 要らない | 動く | PR |
@@ -120,7 +121,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | 台本 | 呼んでいる検査 |
 | --- | --- |
 | `account-play.mjs` | `cloud.test.mjs` |
-| `boot-play.mjs` | `boot.test.mjs` |
+| `boot-play.mjs`・`art-play.mjs` | `boot.test.mjs` |
 | `bound-play.mjs` | `stage-check.test.mjs`（36面だけ。`src/stage-bound.js` を直したら `--n 100` を手で） |
 | `chars-play.mjs` | `chars.test.mjs` |
 | `controls-play.mjs` | `controls.test.mjs` |
