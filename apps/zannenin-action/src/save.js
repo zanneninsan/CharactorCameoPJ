@@ -341,6 +341,8 @@ const trailIn = (v) => (isObj(v) && Array.isArray(v.path) && v.path.length && v.
 const SEALS_KEY = 'zanact.save.seals';
 const readSeals = () => { const v = readJson(SEALS_KEY); return isObj(v) && isObj(v.by) ? { trail: trailIn(v.trail), root: isObj(v.root) && isObj(v.root.best) ? v.root : null, by: Object.fromEntries(Object.keys(v.by).filter((k) => k !== '__proto__').map((k) => [k, sealsIn(v.by[k])])) } : null; };
 const TIME_KEY = 'zanact.save.time'; // プレイ時間だけの置き場（src/playtime.js が、遊んでいる間に1分ごとに書く）
+// blank：書いたときに、まだ何も進めていなかった（古い版が書いたまっさらな記録を、「記録を消す」のあとと取りちがえないため）
+const timeText = (d) => JSON.stringify({ ...d.time, ...(!d.coins && !Object.values(d.total).some(Boolean) && Object.values(d.by).every(runEmpty) ? { blank: true } : {}) });
 // どの遊びの記録か：いまの形にしたときの、遊びつづけるかぎり減らない数（合計・敵ごとに倒した数）と、縮む一方の、話ごとの時間（だれの物でも）。
 // 古い版のタブが書いた物が、写しと同じ遊びの続きか、「記録を消す」のあとの別の遊びかを見分ける（isOther）
 let root = null;
@@ -463,7 +465,7 @@ export const save = {
   // ただの入れ物（JSON から戻した記録など）を置かれても、確かめ直して、成長の窓が付いた形にする（撮影の道具が、控えた記録を戻すときに置く）。
   set data(v) { current = VIEWS.has(v) ? v : clean(v); },
   load() {
-    let gone = false; // プレイ時間の欄を知らない古い版で「記録を消す」をしたあとの記録か（置き場の時間を戻さない）
+    let gone = false; const kt = readJson(TIME_KEY); // gone：プレイ時間の欄を知らない古い版で「記録を消す」をしたあとの記録か（置き場の時間を戻さない）
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
@@ -480,7 +482,7 @@ export const save = {
         this.data = d;
       }
     } catch { this.data = fresh(); root = null; }
-    if (gone) this.keepTime(); else this.raiseTime(readJson(TIME_KEY)); // 消したあとの記録なら、置き場の時間も消す（つぎに読むときには、もう見分けられない）
+    if (gone && !(isObj(kt) && kt.blank === true)) this.keepTime(); else this.raiseTime(kt); // 消したあとの記録なら、置き場の時間も消す（つぎに読むときには、もう見分けられない）
     return this.data;
   },
   // hold：保存を止める（デバッグの「記録しない回」の間だけ。src/debug.js）
@@ -499,11 +501,11 @@ export const save = {
     signOwner(this.data);
     const heir = this.heirText(), text = JSON.stringify(this.data), { coins, by } = this.data.toJSON(), ok = put(KEY, text);
     const seals = Object.fromEntries(Object.entries(this.data.by).map(([k, r]) => [k, r.seals]));
-    if (ok) for (const [k, v] of [[BY_KEY, JSON.stringify({ coins, by })], [HEIR_KEY, heir], [SEALS_KEY, JSON.stringify({ trail, root, by: seals })], [TIME_KEY, JSON.stringify(this.data.time)]]) if (!put(k, v)) drop(k);
+    if (ok) for (const [k, v] of [[BY_KEY, JSON.stringify({ coins, by })], [HEIR_KEY, heir], [SEALS_KEY, JSON.stringify({ trail, root, by: seals })], [TIME_KEY, timeText(this.data)]]) if (!put(k, v)) drop(k);
     return { ok, text };
   },
   // プレイ時間だけを置く（記録の本体は書かない。クラウドへも知らせない）
-  keepTime() { if (!this.hold) put(TIME_KEY, JSON.stringify(this.data.time)); },
+  keepTime() { if (!this.hold) put(TIME_KEY, timeText(this.data)); },
   // プレイ時間を、多いほうにそろえる（減らさない）
   raiseTime(v) {
     const t = this.data.time, o = timeIn(v);
