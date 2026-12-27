@@ -14,8 +14,7 @@ import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
 import { stageTough, stagePower } from './levels.js';
 import { reinforce } from './lunatic.js';
 import { save } from './save.js';
-import { parTime, recordClear, recordSurvival } from './records.js';
-import { gachaForClear, goResult } from './gacha.js';
+import { goResult } from './gacha.js';
 import { drawSeal } from './seals.js';
 import { drawAmbient } from './ambient.js';
 import { createDanmaku } from './danmaku.js';
@@ -30,33 +29,26 @@ import { turnLine, turnVoice } from './prologue-lines.js';
 import { byline } from './credits.js';
 import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
 import { createMinimap } from './minimap.js'; // 広域マップ。上下に広いステージだけ（ほかでは w.map が null）
-import { startStory } from './prologue.js';
-import { GOAL_WAVE, goalLeft, isStep, leftOk, waveFoes, waveTough, waveHurt } from './survival.js'; // 生き残り戦の決まり
-import { createGoalMenu, PRAISE_SEC, BANNER_SEC, GOAL_BANNER_SEC } from './survival-show.js';
-import { T, Z, VW, VH, ITEM_FRAME, TURN_AT, TURN_LEN } from './play/const.js';
+import { GOAL_WAVE, isStep, leftOk } from './survival.js'; // 生き残り戦の決まり
+import { PRAISE_SEC, BANNER_SEC, GOAL_BANNER_SEC } from './survival-show.js';
+import { T, Z, VW, VH, ITEM_FRAME, TURN_AT, TURN_LEN, CLEAR_SUCK } from './play/const.js';
 import { drawProp, signBubble, drawSignBubble } from './play/draw-props.js';
 import { drawBoxes, drawShots } from './play/draw-shots.js';
 import { drawDark, isPinch, drawPinchEdge, drawPlayerUnder, drawPlayerOver, drawOver, drawHud } from './play/draw-hud.js';
-import { openStall, drawStallUI } from './play/stall.js';
+import { drawStallUI } from './play/stall.js';
 import { createPause } from './play/pause.js';
 import { setupGround, placeEnts, stepGimmicks, stepGimmicksAfter } from './play/ground.js';
 import { setupCombat, stepShots } from './play/combat.js';
+import { stepItems, pickup, clear } from './play/items.js';
+import { createOutcome } from './play/outcome.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
 const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
 
-// クリアのごほうびで金貨を吸い寄せる範囲と速さ（数字は仮）。margin：画面の外へ、画面の幅・高さの何割まで拾うか。
-// wait：クリアしてから飛びはじめるまでの秒。v0・acc：飛ぶ速さ（世界の画素／秒）と、その増え方。画面の端からでも1秒ほどで届く。
-const CLEAR_SUCK = { margin: 0.25, wait: 0.3, v0: 520, acc: 2600 };
 // 画面の外のアイテムは描かない。絵のいちばん外側は、置いた点から上へ51（揺れを含む）なので、画面の端から、この余白より外だけを飛ばす。描くのを省くだけで、動き・当たり・吸い寄せは変えない
 const ITEM_PAD = 64;
 // ゲームオーバーの演出の長さ（秒）
 const OVER_DUR = 2.9;
-// 墨の関所（第一話）：墨の高さ（足もとから。立ち姿の弾と打撃が届く、胸の高さ）、撃ちはじめる距離
-const INKPOST_H = 132;
-const INKPOST_RANGE = T * 11;
-// 出張布教所：屋台からこの距離（右へ）までにいれば、授かる画面が開く。屋台と壁の間（levels.js の第一話で5マス）より長くしておく。
-const STALL_REACH = T * 6;
 // 当たりの表示（調整用）。URL に ?box を付けるか、コンソールで window.__boxes = true。
 // 青＝地形との当たり、緑＝攻撃を受ける範囲、赤＝自機の攻撃と弾、黄＝敵が攻撃を受ける範囲。
 const SHOW_BOXES = typeof location !== 'undefined' && /[?&]box\b/.test(location.search);
@@ -243,7 +235,7 @@ export function createPlayScene(app) {
       if (sv.banner > 0) sv.banner -= dt;
       if (sv.praise) { sv.praise.t += dt; if (sv.praise.t > PRAISE_SEC) sv.praise = null; }
       if (w.enemies.length <= leftOk(sv.wave)) {
-        if (sv.wave === GOAL_WAVE && !sv.goal) { sv.goal = true; sv.told = sv.wave; clear(); app.audio.sfx('cheer'); }
+        if (sv.wave === GOAL_WAVE && !sv.goal) { sv.goal = true; sv.told = sv.wave; clear(app, w); app.audio.sfx('cheer'); }
         else {
           if (isStep(sv.wave) && sv.told !== sv.wave) breakWave();
           sv.wait -= dt;
@@ -276,67 +268,7 @@ export function createPlayScene(app) {
 
     stepShots(w, dt, edt);
 
-    // アイテム
-    for (const it of w.items) {
-      it.t += dt; it.age += dt;
-      if (it.suck != null) {
-        // クリアのごほうび：吸い寄せ中の金貨。壁をすり抜けて、だんだん速く自機へ飛ぶ（suck が負の間は、出番を待つ）
-        it.suck += dt;
-        if (it.suck > 0) {
-          const dx = p.x - it.x, dy = (p.y - 70) - it.y, d = Math.hypot(dx, dy) || 1;
-          const step = (CLEAR_SUCK.v0 + CLEAR_SUCK.acc * it.suck) * dt;
-          if (d <= step + 34) { pickup(it); w.clearCoins += 1; } else { it.x += (dx / d) * step; it.y += (dy / d) * step; }
-        }
-        continue;
-      }
-      if (!it.placed) {
-        const dx = p.x - it.x, dy = (p.y - 70) - it.y, d = Math.hypot(dx, dy);
-        if (it.type === 'coin' && it.age > 0.35 && d < 190 && !p.dead) { it.vx = (dx / d) * 720; it.vy = (dy / d) * 720; it.x += it.vx * dt; it.y += it.vy * dt; }
-        else {
-          it.vy = Math.min(900, it.vy + 1800 * dt);
-          const b = { x: it.x, y: it.y + 16, vx: it.vx, vy: it.vy, w: 24, h: 30 };
-          w.moveBody(b, dt);
-          if (b.onGround) { b.vy = it.vy > 260 ? -it.vy * 0.4 : 0; b.vx *= 0.8; }
-          it.x = b.x; it.y = b.y - 16; it.vx = b.vx; it.vy = b.vy;
-        }
-        if (it.age > 14 || it.y > level.h * T + 200) it.dead = true;
-      }
-      if (!it.dead && !p.dead && it.age > 0.15 && Math.abs(p.x - it.x) < 46 && it.y > p.y - p.h - 26 && it.y < p.y + 26) pickup(it);
-    }
-    w.items = w.items.filter((it) => !it.dead);
-    // 金の印
-    for (const s of w.seals) {
-      s.t += dt;
-      if (!s.got && !p.dead && Math.abs(p.x - s.x) < 52 && s.y > p.y - p.h - 30 && s.y < p.y + 20) takeSeal(s);
-    }
-
-    // しくみ
-    for (const pr of w.props) {
-      if (pr.t === 'checkpoint' && !pr.on && Math.abs(p.x - pr.x) < 50 && Math.abs(p.y - pr.y) < 120) {
-        pr.on = true; w.checkpoint = { x: pr.x, y: pr.y }; w.gim?.mark(); app.audio.sfx('checkpoint'); fx.ring(pr.x, pr.y - 40, { r1: 160, life: 0.5 }); fx.text(pr.x, pr.y - 110, '中間地点', { color: '#ffd84a', size: 24, life: 1.2 }); w.dopa?.event('checkpoint');
-        p.heal(p.maxHp * 0.3);
-      }
-      // 墨の関所：自機が手前にいる間、胸の高さへ、ゆっくりした墨を撃つ（消されるまで何度でも）
-      if (pr.t === 'inkpost') {
-        pr.sq += (1 - pr.sq) * Math.min(1, dt * 10);
-        if (!pr.done && !p.dead && p.x < pr.x - 60 && p.x > pr.x - INKPOST_RANGE) {
-          pr.cd -= dt;
-          if (pr.cd <= 0) {
-            pr.cd = 1.5; pr.sq = 0.85; app.audio.sfx('cannon', { vol: 0.5 });
-            w.fireEnemyShot({ kind: 'ink', x: pr.x - 70, y: pr.y - INKPOST_H, vx: -200, vy: 0, g: 0, r: 20, dmg: 4, life: (INKPOST_RANGE + 200) / 200, post: pr });
-          }
-        }
-      }
-      // 出張布教所：二段跳びを持っていなければ、ここで必ず授かる（この先の壁は、二段跳びでないと越えられない）
-      if (pr.t === 'stall' && !w.stallUI && !p.dead && !w.cleared && p.onGround && !save.skill('doubleJump') && p.x > pr.x - 50 && p.x < pr.x + STALL_REACH && Math.abs(p.y - pr.y) < 40) openStall(app, w, pr, syncMouse);
-      if (pr.t === 'goal' && !w.cleared && !p.dead && Math.abs(p.x - pr.x) < 46 && Math.abs(p.y - pr.y) < 150) {
-        if (w.boss && !w.boss.dead) { if (!w.msg || w.msg.t <= 0) w.msg = { text: 'ボスを倒すと開く', t: 1.5 }; }
-        else clear();
-      }
-    }
-    if (w.msg && w.msg.t > 0) w.msg.t -= dt;
-    if (w.bossDead && !w.hasGoal && !w.cleared && !p.dead) clear();
-    if (w.clearByKills && w.enemies.length === 0 && !w.cleared && !p.dead) clear();
+    stepItems(app, w, p, dt, params, syncMouse);
 
     if (w.cleared) {
       w.clearT += dt;
@@ -358,7 +290,7 @@ export function createPlayScene(app) {
       }
       if (w.clearT > 2.6 && !w.done) {
         // 飛んでいる途中の金貨が残っていたら、ここで数える（取りこぼさない）
-        for (const it of w.items) if (it.suck != null && !it.dead) { pickup(it); w.clearCoins += 1; }
+        for (const it of w.items) if (it.suck != null && !it.dead) { pickup(app, w, it); w.clearCoins += 1; }
         if (w.survival) { openGoal(); return; }
         w.done = true; finish(); return;
       }
@@ -372,154 +304,9 @@ export function createPlayScene(app) {
     updateCamera(dt);
   }
 
-  // 金の印を取る。その場で記録に残す（やられても、途中でやめても、取った印は残る）。
-  function takeSeal(s) {
-    const w = world, id = params.stageId;
-    s.got = true;
-    save.data.seals[id] = (save.data.seals[id] || 0) | (1 << s.i);
-    save.store();
-    const n = w.seals.filter((x) => x.got).length;
-    app.audio.sfx('relic'); w.dopa?.event('seal');
-    w.fx.spark(s.x, s.y, '#ffd84a', 16, 460);
-    w.fx.text(s.x, s.y - 40, `金の印 ${n}/${w.seals.length}`, { color: '#ffd84a' });
-    w.gainExp(40, s.x, s.y - 74);
-    if (n === w.seals.length) w.shout('金の印がそろった！', '#ffd84a');
-  }
-
-  function pickup(it) {
-    const w = world, p = w.player, fx = w.fx, a = app.audio;
-    it.dead = true;
-    w.dopa?.pickup(it);
-    switch (it.type) {
-      case 'coin': save.data.coins += 1; w.coinsGot += 1; if (!w.dopa?.coin(it)) a.sfx('coin', { vol: 0.6 }); fx.spark(it.x, it.y, '#ffd84a', 4, 200); break;
-      case 'ramen': p.heal(p.maxHp * 0.35); a.sfx('heal'); say(p.char, 'ramen'); fx.text(it.x, it.y - 30, 'ラーメン！', { color: '#9dffb0' }); w.say('ramen', 2); break;
-      case 'tea': p.heal(p.maxHp); a.sfx('heal'); say(p.char, 'icetea'); fx.text(it.x, it.y - 30, 'アイスティー！全回復', { color: '#9dffb0' }); break;
-      case 'drink': p.addGauge(100); a.sfx('pickup'); fx.text(it.x, it.y - 30, 'ゲージ＋1', { color: '#6fb7ff' }); break;
-      case 'tarako': p.ammo = Math.min(99, p.ammo + 12); a.sfx('pickup'); say(p.char, 'tarako'); fx.text(it.x, it.y - 30, 'たらこ ×12', { color: '#ff8fb0' }); break;
-      case 'kiku': a.sfx('pickup'); w.gainExp(30, it.x, it.y - 30); break;
-      default: break;
-    }
-  }
-
-  function clear() {
-    const w = world;
-    w.cleared = true; w.clearT = 0;
-    w.player.setWin();
-    app.audio.sfx('goal'); app.audio.bgm('clear');
-    say(w.player.char, 'clear');
-    w.fx.flash('#fff3c4', 0.6, 0.5);
-    if (w.player.char.fx.clear) w.fx.kanji(640, 280, w.player.char.fx.clear, { screen: true, size: 220, life: 2.2, grow: 0.15 });
-    w.say('clear', 12); w.dopa?.clear();
-    w.eshots.length = 0;
-  }
-
-  // 生き残り戦の1波ぶんの敵を出す（並びと強さは survival.js）
-  function spawnWave(n) {
-    const w = world, p = w.player, level = w.level;
-    const list = waveFoes(n), tough = waveTough(n);
-    const x0 = 3 * T, x1 = (level.w - 3) * T;
-    w.dmgScale = waveHurt(n);
-    list.forEach((t, i) => {
-      let x = x0;
-      for (let k = 0; k < 8; k += 1) { x = x0 + Math.random() * (x1 - x0); if (Math.abs(x - p.x) > 260) break; }
-      const flying = t === 'squid' || t === 'jelly' || t === 'flyfish' || t === 'puffer' || t === 'seahorse' || t === 'clione';
-      // 飛ぶ敵は、その場に現れる。歩く敵は、画面の上から降ってくる。
-      const e = w.spawnEnemy(t, x, flying ? w.survival.floorY : w.camY - 60 - i * 44);
-      if (!e) return;
-      e.hp = e.maxHp = Math.round(e.maxHp * tough);
-      if (!flying) e.vy = 200;
-      w.fx.ring(e.x, flying ? e.y - e.h / 2 : w.survival.floorY - 40, { r1: 110, life: 0.4 });
-    });
-    app.audio.sfx('wave');
-    if (n === GOAL_WAVE) { app.audio.bgm('boss'); app.audio.sfx('boss_roar'); w.fx.shake(10, 0.6); say(p.char, 'boss'); w.say('boss', 7); } else w.say('boss', 2);
-    // ときどき、回復とゲージの差し入れ
-    if (n > 1 && n % 3 === 0) w.spawnItem('ramen', level.w * T / 2 - 60, w.camY - 20);
-    if (n > 1 && n % 4 === 0) w.spawnItem('drink', level.w * T / 2 + 60, w.camY - 20);
-  }
-  // 差し入れ（区切りの波を抜けたとき・延長戦に入るとき）：回復とゲージを、自機の近くへ
-  function treat() {
-    const w = world, x = Math.max(4 * T, Math.min((w.level.w - 4) * T, w.player.x));
-    w.spawnItem('ramen', x - 70, w.camY - 20); w.spawnItem('drink', x + 70, w.camY - 20);
-  }
-  // 区切りの波を倒し切った：「第N波 突破！」と差し入れ。次の波まで、少し長く間をとる
-  function breakWave() {
-    const w = world, sv = w.survival, p = w.player, left = goalLeft(sv.wave);
-    sv.told = sv.wave; sv.wait = 3.0; sv.banner = 0; sv.praise = { big: `第 ${sv.wave} 波　突破！`, sub: sv.extra ? '差し入れ とどく' : `差し入れ とどく　ゴールまで あと ${left} 波`, t: 0 };
-    w.dopa?.hush();
-    app.audio.sfx('levelup'); app.audio.sfx('cheer', { vol: 0.7 });
-    w.fx.flash('#fff3c4', 0.35, 0.4); w.fx.ring(p.x, p.y - 90, { r1: 260, life: 0.5, width: 14 });
-    w.say('clear', 4);
-    treat();
-  }
-  // ゴールの演出が済んだ：ここで記録とガチャを済ませてから、終えるか・延長戦かを選ぶ（選ぶ前や延長戦の途中で閉じても、失わない・二重にもらえない）
-  function openGoal() {
-    const w = world, sv = w.survival, stats = survivalStats();
-    sv.kept = { stats, rec: recordSurvival(stats, !w.dbg), gacha: gachaForClear(params, true) };
-    if (w.dbg) sv.kept.rec.debug = true;
-    app.audio.bgm(app.audio.hasBgm('result') ? 'result' : 'title');
-    sv.menu = createGoalMenu(app, stats, { end: () => finishSurvival(), more: goExtra });
-    syncMouse();
-  }
-  // 延長戦：同じ広場で、つぎの波から。果てが無く、やられた所で終わり
-  function goExtra() {
-    const w = world, sv = w.survival;
-    sv.menu = null; sv.extra = true; sv.wait = 3.0; sv.banner = 0; sv.praise = { big: '延長戦', sub: 'どこまで 行けるか', t: 0 };
-    w.cleared = false; w.clearT = 0; w.clearCoins = 0; w.clearCoinsShown = false;
-    w.player.resume(); w.dopa?.hush();
-    app.audio.bgm(params.bgm || THEMES[w.level.theme].bgm); app.audio.sfx('wave');
-    treat();
-    syncMouse();
-  }
-
-  // 同じ話を、はじめからもう一度（結果・ゲームオーバー・ポーズ）。ものがたりなら、小話から始まる（src/prologue.js）
-  const again = () => startStory(app, params.stageId, params);
-
-  // 残機を使い切った：ゲームオーバーの画面へ。稼いだ経験値と金貨は、そのまま残る（その場で記録に入れてある）。
-  function gameOver() {
-    const w = world;
-    const stats = { name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, diff: w.diff.id };
-    app.go('gameover', { stats, from: params.from, stageId: params.stageId, back: params.back, onExit: params.onExit, retry: again });
-  }
-
-  const survivalStats = () => {
-    const w = world, sv = w.survival;
-    return {
-      name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: w.player.dead ? 1 : 0, dmg: Math.round(w.dmgTaken),
-      par: 0, bosses: [], diff: w.diff.id, wave: sv.wave, char: w.player.char.id, goal: sv.goal, extra: sv.extra,
-    };
-  };
-  // 生き残り戦の終わり：やられた・ゴールして終えた・延長戦をやめた。ゴールのときに残した分（kept）は、二重に数えない
-  function finishSurvival() {
-    const w = world, kept = w.survival.kept, fresh = !kept || w.survival.extra;
-    const stats = fresh ? survivalStats() : kept.stats;
-    const rec = fresh ? recordSurvival(stats, !w.dbg, kept) : kept.rec; // w.dbg：デバッグの、記録しない回
-    if (w.dbg) rec.debug = true;
-    goResult(app, { stats, rec, gacha: kept && kept.gacha, from: 'survival', onExit: params.onExit, retry: () => app.go('play', params) });
-  }
-
-  function finish() {
-    const w = world;
-    const stats = {
-      name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: w.deaths, dmg: Math.round(w.dmgTaken),
-      par: params.par || parTime(w.level, w.bossCount), bosses: w.bossKilled.slice(), diff: w.diff.id, foes: w.foes, foeKills: Math.min(w.foes, w.foeKills),
-      seals: w.seals.length ? { got: w.seals.filter((s) => s.got).length, all: w.seals.length } : null,
-      seed: params.seed, char: w.player.char.id,
-    };
-    // ランク・最高記録・称号（ものがたりの話だけ記録に残す。自作ステージなどは、その場のランクだけ出す）
-    const rec = recordClear((!w.dbg && params.stageId) || null, stats);
-    if (w.dbg) rec.debug = true; // デバッグの、記録しない回
-    // ガチャも、ここで引いて記録まで済ませる（見せるのは、結果画面へ進むとき。src/gacha.js の goResult）
-    // 対バン：記録を確定してから、結果画面の前に、勝ったあとの掛け合いをはさむ（update が、終わったら結果画面へ移す）
-    const result = { stats, rec, gacha: gachaForClear(params), from: params.from, stageId: params.stageId, back: params.back, onExit: params.onExit, retry: again };
-    if (w.live) {
-      w.afterLiveResult = result;
-      w.live.begin(4);
-    } else if (w.talk) {
-      // 第一章のラスボス：同じく、勝ったあとの掛け合いをはさむ（upa-talk.js）
-      w.afterLiveResult = result;
-      w.talk.begin('after');
-    } else goResult(app, result);
-  }
+  // いま遊んでいる物の窓口。部品は、読むたびにここから取り直す（やり直しで中身が入れ替わるため、控えて持たない）
+  const play = { get world() { return world; }, get params() { return params; } };
+  const { spawnWave, breakWave, openGoal, again, gameOver, finishSurvival, finish } = createOutcome(app, play, { syncMouse });
 
   function updateCamera(dt) {
     const w = world, p = w.player, level = w.level;
@@ -681,7 +468,7 @@ export function createPlayScene(app) {
     app.input.setMouse(on);
     if (app.canvas) app.canvas.style.cursor = on && mouseOpt.aim ? 'crosshair' : '';
   }
-  const pause = createPause(app, { get world() { return world; }, get params() { return params; } }, { syncMouse, again, finishSurvival, clear });
+  const pause = createPause(app, play, { syncMouse, again, finishSurvival, clear: () => clear(app, world) });
 
   // タッチのスティックとボタンを、いま消すか（消し方は src/input.js の setTouchHide）。ポーズと出張布教所のメニューの間は消さない。広域マップも、これで隠れる。
   function touchHide() {

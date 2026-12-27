@@ -53,7 +53,7 @@ export function featCount(charId, d = save.data) {
 export const storiesDone = (charId, d = save.data) => stories(featData(charId, d));
 
 // ステージを終えたときに呼ぶ。数を足し、新しく取れた実績を返す（保存は呼ぶ側）。
-// stats：play.js の finish・finishSurvival が作るもの（kills・maxCombo・bosses・dmg・deaths・diff）。rank：その回のランク。
+// stats：play/outcome.js の finish・finishSurvival が作るもの（kills・maxCombo・bosses・dmg・deaths・diff）。rank：その回のランク。
 export function recordFeats(charId, stageId, stats, rank) {
   const d = save.data;
   if (!charId || !stats) return [];

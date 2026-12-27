@@ -1,4 +1,4 @@
-// 生き残り戦の画面（2026-12-27 追加。文・大きさ・置き場所は仮）。決まりは survival.js、流れは play.js。
+// 生き残り戦の画面（2026-12-27 追加。文・大きさ・置き場所は仮）。決まりは survival.js、流れは play.js と play/outcome.js。
 //   drawSurvivalHud …… いまの波・のこり・ゴールまでの波、「第N波」の字、突破の字、ゴールの波の帯、「生き残った！」
 //   createGoalMenu …… ゴールしたあとの「ここで終える／延長戦へ」
 import { W, H } from './level.js';
