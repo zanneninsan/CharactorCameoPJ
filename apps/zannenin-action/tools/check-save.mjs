@@ -737,6 +737,11 @@ store.set(BACKUP, '{こわれた');
   { const blank = JSON.parse(JSON.stringify(save.data)); save.reset(); const wiped = drop(JSON.parse(JSON.stringify(save.data))); save.data = blank; save.store(); reload(() => wiped); }
   ok('時間を知らない版で記録を消したあとは、時間を戻さない', time() === '{"all":0,"by":{}}');
   { const o = JSON.parse(store.get(KEY)); delete o.time; o.total.kills = 1; o.dex = { 'e-slime': 1 }; store.set(KEY, JSON.stringify(o)); reload(); ok('消したあとの記録を1度読めば、古い版でまた遊んでも、消す前の時間は戻らない', time() === '{"all":0,"by":{}}'); }
+  // 話をまだ何も進めていない人：古い版のタブが設定だけを変えて書いても、消したのではないので、時間は残る
+  for (const by of ['store', 'keepTime']) {
+    store.clear(); save.reset(); save.store(); save.data.time.all = 1700; save[by](); const o = drop(JSON.parse(store.get(KEY))); o.diff = 'hard'; store.set(KEY, JSON.stringify(o)); reload();
+    ok(`何も進めていない人の時間は、古い版が書いても残る（${by}）`, save.data.time.all === 1700 && save.data.diff === 'hard');
+  }
   save.importText(text9); save.reset(); save.load();
   ok('記録を消すと、時間も消える', time() === '{"all":0,"by":{}}');
   save.importText(HEAD + b64(JSON.stringify({ lv: 1, time: { all: 'x', by: { erise: -5, hanabi: 1e99, mahou: '12.7', non: null } } })));
