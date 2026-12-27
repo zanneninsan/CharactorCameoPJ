@@ -10,7 +10,7 @@
 //
 // 番号（rev）：クラウドの記録は、書くたびに1つ増える。端末は「自分の記録のもとになった番号と中身」（base）を覚えておき、
 //   クラウドの番号が base と違えば、別の端末で進んでいる、と分かる。
-import { save, cleanRecord, whole } from './save.js';
+import { save, cleanRecord, whole, restarted } from './save.js';
 import { VERSION } from './version.js';
 import { FIREBASE, configured } from './cloud-config.js';
 
@@ -295,9 +295,10 @@ export const cloud = {
   // クラウドの記録を、この端末で使う（端末がまっさらか、前に上げたままのとき）
   take() {
     if (this.due() !== 'take') return false;
-    const doc = remote, r = weigh(doc.data), time = save.data.time;
+    const doc = remote, r = weigh(doc.data), l = local(), time = save.data.time;
+    const fresh = (r.prog === BLANK && l.prog !== BLANK) || restarted(r.rec, l.rec); // 別の端末で「記録をすべて消す」をしている（そのあとに遊んだ物も）。どちらもまだ何も進めていないなら、消したのではない
     base(doc, r); put(r.rec);
-    if (r.prog !== BLANK) keepTime(time); // まっさらなら、別の端末で「記録をすべて消す」をしている
+    if (!fresh) keepTime(time);
     return true;
   },
   // 選んだほうを使い、選ばなかったほうを控えに残す。控えを置けなければ、何も変えずに false

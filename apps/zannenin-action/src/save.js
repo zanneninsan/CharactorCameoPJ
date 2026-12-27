@@ -322,8 +322,10 @@ const RAISED = 'raised:st';
 // 頭の coins が、財布の全部だという印（0.23.6 から）。{ 'coins:キャラのID': true } のキャラが OWNER と同じなら、書いた古い版は、この形の記録を読んで持っていた。
 // 0.23.2〜0.23.5 も残して書くが、そこでキャラを替えて書くと OWNER だけが変わるので、頭の coins が1人分になった事が分かる
 const PURSE = 'coins:';
+// プレイ時間を知っている版（0.23.8 から）が書いた記録の印。古い版は残して書き、「記録を消す」をすると無くなる
+const TIMED = 'time:1';
 function signOwner(d) {
-  const o = { [OWNER + growKey(d)]: true, [RAISED]: true, [PURSE + growKey(d)]: true };
+  const o = { [OWNER + growKey(d)]: true, [RAISED]: true, [PURSE + growKey(d)]: true, [TIMED]: true };
   for (const k of Object.keys(d.prologue)) if (k.startsWith(HEIR)) o[k] = true; // 読むのは16個までなので、昔の鍵より先に置く
   for (const k of Object.keys(d.prologue)) if (!k.startsWith(OWNER) && !k.startsWith(PURSE)) o[k] = true;
   d.prologue = o;
@@ -341,8 +343,10 @@ const trailIn = (v) => (isObj(v) && Array.isArray(v.path) && v.path.length && v.
 const SEALS_KEY = 'zanact.save.seals';
 const readSeals = () => { const v = readJson(SEALS_KEY); return isObj(v) && isObj(v.by) ? { trail: trailIn(v.trail), root: isObj(v.root) && isObj(v.root.best) ? v.root : null, by: Object.fromEntries(Object.keys(v.by).filter((k) => k !== '__proto__').map((k) => [k, sealsIn(v.by[k])])) } : null; };
 const TIME_KEY = 'zanact.save.time'; // プレイ時間だけの置き場（src/playtime.js が、遊んでいる間に1分ごとに書く）
-// blank：書いたときに、まだ何も進めていなかった（古い版が書いたまっさらな記録を、「記録を消す」のあとと取りちがえないため）
-const timeText = (d) => JSON.stringify({ ...d.time, ...(!d.coins && !Object.values(d.total).some(Boolean) && Object.values(d.by).every(runEmpty) ? { blank: true } : {}) });
+// 時間を数えている遊びの見分け（rootOf の形）。時間と一緒に置く。数えはじめたときの物。まだ何も進めていなかった遊びは、進むまでは無く、そのあとは、いちばん新しく書いた物（late）
+let played = { root: null, late: true };
+const playedAt = (d) => { const r = rootOf(d); return { root: r, late: !r }; };
+const timeText = (d) => JSON.stringify({ ...d.time, ...played });
 // どの遊びの記録か：いまの形にしたときの、遊びつづけるかぎり減らない数（合計・敵ごとに倒した数）と、縮む一方の、話ごとの時間（だれの物でも）。
 // 古い版のタブが書いた物が、写しと同じ遊びの続きか、「記録を消す」のあとの別の遊びかを見分ける（isOther）
 let root = null;
@@ -399,13 +403,20 @@ const isWiped = (src) => !sumCoins(src.by) && !Object.keys(sealsIn(src.seals)).l
 const LONGER = ['daily', 'survival'];
 function isOther(src, kept) {
   if (isObj(src.prologue) && Object.keys(src.prologue).some((k) => k.startsWith(PURSE))) return false;
-  if (!kept.root) return true;
-  const was = kept.root, d = clean(src), now = rootOf(d) || { best: {} }, up = (a, b) => a - b;
+  return !kept.root || differs(clean(src), kept.root);
+}
+// 記録 d が、was（rootOf の形）の遊びの続きではないか
+function differs(d, was) {
+  const now = rootOf(d) || { best: {} }, up = (a, b) => a - b;
   const times = Object.keys(was.best).filter((id) => Array.isArray(was.best[id])).map((id) => [id, [...was.best[id]].sort(up), [...(now.best[id] || [])].sort(up)]);
   if (times.some(([, a, b]) => b.some((t) => a.includes(t)))) return false;
   const less = (a, b) => isObj(a) && Object.keys(a).some((k) => num(b[k], 0, 0) < num(a[k], 0, 0));
   return less(was.total, d.total) || less(was.dex, d.dex) || times.some(([id, a, b]) => b.length < a.length || (!LONGER.includes(id) && a.some((t, i) => b[i] > t)));
 }
+// 記録 next が、was の続きではなく、「記録を消す」のあとの別の遊びか（was がまだ何も進めていなければ、続きと見る。src/cloud.js が使う）
+export const restarted = (next, was) => { const r = rootOf(was); return !!r && differs(next, r); };
+// 時間を知らない版が書いた記録（time の欄が無い）が、時間を数えていた遊び（置き場の root）とは別の遊びか。印が残っていれば、同じ遊びの続き
+const lostTime = (src, at) => isObj(src) && src.time === undefined && isObj(at) && isObj(at.root) && !(isObj(src.prologue) && src.prologue[TIMED] === true) && differs(clean(src), at.root);
 // 0.23.2〜0.23.5 が書き戻した記録（金の印がキャラごとの形を、もう持っているとき）：新しく取った印だけを、そこで選んでいたキャラの物にする。
 // 前からの印は、引きつぎ先を仕上げたあとに、写しから足す（returnSeals）。金貨は、書いた版が全員の分を持っているので、その合計
 function reclaim(src, kept) {
@@ -463,9 +474,9 @@ let current = fresh();
 export const save = {
   get data() { return current; },
   // ただの入れ物（JSON から戻した記録など）を置かれても、確かめ直して、成長の窓が付いた形にする（撮影の道具が、控えた記録を戻すときに置く）。
-  set data(v) { current = VIEWS.has(v) ? v : clean(v); },
+  set data(v) { current = VIEWS.has(v) ? v : clean(v); played = playedAt(current); },
   load() {
-    let gone = false; const kt = readJson(TIME_KEY); // gone：プレイ時間の欄を知らない古い版で「記録を消す」をしたあとの記録か（置き場の時間を戻さない）
+    let gone = false; const at = readJson(TIME_KEY); // gone：時間を知らない版で「記録を消す」をしたあとの記録か（置き場の時間を戻さない）
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
@@ -473,7 +484,7 @@ export const save = {
         let src = revive(read, kept);
         const old = isObj(src) && isObj(src.by) && !isKept(src), other = old && (kept ? isOther(src, kept) : isWiped(src)); // old：0.23.2〜0.23.5 の形
         if (old && kept && !other) src = reclaim(src, kept);
-        gone = isObj(src) && src.time === undefined && (other || (isObj(src.by) && isWiped(src)));
+        gone = lostTime(src, at);
         const d = clean(src);
         if (other) { trail = null; if (kept) d.moved = ''; } else if (isObj(src)) settleHeir(d, src, kept);
         if (kept && isKept(src) && !isKept(read)) returnSeals(d, kept);
@@ -482,7 +493,8 @@ export const save = {
         this.data = d;
       }
     } catch { this.data = fresh(); root = null; }
-    if (gone && !(isObj(kt) && kt.blank === true)) this.keepTime(); else this.raiseTime(kt); // 消したあとの記録なら、置き場の時間も消す（つぎに読むときには、もう見分けられない）
+    played = !gone && isObj(at) && (at.root === null || (isObj(at.root) && isObj(at.root.best))) ? { root: at.root, late: at.late === true } : playedAt(this.data);
+    if (gone) this.keepTime(); else this.raiseTime(at); // 消したあとの記録なら、置き場の時間も消す（つぎに読むときには、もう見分けられない）
     return this.data;
   },
   // hold：保存を止める（デバッグの「記録しない回」の間だけ。src/debug.js）
@@ -500,6 +512,7 @@ export const save = {
   write() {
     signOwner(this.data);
     const heir = this.heirText(), text = JSON.stringify(this.data), { coins, by } = this.data.toJSON(), ok = put(KEY, text);
+    if (ok && played.late) played.root = rootOf(this.data);
     const seals = Object.fromEntries(Object.entries(this.data.by).map(([k, r]) => [k, r.seals]));
     if (ok) for (const [k, v] of [[BY_KEY, JSON.stringify({ coins, by })], [HEIR_KEY, heir], [SEALS_KEY, JSON.stringify({ trail, root, by: seals })], [TIME_KEY, timeText(this.data)]]) if (!put(k, v)) drop(k);
     return { ok, text };
@@ -516,7 +529,7 @@ export const save = {
   // どちらかがだめなら、メモリの中身も控えも、もとのまま false。why に理由（'text'：文字や控えを読めない／'backup'：控えを置けない／'store'：保存できない）
   why: '',
   swapIn(next) {
-    const was = this.data, wasRoot = root, wasTrail = trail, text = JSON.stringify(was);
+    const was = this.data, wasRoot = root, wasTrail = trail, wasPlayed = played, text = JSON.stringify(was);
     let old = null;
     this.why = 'store';
     if (this.hold) return false; // 記録しない回の間は、置く先が無い
@@ -524,7 +537,7 @@ export const save = {
     if (!put(BACKUP_KEY, text)) { this.why = 'backup'; return false; }
     this.data = next; root = rootOf(next);
     const r = this.write();
-    if (!r.ok) { this.data = was; root = wasRoot; trail = wasTrail; if (old == null || !put(BACKUP_KEY, old)) drop(BACKUP_KEY); return false; }
+    if (!r.ok) { this.data = was; root = wasRoot; trail = wasTrail; played = wasPlayed; if (old == null || !put(BACKUP_KEY, old)) drop(BACKUP_KEY); return false; }
     this.why = '';
     if (this.onStore) this.onStore(r.text);
     return true;

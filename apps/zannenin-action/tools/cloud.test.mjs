@@ -179,6 +179,18 @@ test('プレイ時間：増えただけでは「進みがちがう」と聞か�
   play((d) => { d.coins = 5; d.time.all = 300; }); await pass(30); await b.use(); cloud.visit(); await pass(60); if (cloud.due() === 'take') cloud.take(); play((d) => { d.time.all = 5000; }); await pass(30); assert.equal(inCloud(s).time.all, 5000);
   await a.use(); play((d) => Object.assign(d, cleanRecord(null))); cloud.wiped(); await pass(60); assert.equal(save.data.time.all, 0); assert.equal(inCloud(s).time.all, 0);
 });
+test('プレイ時間：まだ何も進めていない人は多いほうが残り、別の端末で消して遊びなおした記録には、消す前の時間を足さない', async () => {
+  // どちらも進みが無いまま、別の端末が設定だけを変えた → 消したのではないので、この端末の長い時間を残す
+  const s = createServer(), a = phoneOf(s, NEAR), b = phoneOf(s, {}), sync = async (d) => { await d.use(); cloud.visit(); await pass(60); if (cloud.due() === 'take') cloud.take(); };
+  await a.use(); await login(); await pass(20); save.reset(); cloud.wiped(); play((d) => { d.time.all = 100; }); await pass(60); assert.equal(inCloud(s).time.all, 100); await b.use(); await login(); await pass(20); await sync(b);
+  play((d) => { d.diff = 'hard'; }); await pass(30); assert.equal(inCloud(s).diff, 'hard');
+  await a.use(); save.data.time.all = 1700; save.keepTime(); cloud.visit(); await pass(60); assert.equal(cloud.due(), 'take'); cloud.take();
+  assert.equal(save.data.diff, 'hard'); assert.equal(save.data.time.all, 1700);
+  // 進んだあと、別の端末で消して、少し遊んだ → 前の遊びの時間は足さない。ふつうに進んだだけなら、長いほうが残る
+  play((d) => { d.total.kills = 50; }); await pass(60); await sync(b); play((d) => { d.total.kills = 60; }); await pass(60); await sync(a); assert.equal(save.data.total.kills, 60); assert.equal(save.data.time.all, 1700);
+  play(() => {}); await pass(60); await sync(b); save.reset(); cloud.wiped(); play((d) => { d.total.kills = 1; d.time.all = 30; }); await pass(60); assert.equal(inCloud(s).time.all, 30);
+  await sync(a); assert.equal(save.data.total.kills, 1); assert.equal(save.data.time.all, 30);
+});
 test('大きすぎる記録は上げない', async () => {
   const s = createServer(), dex = {}; for (let i = 0; i < 20000; i += 1) dex[`x${i}`] = 1;
   await phoneOf(s, { ...NEAR, dex }).use(); await login(); await pass(30);
