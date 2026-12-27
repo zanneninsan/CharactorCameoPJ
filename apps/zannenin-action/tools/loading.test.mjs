@@ -69,7 +69,7 @@ test('置き場所は、ゲーム画面（main.js の resize）と同じ。向�
   for (const [w, h, coarse] of [[1280, 720], [640, 360], [1920, 1080], [1366, 657], [900, 1000], [667, 375, true], [844, 390, true], [390, 844, true], [360, 644, true], [768, 1024, true], [375, 440, true]]) {
     const stage = { style: {} }, canvas = { style: {}, width: 0, height: 0 };
     const win = { innerWidth: w, innerHeight: h, devicePixelRatio: 1, matchMedia: () => ({ matches: !!coarse }) }; win.window = win;
-    vm.runInNewContext(`${src}\nresize();`, Object.assign(win, { W: 1280, H: 720, PAD_W: 200, BTNS_W: 220, BTNS_H: 220, app: {}, ui: { style: {} }, stage, canvas, document: { getElementById: () => null } }));
+    vm.runInNewContext(`${src}\nresize();`, Object.assign(win, { W: 1280, H: 720, PAD_W: 200, BTNS_W: 220, BTNS_H: 220, viewSize: () => ({ vw: w, vh: h }), app: {}, ui: { style: {} }, stage, canvas, document: { getElementById: () => null } }));
     const p = page({ coarse }); p.win.innerWidth = w; p.win.innerHeight = h; p.resize();
     const [x, y, s] = p.el.style.transform.match(/-?[\d.]+/g).map(Number);
     assert.deepEqual([`${x}px`, `${y}px`, `${Math.round(s * 1280)}px`], [stage.style.left, stage.style.top, canvas.style.width], `${w}×${h}`);

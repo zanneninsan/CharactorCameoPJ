@@ -21,6 +21,7 @@ import { say as voiceSay } from './voice.js';
 import { charById } from './characters.js';
 import { NOTE, PRAISE, WORDS, CLAP, MISS, WAIT, PAD, CHAT, SEALS, FIN, LESSON_VOICES, praiseVoice, lessonVoice } from './tutorial-lines.js';
 import { createSpeaker } from './talk.js';
+import { rectOf, viewSize } from './zoom.js';
 
 const T = TILE;
 // 部屋の大きさ（マス）。両はしは壁、穴は無い。
@@ -786,7 +787,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
   function layout() {
     // 札が出ていない間（ポーズ中・修了式）は、置き直さない。高さ0の札から計算すると、ボタンを持ち上げる量（--tbx）が狂う。
     if (!root || root.hidden || !card.offsetHeight || !sw.offsetHeight) return;
-    const r = app.canvas.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+    const r = rectOf(app.canvas), { vw, vh } = viewSize();
     const tEl = document.getElementById('touch');
     const portrait = TOUCH_CAPABLE && !!tEl && tEl.classList.contains('portrait');
     root.classList.toggle('portrait', portrait);
@@ -811,9 +812,9 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     const stick = tEl && tEl.querySelector('.stick');
     let sr, bl, bt, bb;
     const measure = () => {
-      sr = stick ? stick.getBoundingClientRect() : { left: 0, right: 0, top: vh, bottom: vh, width: 0, height: 0 };
+      sr = stick ? rectOf(stick) : { left: 0, right: 0, top: vh, bottom: vh, width: 0, height: 0 };
       bl = vw; bt = vh; bb = 0;
-      if (tEl) for (const b of tEl.querySelectorAll('.btns button')) { const q = b.getBoundingClientRect(); if (q.width > 0) { bl = Math.min(bl, q.left); bt = Math.min(bt, q.top); bb = Math.max(bb, q.bottom); } }
+      if (tEl) for (const b of tEl.querySelectorAll('.btns button')) { const q = rectOf(b); if (q.width > 0) { bl = Math.min(bl, q.left); bt = Math.min(bt, q.top); bb = Math.max(bb, q.bottom); } }
     };
     root.classList.remove('min');
     if (tEl) { tEl.style.removeProperty('--tbx'); tEl.style.removeProperty('--gbx'); }
@@ -828,7 +829,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
       place(card, { left: 6, width: vw - 12, top });
       place(sw, { left: 6, width: vw - 12, bottom: 6 });
       const ctrlBottom = Math.max(sr.bottom - sr.height * 0.1, bb) + 6;
-      const lift = Math.max(0, Math.ceil(ctrlBottom - sw.getBoundingClientRect().top));
+      const lift = Math.max(0, Math.ceil(ctrlBottom - rectOf(sw).top));
       if (lift > 0 && tEl) { tEl.style.setProperty('--tbx', `${lift}px`); measure(); }
       const ctrlTop = Math.min(sr.top + sr.height * 0.1, bt) - 6;
       const over = () => top + card.offsetHeight > ctrlTop;

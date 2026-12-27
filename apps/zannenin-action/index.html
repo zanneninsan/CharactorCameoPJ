@@ -13,7 +13,7 @@
   <meta property="og:title" content="残念院さんアクション（仮）" />
   <meta property="og:description" content="残念院さんが主役の横スクロールアクション。ブラウザでそのまま遊べる、開発中の試作。" />
   <meta property="og:url" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/" />
-  <meta property="og:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.25.1" />
+  <meta property="og:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.25.2" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:type" content="image/jpeg" />
@@ -21,7 +21,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="残念院さんアクション（仮）" />
   <meta name="twitter:description" content="残念院さんが主役の横スクロールアクション。ブラウザでそのまま遊べる、開発中の試作。" />
-  <meta name="twitter:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.25.1" />
+  <meta name="twitter:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.25.2" />
   <link rel="icon" href="data:," />
   <!-- 読みこみの見張り（README「読み込みの失敗」）。CSS かゲーム本体（モジュール）が1つでも読めないと、本体は何も動かせず真っ暗のままになる。
        それをここで受けて、間をあけて読み直し、だめなら文と「もう一度」を出す。ほかのファイルに頼らないように、見た目も ここに直に書く。
@@ -134,7 +134,7 @@
   <!-- 読み込み画面（README「読み込み画面」）。ゲームのファイルが1つも届かないうちから出るように、見た目も線の絵も ここに直に書く。
        足してはいけない物：外のファイル（絵・書体・JS）、ぼかし・大きな影。動かすのは transform と opacity（と stroke-dashoffset）だけ。大きさの上限は tools/loading.test.mjs が見る。 -->
   <style>
-html{background:#000}
+html{background:#000;touch-action:none}
 #load{position:fixed;left:0;top:0;z-index:5;width:1280px;height:720px;overflow:hidden;transform-origin:0 0;pointer-events:none;font:0/0 serif}
 #load *,#load::before{position:absolute}
 #load::before{content:"";inset:0;background:#151217}
