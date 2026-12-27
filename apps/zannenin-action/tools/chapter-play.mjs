@@ -83,6 +83,30 @@ export default async function run(errors) {
   }
   save.data.char = ''; debug.show(false); app.go('title');
   ok('すべり台日和：すべれば上の道、歩けば下の道。まとめの坂は、だれでもゴールへ着く');
+
+  // 5. 乗ったのは だれ（c2s6）：敵が板に乗ったまま進む道。検査とボットは、敵が板を踏むことを数えない（敵を全部たおしたときの道だけを見る）ので、ここで見る
+  const lit = (w, c) => { const g = w.gim.peek(); return g.tog[c] !== (g.held[c] > 0); };
+  for (const ch of charList('all')) {
+    save.data.char = ch.id === 'zannenin' ? '' : ch.id; debug.show(true); debug.set('inv', true);
+    const at = (x, y) => { app.go('play', { level: normalizeLevel(structuredClone(stageLevel('c2s6'))), from: 'editor', onExit: () => app.go('title') }); const w = W(); until(() => w.introT <= 0 && w.player.onGround, 400); warpTo(w, x, y); until(() => w.player.onGround, 60); return w; };
+    const X = (w) => w.player.x / 64, row = (w) => Math.round(w.player.y / 64);
+    // 自分で踏む赤い板は、だれも踏んでいない（はじめの壁が消えていない）
+    { const w = at(8, 13); for (let i = 0; i < 1500; i += 1) { tick(1); assert.ok(!lit(w, 'r'), `${ch.name}：赤い板を、敵が踏んでいる`); } }
+    // ふじつぼ砲が生きていれば、橋を歩いて渡れる。たおすと橋が消え、玉で出し直せる
+    { const w = at(91, 13); assert.ok(lit(w, 'a')); window.kd('ArrowRight'); until(() => X(w) > 106, 400); window.ku('ArrowRight'); assert.ok(X(w) > 106 && row(w) === 14, `${ch.name}：ふじつぼ砲の橋を渡れない`);
+      const foe = w.enemies.find((e) => e.type === 'turret'); assert.ok(foe); foe.dead = true; tick(30); assert.ok(!lit(w, 'a'), `${ch.name}：たおしても、橋が消えない`);
+      warpTo(w, 81, 9); until(() => w.player.onGround, 60); window.tapk('ArrowRight'); for (let i = 0; i < 6 && !lit(w, 'a'); i += 1) { window.tapk('KeyC'); tick(40); } assert.ok(lit(w, 'a'), `${ch.name}：玉で、橋を出し直せない`); }
+    // 貝が乗っている間の風で、崖の上へ
+    { const w = at(122, 13); let n = 0; for (; n < 60 * 20 && !(w.player.y < 7 * 64 + 6); n += 1) tick(1); window.kd('ArrowRight'); until(() => X(w) > 126.5, 200); window.ku('ArrowRight'); assert.ok(row(w) === 7 && X(w) > 126, `${ch.name}：風で、崖の上へ行けない（${X(w).toFixed(1)}, ${row(w)}）`); }
+    // 三つの橋：入れかわった直後に走り出して、3マスの切れ目を跳べば、次の柱へ着く
+    for (const [edge, want, end] of [[140, true, 147], [150, false, 157], [160, true, 171]]) {
+      const w = at(edge - 2, 6); let was = lit(w, 'y'), n = 0; for (; n < 60 * 25; n += 1) { tick(1); const v = lit(w, 'y'); if (v !== was && v === want) break; was = v; }
+      window.kd('ArrowRight'); let jump = 0; for (let i = 0; i < 400 && !(w.player.onGround && X(w) > end + 0.3) && w.player.y < 9 * 64; i += 1) { if (!jump && w.player.x > edge * 64 - 34) { jump = i; window.kd('KeyZ'); } if (jump && i === jump + 16) window.ku('KeyZ'); tick(1); }
+      window.ku('KeyZ'); window.ku('ArrowRight'); assert.ok(row(w) === 7 && X(w) > end, `${ch.name}：x${edge} の橋を渡れない（${X(w).toFixed(1)}, ${row(w)}）`); assert.ok(n < 60 * 20, `${ch.name}：x${edge} の橋を ${(n / 60).toFixed(0)} 秒 待つ`);
+    }
+  }
+  save.data.char = ''; debug.show(false); app.go('title');
+  ok('乗ったのは だれ：敵が板に乗ったままでも、だれでも進める。たおしたら、玉で直せる');
   if (errors.length) { console.log('エラー', errors.slice(0, 3)); process.exitCode = 1; return; }
   console.log('すべて通った');
 }
