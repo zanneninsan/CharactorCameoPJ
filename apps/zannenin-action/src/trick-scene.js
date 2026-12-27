@@ -5,7 +5,7 @@ import { DISP, BODY } from './fonts.js';
 import { save } from './save.js';
 import { bestNote, shortNote } from './records.js';
 import { backdrop, heading } from './ui/screen.js';
-import { fmtTime } from './menus.js';
+import { fmtTime } from './playtime.js';
 import { normalizeLevel } from './level.js';
 import { COLORS, SLOPES } from './stage-parts.js';
 import { TRICKS, trickParams } from './trick-levels.js';

@@ -107,7 +107,7 @@ export default async function run(errors) {
   window.tapk('Escape'); { const m = window.__menu; m.index = m.items.length - 1; window.tapk('Enter'); } assert.equal(app.sceneName, 'home', 'やめると、ホームへ戻らない');
   save.data.cleared.s1 = true; app.go('home'); start(); assert.equal(window.W().level.name.slice(0, 2), '第二');
   // 結果の「つぎの話へ」で続けても、戻り先はホームのまま
-  const { storyParams } = await import('/src/menus.js');
+  const { storyParams } = await import('/src/story-params.js');
   assert.equal(storyParams(app, 's2', 'home').back, 'home'); assert.equal(storyParams(app, 's2').back, 'select');
   // 全部終えた人は、カードが話えらびになる
   const keep = save.data.cleared; save.data.cleared = Object.fromEntries(STAGES.map((s) => [s.id, true]));

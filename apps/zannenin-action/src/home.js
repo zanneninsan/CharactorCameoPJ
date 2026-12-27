@@ -14,7 +14,7 @@ import { animFrame, sheetScale } from './player-look.js';
 import { talkName, createSpeaker } from './talk.js';
 import { openPrizes, ownedPrizes } from './gacha.js';
 import { startStory } from './prologue.js';
-import { storyParams, nearLast, loadLastBoss } from './menus.js';
+import { storyParams, nearLast, loadLastBoss } from './story-params.js';
 import { DIFF_COLOR } from './quickmenu.js';
 import { cloud } from './cloud.js';
 import { drawIcon, iconOf } from './icons.js';

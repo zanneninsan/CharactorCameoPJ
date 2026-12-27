@@ -1,5 +1,5 @@
 // 設定（音量・難しさ・演出・操作・アカウント・更新履歴・クレジット）。ホーム（src/home.js）の上に重ねて出す。
-// 2026-12-26 に、題名の画面（src/menus.js）から分けた。行の中身は、題名にあったときと同じ。
+// 2026-12-26 に、題名の画面（いまの src/scenes/title.js）から分けた。行の中身は、題名にあったときと同じ。
 //   createSettings(app, { close, changed })　close：「もどる」で閉じる。changed：記録が入れかわった（呼ぶ側が、数を数え直す）
 //   開き方：buildSettings(行の名前)・buildControls(行の名前)・buildHeir(戻り先)。閉じる（close を呼ぶ側が、shut を呼ぶ）と、待っている入力の窓は開かない。
 import { W, H } from './level.js';
