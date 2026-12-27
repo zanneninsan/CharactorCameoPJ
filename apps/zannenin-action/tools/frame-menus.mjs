@@ -1,4 +1,4 @@
-// 前後の比べ（tools/frame-trace.mjs）の、メニューの画面の場面。題名・話えらび・布教所・キャラクター・自作ステージ・結果・称号・図鑑・うでだめしの、枝の1つずつまで通す。
+// 前後の比べ（tools/frame-trace.mjs）の、メニューの画面の場面。題名・話えらび・話のくわしい画面・布教所・キャラクター・自作ステージ・結果・称号・図鑑・うでだめしの、枝の1つずつまで通す。
 // 記録がうまった形・足りない形、絵を待つ間のとりやめ、読めなかったとき、マウスとタッチを、決まった順に試す。frame-trace.mjs の run から呼ぶ（単独では動かない）。
 // 決まり：Math.random は使わない。読みこみなどを待つときは await rest()（待つ間はコマを進めないので、PC の早さで結果がぶれない）。
 export async function menuScenes({ app, scene, step, tap, who, rest, until, put, errors, kit, sounds }) {
@@ -72,6 +72,18 @@ export async function menuScenes({ app, scene, step, tap, who, rest, until, put,
     // 始める前の小話・博士を送る（押さない間を1秒ほど空けないと、送れない場面がある）
     for (const id of ['s1', 's2', 's19']) { go('select', undefined, 4); row(new RegExp(`^${STAGES.find((s) => s.id === id).make().name}$`)); tap('Enter', 40); await rest(); for (let i = 0; i < 60 && app.sceneName !== 'play'; i += 1) { tap(i % 8 === 7 ? 'Escape' : 'Enter', 60); await rest(); } leave(); }
     go('select', undefined, 4); tap('Escape', 4);
+  });
+  await scene('画面の中：話のくわしい画面', async () => {
+    const run = (list, rank, o) => ({ cleared: some(list, true), best: best(list, rank, o), ending: false, seals: some(list, (i) => i % 8) });
+    // まっさら／自分だけ・ほかのキャラだけ・両方（苦行・荒行・成績の無い済）／全員が終えた／知らない話
+    for (const by of [{}, { zannenin: run(ids.slice(0, 3), 'S', { hard: true }), erise: run(ids.slice(2, 6), 'A'), nike: run(ids.slice(2, 4), 'B', { hard: true, luna: true }) }, Object.fromEntries(CHARACTERS.map((c) => [c.id, run(ids, 'A', { hard: true, luna: true })]))]) {
+      await rec(); Object.assign(save.data.by, by); delete save.data.best.s2;
+      for (const id of ['s1', 's2', 's3', 's4', last]) { go('storyinfo', { id }, 20); await rest(); step(4); }
+    }
+    Object.assign(save.data, DEXED); go('storyinfo', { id: 'nai' }, 20); go('storyinfo', { id: 's3' }, 4); tap('Enter', 4); tap('Escape', 20);
+    // 話えらびから入って、もどる（行・戻るキー）と、元の行
+    for (const k of [['Escape'], ['ArrowDown', 'Enter']]) { go('select', undefined, 4); for (let i = 0; i < 5; i += 1) tap('ArrowDown', 1); tap('Enter', 24); for (const x of k) tap(x, 6); }
+    tap('KeyV', 4); tap('ArrowDown', 2); tap('Enter', 4); tap('KeyV', 6);
   });
   await scene('画面の中：布教所', async () => {
     for (const id of ['', 'erise', 'niku']) {
@@ -214,7 +226,7 @@ export async function menuScenes({ app, scene, step, tap, who, rest, until, put,
   const full = async () => {
     await rec('', { feats: some(CHARACTERS.map((c) => c.id), () => ({ ...FEATS })), cleared: some(ids, true), best: best(ids, 'A'), ...DEXED }); for (let i = 0; i < 9; i += 1) saveUserLevel({ ...kit(false), name: `面${i}` }, `u${i}`);
   };
-  const SWEEP = [['select'], ['shop'], ['userlevels'], ['medals'], ['dex', undefined, () => { for (let i = 0; i < 8; i += 1) tap('ArrowDown', 1); }], ['challenge'], ['chars'], ['chars', { feats: true }], ...['erise', 'nike', 'oto', 'non'].map((char) => ['chars', { char }, undefined, PANEL]), ['result', { ...RESULTS[0][1], retry: () => app.go('select') }, () => step(260)], ['result', { ...RESULTS[4][1], retry: () => app.go('select') }, () => step(260)]];
+  const SWEEP = [['select'], ['storyinfo', { id: 's3' }, () => step(20)], ['shop'], ['userlevels'], ['medals'], ['dex', undefined, () => { for (let i = 0; i < 8; i += 1) tap('ArrowDown', 1); }], ['challenge'], ['chars'], ['chars', { feats: true }], ...['erise', 'nike', 'oto', 'non'].map((char) => ['chars', { char }, undefined, PANEL]), ['result', { ...RESULTS[0][1], retry: () => app.go('select') }, () => step(260)], ['result', { ...RESULTS[4][1], retry: () => app.go('select') }, () => step(260)]];
   for (const on of [false, true]) for (const [name, p, prep, box] of SWEEP) await scene(`${on ? 'タッチ' : 'マウス'}で押す：${name}${p?.char ? `・${p.char}` : p?.feats ? '・実績の板' : p?.from ? `・${p.from}` : ''}`, () => zones(async () => { await full(); await sweep(name, p, prep, box); }), on);
   app.scenes.editor = editor;
 }
