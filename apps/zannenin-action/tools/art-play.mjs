@@ -15,7 +15,7 @@ export default async function run(errors) {
   const me = () => charById(save.data.char).id, of = (id) => JSON.stringify([save.data.grow[id], save.data.by[id], save.data.feats[id]]);
 
   await until(() => app.heavyReady, '絵がそろわない');
-  setChar('hanabi'); save.data.lv = 8; save.data.exp = 3; save.store(); // 引っこしなどで、絵の読めないキャラに替わった
+  setChar('hanabi'); save.data.lv = 8; save.data.exp = 3; save.store(); // 別の端末の記録を受け取ったときなど、絵の読めないキャラに替わった
   assert.equal(app.heavyReady, false);
   app.go('chars'); assert.equal(app.sceneName, 'chars'); // ほかのキャラを選べるように、この画面だけは開く
   app.go('home'); tick(5);

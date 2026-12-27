@@ -135,10 +135,9 @@ for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data)
   setGachaRng(null); const ids = (n) => useTickets(n).map((r) => r.id).join();
   save.reset(); ok(save.data.gacha.seed === 0, 'まっさらな記録に、もう種がある');
   save.data.gacha.mode = 'stock'; gachaForClear({ from: 'story' }); const seed = save.data.gacha.seed; ok(seed > 0, 'チケットをもらったのに、種が決まっていない（引く前の記録で引き直せる）');
-  save.data.gacha.tickets = 30; save.store(); const text = save.exportText(), a = ids(12);
-  for (let i = 0; i < 3; i += 1) { ok(save.importText(text) && save.data.gacha.seed === seed, '引っこしで、種が変わった'); ok(ids(12) === a, '引っこしで戻すと、違う物が出る'); }
-  save.importText(text); ok([1, 1, 5, 5].map(ids).join() === a, '1回ずつとまとめてで、出る順が違う');
-  save.importText(text); ok(save.restoreBackup() && save.restoreBackup() && ids(12) === a, '控えを入れかえると、違う物が出る');
+  save.data.gacha.tickets = 30; save.store(); const text = JSON.stringify(save.data), take = () => save.replace(JSON.parse(text)), a = ids(12);
+  for (let i = 0; i < 3; i += 1) { ok(take() && save.data.gacha.seed === seed, '前の記録を受け取ると、種が変わった'); ok(ids(12) === a, '前の記録へ戻すと、違う物が出る'); }
+  take(); ok([1, 1, 5, 5].map(ids).join() === a, '1回ずつとまとめてで、出る順が違う');
   // 種の無い古い記録：同じ控えなら、何度読み込んでも同じ種。中身が違えば、違う種。何も終えていなければ、まだ決めない
   const old = (o) => cleanRecord({ lv: 1, ...o }).gacha.seed, was = { cleared: { s1: true }, coins: 5, gacha: { tickets: 3, got: {} } };
   ok(old(was) > 0 && old(was) === old(JSON.parse(JSON.stringify(was))), '古い記録の種が、読むたびに変わる'); ok(old(was) !== old({ ...was, coins: 6 }), '中身の違う古い記録が、同じ種になる'); ok(old({}) === 0, '何も終えていない記録に、種がある');
