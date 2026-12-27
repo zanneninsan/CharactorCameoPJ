@@ -1,7 +1,27 @@
-// WebP で読む動きの絵の一覧。tools/make-webp.py が書く（手で直さない）。ここに無い絵は PNG で読む。
+// WebP で読む絵の一覧（自機の動きの絵と、敵・ボス・足場・アイテム・からくり）。tools/make-webp.py が書く（手で直さない）。ここに無い絵は PNG で読む。
 // 絵の接頭辞（characters.js の key・色ちがいの key）→ 絵の名前 → [作り方（品質の数字・'sharp95'＝色のにじみを抑えた品質95・'lossless'）, もとの PNG の要約]
 export const WEBP_SHEETS = {
   "": {
+    "boss-angler": ["sharp95", "5ae0e4caa5"],
+    "boss-crab": ["sharp95", "b2ee0c7482"],
+    "boss-kraken": ["sharp95", "1f7e434c9c"],
+    "boss-squid": ["sharp95", "aec3bacc1b"],
+    "e-clione": ["sharp95", "b90fd64d24"],
+    "e-crab": ["sharp95", "9f2d9de53f"],
+    "e-eel": ["sharp95", "a32c3398db"],
+    "e-flyfish": ["sharp95", "22f33c9adc"],
+    "e-jelly": ["sharp95", "bec4ae5b28"],
+    "e-octo": ["sharp95", "5e54935bec"],
+    "e-puffer": ["sharp95", "002dfdc04d"],
+    "e-seahorse": ["lossless", "b1a40b041c"],
+    "e-slime": ["sharp95", "19d2caaca1"],
+    "e-snail": ["sharp95", "d261623533"],
+    "e-squid": ["sharp95", "e835100dab"],
+    "e-star": ["sharp95", "fe54afe831"],
+    "e-turret": ["sharp95", "1e0da9cbe4"],
+    "e-urchin": ["sharp95", "1a7fdcbff0"],
+    "gimmicks": ["lossless", "4ade447a0d"],
+    "items": ["sharp95", "a40b682158"],
     "p-attack": ["sharp95", "20655a8a47"],
     "p-attack2": ["sharp95", "11da994697"],
     "p-attack3": ["sharp95", "d276ba3920"],
@@ -13,7 +33,15 @@ export const WEBP_SHEETS = {
     "p-run": ["sharp95", "e7a95084d8"],
     "p-shot": ["sharp95", "1c33c403e9"],
     "p-special": ["sharp95", "334061ce21"],
-    "p-trans": ["sharp95", "80fe12a2a6"]
+    "p-trans": ["sharp95", "80fe12a2a6"],
+    "parts": ["lossless", "10df0ff5ba"],
+    "tiles-aquarium": ["sharp95", "f06bd154d3"],
+    "tiles-cathedral": ["lossless", "cb7cd41598"],
+    "tiles-harbor": ["lossless", "c688ae7ba1"],
+    "tiles-livehouse": ["lossless", "0d663a3c77"],
+    "tiles-neosaitama": ["lossless", "99ee70de0d"],
+    "tiles-shimokita": ["sharp95", "959bf06a94"],
+    "tiles-waterway": ["sharp95", "f1bac44a5d"]
   },
   "erise-2p/": {
     "p-attack": ["sharp95", "c140e4812d"],

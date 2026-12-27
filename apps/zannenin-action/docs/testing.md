@@ -111,7 +111,8 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `slopes.test.mjs` | 坂の当たり（埋まらない・抜けない） | 1.3 | 要らない | 動く | 公開後 |
 | `stage-check.test.mjs` | ステージの検査が正しいか（でたらめな面と、からくりの面を本物で通す） | 93.7 | 要らない | 動く | 公開後 |
 | `survival.test.mjs` | 生き残り戦：ゴールの波で終わる・延長戦へ進める・ゴール前にやられたら今までどおり・ガチャと合計は1回だけ・前の記録が減らない・デバッグの回は残らない | 9 | 要らない | 動く | 公開後 |
-| `webp.test.mjs` | 軽い絵（WebP）の写しが古くないか、読む順番と先読み | 0.4 | 要らない | 動く | 公開後 |
+| `webp.test.mjs` | 軽い絵（WebP。自機・敵・舞台）の写しが古くないか、色を読む絵が劣化なしか、読む順番と先読み | 0.4 | 要らない | 動く | 公開後 |
+| `win.test.mjs` | クリアの姿勢の間、自機が点滅で消えないか（全キャラ）。ふつうの無敵の点滅は残っているか | 1.5 | 要らない | 動く | 公開後 |
 
 ### 公開先を開く検査
 
@@ -143,6 +144,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `slide-play.mjs` | `slide.test.mjs` |
 | `stage-play.mjs` | `stage-check.test.mjs`（でたらめな面と見本だけ。ものがたりの話を通すのは手） |
 | `survival-play.mjs` | `survival.test.mjs`（ほかのキャラは `--char` で手） |
+| `win-play.mjs` | `win.test.mjs` |
 
 ### 手で回す物
 

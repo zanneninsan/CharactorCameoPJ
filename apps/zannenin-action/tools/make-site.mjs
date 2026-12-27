@@ -69,7 +69,7 @@ export function buildActionSite(outDir) {
   copyFile('docs/stage-authoring-for-agents.md'); // 工房の「共有」から、AIに渡す手引きとして取れる
   copyDir('css');
   copyDir('src');
-  // 軽い写し（WebP）で読む動きの絵は、もとの PNG を写さない（ゲームは読まない。src/webp-sheets.js・tools/make-webp.py）
+  // 軽い写し（WebP）で読む絵（自機・敵・舞台）は、もとの PNG を写さない（ゲームは読まない。src/webp-sheets.js・tools/make-webp.py）
   const originals = new Set(Object.entries(WEBP_SHEETS).flatMap(([key, list]) => Object.keys(list).map((n) => `assets/sprites/${key}${n}.png`)));
   copyDir('assets/sprites', (n, rel) => !originals.has(rel));
   copyDir('assets/bg');
