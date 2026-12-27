@@ -11,7 +11,8 @@
 import { drawFrame, assets } from './assets.js';
 import { TILE, tileAt, setTile } from './level.js';
 import { hiddenChar, charStats, BASE_STAND_H } from './characters.js';
-import { buildMoves, playerScale } from './player.js';
+import { buildMoves } from './player.js';
+import { playerScale } from './player-look.js';
 import { say } from './voice.js';
 
 const RUN = 300, ACC = 2600, GRAV = 2700, MAXFALL = 1300;

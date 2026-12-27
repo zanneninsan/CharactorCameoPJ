@@ -17,7 +17,8 @@
 import { drawFrame, assets } from './assets.js';
 import { TILE } from './level.js';
 import { charById, charStats, BASE_STAND_H } from './characters.js';
-import { buildMoves, playerScale } from './player.js';
+import { buildMoves } from './player.js';
+import { playerScale } from './player-look.js';
 import { drawCard } from './fx.js';
 import { DISP } from './fonts.js';
 

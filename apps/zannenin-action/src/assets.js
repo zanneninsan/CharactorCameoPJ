@@ -238,7 +238,7 @@ export const assets = {
   // key は色ちがいの接頭辞、base は元のキャラの接頭辞（追加の動きの絵の名前を、元のキャラから引く）。
   skinOpt(base) { return { sheets: this.charSheets[base] || [], optSheets: this.charOpt[base] || [], spritesOnly: true }; },
   loadSkin(key, base) { return this.loadChar(key, this.skinOpt(base)); },
-  // 動きの絵が全部そろっているときだけ、そのキャラを使える（＝遊べる）。立ち姿を見せられるだけの状態は、player.js の lookReady
+  // 動きの絵が全部そろっているときだけ、そのキャラを使える（＝遊べる）。立ち姿を見せられるだけの状態は、player-look.js の lookReady
   charReady(key) { return !key || !!(this.charState[key] && this.charState[key].done); },
   // あとから読む絵（その場面に入るときに読む。最初の読み込みを重くしない）。例：エンディングの一枚絵。
   // 読めたら images[name] に入る（読めなければ入らない。呼ぶ側が、代わりの絵で出す）。読めなかったときは、次に呼ばれたらもう一度試す。
@@ -254,7 +254,7 @@ export const assets = {
     }
     return this.lazy[name];
   },
-  // 切り出しの表（JSON。0.4KBほど）だけを読む。絵を落とさずに、コマの大きさを知りたいとき（キャラ選びの、背丈の倍率。player.js の playerScale）
+  // 切り出しの表（JSON。0.4KBほど）だけを読む。絵を落とさずに、コマの大きさを知りたいとき（キャラ選びの、背丈の倍率。player-look.js の playerScale）
   cuts: {},
   loadCut(name, waits) {
     if (this.cut(name)) return Promise.resolve(true);

@@ -4,8 +4,8 @@
 // 動きのコマ数を増やしたいキャラは、追加の絵を持てる（2026-12-22 追加。どれも書かなければ、共通の6枚だけで動く）。
 //   sheets：追加の絵の名前（例：['p-idle', 'p-glide']）。置き場所は共通の6枚と同じ。コマ数と並びは絵ごとに自由（切り出しの JSON の n・cols から読む）。
 //           書いた絵が1枚でも読めないと、そのキャラは選べない（技や待機で使うので）。
-//   anim：追加の絵を使う動き。idle（待機）と glide（ふわり降下）。{ sheet, fps, loopFrom, from, n }（src/player.js の animFrame）。
-//         trans（動きのつなぎ。2026-12-24 追加）：{ sheet }。立ち・走り・跳び・しゃがみの間に、1コマずつはさむ8コマの絵（src/player.js の transFrame）。
+//   anim：追加の絵を使う動き。idle（待機）と glide（ふわり降下）。{ sheet, fps, loopFrom, from, n }（src/player-look.js の animFrame）。
+//         trans（動きのつなぎ。2026-12-24 追加）：{ sheet }。立ち・走り・跳び・しゃがみの間に、1コマずつはさむ8コマの絵（src/player-look.js の transFrame）。
 //   optSheets：あれば使う絵の名前（'p-trans'）。読めなくても選べる。色ちがいは、この絵が無ければ、つなぎなしで動く。
 //         fps は1秒に送るコマ数、loopFrom はくり返しの頭（それより前のコマは、入りの動きとして1回だけ出る）。
 //   技の絵は moves の seq（[開始秒, コマ番号, シート名] の並び）で差し替える。コマはいくつ並べても良い。

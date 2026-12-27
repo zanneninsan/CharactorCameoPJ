@@ -140,7 +140,7 @@ export default async function run(errors) {
     a.setVolume('voice', vol); names.forEach((n, i) => { a[n] = real[i]; }); save.data.char = ''; app.go('home'); tick(5); ok('ひとことの声'); }
 
   // キャラの大きさ：全キャラが、ゲームの中（playerScale）の同じ倍（HOME_ZOOM）で立つ。差は2%まで。コマの間の比は、コマごとの倍率（frameRel）を足しても同じ
-  const { homeScale, homeSheets, bubbleAt, HOME_ZOOM, BUBBLE, FEET } = await import('/src/home.js'), { playerScale } = await import('/src/player.js');
+  const { homeScale, homeSheets, bubbleAt, HOME_ZOOM, BUBBLE, FEET } = await import('/src/home.js'), { playerScale } = await import('/src/player-look.js');
   for (const c0 of CHARACTERS) for (const more of [{}, { frameRel: { 'p-idle': { 0: 0.9, 2: 1.1 } } }]) {
     const c = { ...c0, skey: c0.key, ...more }, sh = assets.sheet(`${c.key}p-idle`), near = (a, b, d, what) => assert.ok(Math.abs(a / b - 1) < d, `${c.id}：${what}（${a} と ${b}）`);
     for (let f = 0; f < sh.n; f += 1) near(homeScale(c, sh, f) / homeScale(c, sh), playerScale('p-idle', c, f) / playerScale('p-idle', c), 1e-9, `${f}コマ目の比`);

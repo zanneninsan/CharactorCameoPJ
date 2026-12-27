@@ -10,7 +10,7 @@ import { assets, drawFrame } from './assets.js';
 import { createFx, MINCHO } from './fx.js';
 import { drawDefeatCutin, RESPAWN_DELAY } from './defeat.js';
 import { createCutin } from './cutin.js';
-import { createPlayer, GAUGE_MAX, playerScale } from './player.js';
+import { createPlayer, GAUGE_MAX } from './player.js';
 import { stageTough, stagePower } from './levels.js';
 import { reinforce } from './lunatic.js';
 import { save } from './save.js';

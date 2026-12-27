@@ -19,7 +19,7 @@ import { DEX, dexStagesOf, dexCount, MEDALS, medalCount, sealCount, SEAL_TOTAL, 
 import { fmtPlay } from './playtime.js';
 import { ENEMY_DEFS } from './enemies.js';
 import { CHARACTERS, currentChar } from './characters.js';
-import { playerScale, idleFrame, transFrame, runFrame } from './player.js';
+import { playerScale, idleFrame, transFrame, runFrame } from './player-look.js';
 
 const Z = ZOOM;            // プレイ画面と同じ拡大率（キャラと敵が、遊んでいるときと同じ大きさで出る）
 const GY = 596;            // 地面の上の辺（画面の座標）

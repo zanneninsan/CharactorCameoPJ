@@ -10,7 +10,7 @@ import { save, skillsOf, whole } from './save.js';
 import { MEDALS, medalCount, DEX, dexCount, completion, nextGoal, storiesOf, storiesWhole, sealCount } from './records.js';
 import { STAGES, stageLevel, dailySeed } from './levels.js';
 import { CHARACTERS, charById, colorOf } from './characters.js';
-import { animFrame, sheetScale } from './player.js';
+import { animFrame, sheetScale } from './player-look.js';
 import { talkName, createSpeaker } from './talk.js';
 import { openPrizes, ownedPrizes } from './gacha.js';
 import { startStory } from './prologue.js';
@@ -45,7 +45,7 @@ export const homeBg = () => THEMES[stageLevel((nextStage() || STAGES[0]).id).the
 let cur = 'story';  // カーソル（ホームを離れても覚えている）
 const turns = {};   // キャラごとの、いま言ったひとことの番号（ホームへ戻るたびに、つぎの文になる）
 
-// ホームでの、待機の絵の倍率。はじめのコマを背丈の HOME_ZOOM 倍に合わせ、ほかのコマは、ゲームの中と同じ倍率の比（player.js の sheetScale）にする。
+// ホームでの、待機の絵の倍率。はじめのコマを背丈の HOME_ZOOM 倍に合わせ、ほかのコマは、ゲームの中と同じ倍率の比（player-look.js の sheetScale）にする。
 // 立ち姿（p-move）から決める playerScale は使わない：そのシートがまだ届いていないことがあり、届いたときに大きさが変わるため
 export const homeScale = (c, sh, frame = 0) => ((c.standH * HOME_ZOOM) / sh.bbox[0].h) * (sheetScale('p-idle', c, frame) / sheetScale('p-idle', c, 0));
 
