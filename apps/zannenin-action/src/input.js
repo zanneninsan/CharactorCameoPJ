@@ -441,6 +441,7 @@ export const input = {
     this._menuLatch.clear();
     const touches = new Set([...this._touch, ...this._touchLatch, ...this._stick]);
     if (touchOpt.few && !menu) this._compactStep(touches);
+    this.compactShotHeld = touchOpt.few && !menu && this._cAtk > HOLD_SHOT;
     this._touchLatch.clear();
     for (const a of touches) n[a] = true;
     // マウス
@@ -456,6 +457,8 @@ export const input = {
       if (on) { n[a] = true; this.mouseT[a] = 0; }
     }
     this._mouseLatch.clear();
+    // 弾のボタンを、マウスで本当に押しているか（上の「押し直し」では切れない。エリセのため撃ちが見る）
+    this.mouseShotHeld = this._mouseOn && !menu && this._mouseHeld.has('shot');
     // ゲームパッド（つないである全部を、1つとして読む）
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const held = new Set();
@@ -496,7 +499,7 @@ export const input = {
   pressed(a) { return (!!this.now[a] && !this.prev[a]) || !!(this.carry && this.carry[a]); },
   released(a) { return !this.now[a] && !!this.prev[a]; },
   axisX() { return (this.now.right ? 1 : 0) - (this.now.left ? 1 : 0); },
-  clear() { this._keys.clear(); this._touch.clear(); this._latch.clear(); this._touchLatch.clear(); this._mouseHeld.clear(); this._mouseLatch.clear(); this._menuLatch.clear(); this._cAtk = 0; this._cSp = 0; },
+  clear() { this.mouseShotHeld = this.compactShotHeld = false; this._keys.clear(); this._touch.clear(); this._latch.clear(); this._touchLatch.clear(); this._mouseHeld.clear(); this._mouseLatch.clear(); this._menuLatch.clear(); this._cAtk = 0; this._cSp = 0; },
 };
 
 function isTyping(e) {

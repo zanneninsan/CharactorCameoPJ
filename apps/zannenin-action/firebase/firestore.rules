@@ -1,9 +1,9 @@
 rules_version = '2';
 
 // 残念院さんアクション：クラウド保存のルール（README「アカウントとクラウド保存」）。
-// 決まり：自分の文書だけ読み書きできる（ランキングを読むことだけは、ログインした人ならだれでもできる）。欄は決まった物だけで、大きさと形に上限がある。書きかえは、前の保存から5秒以上あける。ここに書いていない場所は、だれも読み書きできない。
+// 決まり：自分の文書だけ読み書きできる（ランキングを読むことだけは、ログインしていない人にもできる）。欄は決まった物だけで、大きさと形に上限がある。書きかえは、前の保存から5秒以上あける。ここに書いていない場所は、だれも読み書きできない。
 // saves＝記録、stages＝自作ステージ（1人に1つの文書で、10本まで）、members＝アカウントID（登録した順の番号）、counters/members＝最後に配った番号、
-// ranks＝ランキング（1人に1つの文書。ログインした人が読める。名前はアカウントID で、uid は出さない）。
+// ranks＝ランキング（1人に1つの文書。だれでも読める。書けるのは本人だけ。名前はアカウントID で、uid は出さない）。
 // 書く側は src/cloud.js（大きさの上限 DATA_MAX・あらまし outline）と src/cloud-stages.js（1本の大きさの上限 STAGE_LEN。本数は src/userlevels.js の STAGE_MAX）と
 // src/cloud-firebase.js（場所の名前・rev の進め方・書く間の下限 WRITE_GAP）と、
 // ランキングは src/rank-score.js（点数の上限 RANK_CAP）・src/profile.js（名前の長さ NAME_UNITS）・src/cloud-rank.js（1回に読む数 COUNT_MAX）。
@@ -140,10 +140,10 @@ service cloud.firestore {
           && rankOk(request.resource.data);
       }
 
-      // 見られるのは、ログインした人だけ（だれでも読めると、いたずらで1日の読みの枠を使い切られ、記録の保存まで止まるため）。
-      // だれでもにするときは、request.auth != null && を外し、src/cloud-rank.js の OPEN_TO_ALL も true にする。
+      // だれでも見られる（ログインしていない人も。2026-12-27 ユーザー指定）。いたずらで1日の読みの枠を使い切られると、記録の保存まで止まる。
+      // 急いでログインした人だけに戻すときは、下の if のあとに request.auth != null && を足して反映する（画面は「ログインすると見られる」に変わる。src/cloud-rank.js の OPEN_TO_ALL も false に）。
       // 1回に読める数にも上限を置く。板は30件。順位は「自分より上の人」を数え、数える問い合わせにも、この決まりがそのまま効くので、100 までにしてある
-      allow list: if request.auth != null && request.query.limit <= 100;
+      allow list: if request.query.limit <= 100;
       allow create: if writeOk();
       allow update: if writeOk() && request.time.toMillis() - resource.data.at.toMillis() >= 5000;
       allow delete: if request.auth != null && string(member().no) == no;

@@ -46,9 +46,15 @@ test('片方の版だけを持つキャラでは、無い版の所は出さな�
 });
 test('ファイルがあり、大きさの目安に収まり、頭から流せる形（faststart）', () => {
   for (const c of CHARACTERS.filter((x) => x.entry)) {
-    assert.ok(STAGES.some((s) => s.id === c.entry.stage));
+    if (!c.entry.stage) {
+      assert.ok(c.entry.short && !c.entry.long, '選択専用は短い版のみ');
+      for (const params of [story('s1'), story('s1', { entryShown: true }), { from: 'challenge' }, { from: 'survival' }]) {
+        assert.equal(pickEntry(c, params, false), '');
+      }
+    } else assert.ok(STAGES.some((s) => s.id === c.entry.stage));
     if (c.entry.before) assert.equal(charById(c.entry.before).id, c.entry.before);
     for (const [k, mb] of [['long', 8], ['short', 2.5]]) {
+      if (!c.entry.stage && k === 'long') continue;
       const f = `${root}/assets/entry/${c.entry[k]}`;
       assert.ok(existsSync(f), f);
       assert.ok(statSync(f).size <= mb * 1024 * 1024, `${f} は ${mb}MB まで`);
