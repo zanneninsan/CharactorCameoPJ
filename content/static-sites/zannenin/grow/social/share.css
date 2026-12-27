@@ -1,0 +1,17 @@
+#menu .social-hint{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 .75em;line-height:1.38;font-size:.78em}
+#menu .social-hint span:last-child{display:inline-flex;align-items:center;gap:1em}
+#menu .social-hint :is(a,button){padding:.18em 0;min-height:0;font:inherit;font-weight:700;color:#185e54;display:inline;text-decoration:underline;text-underline-offset:.19em;background:transparent;box-shadow:none;border:0}
+#menu .pair>*{padding:.4em .35em;overflow-wrap:anywhere}
+#menu .pair svg{flex:none}
+#menu .pair button:disabled{opacity:.64;cursor:progress}
+#end{justify-content:safe center}
+@media(max-width:680px) and (orientation:portrait),(max-aspect-ratio:4/5){
+ #menu .social-hint{font-size:max(.78em,11px)}
+ #menu .social-hint :is(a,button){min-height:24px}
+ #end #card{width:min(89vw,43svh)}
+ #end #menu{gap:.66em}
+}
+@media(max-height:680px) and (orientation:portrait){
+ #end #card{width:min(84vw,38svh)}
+ #end #menu{gap:.53em}
+}
