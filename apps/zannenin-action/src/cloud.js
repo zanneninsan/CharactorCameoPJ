@@ -45,13 +45,13 @@ function progress(rec) {
 }
 const BLANK = hash(progress(cleanRecord(null)));
 const sizes = new Map(); // 同じ文字を、何度も調べない（いちばん新しい数件だけ）
-// 記録の文字 → { rec, all（中身ぜんぶの要約）, prog（進みの要約） }。読めない文字なら null
+// 記録の文字 → { rec, all（中身ぜんぶの要約）, prog（進みの要約）, bare（プロフィールの欄が無い＝0.24.0 までの版が書いた） }。読めない文字なら null
 function weigh(text) {
   if (sizes.has(text)) return sizes.get(text);
   let r = null;
   try {
     const src = JSON.parse(text);
-    if (src && typeof src === 'object' && !Array.isArray(src)) { const rec = cleanRecord(src); r = { rec, all: hash(canon(plain(rec))), prog: hash(progress(rec)) }; }
+    if (src && typeof src === 'object' && !Array.isArray(src)) { const rec = cleanRecord(src); r = { rec, all: hash(canon(plain(rec))), prog: hash(progress(rec)), bare: src.profile === undefined }; }
   } catch { /* 読めない */ }
   if (sizes.size > 6) sizes.delete(sizes.keys().next().value);
   sizes.set(text, r);
@@ -138,7 +138,8 @@ const closed = () => !enabled || !(OPEN_TO_ALL || meta.on);
 // 合わせた番号を進める（base）より先に呼ぶ。mine：端末の記録のほうを使うか
 let shape = null; // 前に合わせた記録のプロフィール（分からなければ null）
 function blend(r, mine) {
-  const l = local().rec.profile, c = r.rec.profile, b = meta.rev > 0 && !(lostHere() && meta.prog !== BLANK) ? shape : null, o = { ...(mine ? l : c) };
+  const b = meta.rev > 0 && !(lostHere() && meta.prog !== BLANK) ? shape : null;
+  const l = local().rec.profile, c = r.bare && b ? b : r.rec.profile, o = { ...(mine ? l : c) }; // 欄が無いのは、変えたのではない
   if (b) { for (const k of Object.keys(o)) if (l[k] === b[k]) o[k] = c[k]; else if (c[k] === b[k]) o[k] = l[k]; return o; }
   o.hide = l.hide || c.hide;
   if (mine) { o.name ||= c.name; o.icon ||= c.icon; }

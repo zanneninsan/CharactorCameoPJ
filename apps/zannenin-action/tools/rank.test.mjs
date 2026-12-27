@@ -140,6 +140,15 @@ test('別の端末で変えた名前・「載る」は、この端末のプレ�
   // 記録しない回の間に見つけても、消さない（終わってから合わせる）
   await back(b); cloud.rank.show(false); await pass(60); await a.use(); play((d) => { d.time.all += 60; }); save.hold = true; cloud.visit(); await pass(120); save.hold = false; assert.equal(p().hide, true, '遊んでいる間に、また載せた'); cloud.due(); await pass(60); assert.equal(save.data.profile.hide, true); assert.equal(p().hide, true); assert.deepEqual(s.ranks, {});
 });
+test('クラウドの記録にプロフィールの欄が無い（0.24.0 までの端末が書いた）ときは、この端末の名前と「載らない」を残す', async () => {
+  for (const [more, side] of [[{ coins: 900 }, 'take'], [{ diff: 'hard' }, ''], [{ coins: 900 }, 'cloud'], [{ coins: 900 }, 'local']]) {
+    const s = createServer(), a = phoneOf(s, { coins: 9, cleared: { s1: true }, profile: { name: 'たろう', icon: 'face-oto', hide: true } }); await a.use(); await login(); await pass(30); assert.deepEqual(s.ranks, {});
+    const doc = s.docs['user-a'], old = { ...JSON.parse(doc.data), ...more }; delete old.profile; s.docs['user-a'] = { ...doc, data: JSON.stringify(old), v: '0.24.0', rev: doc.rev + 1 };
+    if (side !== 'take') play((d) => { if (side) d.coins = 20; else d.time.all += 60; }); await a.use(); cloud.visit(); await pass(30);
+    const due = cloud.due(); assert.equal(due, side === 'cloud' || side === 'local' ? 'ask' : side); if (due === 'take') cloud.take(); if (due === 'ask') cloud.pick(side); await pass(200);
+    assert.deepEqual(save.data.profile, { name: 'たろう', icon: 'face-oto', hide: true }, side); assert.deepEqual(JSON.parse(s.docs['user-a'].data).profile, save.data.profile); assert.deepEqual(s.ranks, {}, '知らないうちに載った');
+  }
+});
 test('ほかの人のアカウントの記録を選んでも、この端末の名前は渡さない', async () => {
   const s = createServer(); await phoneOf(s, { coins: 300, cleared: { s1: true, s2: true } }, 'user-b').use(); await login(); await pass(30);
   await phoneOf(s, { coins: 40, cleared: { s1: true }, profile: { name: 'あに' } }, 'user-b').use(); await login(); assert.equal(cloud.due(), 'ask'); cloud.pick('cloud'); await pass(200); assert.equal(save.data.profile.name, ''); assert.equal(s.ranks[1].name, '');
