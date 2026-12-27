@@ -59,7 +59,7 @@ export function createProfileScene(app) {
       scroll.update(dt);
       const input = app.input, p = app.pointer;
       if (p.clicked && inside(p, box())) p.clicked = false; // 一覧は、離したときに受ける（なぞって送れるように）
-      if ((p.moved || p.clicked) && menu.over()) { focus = 'menu'; menu.update(input); return; }
+      if ((p.moved || p.clicked) && menu.over()) { if (focus !== 'menu') { focus = 'menu'; menu.index = 0; } menu.update(input); return; }
       if (focus === 'menu') {
         if (input.pressed('right')) { toIcons(); return; }
         menu.update(input); return;

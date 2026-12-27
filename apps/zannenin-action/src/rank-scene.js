@@ -172,7 +172,7 @@ export function createRankScene(app) {
         if (inside(p, box())) p.clicked = false; // 一覧は、離したときに受ける
         if (pinned() && inside(p, { x: X, y: BOTTOM - ROW, w: box().w, h: ROW })) { p.clicked = false; profile(); return; }
       }
-      if ((p.moved || p.clicked) && menu.over()) { if (focus !== 'menu') focus = 'menu'; menu.update(input); return; }
+      if ((p.moved || p.clicked) && menu.over()) { if (focus !== 'menu') { focus = 'menu'; menu.index = 0; } menu.update(input); return; } // 乗った行の番号は、menu.update が入れる
       if (focus === 'menu') {
         if (input.pressed('left')) { turnTo('list'); return; }
         if (input.pressed('up') && menu.step(-1) < 0) { turnTo('list'); return; }
