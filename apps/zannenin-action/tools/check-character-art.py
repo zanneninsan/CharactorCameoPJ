@@ -158,7 +158,7 @@ def check_char(cid, c, heads, webp, pool):
             res['頭身'] = ('NG', f'めやすの外 {len(miss)}件') if code else (('見る', miss[0]) if miss else ('ok', 'めやすの中'))
     else:
         res['頭身'] = ('見る', '頭の印が無く、測っていない')
-    want = webp.get(c['key'] or '', {})
+    want = {n: v for n, v in webp.get(c['key'] or '', {}).items() if n.startswith('p-')}  # 接頭辞なしの所には、敵・足場の絵も並ぶ
     stale = [n for n, (_, s) in want.items() if not (d / f'{n}.png').exists() or not (d / f'{n}.webp').exists()
              or hashlib.sha1((d / f'{n}.png').read_bytes()).hexdigest()[:10] != s]
     left = sorted({f.stem for f in d.glob('p-*.webp')} - set(want))
