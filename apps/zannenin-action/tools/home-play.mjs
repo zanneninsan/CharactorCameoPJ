@@ -8,7 +8,7 @@ export default async function run(errors) {
   const { tutorialFlag } = await import('/src/tutorial-flag.js');
   const { itemAt } = await import('/src/home-layout.js');
   const { news } = await import('/src/news.js');
-  const { HOME_LINES } = await import('/src/home-lines.js');
+  const { HOME_LINES, homeVoices, voiceOfLine } = await import('/src/home-lines.js');
   const { CHARACTERS, colorsOf } = await import('/src/characters.js');
   const { assets } = await import('/src/assets.js');
   const app = window.__app, tick = window.__tick, home = app.scenes.home;
@@ -122,6 +122,23 @@ export default async function run(errors) {
     assert.ok(HOME_LINES[c.id].lines.every((l) => said.has(l)), `${c.id}：出ない文がある`);
   }
   save.data.char = ''; ok('ひとこと');
+
+  // 5の2. ひとことの声：人が押したときだけ鳴る。つぎの1本だけを先に読む。続けて押すと、前の声を止める。声の無いキャラ・音量0では鳴らない。出るときに、止めて手放す
+  { const a = app.audio, names = ['voice', 'voiceReady', 'voiceLeft', 'stopVoice', 'warmVoices', 'dropVoices'], real = names.map((n) => a[n]), vol = a.getVolume('voice');
+    let log = [], warm = [], drop = [], left = -9; const has = (n) => /^(zannenin|mahou)_home_/.test(n);
+    Object.assign(a, { voice(n) { log.push(n); left = 4; return true; }, voiceReady: has, voiceLeft: () => left, stopVoice() { if (left > 0) log.push('止'); left = -9; }, warmVoices(l) { warm.push(...l); }, dropVoices(l) { drop.push(...l); } });
+    a.setVolume('voice', 0.8);
+    const into = (id) => { app.go('title'); save.data.char = id; log = []; warm = []; drop = []; left = -9; app.go('home'); tick(60); };
+    for (const id of ['zannenin', 'mahou']) {
+      into(id); assert.deepEqual(log, [], `${id}：入っただけで声が鳴った`); assert.equal(warm.length, 1, `${id}：先に読むのは1本だけ（${warm}）`);
+      const first = warm[0]; press('char'); tick(5); assert.deepEqual(log, [first], '先に読んだ声と、鳴った声がちがう'); assert.equal(first, voiceOfLine(id, home.line)); assert.ok(first.startsWith(`${id}_home_`));
+      press('char'); tick(5); assert.deepEqual(log, [first, '止', voiceOfLine(id, home.line)], '続けて押しても、前の声が止まらない');
+      app.go('select'); assert.equal(log.at(-1), '止', 'ホームを出ても、声が止まらない'); assert.deepEqual(drop, homeVoices(id).map(([v]) => v));
+    }
+    into('zannenin'); left = 3; app.go('select'); assert.deepEqual(log, [], '押していないのに、ほかの声を止めた');
+    into('nike'); press('char'); tick(200); assert.deepEqual(log, []); assert.ok(home.line);
+    a.setVolume('voice', 0); into('zannenin'); press('char'); tick(200); assert.deepEqual([log, warm], [[], []], 'ボイスの音量が 0 なのに、鳴らした・読んだ'); assert.ok(home.line);
+    a.setVolume('voice', vol); names.forEach((n, i) => { a[n] = real[i]; }); save.data.char = ''; app.go('home'); tick(5); ok('ひとことの声'); }
 
   // キャラの大きさ：全キャラが、ゲームの中（playerScale）の同じ倍（HOME_ZOOM）で立つ。差は2%まで。コマの間の比は、コマごとの倍率（frameRel）を足しても同じ
   const { homeScale, homeSheets, bubbleAt, HOME_ZOOM, BUBBLE, FEET } = await import('/src/home.js'), { playerScale } = await import('/src/player.js');

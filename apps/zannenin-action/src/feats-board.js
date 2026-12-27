@@ -2,10 +2,10 @@
 // 「キャラを選んだ状態で実績見れるみたいな感じが良い」「実績5/15みたいな書いてあるのにその場で実績見えないのがなー」）。並び・文言は仮。
 // 開け閉め・キャラの切り替えは menus.js。ここは、札の中の「実績 n / 12」の行と、板を描くだけ。
 // 実績の中身と数え方は src/feats.js、色ちがいの決まりは src/characters.js（colors）。
-import { assets, drawFrame } from './assets.js';
+import { drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking } from './fonts.js';
 import { STAGES } from './levels.js';
-import { playerScale, idleFrame } from './player.js';
+import { playerScale, idleFrame, lookReady } from './player.js';
 import { colorsOf, colorOpen } from './characters.js';
 import { save } from './save.js';
 import { fmtPlay } from './playtime.js';
@@ -60,8 +60,8 @@ export function drawFeatsBoard(g, c, { t = 0, k = 1, touch = false, hot = false,
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
 
   // 頭：小さな立ち姿（色ちがいを解放してあれば、その色も。いま選んでいる色に、小さな印）
-  const shown = [c.key, ...cols.filter((col) => colorOpen(c, col) && assets.charReady(col.key)).map((col) => col.key)], feet = y + 125;
-  if (assets.charReady(c.key)) {
+  const shown = [c.key, ...cols.filter((col) => colorOpen(c, col) && lookReady(c, col.key)).map((col) => col.key)], feet = y + 125;
+  if (lookReady(c)) {
     const fr = idleFrame(c, t);
     shown.forEach((key2, i) => {
       const fx = x + 66 + i * 86;

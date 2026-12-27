@@ -707,6 +707,22 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   for (const v of ['true', 1, null, {}, [true]]) ok(`博士の欄が ${JSON.stringify(v)} なら、見ていない扱い`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, doctor: v }))) === true && save.data.doctor === false);
 }
 
+// 生き残り戦のゴールの印（cleared.survival。2026-12-27 追加。形は変えていない）が、保存・引っこし・全員の合わせで残り、話の数には入らない
+{
+  const keep = now(), { goalDone } = await import('../src/survival.js'), { storiesOf } = await import('../src/records.js');
+  const n = storiesOf(save.data.char);
+  save.data.cleared.survival = true; save.data.best.survival = { time: 240, maxCombo: 30, rank: 'A', wave: 15 };
+  save.store(); save.load();
+  ok('生き残り戦のゴールの印が残る', save.data.cleared.survival === true && goalDone(save.data));
+  ok('ゴールの印は、終えた話の数に入らない', storiesOf(save.data.char) === n);
+  const text = save.exportText(); save.data = JSON.parse(keep);
+  ok('ゴールの印の無い記録は、ゴール済ではない', !goalDone(save.data) && !goalDone(whole(save.data)));
+  ok('引っこしで、ゴールの印が渡る', save.importText(text) === true && goalDone(save.data));
+  save.data.char = 'hanabi'; ok('ほかのキャラは、自分ではまだ。全員の合わせでは済', !goalDone(save.data) && goalDone(whole(save.data)));
+  save.data = JSON.parse(keep); save.store(); save.load();
+  ok('もとの記録へ戻る（ゴールの印）', now() === keep);
+}
+
 // 起動のとき：保存の中身が壊れていても、はじめの記録で始まる
 store.set(KEY, '{こわれた');
 save.load();

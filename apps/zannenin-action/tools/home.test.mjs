@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 const { homeLayout, moveFrom, itemAt, TAP } = await import('../src/home-layout.js');
-const { HOME_LINES, homeLines } = await import('../src/home-lines.js');
+const { HOME_LINES, homeLines, homeVoices, voiceOfLine } = await import('../src/home-lines.js');
 const { CHARACTERS } = await import('../src/characters.js');
 
 const KEYS = ['back', 'credits', 'news', 'settings', 'char', 'story', 'challenge', 'shop', 'chars', 'gacha', 'list', 'dex', 'medals', 'prologue', 'editor', 'user'];
@@ -66,6 +66,16 @@ test('ひとこと：進み具合で、先頭の文が替わる', () => {
   assert.equal(first({ done: 19, total: 19 }), v.done);
   assert.ok(homeLines('zannenin', { done: 19, total: 19, tickets: 1 }).includes(v.done));
   assert.deepEqual(homeLines('居ないキャラ'), []);
+});
+test('ひとことの声の名前：全部の文にちがう名前が付き、頭は そのキャラのID', () => {
+  const seen = new Set();
+  for (const c of CHARACTERS) {
+    const v = HOME_LINES[c.id], list = homeVoices(c.id);
+    assert.equal(list.length, v.lines.length + 3);
+    for (const [name, l] of list) { assert.match(name, new RegExp(`^${c.id}_home_(\\d+|start|ticket|done)$`)); assert.equal(voiceOfLine(c.id, l), name); assert.ok(!seen.has(name)); seen.add(name); }
+  }
+  assert.equal(voiceOfLine('zannenin', HOME_LINES.zannenin.lines[1]), 'zannenin_home_2');
+  assert.equal(voiceOfLine('zannenin', ['無い文']), ''); assert.deepEqual(homeVoices('居ないキャラ'), []);
 });
 test('通し：全部の行き先へ行って戻る（tools/home-play.mjs）', async () => {
   const here = (f) => fileURLToPath(new URL(f, import.meta.url));

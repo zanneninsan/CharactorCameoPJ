@@ -44,7 +44,8 @@ export function shareData(p, charName, version = VERSION, fanwork = '', id = '')
   const rank = rec && rec.rank ? rec.rank : '';
   const name = (own ? title : full || title).replace(/\s+/g, ' ');
   const by = fanwork ? `（${fanwork}）` : '';
-  const text = wave ? `「${name}」で 第${s.wave}波まで進んだ！${rank ? `（${rank}ランク）` : ''}${by} ${SHARE_TAG}`
+  const text = wave && s.goal ? `「${name}」を 生き残った！${s.extra ? `延長戦で 第${s.wave}波まで進んだ！` : ''}${rank ? `（${rank}ランク）` : ''}${by} ${SHARE_TAG}`
+    : wave ? `「${name}」で 第${s.wave}波まで進んだ！${rank ? `（${rank}ランク）` : ''}${by} ${SHARE_TAG}`
     : `「${name}」を${rank ? ` ${rank} ランクで` : ''}クリア！${by} ${SHARE_TAG}`;
   return {
     head, title, rank, rows, text, char: charName, version, fanwork, id,

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { WEBP_SHEETS } from '../src/webp-sheets.js';
-import { createCharQueue } from '../src/char-queue.js';
+import { createCharQueue, createAhead } from '../src/char-queue.js';
 
 const file = (p) => new URL(`../${p}`, import.meta.url);
 const png = (p) => { const b = fs.readFileSync(file(p)); return { b, w: b.readUInt32BE(16), h: b.readUInt32BE(20) }; };
@@ -67,6 +67,27 @@ test('とどまったキャラは順番を待たない。通りすぎたキャ�
   for (let i = 0; i < 30; i += 1) q.look(null, 1 / 60);
   f.open.d.ok(); f.open.a.ok(); await tick(); f.open.b.ok(); await tick(); f.open.c.ok(); await tick();
   assert.deepEqual(f.log, ['a', 'd', 'b', 'c']);
+});
+
+test('画面を離れたら（stop）、まだ読みはじめていない分は読まない。開き直すと、また全員を読む', async () => {
+  const f = fake(), q = createCharQueue(f.load);
+  q.start(['a', 'b', 'c'], 'a'); q.stop();
+  f.open.a.ok(); await tick(); await tick();
+  assert.deepEqual([f.log, q.left], [['a'], 0]);
+  for (let i = 0; i < 30; i += 1) q.look('b', 1 / 60);
+  assert.deepEqual(f.log, ['a']);
+  q.start(['a', 'b', 'c'], 'b'); f.open.b.ok(); await tick(); assert.deepEqual(f.log, ['a', 'b', 'a']);
+});
+
+test('決める前の先読み：とどまったキャラだけ、2つずつ。移ったら、始めていない分は捨てる', async () => {
+  const f = fake(), h = createAhead(), jobs = (c) => () => [1, 2, 3, 4].map((n) => () => f.load(c + n));
+  const stay = (c, sec) => { for (let i = 0; i < sec * 60; i += 1) h.look(c, 1 / 60, jobs(c)); };
+  stay('a', 0.5); stay('b', 0.5); await tick(); assert.deepEqual(f.log, [], '通りすぎただけで、読みはじめる');
+  stay('b', 1); await tick(); assert.deepEqual(f.log, ['b1', 'b2']);
+  f.open.b1.ok(); await tick(); await tick(); assert.deepEqual(f.log, ['b1', 'b2', 'b3']);
+  h.look('c', 1 / 60, jobs('c')); f.open.b2.no(new Error('回線')); f.open.b3.ok(); await tick(); await tick();
+  assert.deepEqual([f.log, h.left], [['b1', 'b2', 'b3'], 0], '移ったのに、前のキャラを読みつづける');
+  stay('c', 1); await tick(); assert.deepEqual(f.log.slice(3), ['c1', 'c2']); h.stop(); f.open.c1.ok(); await tick(); await tick(); assert.equal(f.log.length, 5);
 });
 
 test('画面を開き直したら、前の順番は止まり、新しい順番で全員を読む', async () => {

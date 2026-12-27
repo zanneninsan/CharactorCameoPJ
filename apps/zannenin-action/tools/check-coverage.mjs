@@ -33,6 +33,10 @@ const INTENDED = {
   'voice:vanilla': VOICE,
   'voice:non': VOICE,
   'voice:nike': '公式の決まりで、声を使わない（docs/guests/nikechan.md）',
+  'home-voice:nike': '公式の決まりで、声を使わない（docs/guests/nikechan.md）',
+  'home-voice:hanabi': VOICE,
+  'home-voice:niku': VOICE,
+  'home-voice:vanilla': VOICE,
   'danmaku:zannenin': '共通の文が、残念院さんのための文',
   'debug-save:diff': '「行き先」の「難しさ」で替える',
   'debug-save:total': '称号の元の数。称号そのものを「記録と解放」で付け外しできる',
@@ -42,6 +46,9 @@ const INTENDED = {
 };
 // ---- 決まっていない物。'項目:だれ' → 何を決めるか ----
 const ASK = {
+  'home-voice:erise': '作者の側で9本を用意してもらえるか（こちらでは作らない）。届くまでは文だけ',
+  'home-voice:oto': 'いるかの声を、誰の声にするか（作者と相談してから。docs/guests/oto.md）。それまでは文だけ',
+  'home-voice:non': '声を付けるか（作る前に、ユーザーへ確かめる）。それまでは文だけ',
   'credit:zannenin': 'このゲームの作り手の活動名・リンクを、どこに、どう出すか（src/credits.js の owner）',
   'credit:mahou': '同上（src/credits.js の owner）',
   'credit:upa': '同上。「クレジット不要」と聞いているので、出さないなら、出さないと書き分ける（src/credits.js の owner）',
@@ -79,7 +86,7 @@ const { SPECIAL } = await load('src/debug-menu.js');
 const { save } = await load('src/save.js');
 const { EXCHANGES, talkLines } = await load('src/upa-talk.js');
 const { dialogue } = await load('src/erise-live.js');
-const { HOME_LINES = {} } = await load('src/home-lines.js');
+const { HOME_LINES = {}, homeVoices } = await load('src/home-lines.js');
 const { shareData, drawCard } = await load('src/share.js');
 const { RIVALS, rivalArt } = await load('src/dex-rivals.js');
 const { MAKERS = [], PLACES = {}, creditOf } = await load('src/credits.js');
@@ -233,6 +240,8 @@ group('台詞と文', CHARACTERS);
   });
   // ホームで大きく立つキャラの吹き出し（src/home-lines.js。文の長さは home.test.mjs が見る）
   row('home-lines', 'ホームのひとこと（ふだん5つ以上と、はじめ・チケット・全話のあと）', (c) => { const h = HOME_LINES[c.id]; return h ? [(h.lines || []).length < 5 && `lines が ${(h.lines || []).length}つ`, ...['start', 'ticket', 'done'].map((k) => !h[k] && `${k} が無い`)].filter(Boolean).join('、') : 'home-lines.js に無い'; });
+  // その声（任意。名前は文の置き場所から決まる。1本も無ければ「無い」、一部だけなら欠け）
+  if (homeVoices) row('home-voice', 'ホームのひとことの声（9本）', (c) => { const l = homeVoices(c.id), no = l.filter(([n]) => !(MANIFEST.voice?.[n] && here(MANIFEST.voice[n]))).map(([n]) => n); return no.length && no.length === l.length ? '1本も無い' : half(no.length ? `音声が無い：${no.join('、')}` : ''); });
   // 結果の画面の見出しは、すぐ右にガチャの札が出る（gacha-scene.js の drawGachaNote）。8字目から、札の下に入る
   row('result-word', '結果の見出しが、ガチャの札に隠れない（7字まで）', (c) => { const w = c.fx?.resultWord || ''; return [...w].length > 7 ? `「${w}」が ${[...w].length}字` : ''; });
   row('entry', '登場のムービー（持つキャラだけ）', (c) => { const l = c.entry ? [c.entry.long, c.entry.short].filter((f) => f && !here(f) && !here(`assets/entry/${f}`)) : []; return c.entry ? (l.length ? `動画が無い：${l.join('、')}` : '') : null; });
@@ -414,7 +423,7 @@ NAME.all = '全体';
   const WANT = [
     [/^待機/, (c) => !!c.anim?.idle], [/つなぎ/, (c) => !!c.anim?.trans], [/result-clear/, (c) => ex(c, 'result-clear')], [/result-over/, (c) => ex(c, 'result-over')],
     [/cutin-defeat/, (c) => ex(c, 'cutin-defeat')], [/title-kv/, (c) => ex(c, 'title-kv')], [/`ending`/, (c) => ex(c, 'ending')],
-    [/^色ちがい/, (c) => colorsOf(c).length > 0], [/^声/, (c) => !!c.voice], [/^弾幕/, (c) => !!c.danmaku], [/^ボスとして/, (c) => foes.has(c.id)],
+    [/^色ちがい/, (c) => colorsOf(c).length > 0], [/^声/, (c) => !!c.voice], [/^ホームのひとことの声/, (c) => !!homeVoices && homeVoices(c.id).every(([n]) => MANIFEST.voice?.[n])], [/^弾幕/, (c) => !!c.danmaku], [/^ボスとして/, (c) => foes.has(c.id)],
     [/^技の動きを増やす/, (c) => extras(c).some((n) => n !== 'p-idle' && n !== 'p-glide')],
     ...(CHARACTERS.some((c) => c.entry) ? [[/^登場のムービー/, (c) => !!c.entry]] : []),
   ];

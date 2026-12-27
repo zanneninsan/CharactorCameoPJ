@@ -2,7 +2,8 @@
 // 使い方：node tools/check-talk-voice.mjs
 // 見る所：画面の文と、録った台詞（tools/voice-lines.mjs）が同じか、音声があるか、余った声が無いか、声の無い人の行に声が付いていないか。
 //         一押しで次の台詞へ進むか、押しっぱなし・連打で流れないか、送ると前の声が止まるか、言い終わるまで待つか、ポーズで止まって言い直すか、
-//         「とばす」で終わるか、ボイスの音量 0 で鳴らないか。キャラ専用の声が、はじめの読み込みに入っていないか。大きさの直しの表が、ある声だけを指すか。小話は check-prologue.mjs が見る。
+//         「とばす」で終わるか、ボイスの音量 0 で鳴らないか。キャラ専用の声が、はじめの読み込みに入っていないか。大きさの直しの表が、ある声だけを指すか。
+//         ホームのひとこと（src/home-lines.js）の声が、画面の文と同じか、1人分そろっているか、選んだだけ・起動しただけでは読まないか。小話は check-prologue.mjs が見る。
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -18,6 +19,8 @@ const { CHARACTERS, voiceOwner } = await import('../src/characters.js');
 const { audio: realAudio } = await import('../src/audio.js');
 const { VOICE_GAIN_DB, voiceGain } = await import('../src/voice-gain.js');
 const { VOICE_LINES } = await import('./voice-lines.mjs');
+const { HOME_VOICE, homeVoices } = await import('../src/home-lines.js');
+const { warmVoice } = await import('../src/voice.js');
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const files = JSON.parse(readFileSync(`${root}/assets/audio/manifest.json`, 'utf8')).voice, used = new Set();
@@ -39,6 +42,16 @@ for (const c of [...CHARACTERS, { id: 'だれでもない', name: '？' }]) {
 }
 for (const [key, list] of Object.entries(DOCTOR_SETS)) list.forEach((p, i) => voiced(`博士 ${key} ${i + 1}`, true, p.voice, p.text.join('')));
 for (const [text, name] of LESSON_VOICES) voiced(`おけいこ「${text}」`, true, name, text);
+// ホームのひとこと。声は任意なので、1本も無いキャラはよい（だれの声が無いかは check-coverage.mjs が出す）。あるなら、9本そろっていて、画面の文と同じ
+const homeHave = (name) => !!files[name] || VOICE_LINES.some((l) => l.id === name);
+for (const c of CHARACTERS) {
+  const list = homeVoices(c.id);
+  if (list.some(([name]) => homeHave(name))) list.forEach(([name, l]) => voiced(`ホームのひとこと ${c.id}`, true, name, l.join('')));
+}
+for (const name of new Set([...Object.keys(files), ...VOICE_LINES.map((l) => l.id)])) if (name.includes(HOME_VOICE)) ok(`ホームの声 ${name} に、合う文がある（src/home-lines.js）`, used.has(name));
+// キャラを選んだとき・遊ぶときに まとめて読む声（voice.js の warmVoice）に、ホームの声が入らない
+{ const load = realAudio.loadVoices, got = []; realAudio.loadVoices = (...a) => got.push(a); CHARACTERS.forEach((c) => warmVoice(c)); realAudio.loadVoices = load;
+  ok('キャラの声をまとめて読むとき、ホームの声を外している', got.length === CHARACTERS.length && got.every(([head, but], i) => head === `${CHARACTERS[i].id}_` && but === HOME_VOICE)); }
 // はじめの読み込みに入る声：残念院さんと魔法少女が使う物だけ。ほかのキャラ専用の声は、名前を「<キャラのID>_」で始める（main.js・voice.js の warmVoice）
 const early = new Set(CHARACTERS.filter((c) => ['zannenin', 'mahou'].includes(c.id)).flatMap((c) => Object.values(c.voice).flat()));
 for (const name of Object.keys(files)) if (!early.has(name)) ok(`声 ${name} が、はじめの読み込みに入らない（名前の頭が、tale_・talk_・キャラのID のどれか）`, lateVoice(name));

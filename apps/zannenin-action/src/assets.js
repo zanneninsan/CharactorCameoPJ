@@ -203,28 +203,28 @@ export const assets = {
   charOpt: {},
   // まだ無い一枚絵の名前（characters-hidden.js の lacks）。読みにいかない（無いファイルを読むと、コンソールにエラーが出るため）
   charLacks: {},
+  // そのキャラの「遊ぶための絵」を、1つずつ読む手順の並び（動きの絵 → 一枚絵。読めている物は、呼んでもすぐ終わる）。
+  // loadChar は全部を一度に呼び、キャラクターの画面の先読み（char-queue.js の createAhead）は、少しずつ呼ぶ。
+  charJobs(key, opt = {}) {
+    const names = [...CHAR_SHEETS, ...(opt.sheets || this.charSheets[key] || [])];
+    const stills = opt.spritesOnly ? [] : [...CHAR_IMAGES, ...(this.charExtra[key] || [])].filter((x) => !(this.charLacks[key] || []).includes(x));
+    return {
+      names, // 追加の動きの絵も、技や待機で使うので、そろっていないと選べない
+      run: [
+        // あれば使う絵は、そろっているかの判定（names）に入れない
+        ...[...names, ...(opt.optSheets || this.charOpt[key] || [])].map((n) => () => this.loadSheet(key + n)),
+        ...stills.map((n) => () => this.loadLazy(key + n, `assets/ui/${key}${n}.jpg`)),
+      ],
+    };
+  },
   // opt.sheets：追加の動きの絵の名前（省くと、そのキャラのもの）。opt.spritesOnly：動きの絵だけ読む（色ちがい用）。
   loadChar(key, opt = {}) {
     if (!key) return Promise.resolve(true);
     if (this.charState[key]) return this.charState[key].promise;
-    const v = `?v=${ASSET_VER}`;
     const st = { done: false, promise: null };
     this.charState[key] = st;
-    const jobs = [];
-    // 追加の動きの絵も、技や待機で使うので、そろっていないと選べない
-    const names = [...CHAR_SHEETS, ...(opt.sheets || this.charSheets[key] || [])];
-    // あれば使う絵は、そろっているかの判定（下の ok）に入れない
-    for (const n of [...names, ...(opt.optSheets || this.charOpt[key] || [])]) {
-      jobs.push(this.loadSheet(key + n)); // 読めているぶんは、読みなおさない
-    }
-    for (const n of (opt.spritesOnly ? [] : [...CHAR_IMAGES, ...(this.charExtra[key] || [])].filter((x) => !(this.charLacks[key] || []).includes(x)))) {
-      if (this.images[key + n]) continue;
-      jobs.push((async () => {
-        const img = await loadImage(`assets/ui/${key}${n}.jpg${v}`);
-        if (img) this.images[key + n] = img;
-      })());
-    }
-    st.promise = Promise.all(jobs).then(() => {
+    const { names, run } = this.charJobs(key, opt);
+    st.promise = Promise.all(run.map((f) => f())).then(() => {
       // 動きの絵が1枚でも読めなかったら失敗（回線が切れたときなど）。そのキャラは選べないままにして、
       // 次に選択画面を開いたときにもう一度読みにいけるようにする。
       const ok = names.every((n) => !!this.sheets[key + n]);
@@ -236,8 +236,9 @@ export const assets = {
   },
   // 色ちがいの絵。動きの絵だけを、assets/sprites/<key>p-*.png から読む（顔・カットイン・クリア絵は、元のキャラのものを使う）。
   // key は色ちがいの接頭辞、base は元のキャラの接頭辞（追加の動きの絵の名前を、元のキャラから引く）。
-  loadSkin(key, base) { return this.loadChar(key, { sheets: this.charSheets[base] || [], optSheets: this.charOpt[base] || [], spritesOnly: true }); },
-  // 動きの絵が全部そろっているときだけ、そのキャラを使える
+  skinOpt(base) { return { sheets: this.charSheets[base] || [], optSheets: this.charOpt[base] || [], spritesOnly: true }; },
+  loadSkin(key, base) { return this.loadChar(key, this.skinOpt(base)); },
+  // 動きの絵が全部そろっているときだけ、そのキャラを使える（＝遊べる）。立ち姿を見せられるだけの状態は、player.js の lookReady
   charReady(key) { return !key || !!(this.charState[key] && this.charState[key].done); },
   // あとから読む絵（その場面に入るときに読む。最初の読み込みを重くしない）。例：エンディングの一枚絵。
   // 読めたら images[name] に入る（読めなければ入らない。呼ぶ側が、代わりの絵で出す）。読めなかったときは、次に呼ばれたらもう一度試す。
@@ -253,13 +254,27 @@ export const assets = {
     }
     return this.lazy[name];
   },
+  // 切り出しの表（JSON。0.4KBほど）だけを読む。絵を落とさずに、コマの大きさを知りたいとき（キャラ選びの、背丈の倍率。player.js の playerScale）
+  cuts: {},
+  loadCut(name, waits) {
+    if (this.cut(name)) return Promise.resolve(true);
+    const id = `cut:${name}`;
+    if (!this.lazy[id]) {
+      this.lazy[id] = loadJson(`assets/sprites/${name}.json?v=${ASSET_VER}`, waits).then((d) => {
+        if (d) this.cuts[name] = d; else delete this.lazy[id];
+        return !!d;
+      });
+    }
+    return this.lazy[id];
+  },
+  cut(name) { return this.sheets[name] || this.cuts[name] || null; },
   // 動きの絵を1枚だけ、あとから読む（キャラの一式は要らないとき。例：小話の、うーぱの影）
   loadSheet(name, waits) {
     if (this.sheets[name]) return Promise.resolve(true);
     const id = `sheet:${name}`, v = `?v=${ASSET_VER}`;
     if (!this.lazy[id]) {
       this.lazy[id] = (async () => {
-        const meta = await loadJson(`assets/sprites/${name}.json${v}`, waits), cut = name.lastIndexOf('/') + 1, img = meta && await loadImage(`${sheetUrl(name.slice(0, cut), name.slice(cut))}${v}`, waits);
+        const meta = await this.loadCut(name, waits) && this.cuts[name], cut = name.lastIndexOf('/') + 1, img = meta && await loadImage(`${sheetUrl(name.slice(0, cut), name.slice(cut))}${v}`, waits);
         if (!img) { delete this.lazy[id]; return false; }
         if (!this.sheets[name]) this.sheets[name] = { img, ...meta };
         return true;
