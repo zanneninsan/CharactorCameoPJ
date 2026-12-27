@@ -16,7 +16,7 @@ import { DISP, BODY, tracking, outlined } from './fonts.js';
 import { btnEdge } from './ui.js';
 import { warmEntryFor } from './entry.js';
 import { charById, currentChar, hiddenChar } from './characters.js';
-import { playerScale, idleFrame, runFrame } from './player.js';
+import { playerScale, idleFrame, runFrame } from './player-look.js';
 import { panelsOf, panelTime, hasTale, TALES, SHOP } from './prologue-lines.js';
 import { QUIET, COARSE, inside, skipBox, drawTalkFoot, createSpeaker, talkName } from './talk.js';
 import { save, whole } from './save.js';

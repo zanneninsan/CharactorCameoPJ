@@ -5,7 +5,7 @@
 import { drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking } from './fonts.js';
 import { STAGES } from './levels.js';
-import { playerScale, idleFrame, lookReady } from './player.js';
+import { playerScale, idleFrame, lookReady } from './player-look.js';
 import { colorsOf, colorOpen } from './characters.js';
 import { save } from './save.js';
 import { fmtPlay } from './playtime.js';

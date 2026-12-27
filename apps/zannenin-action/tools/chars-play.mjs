@@ -29,7 +29,7 @@ export default async function run(errors) {
 
   // 0. 読む絵の分け方（README「キャラクターの画面で読む絵」）。いま読めている、ほかのキャラの絵の名前で見る
   {
-    const { assets } = await import('/src/assets.js'), { currentChar, colorsOf } = await import('/src/characters.js'), { playerScale } = await import('/src/player.js');
+    const { assets } = await import('/src/assets.js'), { currentChar, colorsOf } = await import('/src/characters.js'), { playerScale } = await import('/src/player-look.js');
     const rest = (ms) => new Promise((r) => setTimeout(r, ms)), others = CHARACTERS.filter((c) => c.key), keys = others.flatMap((c) => [c.key, ...colorsOf(c).map((x) => x.key)]);
     const got = () => [...Object.keys(assets.sheets), ...Object.keys(assets.images)].filter((n) => keys.some((k) => n.startsWith(k))).sort(), loading = () => look().some((x) => x.s === '読み込み中…');
     const until = async (fn, what) => { for (let i = 0; i < 600 && !fn(); i += 1) { tick(1); await rest(2); } assert.ok(fn(), what); };

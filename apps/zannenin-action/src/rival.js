@@ -19,7 +19,8 @@
 import { drawFrame, assets } from './assets.js';
 import { TILE } from './level.js';
 import { charById, charStats, BASE_STAND_H } from './characters.js';
-import { buildMoves, playerScale } from './player.js';
+import { buildMoves } from './player.js';
+import { playerScale } from './player-look.js';
 import { drawNote } from './fx.js';
 
 const RUN = 380, ACC_G = 4200, ACC_A = 2600, GRAV = 2700, JUMP = 930, DJUMP = 820, MAXFALL = 1300;

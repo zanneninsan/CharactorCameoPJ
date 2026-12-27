@@ -15,8 +15,8 @@ import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare, userStages, STAGE_MAX } from './userlevels.js';
-import { playerScale, idleFrame, lookReady, loadLook } from './player.js';
-import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor, hiddenChar } from './characters.js';
+import { playerScale, idleFrame, lookReady, loadLook, menuFit } from './player-look.js';
+import { CHARACTERS, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor, hiddenChar } from './characters.js';
 import { featCount } from './feats.js';
 import { BOARD, CLOSE_HIT, drawFeatsRow, drawFeatsBoard } from './feats-board.js';
 import { watchDevice, menuButton } from './ctltext.js';
@@ -512,9 +512,6 @@ export function createCharsScene(app) {
     },
   };
 }
-
-// メニューに大きく出す立ち絵の倍率。背の高いキャラが見出しにかからないよう、少しだけ詰める。
-function menuFit(c) { return Math.sqrt(BASE_STAND_H / c.standH); }
 
 export function createUserLevelsScene(app) {
   let menu = null, note = '', live = false, stamp = 0, held = 0, asking = false;   // live：この場面が出ている間だけ true。stamp：一覧を作ったときの番号。asking：貼り付けの窓を開いている

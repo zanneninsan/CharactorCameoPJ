@@ -12,7 +12,7 @@ import { creditSections } from './credits-list.js';
 import { CHARACTERS, HIDDEN_CHARS, BASE_STAND_H } from './characters.js';
 import { RIVALS, rivalStage } from './dex-rivals.js';
 import { save } from './save.js';
-import { playerScale, idleFrame, lookReady, loadLook } from './player.js';
+import { playerScale, idleFrame, lookReady, loadLook } from './player-look.js';
 
 const NOTE = '制作者から「載せてよい」と返事をもらった物だけを、載せています。';
 

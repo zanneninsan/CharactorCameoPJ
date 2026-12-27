@@ -22,7 +22,7 @@ import { btnEdge } from './ui.js';
 import { save } from './save.js';
 import { say } from './voice.js';
 import { charById, currentChar } from './characters.js';
-import { idleFrame, playerScale } from './player.js';
+import { idleFrame, playerScale } from './player-look.js';
 import { hasTale } from './prologue-lines.js';
 
 const QUIET = 0.5;       // 飛ばす操作を受けるまでに、何も押さずにいる秒数
