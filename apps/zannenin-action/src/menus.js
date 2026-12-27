@@ -9,17 +9,19 @@ import { save, skillsOf, whole, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
 import { talkName } from './talk.js';
+import { fmtPlay } from './playtime.js';
+import { GOAL_WAVE, goalLeft, survivalNote } from './survival.js';
 import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, charCompletion, storiesOf, storiesWhole, bestNote, shortNote } from './records.js';
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
 import { listUserLevels, loadUserLevel, decodeShare, userStages, STAGE_MAX } from './userlevels.js';
-import { playerScale, idleFrame } from './player.js';
+import { playerScale, idleFrame, lookReady, loadLook } from './player.js';
 import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor, hiddenChar } from './characters.js';
 import { featCount } from './feats.js';
 import { BOARD, CLOSE_HIT, drawFeatsRow, drawFeatsBoard } from './feats-board.js';
 import { watchDevice, menuButton } from './ctltext.js';
 import { TOUCH_CAPABLE } from './input.js';
-import { createCharQueue } from './char-queue.js';
+import { createCharQueue, createAhead } from './char-queue.js';
 import { say, warmVoice } from './voice.js';
 import { tutorialParams } from './tutorial.js';
 import { tutorialFlag } from './tutorial-flag.js';
@@ -255,7 +257,7 @@ export function createShopScene(app) {
   return {
     // サブメニュー（確認の途中は出さない）。キャラクターの画面から戻るとき、戻り先（back）を持ったまま入り直す
     quick: () => (asking ? null : { params: { back } }),
-    enter(p) { back = (p && p.back) || 'home'; asking = false; note = '技と力も、お代の金貨も、いまのキャラの物。'; build(); app.audio.bgm('shop'); },
+    enter(p) { back = (p && p.back) || 'home'; asking = false; note = '技と力はキャラごと。金貨は全員で1つ。'; build(); app.audio.bgm('shop'); },
     exit() {},
     update() { menu.update(app.input); },
     draw(g) {
@@ -283,7 +285,9 @@ export function createShopScene(app) {
 
 // キャラクターを選ぶ画面。左で名前を選ぶと、右に立ち姿と紹介が出る。決めるとホームへ戻る
 // （サブメニューから来たときは、来た画面へ戻る。p.back = { scene, params }）。
-// 追加キャラの絵は、この画面を開いたときに読み込む（読めるまで「読み込み中」と出し、決められない）。カーソルの合っているキャラから読む（src/char-queue.js）。
+// 読む絵は2つに分ける（README「キャラクターの画面で読む絵」）：
+//   見るための絵（待機の絵）…… この画面を開いたときに、カーソルの合っているキャラから、全員ぶんを読む（src/char-queue.js）
+//   遊ぶための絵（動き・一枚絵・声）…… 決めたキャラの分だけ。読めるまで待つ1行を出し（decide）、読めたらそのまま進む
 // キャラクターの画面。左に一覧と札（紹介・特長・実績の行・色ちがい・制作者）、右に立ち姿。
 // 札の「実績 n / 12」の行を押すと、場面を替えずに、右側へ「実績の板」（src/feats-board.js）が開く。一覧は、そのまま動かせる（板の中身も替わる）。
 //   開け閉め：実績の行・「とじる」・割り当てた「奥義」のボタン（この画面では、ほかに使わない）。「戻る」は、板が開いていれば、板を閉じるだけ
@@ -292,7 +296,7 @@ export function createCharsScene(app) {
   let open = false, k = 0, hot = ''; // 実績の板：開いているか、開きぐあい（0〜1）、マウスが乗っている所（'row'・'close'）
   const inside = (p, r, dx = 0) => p.x >= r.x + dx && p.x <= r.x + dx + r.w && p.y >= r.y && p.y <= r.y + r.h;
   const setOpen = (v) => { open = v; hot = ''; app.audio.sfx(v ? 'ui_ok' : 'ui_cancel'); };
-  const back = () => { if (open) { open = false; hot = ''; } else leave(); };
+  const back = () => { if (pend) giveUp(); else if (open) { open = false; hot = ''; } else leave(); };
   // 板のボタン。割り当てを変えて、決定・戻る・上下左右と同じボタンになったときは、そちらを優先する（quickmenu.js と同じ）
   const boardKey = () => app.input.pressed('ultimate') && !['left', 'right', 'up', 'down', 'ok', 'cancel'].some((a) => app.input.pressed(a));
   // いま札に出すキャラ（板が開いている間は、「もどる」の行へ来ても、さいごのキャラのまま）
@@ -301,15 +305,34 @@ export function createCharsScene(app) {
   const pick = {}; // この画面で見ている色（キャラのID → 色ちがいのID。'' は元の色）
   const openColors = (c) => colorsOf(c).filter((col) => colorOpen(c, col));
   const picked = (c) => colorsOf(c).find((x) => x.id === pick[c.id]) || null;
-  // 1体ぶんを読む：専用の声と、そのキャラの絵（見ている色があれば、その色も）→ 解放してある、ほかの色
-  const queue = createCharQueue((c) => {
+  // 1体ぶんの、見るための絵：立ち姿と、解放してある色の立ち姿
+  const queue = createCharQueue((c) => Promise.all([
+    loadLook(c).then((ok) => { if (!ok && app.sceneName === 'chars') note = `${c.name}の絵を読み込めなかった。通信を確かめて、もう一度この画面を開いてください。`; }),
+    ...openColors(c).map((x) => loadLook(c, x.key)),
+  ]));
+  const ahead = createAhead();
+  // 決めたあとに要る物。voice：決めたときのひとこと（先に読む。絵がそろうまでに間に合うように）
+  const warm = (c) => { app.audio.warmVoices?.([].concat((c.voice && c.voice.select) || [])); if (hasPickEntry(c, curId)) warmEntry(c, 'short'); };
+  const loadPlay = (c, col) => Promise.all([assets.loadChar(c.key), col ? assets.loadSkin(col.key, c.key) : true]).then((r) => r.every(Boolean));
+  const playReady = (c, col) => assets.charReady(c.key) && (!col || assets.charReady(col.key));
+  // 先読みの手順（とどまっているキャラ）。さいごの loadPlay で「遊べる」の印が付く
+  const aheadJobs = (c, col) => (playReady(c, col) ? [() => warm(c)] : [() => warm(c), ...assets.charJobs(c.key).run, ...(col ? assets.charJobs(col.key, assets.skinOpt(c.key)).run : []), () => loadPlay(c, col)]);
+  // 決める。絵がまだなら読みはじめて、そろうのを待つ（update が見る）。待つ間にカーソルや色を動かす・「戻る」で、とりやめ
+  let curId = '', pend = null; // pend：待っているキャラ { c, col, state：''（読んでいる）・'ok'・'bad' }
+  function commit(c, col) {
+    setChar(c.id); setColor(c, col ? col.id : ''); say(c, 'select');
+    if (hasPickEntry(c, curId)) app.go('entry', { char: c, onExit: leave }); else leave(); // 変身の短いムービー（src/entry.js）
+  }
+  function decide(c) {
     const col = picked(c);
-    warmVoice(c); // 専用の声も、絵と一緒に（決めたときの声に間に合うように）
-    return Promise.all([
-      assets.loadChar(c.key).then((ok) => { if (!ok && app.sceneName === 'chars') note = `${c.name}の絵を読み込めなかった。通信を確かめて、もう一度この画面を開いてください。`; }),
-      col ? assets.loadSkin(col.key, c.key) : true,
-    ]).then(() => Promise.all(openColors(c).map((x) => assets.loadSkin(x.key, c.key))));
-  });
+    if (pend && pend.c === c && pend.col === col) return;
+    warm(c); warmVoice(c);
+    if (playReady(c, col)) { commit(c, col); return; }
+    const mine = pend = { c, col, state: '' };
+    note = ''; queue.stop(); ahead.stop(); // 決めたキャラの絵を、いちばん先に
+    loadPlay(c, col).catch(() => false).then((ok) => { mine.state = ok ? 'ok' : 'bad'; });
+  }
+  function giveUp(text = '') { pend = null; note = text; queue.start(CHARACTERS, last); }
   let linkBtns = [], colBtn = null; // いま札に出ている、ページを開く小さな札 [{ x, y, w, h, hit, label, url }] と、色の行（どれも、寄せる前の座標）
   // 制作者クレジット（src/credits.js。出してよい場所が card の物だけ）。リンク1つだけで、いちばん下の行が空いていれば、そこに出す。
   // 活動名がある・リンクが2つ以上・色ちがいやことわり書きで行がふさがっているときは、専用の行を1つ足す。出す物が無いキャラは、行そのものが無い
@@ -344,38 +367,32 @@ export function createCharsScene(app) {
     const i = Math.max(0, list.indexOf(pick[c.id] || ''));
     pick[c.id] = list[(i + dir + list.length) % list.length];
     const col = picked(c);
-    if (col) assets.loadSkin(col.key, c.key);
+    if (col) loadLook(c, col.key);
     app.audio.sfx('ui_move');
     return true;
   }
   function build() {
-    const cur = currentChar(assets);
+    curId = charById(save.data.char).id; // 記録のキャラ（絵がまだ無くても。currentChar だと、残念院さんに「えらんでいる」が付く）
     const items = CHARACTERS.map((c) => ({
       label: c.name,
-      sub: `${c.id === cur.id ? 'えらんでいる　' : ''}レベル ${save.growOf(c.id).lv}`,
+      sub: `${c.id === curId ? 'えらんでいる　' : ''}レベル ${save.growOf(c.id).lv}`,
       c,
-      onPick: () => {
-        if (!assets.charReady(c.key)) { note = 'まだ絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
-        const col = picked(c);
-        if (col && !assets.charReady(col.key)) { note = 'まだ色ちがいの絵を読み込んでいる。少し待ってからもう一度。'; app.audio.sfx('ui_cancel'); return; }
-        setChar(c.id); setColor(c, col ? col.id : ''); say(c, 'select');
-        if (hasPickEntry(c, cur.id)) app.go('entry', { char: c, onExit: leave }); else leave(); // 変身の短いムービー（src/entry.js）
-      },
+      onPick: () => decide(c),
     }));
     items.push({ label: 'もどる', onPick: back });
     menu = createMenu(app, items, { x: 90, y: MENU_Y, ...layout(items.length), nav: 'side', navMove: true, onCancel: back });
-    menu.index = Math.max(0, CHARACTERS.findIndex((c) => c.id === cur.id));
+    menu.index = Math.max(0, CHARACTERS.findIndex((c) => c.id === curId));
   }
   return {
     quick: { chars: false }, // サブメニュー（難しさと音量だけ）
     // 横持ちのスマホで板を開いている間は、スティックと「決定」「戻る」を出さない（板に重なる。一覧・▲▼・「とじる」を、じかに押せる）
     touchHide: () => (open && !app.portrait ? 'cine' : ''),
-    get board() { return open; }, // 検査用
+    get board() { return open; }, get waiting() { return pend; }, // 検査用
     // p.char：クレジットの画面から戻ったとき。そのキャラの行に合わせる（戻り先は、前のまま）。p.feats：実績の板を開いた形で入る
     // p.back：サブメニューから来たとき。決めたあと・「もどる」で、その画面へ戻る
     enter(p) {
       if (!(p && p.char)) from = (p && p.back) || null;
-      t = 0; note = ''; linkBtns = []; colBtn = null; hot = '';
+      t = 0; note = ''; pend = null; linkBtns = []; colBtn = null; hot = '';
       open = !!(p && p.feats); k = open ? 1 : 0;
       for (const c of CHARACTERS) { const col = colorOf(c); pick[c.id] = col ? col.id : ''; }
       build();
@@ -385,15 +402,24 @@ export function createCharsScene(app) {
       app.audio.bgm('title');
       queue.start(CHARACTERS, last);
     },
-    exit() {},
+    // まだ読みはじめていない分は、捨てる（開いてすぐ閉じた人に、全員ぶんを落とさせない）
+    exit() { pend = null; queue.stop(); ahead.stop(); },
     update(dt) {
       t += dt; k = Math.max(0, Math.min(1, k + (open ? dt : -dt) / 0.12));
       watchDevice(app.input);
       const c = shown();
-      queue.look(c || null, dt);
+      if (pend) {
+        if (menu.items[menu.index].c !== pend.c || picked(pend.c) !== pend.col) giveUp();
+        else if (pend.state === 'ok') { commit(pend.c, pend.col); return; }
+        else if (pend.state === 'bad') { giveUp(`${pend.c.name}の絵を読み込めなかった。通信を確かめて、もう一度えらんでください。`); app.audio.sfx('ui_cancel'); }
+      } else {
+        queue.look(c || null, dt);
+        // 立ち姿が出たあとも とどまっていたら、決める前から少しずつ読んでおく
+        const col = c && picked(c);
+        ahead.look(c && lookReady(c) ? `${c.id}:${col ? col.id : ''}` : '', dt, () => aheadJobs(c, col));
+      }
       if (c) {
         last = c;
-        if (hasPickEntry(c, save.data.char || CHARACTERS[0].id)) warmEntry(c, 'short');
         if (app.input.pressed('left')) cycle(c, -1);
         else if (app.input.pressed('right')) cycle(c, 1);
         const p = app.pointer;
@@ -426,8 +452,8 @@ export function createCharsScene(app) {
       linkBtns = []; colBtn = null;
       if (c) {
         // 立ち姿（ゲームの中と同じ背丈の比で見せる）。色ちがいを見ているときは、その色。実績の板が開いている間は、板の頭に小さく出る
-        const ready = assets.charReady(c.key);
-        const col = picked(c), sk = col && assets.charReady(col.key) ? col.key : c.key;
+        const ready = lookReady(c);
+        const col = picked(c), sk = col && lookReady(c, col.key) ? col.key : c.key;
         const fy = 660, zoom = 2.1;
         if (k < 1) {
           g.save(); g.globalAlpha = 1 - k;
@@ -443,9 +469,9 @@ export function createCharsScene(app) {
         g.save(); g.translate(panelDx(c), 0);
         g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(90, top, 560, at.h);
         g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(90, top, 560, at.h);
-        // 右上に、そのキャラの進み（話・達成率・金貨）
+        // 右上に、そのキャラの進み（話・達成率・金の印）
         g.textAlign = 'right'; g.font = `700 16px ${BODY}`; g.fillStyle = '#ffe9a8';
-        const got = `話 ${storiesOf(c.id)}/${STAGES.length}　達成率 ${charCompletion(c.id).pct}%　金貨 ${save.runOf(c.id).coins}`, gw = Math.min(270, g.measureText(got).width);
+        const got = `話 ${storiesOf(c.id)}/${STAGES.length}　達成率 ${charCompletion(c.id).pct}%　金の印 ${sealCount(save.runOf(c.id))}/${SEAL_TOTAL}`, gw = Math.min(270, g.measureText(got).width);
         g.fillText(got, CX + CW, top + 37, gw); g.textAlign = 'left';
         g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, CX, top + 38, CW - gw - 14); tracking(g, 0);
         g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`; g.fillText(c.blurb, CX, top + 70, CW);
@@ -494,9 +520,17 @@ export function createCharsScene(app) {
         g.restore();
         if (k > 0) drawFeatsBoard(g, c, { t, k, touch: TOUCH_CAPABLE && !app.portrait, hot: hot === 'close', key: menuButton('ultimate'), look: sk });
       }
+      const wait = pend ? '絵を読み込み中… そろったら、このまま進みます' : ''; // 決めたあとの待ち。立ち姿の頭の上に出す（板が開いている間は、下の知らせの行）
+      if (wait && !k) {
+        g.font = `700 20px ${BODY}`; g.textAlign = 'center';
+        const ww = g.measureText(wait).width + 44, x = TOUCH_CAPABLE ? Math.min(960, 1156 - ww / 2) : 960; // タッチでは、右上の全画面のボタンに掛けない
+        g.fillStyle = 'rgba(21,18,23,0.88)'; g.fillRect(x - ww / 2, 112, ww, 44);
+        g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(x - ww / 2, 112, ww, 44);
+        g.fillStyle = '#ffd84a'; g.fillText(wait, x, 141);
+      }
       const nw = k > 0 ? BOARD.x - 104 : W - 180; // 板が開いている間は、下の字を板に掛けない
-      g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 708, nw);
-      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベルと授かった技・強化は、キャラごと（二段跳びは共通）。話・ランク・金貨も、キャラごと。', 90, 682, nw);
+      g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText((k && wait) || note, 90, 708, nw);
+      g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベル・技・強化と、話・ランク・金の印は、キャラごと。金貨と二段跳びは、全員で共通。', 90, 682, nw);
     },
   };
 }
@@ -634,7 +668,7 @@ export function createResultScene(app) {
       const rw = C.fx.resultWord;
       if (wordSize(rw, 120)) { const pk = Math.min(1, t / 0.25); drawWord(g, rw, 74, 136 + (1 - pk) * -20, 120 * (1.3 - 0.3 * pk), 'left', pk); }
       else { g.font = `800 ${rw.length > 4 ? 56 : 72}px ${DISP}`; tracking(g, 3); outlined(g, rw, 86, 120, '#ffd84a', 8); tracking(g, 0); }
-      g.fillStyle = '#fff3c4'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(p.stats.name, 92, 180); tracking(g, 0);
+      g.fillStyle = '#fff3c4'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(p.stats.goal ? `${p.stats.name}　生き残った！` : p.stats.name, 92, 180); tracking(g, 0);
       const s = p.stats;
       const rows = resultRows(s);
       const rowH = rows.length > 5 ? 34 : 38;
@@ -667,7 +701,7 @@ export function createResultScene(app) {
         g.textAlign = 'center'; g.font = `800 18px ${DISP}`;
         const marks = [];
         if (p.stageId && rec.newBest) marks.push('最速を更新');
-        if (s.wave != null && rec.newBest) marks.push('記録を更新');
+        if (s.wave != null) marks.push(...(s.goal ? [rec.newGoal ? 'はじめての ゴール！' : 'ゴール！', ...(s.extra ? ['延長戦'] : [])] : [goalLeft(s.wave) ? `ゴールまで あと${goalLeft(s.wave)}波` : 'ゴールの波で おしい！']), ...(rec.newBest && !rec.newGoal ? ['記録を更新'] : []));
         if (p.stageId && rec.newRank) marks.push('ランクを更新');
         if (s.diff && s.diff !== 'normal') marks.push((DIFFS.find((x) => x.id === s.diff) || {}).name || '');
         if (t >= plan.marks && marks.length) outlined(g, marks.join('　'), 600, 424, '#9dffb0', 5);
@@ -754,6 +788,7 @@ export function createMedalsScene(app) {
   const back = () => app.go('home', { at: 'medals' });
   return {
     enter() {
+      if (checkMedals().length) save.store(); // プレイ時間の称号は、メニューにいる間にも届く
       menu = createMenu(app, [{ label: '図鑑を見る', sub: `${dexCount()}/${DEX.length}`, onPick: () => app.go('dex') }, { label: 'もどる', onPick: back }], { x: 960, y: 634, w: 260, lineH: 42, onCancel: back, fit: () => padFit(app, 100, 60), dodge: HEAD_DODGE });
       app.audio.bgm('title');
     },
@@ -764,20 +799,23 @@ export function createMedalsScene(app) {
       backdrop(g);
       heading(g, '称号', `${medalCount()} / ${MEDALS.length}`);
       g.save(); padFit(app, 100, 60).apply(g);
-      const rows = Math.ceil(MEDALS.length / 2), rh = Math.min(50, 500 / rows), colW = 580;
+      const rows = Math.ceil(MEDALS.length / 2), rh = Math.min(50, 500 / rows), colW = 580, ck = Math.min(1, (rh - 4) / 28); // ck：印の大きさ。称号が増えて行が細くなっても、上下の印がつながらないように
       MEDALS.forEach((m, i) => {
         const x = 60 + Math.floor(i / rows) * colW, y = 124 + (i % rows) * rh, have = !!save.data.medals[m.id];
         g.fillStyle = have ? 'rgba(212,167,44,0.16)' : 'rgba(21,18,23,0.6)'; g.fillRect(x, y, colW - 20, rh - 6);
         // 印：取れたら金の十字、まだなら枠だけ
-        if (have) { g.fillStyle = '#ffd84a'; g.fillRect(x + 21, y + rh / 2 - 17, 5, 28); g.fillRect(x + 12, y + rh / 2 - 9, 23, 5); }
+        if (have) { g.fillStyle = '#ffd84a'; g.fillRect(x + 21, y + rh / 2 - 3 - 14 * ck, 5, 28 * ck); g.fillRect(x + 23.5 - 11.5 * ck, y + rh / 2 - 3 - 6 * ck, 23 * ck, 5 * ck); }
         else { g.strokeStyle = 'rgba(255,243,196,0.35)'; g.lineWidth = 2; g.strokeRect(x + 14, y + rh / 2 - 12, 18, 18); }
         g.textAlign = 'left'; g.textBaseline = 'alphabetic';
         g.font = `800 21px ${DISP}`; g.fillStyle = have ? '#ffd84a' : 'rgba(255,243,196,0.55)'; g.fillText(m.name, x + 48, y + rh / 2 + 4);
-        g.font = `700 15px ${BODY}`; g.fillStyle = have ? '#fff3c4' : 'rgba(255,243,196,0.5)'; g.fillText(m.desc, x + 214, y + rh / 2 + 3);
+        g.font = `700 15px ${BODY}`; g.fillStyle = have ? '#fff3c4' : 'rgba(255,243,196,0.5)'; g.fillText(m.desc, x + 214, y + rh / 2 + 3, colW - 238);
       });
       const tt = save.data.total;
-      g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'left';
-      g.fillText(`達成率 全体 ${completion().pct}%・${talkName(charById(save.data.char))} ${charCompletion(charById(save.data.char).id).pct}%　　倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}　　金の印 ${sealCount()}/${SEAL_TOTAL}`, 64, 672, 880);
+      g.textAlign = 'left'; g.font = `800 20px ${DISP}`; g.fillStyle = '#fff3c4'; g.fillText('プレイ時間', 64, 650);
+      g.font = `900 26px ${DISP}`; g.fillStyle = '#ffd84a'; g.fillText(fmtPlay(save.data.time.all), 178, 651);
+      g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4';
+      g.fillText(`倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}`, 64, 680, 880);
+      g.fillText(`達成率 全体 ${completion().pct}%・${talkName(charById(save.data.char))} ${charCompletion(charById(save.data.char).id).pct}%　　金の印（全員で） ${sealCount(whole(save.data))}/${SEAL_TOTAL}`, 400, 650, 544);
       menu.draw(g);
       g.restore();
     },
@@ -1010,7 +1048,7 @@ export function createChallengeScene(app) {
   let menu = null;
   const NOTES = [
     '4体のボスと、順に戦う。あいだの通路で回復できる。\nランクと最速が残る。',
-    'ゴールの無い広場で、敵の波をしのぐ。やられた所で終わり。\n波が進むと、数と種類が増える。進んだ波の数が残る。',
+    `敵の波をしのぐ。第${GOAL_WAVE}波を倒し切れば ゴール。\nそのあとは、やられるまで つづく延長戦にも進める。`,
     'その日だけのステージ。日付が変わると、形も敵も入れ替わる。\nきょうのランクと最速が残る。',
     '入るたびに形が変わるステージ。記録は残らない。\n「もう一度」なら、同じ形でやり直せる。',
     'ゲストのエリセ・ヴーガと、ライブハウスで1対1。相手は、こちらと同じ技を使う。\n体力が減ると覚醒して、動きが変わる。ランクと最速が残る。',
@@ -1039,7 +1077,7 @@ export function createChallengeScene(app) {
       const back = () => app.go('challenge');
       const items = [
         { label: 'ボス連戦', ...noted(bestNote('rush', rankTime)), onPick: () => app.go('play', { level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: back }) },
-        { label: '生き残り戦', ...noted(bestNote('survival', (b) => `最高 第${b.wave}波`, (b) => !!(b && b.wave))), onPick: () => app.go('play', { level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: back }) },
+        { label: '生き残り戦', ...noted(survivalNote(save.data) || (survivalNote(whole(save.data)) && `ほかのキャラで　${survivalNote(whole(save.data))}`)), onPick: () => app.go('play', { level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: back }) },
         { label: '日替わりの道', sub: bd ? `きょう　${bd}` : `きょうは まだ${days ? `（これまで ${days}日）` : ''}`, subShort: bd ? shortNote(bd) : '', onPick: () => {
           // ステージと種は、選んだ時点の日付から一緒に決める（画面を開いたまま日付が変わっても、きょうの道に入る）
           const d = new Date();

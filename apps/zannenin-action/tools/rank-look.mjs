@@ -18,14 +18,14 @@ let failed = 0;
 try {
   for (const size of opt('size', '1280x720,640x360,360x644').split(',')) {
     const [w, h] = size.split('x').map(Number), touch = w < 1000, p = await br.page();
-    await p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: touch ? 2 : 1, mobile: touch });
-    await p.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+    await p.to('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: touch ? 2 : 1, mobile: touch });
+    await p.to('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
     await p.open(`http://localhost:${port}/`, { 'zanact.tutorial.v1': '{"done":true,"how":"skip"}' });
     await p.until("window.__app && window.__app.sceneName === 'title'", 60000, '題名まで進まない');
     const names = (await p.ev("import('/tools/rank-view.js').then((v) => { window.V = v; return Object.keys(v.SHOTS); })")).filter((n) => !only || only.split(',').includes(n));
     for (const n of names) {
       const s = await p.ev(`V.go('${n}')`);
-      const { data } = await p.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(out, `${size}-${n}.png`), Buffer.from(data, 'base64'));
+      const { data } = await p.to('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(out, `${size}-${n}.png`), Buffer.from(data, 'base64'));
       console.log(`${size} ${n}：${s}`);
     }
     if (p.errors.length) { failed += 1; console.log(`エラー ${p.errors.length}件\n${[...new Set(p.errors)].slice(0, 6).join('\n')}`); }

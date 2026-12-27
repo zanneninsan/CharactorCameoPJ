@@ -2,11 +2,13 @@
 // 「キャラを選んだ状態で実績見れるみたいな感じが良い」「実績5/15みたいな書いてあるのにその場で実績見えないのがなー」）。並び・文言は仮。
 // 開け閉め・キャラの切り替えは menus.js。ここは、札の中の「実績 n / 12」の行と、板を描くだけ。
 // 実績の中身と数え方は src/feats.js、色ちがいの決まりは src/characters.js（colors）。
-import { assets, drawFrame } from './assets.js';
+import { drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking } from './fonts.js';
 import { STAGES } from './levels.js';
-import { playerScale, idleFrame } from './player.js';
+import { playerScale, idleFrame, lookReady } from './player.js';
 import { colorsOf, colorOpen } from './characters.js';
+import { save } from './save.js';
+import { fmtPlay } from './playtime.js';
 import { FEATS, featsOf, featData, storiesDone } from './feats.js';
 
 const GOLD = '#d4a72c', BRIGHT = '#ffd84a', PALE = '#fff3c4', INK = '#151217', SOFT = 'rgba(255,243,196,0.88)';
@@ -58,8 +60,8 @@ export function drawFeatsBoard(g, c, { t = 0, k = 1, touch = false, hot = false,
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
 
   // 頭：小さな立ち姿（色ちがいを解放してあれば、その色も。いま選んでいる色に、小さな印）
-  const shown = [c.key, ...cols.filter((col) => colorOpen(c, col) && assets.charReady(col.key)).map((col) => col.key)], feet = y + 125;
-  if (assets.charReady(c.key)) {
+  const shown = [c.key, ...cols.filter((col) => colorOpen(c, col) && lookReady(c, col.key)).map((col) => col.key)], feet = y + 125;
+  if (lookReady(c)) {
     const fr = idleFrame(c, t);
     shown.forEach((key2, i) => {
       const fx = x + 66 + i * 86;
@@ -73,6 +75,7 @@ export function drawFeatsBoard(g, c, { t = 0, k = 1, touch = false, hot = false,
   g.font = `800 25px ${DISP}`; tracking(g, 2); g.fillStyle = BRIGHT; g.fillText(c.name, hx, y + 36, bw); tracking(g, 0);
   g.font = `800 20px ${DISP}`; g.fillStyle = PALE; g.fillText('実績', hx, y + 72);
   g.font = `900 30px ${NUM}`; g.fillStyle = BRIGHT; g.fillText(`${n} / ${FEATS.length}`, hx + 52, y + 74);
+  g.font = `700 16px ${BODY}`; g.fillStyle = PALE; g.textAlign = 'right'; g.fillText(`このキャラで ${fmtPlay(save.data.time.by[c.id] || 0)}`, hr, y + 72, bw - 160); g.textAlign = 'left';
   g.fillStyle = 'rgba(255,243,196,0.22)'; g.beginPath(); g.roundRect(hx, by, bw, 12, 6); g.fill();
   if (n) { g.fillStyle = BRIGHT; g.beginPath(); g.roundRect(hx, by, Math.max(12, (bw * n) / FEATS.length), 12, 6); g.fill(); }
   // 色ちがいが開く数の印（色ちがいの無いキャラは、出さない）

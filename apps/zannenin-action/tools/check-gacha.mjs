@@ -167,7 +167,9 @@ for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data)
   const again = gachaForClear({ from: 'challenge' });
   ok(again.results[0].dup && again.results[0].coins === RARITY[q.r].coins && save.data.coins === RARITY[q.r].coins && save.data.total.coins === 0, 'かぶりが、金貨に替わらない（ひろった金貨の合計には入れない）');
   for (const from of ['user', 'share', 'editor', 'training', 'tutorial', 'survival', undefined]) ok(gachaForClear({ from }) === null, `from=${from} で引けてしまう`);
+  ok(gachaForClear({ from: 'user' }, true) === null, '自作ステージで引けてしまう');
   ok(save.data.gacha.got[q.id] === 2, '引けないステージで、回数が動いた');
+  { const keep = JSON.stringify(save.data); ok(gachaForClear({ from: 'survival' }, true)?.results?.length === 1, '生き残り戦でゴールしても引けない'); save.data = JSON.parse(keep); }
   // 出し方の切り替えと、チケット
   ok(gachaMode().id === 'show' && nextGachaMode().id === 'stock', '出し方の順が違う');
   const st = gachaForClear({ from: 'story' });

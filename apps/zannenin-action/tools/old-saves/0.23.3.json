@@ -4,7 +4,7 @@
  "about": "済の印を、実績から起こし終えた版。そのあと、残念院さんの記録を消した人（読み直しても戻らない）",
  "expect": {
   "data": {
-   "coins": 15,
+   "coins": 245,
    "char": "erise",
    "told": "",
    "cleared.s2": true,
@@ -13,15 +13,16 @@
    "ending": false,
    "feats.zannenin.st.s5": true,
    "doctor": true,
-   "seals.s1": 7,
-   "total.clears": 14
+   "total.clears": 14,
+   "moved": "erise",
+   "by.erise.seals.s1": 7
   },
   "skill": {
    "doubleJump": 1
   },
   "run": {
    "hanabi": [
-    230,
+    0,
     8
    ],
    "zannenin": [
@@ -29,7 +30,7 @@
     0
    ],
    "erise": [
-    15,
+    4,
     1
    ],
    "mahou": [

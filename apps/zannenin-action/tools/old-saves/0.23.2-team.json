@@ -4,7 +4,7 @@
  "about": "キャラごとに分けたあと。分ける前に3人で遊んだので、選んでいなかった2人の終えた話が、実績にだけ残っている人",
  "expect": {
   "data": {
-   "coins": 15,
+   "coins": 245,
    "char": "erise",
    "told": "",
    "cleared.s2": true,
@@ -14,15 +14,16 @@
    "ending": false,
    "feats.zannenin.st.s5": true,
    "doctor": true,
-   "seals.s1": 7,
-   "total.clears": 14
+   "total.clears": 14,
+   "moved": "erise",
+   "by.erise.seals.s1": 7
   },
   "skill": {
    "doubleJump": 1
   },
   "run": {
    "hanabi": [
-    230,
+    0,
     8
    ],
    "zannenin": [
@@ -30,7 +31,7 @@
     5
    ],
    "erise": [
-    15,
+    4,
     2
    ],
    "mahou": [

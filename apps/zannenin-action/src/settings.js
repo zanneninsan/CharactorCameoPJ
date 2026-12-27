@@ -14,7 +14,7 @@ import { save } from './save.js';
 import { VERSION } from './version.js';
 import { TOUCH_CAPABLE } from './input.js';
 import { CHARACTERS, charById, colorOf } from './characters.js';
-import { storiesOf } from './records.js';
+import { storiesOf, sealCount } from './records.js';
 import { STAGES } from './levels.js';
 import { say } from './voice.js';
 import { tutorialParams } from './tutorial.js';
@@ -122,7 +122,7 @@ export function createSettings(app, { close, changed }) {
       if (assets.charReady(key) && (!col || assets.charReady(col.key))) { buildPort(m, label); return; }
       open([{ label: 'キャラクターの絵を読み込んでいる…', disabled: true }]);
       const wait = menu;
-      // 読めなかったとき（回線が切れたなど）は、起動のときと同じく残念院さんで遊べる。キャラクターの画面を開くと、もう一度読みにいく。
+      // 読めなかったとき（回線が切れたなど）は、ホームより先へ進むときに、待ちの画面がもう一度読む。それでもだめなら、かえて進むかを聞く（main.js）。
       Promise.all([assets.loadChar(key), col ? assets.loadSkin(col.key, key) : true]).then(([ok]) => { if (menu === wait) buildPort(ok ? m : '絵は読めず', label); });
     };
     const items = [
@@ -137,10 +137,10 @@ export function createSettings(app, { close, changed }) {
         const text = await ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '', mine);
         if (menu !== mine) return;
         if (text == null || !text.trim()) { it.sub = 'やめた'; return; }
-        if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = '読み込めなかった'; app.audio.sfx('ui_cancel'); }
+        if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = save.full ? '保存できないので、やめた' : '読み込めなかった'; app.audio.sfx('ui_cancel'); }
       } },
-      ...(save.hasBackup() ? [{ label: '読み込む前の記録へ戻す', onPick: () => {
-        if (save.restoreBackup()) { app.audio.sfx('ui_ok'); swapped('戻した', '読み込む前の記録へ戻す'); } else app.audio.sfx('ui_cancel');
+      ...(save.hasBackup() ? [{ label: '読み込む前の記録へ戻す', onPick: (it) => {
+        if (save.restoreBackup()) { app.audio.sfx('ui_ok'); swapped('戻した', '読み込む前の記録へ戻す'); } else { it.sub = '戻せなかった'; app.audio.sfx('ui_cancel'); }
       } }] : []),
       // 分ける前の記録を引きついだ人だけ（過渡期の行。README の「引きつぎ先を選びなおす」）
       ...(save.heir() ? [{ label: HEIR_ROW, sub: `いまは ${charById(save.heir()).name}`, onPick: () => buildHeir(() => buildPort('', HEIR_ROW)) }] : []),
@@ -151,13 +151,13 @@ export function createSettings(app, { close, changed }) {
     open(items, back);
     if (cur) menu.index = items.indexOf(cur);
   }
-  // 引きつぎ先を選びなおす：キャラごとに分ける前の、クリアの記録と金貨を、だれの物にするか（src/save.js の swapHeir）。
+  // 引きつぎ先を選びなおす：キャラごとに分ける前の、クリアの記録と金の印を、だれの物にするか（src/save.js の swapHeir）。
   // 一覧 → 確かめ → 一覧へ戻って、済んだ知らせを1行。back：「もどる」の先（ホームの札から来たときは、設定を閉じる）
-  function buildHeir(back, note = '記録と金貨を引きつぐキャラを、えらんでください。', done = false) {
+  function buildHeir(back, note = 'クリアの記録と金の印を引きつぐキャラを、えらんでください。', done = false) {
     const now = save.heir();
     const items = CHARACTERS.map((c) => {
-      const st = storiesOf(c.id), coins = save.runOf(c.id).coins, mine = c.id === now;
-      return { label: c.name, sub: `${mine ? 'いまの引きつぎ先　' : ''}話 ${st}/${STAGES.length}　金貨 ${coins}`, subShort: `話 ${st}　金貨 ${coins}`, onPick: () => (mine ? back() : confirmHeir(c, back)) };
+      const st = storiesOf(c.id), seals = sealCount(save.runOf(c.id)), mine = c.id === now;
+      return { label: c.name, sub: `${mine ? 'いまの引きつぎ先　' : ''}話 ${st}/${STAGES.length}　金の印 ${seals}`, subShort: `話 ${st}　印 ${seals}`, onPick: () => (mine ? back() : confirmHeir(c, back)) };
     });
     items.push({ label: 'もどる', onPick: back });
     open(items, back, { y: 146, lineH: 53 });
@@ -168,9 +168,9 @@ export function createSettings(app, { close, changed }) {
     const list = () => buildHeir(back), was = charById(save.heir());
     open([
       { label: 'やめる', onPick: list },
-      { label: '入れかえる', onPick: () => { const ok = save.swapHeir(c.id); changed(); buildHeir(back, ok ? `「${c.name}」が、引きつぎました。` : '入れかえられませんでした。', true); } },
+      { label: '入れかえる', onPick: () => { const ok = save.swapHeir(c.id); changed(); buildHeir(back, ok ? `「${c.name}」が、クリアの記録と金の印を引きつぎました。` : '入れかえられませんでした。', true); } },
     ], list, { y: 330, lineH: 72 });
-    talk = [[`「${was.name}」と「${c.name}」の、`, '#ffd84a', 26], ['クリアの記録と金貨を入れかえます。', '#fff', 26], ['レベル・技・実績・称号などは、そのままです。', '#fff3c4', 20]];
+    talk = [[`「${was.name}」と「${c.name}」の、`, '#ffd84a', 26], ['クリアの記録と金の印を入れかえます。', '#fff', 26], ['レベル・技・実績と、全員で1つの金貨・称号などは、そのままです。', '#fff3c4', 20]];
   }
   return {
     get active() { return !!menu; },

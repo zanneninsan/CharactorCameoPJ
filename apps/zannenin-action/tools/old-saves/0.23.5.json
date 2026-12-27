@@ -1,0 +1,50 @@
+{
+ "v": "0.23.5",
+ "date": "2026-12-27",
+ "about": "金貨がキャラごと・金の印が共通だった、最後の版。3人が別々に金貨を持っている人（引きつぎ先は夜桜はなび、知らせの札は閉じた）",
+ "expect": {
+  "data": {
+   "coins": 275,
+   "char": "mahou",
+   "told": "",
+   "moved": "hanabi",
+   "best.s1.rank": "B",
+   "by.hanabi.best.s6.rank": "A",
+   "by.hanabi.seals.s1": 7,
+   "by.hanabi.seals.s2": 5,
+   "by.hanabi.seals.s3": 2,
+   "prologue.heir:hanabi#0": true,
+   "ending": false,
+   "doctor": true,
+   "total.clears": 14
+  },
+  "skill": {
+   "doubleJump": 1
+  },
+  "run": {
+   "hanabi": [
+    6,
+    7
+   ],
+   "zannenin": [
+    0,
+    5
+   ],
+   "erise": [
+    0,
+    1
+   ],
+   "mahou": [
+    0,
+    1
+   ]
+  },
+  "lv": {
+   "hanabi": 6,
+   "zannenin": 9,
+   "erise": 4,
+   "mahou": 2
+  }
+ },
+ "save": "{\"lv\":2,\"exp\":10,\"skills\":{},\"coins\":30,\"cleared\":{\"s1\":true},\"best\":{\"s1\":{\"time\":77,\"maxCombo\":6,\"rank\":\"B\"}},\"ending\":false,\"grow\":{\"zannenin\":{\"lv\":9,\"exp\":10,\"skills\":{\"doubleJump\":1}},\"erise\":{\"lv\":4,\"exp\":10,\"skills\":{}},\"hanabi\":{\"lv\":6,\"exp\":10,\"skills\":{}},\"mahou\":{\"lv\":2,\"exp\":10,\"skills\":{}}},\"by\":{\"hanabi\":{\"coins\":230,\"cleared\":{\"s1\":true,\"s2\":true,\"s3\":true,\"s4\":true,\"s5\":true,\"s6\":true,\"rush\":true},\"best\":{\"s1\":{\"time\":60,\"maxCombo\":10,\"rank\":\"A\"},\"s2\":{\"time\":61,\"maxCombo\":11,\"rank\":\"A\"},\"s3\":{\"time\":62,\"maxCombo\":12,\"rank\":\"A\"},\"s4\":{\"time\":63,\"maxCombo\":13,\"rank\":\"A\"},\"s5\":{\"time\":64,\"maxCombo\":14,\"rank\":\"A\"},\"s6\":{\"time\":65,\"maxCombo\":15,\"rank\":\"A\"},\"rush\":{\"time\":90,\"maxCombo\":8,\"rank\":\"B\"}},\"ending\":false},\"zannenin\":{\"coins\":0,\"cleared\":{\"s1\":true,\"s2\":true,\"s3\":true,\"s4\":true,\"s5\":true},\"best\":{},\"ending\":false},\"erise\":{\"coins\":15,\"cleared\":{\"s2\":true},\"best\":{},\"ending\":false},\"mahou\":{\"coins\":30,\"cleared\":{\"s1\":true},\"best\":{\"s1\":{\"time\":77,\"maxCombo\":6,\"rank\":\"B\"}},\"ending\":false}},\"told\":\"\",\"char\":\"mahou\",\"diff\":\"normal\",\"medals\":{\"first\":true,\"half\":true},\"total\":{\"kills\":300,\"coins\":700,\"clears\":14,\"daily\":0},\"seals\":{\"s1\":7,\"s2\":5,\"s3\":2},\"dex\":{\"slime\":40},\"feats\":{\"zannenin\":{\"st\":{\"s1\":true,\"s2\":true,\"s3\":true,\"s4\":true,\"s5\":true},\"kills\":150,\"combo\":25,\"boss\":2,\"s\":true},\"erise\":{\"st\":{\"s2\":true,\"s7\":true},\"kills\":40,\"combo\":12,\"boss\":0},\"hanabi\":{\"st\":{\"s1\":true,\"s6\":true},\"kills\":80,\"combo\":15,\"boss\":1},\"mahou\":{\"st\":{\"s1\":true},\"kills\":9,\"combo\":4,\"boss\":0}},\"colors\":{},\"gacha\":{\"tickets\":0,\"got\":{},\"mode\":\"show\",\"fast\":false},\"prologue\":{\"by:mahou\":true,\"raised:st\":true,\"heir:hanabi#0\":true},\"doctor\":true,\"entry\":{},\"met\":{}}"
+}

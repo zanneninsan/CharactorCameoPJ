@@ -42,6 +42,7 @@ const NOTE = {
   expired: 'ログインが切れた。もう一度ログインすると、つづきから保存する',
   gone: 'クラウドの記録は消されていた。この端末の記録は、そのまま',
 };
+const NO_ROOM = '端末に保存できなかったので、何も変えていない（ブラウザの保存の空きを確かめてください）';
 // 自作ステージのほうの、気になる事（cloud.stages.note） → 出す文
 const STAGE_NOTE = {
   net: NOTE.net,
@@ -121,7 +122,7 @@ export function createAccountScene(app) {
     if (mode === 'wait') return [back, { label: 'もう一度 小窓を開く', onPick: () => retry() }];
     if (mode === 'ask') {
       const pick = (side) => () => {
-        if (!cloud.pick(side)) { tell('控えを置けなかったので、何も変えていない（ブラウザの保存の空きを確かめてください）', true); set('main'); later = true; return; }
+        if (!cloud.pick(side)) { tell(NO_ROOM, true); set('main'); later = true; return; }
         if (side === 'cloud') swapped('クラウドの記録にした'); else if (auto) leave(); else { tell('この端末の記録にした'); set('main'); }
       };
       return [
@@ -199,9 +200,9 @@ export function createAccountScene(app) {
       g.font = `800 22px ${DISP}`; g.fillStyle = '#ffd84a'; g.fillText(k === 'local' ? 'この端末' : 'クラウド', cx[i] + cw / 2, PY + 46);
       g.font = `700 14px ${BODY}`; g.fillStyle = DIM; g.fillText(k === 'local' ? 'いまの記録' : `${when(s.at)} に保存`, cx[i] + cw / 2, PY + 68);
     });
-    [['話（全員で）', (o) => `${o.stages} / ${STAGES.length}`], ['レベル', (o) => o.lv], ['金貨（全員）', (o) => o.coins], ['金の印', (o) => o.seals], ['称号', (o) => o.medals], ['景品', (o) => o.prizes]].forEach(([n, f], i) => {
+    [['話（全員で）', (o) => `${o.stages} / ${STAGES.length}`], ['レベル', (o) => o.lv], ['金貨', (o) => o.coins], ['金の印（全員）', (o) => o.seals], ['称号', (o) => o.medals], ['景品', (o) => o.prizes]].forEach(([n, f], i) => {
       const y = PY + 108 + i * 37;
-      g.textAlign = 'left'; g.font = `800 19px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText(n, PX + 24, y);
+      g.textAlign = 'left'; g.font = `800 19px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText(n, PX + 24, y, cx[0] - PX - 32); // スマホの幅では、長い名前を列の手前で縮める
       g.textAlign = 'center'; g.font = `900 24px ${NUM}`; g.fillStyle = '#fff';
       g.fillText(String(f(s.local)), cx[0] + cw / 2, y + 1); g.fillText(String(f(s.cloud)), cx[1] + cw / 2, y + 1);
     });
@@ -249,7 +250,7 @@ export function createAccountScene(app) {
     update() {
       if (mode === 'main') {
         const d = cloud.due();
-        if (d === 'take' && cloud.take()) { swapped('クラウドの記録の、つづきから'); }
+        if (d === 'take' && !later) { if (cloud.take()) swapped('クラウドの記録の、つづきから'); else { later = true; tell(NO_ROOM, true); } }
         else if (d === 'ask' && !later) set('ask');
         else if (auto && !d) { leave(); return; }
       } else if (mode === 'ask' && cloud.due() !== 'ask') set('main');

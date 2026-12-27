@@ -13,9 +13,10 @@ import { W, H, TILE, THEMES, ZOOM, drawBackground, drawTileChar } from './level.
 import { assets, drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking, outlined } from './fonts.js';
 import { createMenu, btnEdge } from './ui.js';
-import { save } from './save.js';
+import { save, whole } from './save.js';
 import { STAGES, stageLevel } from './levels.js';
 import { DEX, dexStagesOf, dexCount, MEDALS, medalCount, sealCount, SEAL_TOTAL, RANK_COLOR } from './records.js';
+import { fmtPlay } from './playtime.js';
 import { ENEMY_DEFS } from './enemies.js';
 import { CHARACTERS, currentChar } from './characters.js';
 import { playerScale, idleFrame, transFrame, runFrame } from './player.js';
@@ -83,9 +84,10 @@ function buildRoll(C) {
   add('note', 40, { text: 'と、道で出会った みなさん' });
   add('gap', 34);
   add('head', 54, { text: 'あなたの記録' });
+  add('stat', 33, { text: 'プレイ時間', value: fmtPlay(d.time.all) });
   add('stat', 33, { text: '倒した数', value: String(d.total.kills) });
   add('stat', 33, { text: '集めた金貨', value: String(d.total.coins) });
-  add('stat', 33, { text: '金の印', value: `${sealCount()} / ${SEAL_TOTAL}` });
+  add('stat', 33, { text: '金の印', value: `${sealCount(whole(d))} / ${SEAL_TOTAL}` });
   add('stat', 33, { text: '称号', value: `${medalCount()} / ${MEDALS.length}` });
   add('stat', 33, { text: '図鑑', value: `${dexCount()} / ${DEX.length}` });
   add('gap', 44);

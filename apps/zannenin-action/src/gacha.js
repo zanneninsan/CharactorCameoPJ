@@ -1,7 +1,7 @@
 // ガチャの中身（引く・もらう・記録する）。2026-12-25 追加（ユーザー指定）。数字と名前はすべて仮。
 // 決まり：
 //   - 話（ものがたり）と、うでだめしの「クリアのある」ステージを1つ終えると、1回。くり返しクリアでも1回。
-//     自作ステージ・共有されたステージ・エディタの試し遊び・修行場・おけいこ・生き残り戦（クリアが無い）は、引けない。
+//     自作ステージ・共有されたステージ・エディタの試し遊び・修行場・おけいこは、引けない。生き残り戦は、ゴールした回だけ1回（延長戦へ進んでも1回）。
 //   - 出し方（save.data.gacha.mode）：show＝その場で引く（演出あり）、stock＝チケットを貯める、quick＝演出無しでその場で引く。
 //   - 何が出るかは、記録の中の種（save.data.gacha.seed）と、何回目か（got の合計）で決まる。引いたあとで記録を前へ戻しても（控え・クラウド・引っこし）、
 //     同じ物が出る（2026-12-27 ユーザー指定）。種は、はじめて引くとき・はじめてチケットをもらうときに1度だけ決める。「記録をすべて消す」で、新しくなる。
@@ -73,10 +73,10 @@ function drawOne() {
   return { id: prize.id, isNew, dup, coins };
 }
 
-// クリアのごほうび。引けないステージなら null。params は play.js が受け取ったもの。
+// クリアのごほうび。引けないステージなら null。params は play.js が受け取ったもの。goal：生き残り戦でゴールしたか
 const CLEAR_FROM = new Set(['story', 'challenge']);
-export function gachaForClear(params) {
-  if (!CLEAR_FROM.has(params.from)) return null;
+export function gachaForClear(params, goal = false) {
+  if (!CLEAR_FROM.has(params.from) && !(goal && params.from === 'survival')) return null;
   const mode = gachaMode().id;
   const out = { mode };
   ensureSeed();

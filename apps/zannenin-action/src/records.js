@@ -4,6 +4,8 @@ import { STAGES, stageLevel, dailySeed } from './levels.js';
 import { ENT_DEFS } from './level.js';
 import { recordFeats, featCount, setStories, FEATS } from './feats.js';
 import { charById, colorsOf } from './characters.js';
+import { HOUR } from './playtime.js';
+import { goalDone } from './survival.js';
 
 export const RANK_ORDER = ['C', 'B', 'A', 'S'];
 export const RANK_COLOR = { S: '#ffd84a', A: '#ff7a6b', B: '#7ecbff', C: '#c9c2b0' };
@@ -43,7 +45,7 @@ const isStory = (id) => STAGES.some((s) => s.id === id); // うでだめし（ru
 const clearedCount = (d) => STAGES.filter((s) => d.cleared[s.id]).length;
 const allStages = (d, f) => STAGES.every((s) => d.best[s.id] && f(d.best[s.id]));
 
-// 金の印（かくし収集物）。話ごとに3つ、取った印はビットで持つ。
+// 金の印（かくし収集物）。話ごとに3つ、取った印はビットで持つ。キャラごとの物なので、d に記録そのものを渡すと、いま選んでいるキャラの数。全員の合わせは whole(記録) を渡す。
 const bits3 = (v) => (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1);
 export const SEAL_TOTAL = STAGES.length * 3;
 export const sealsOf = (stageId, d = save.data) => bits3(d.seals[stageId] || 0);
@@ -108,6 +110,7 @@ export const MEDALS = [
   { id: 'rush', name: '連戦鎮め', desc: 'うでだめし「ボス連戦」を終える', test: (d) => !!d.best.rush },
   { id: 'daily', name: '日々の修行', desc: 'うでだめし「日替わりの道」を終える', test: (d) => !!d.best.daily },
   { id: 'wave10', name: '十波しのぎ', desc: '「生き残り戦」で第10波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 10) },
+  { id: 'survive', name: '生き残り', desc: '「生き残り戦」でゴールする', test: (d) => goalDone(d) },
   { id: 'wave20', name: '二十波しのぎ', desc: '「生き残り戦」で第20波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 20) },
   { id: 'seal9', name: '印あつめ', desc: '金の印を9つ見つける', test: (d) => sealCount(d) >= 9 },
   { id: 'sealAll', name: '印の守り人', desc: 'すべての話で金の印をそろえる', test: (d) => sealCount(d) >= SEAL_TOTAL },
@@ -124,6 +127,10 @@ export const MEDALS = [
   { id: 'coins500', name: 'お布施あつめ', desc: '金貨を合わせて500枚ひろう', test: (d) => d.total.coins >= 500 },
   { id: 'skills', name: '免許皆伝', desc: '布教所の技と強化をすべて授かる', test: (d) => growAll(d).some((g) => SKILLS.every((sk) => skillIn(d, g, sk.id) >= sk.max)) },
   { id: 'lv10', name: '修行の成果', desc: 'レベル10になる', test: (d) => growAll(d).some((g) => g.lv >= 10) },
+  // プレイ時間（全員で1つ。src/playtime.js）。名前と時間は仮。足し算で届くのは、つぎに称号を数えるとき（ステージを終えた・称号の画面を開いた など）
+  { id: 'time1', name: '腰をすえて', desc: 'プレイ時間が、合わせて1時間になる', test: (d) => d.time.all >= HOUR },
+  { id: 'time5', name: '入りびたり', desc: 'プレイ時間が、合わせて5時間になる', test: (d) => d.time.all >= 5 * HOUR },
+  { id: 'time20', name: '住みこみ信者', desc: 'プレイ時間が、合わせて20時間になる', test: (d) => d.time.all >= 20 * HOUR },
   { id: 'hard', name: '苦行', desc: '「むずかしい」で話を終える', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].hard) },
   { id: 'hardAll', name: '大苦行', desc: '「むずかしい」ですべての話を終える', test: (d) => allStages(d, (b) => !!b.hard) },
   { id: 'luna', name: '荒行', desc: '「ルナティック」で話を終える', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].luna) },
@@ -142,19 +149,20 @@ export function checkMedals(ctx = {}) {
 }
 export const medalCount = () => MEDALS.filter((m) => save.data.medals[m.id]).length;
 
-// 達成率（全体）。終えた話は、だれか1人でも終えていれば数える。キャラを替えても変わらない。
+// 達成率（全体）。終えた話と金の印は、だれか1人でも終えて（取って）いれば数える。キャラを替えても変わらない。
 // 終えた話・金の印・図鑑・称号を、どれも「1個」として数える（重みは仮）。pct は切り捨て（全部そろうまで 100 にならない）。
 export function completion(d = save.data) {
-  const got = clearedCount(whole(d)) + sealCount(d) + dexCount(d) + MEDALS.filter((m) => d.medals[m.id]).length;
+  const any = whole(d);
+  const got = clearedCount(any) + sealCount(any) + dexCount(d) + MEDALS.filter((m) => d.medals[m.id]).length;
   const all = STAGES.length + SEAL_TOTAL + DEX.length + MEDALS.length;
   return { got, all, pct: Math.floor((got / all) * 100) };
 }
 // 終えた話の数：全体（だれか1人でも）／そのキャラ
 export const storiesWhole = (d = save.data) => clearedCount(whole(d));
 export const storiesOf = (charId) => clearedCount(save.runOf(charId));
-// そのキャラの達成率。キャラごとに数える物だけ（終えた話と、実績）。どれも「1個」として数え、切り捨て（仮）
+// そのキャラの達成率。キャラごとに数える物だけ（終えた話・金の印・実績）。どれも「1個」として数え、切り捨て（仮）
 export function charCompletion(charId) {
-  const got = storiesOf(charId) + featCount(charId), all = STAGES.length + FEATS.length;
+  const got = storiesOf(charId) + sealCount(save.runOf(charId)) + featCount(charId), all = STAGES.length + SEAL_TOTAL + FEATS.length;
   return { got, all, pct: Math.floor((got / all) * 100) };
 }
 // うでだめしの一覧に添える文：いま選んでいるキャラの成績。無ければ、ほかのキャラのいちばん良い成績。どちらも無ければ ''
@@ -171,9 +179,10 @@ export function nextGoal(d = save.data, today = dailySeed()) {
   if (s) return `「${stageLevel(s.id).name}」を終える`;
   const all = whole(d);
   if (!(all.best.daily && all.best.daily.seed === today)) return 'きょうの「日替わりの道」を終える';
-  if (sealCount(d) < SEAL_TOTAL) return `金の印を集める（あと${SEAL_TOTAL - sealCount(d)}個）`;
+  if (sealCount(all) < SEAL_TOTAL) return `金の印を集める（あと${SEAL_TOTAL - sealCount(all)}個）`;
   if (dexCount(d) < DEX.length) return `図鑑をうめる（あと${DEX.length - dexCount(d)}種）`;
   if (!all.best.rush) return 'うでだめし「ボス連戦」を終える';
+  if (!goalDone(all)) return 'うでだめし「生き残り戦」でゴールする';
   const left = MEDALS.filter((m) => !d.medals[m.id]).length;
   if (left) return `称号を集める（あと${left}個）`;
   return 'すべて達成！';
@@ -230,19 +239,26 @@ export function recordClear(stageId, stats) {
 
 // keep=false：その場のランクだけ出して、記録に残さない（デバッグ）。
 // 生き残り戦の記録。ランクは、進んだ波の数で決める（S：20、A：12、B：6）。
-export function recordSurvival(stats, keep = true) {
+// 呼ぶのは、やられたとき（1回）か、ゴールしたとき＋延長戦の終わり（2回）。kept：ゴールのときに残した分 { stats, rec }。
+// 2回目は、増えた分だけを合計に足し、ゴールのときに取れた称号・実績も一緒に返す（結果の画面は1回なので）。
+// ゴールの印は、終えた話と同じ cleared に入れる（記録の形は変わらない。古い版も、知らない名前の済を残す）。
+export function recordSurvival(stats, keep = true, kept = null) {
   const d = save.data, wv = stats.wave;
   const rank = wv >= 20 ? 'S' : (wv >= 12 ? 'A' : (wv >= 6 ? 'B' : 'C'));
-  const out = { rank, score: wv, label: `第 ${wv} 波まで`, newBest: false, newRank: false, medals: [], feats: [], colors: [] };
+  const was = kept ? kept.rec : { newBest: false, newGoal: false, medals: [], feats: [], colors: [] };
+  const out = { ...was, rank, score: wv, label: `第 ${wv} 波まで`, newRank: false };
   if (!keep) return out;
-  d.total.kills += stats.kills; d.total.coins += stats.coins;
+  const more = { ...stats, kills: stats.kills - (kept ? kept.stats.kills : 0), coins: stats.coins - (kept ? kept.stats.coins : 0) };
+  d.total.kills += more.kills; d.total.coins += more.coins;
+  if (stats.goal && !kept) { out.newGoal = !goalDone(d); d.cleared.survival = true; d.total.clears += 1; }
   const b = d.best.survival;
   if (!b || wv > (b.wave || 0)) {
     out.newBest = true;
     d.best.survival = { time: stats.time, maxCombo: Math.max(stats.maxCombo, (b && b.maxCombo) || 0), rank, wave: wv };
   } else b.maxCombo = Math.max(b.maxCombo || 0, stats.maxCombo);
-  out.medals = checkMedals({ stats }).map((m) => ({ id: m.id, name: m.name, desc: m.desc }));
-  addFeats(out, 'survival', stats, rank);
+  out.medals = [...was.medals, ...checkMedals({ stats }).map((m) => ({ id: m.id, name: m.name, desc: m.desc }))];
+  addFeats(out, 'survival', more, rank);
+  out.feats = [...was.feats, ...out.feats]; out.colors = [...was.colors, ...out.colors];
   save.store();
   return out;
 }

@@ -68,7 +68,7 @@ test('全部だめなら、次に呼ばれたときに読み直せる', async ()
 test('切り出しの JSON：はじめてはふつうに、2度目は控えから、やり直しは控えを使わずに読む', async () => {
   const J = 'assets/sprites/p-zz.json', I = 'assets/sprites/p-zz.png'; let bad = false;
   const b = browser((u) => bad && u === `${J}?v=j1`);
-  const go = async () => { b.log.length = 0; delete assets.sheets['p-zz']; assets.lazy = {}; assert.equal(await assets.loadSheet('p-zz'), true); return b.log.filter((l) => l[1].startsWith(J)); };
+  const go = async () => { b.log.length = 0; delete assets.sheets['p-zz']; assets.cuts = {}; assets.lazy = {}; assert.equal(await assets.loadSheet('p-zz'), true); return b.log.filter((l) => l[1].startsWith(J)); };
   ASSET_SUMS[J] = 'j1'; ASSET_SUMS[I] = 'i1';
   assert.deepEqual(await go(), [['fetch', `${J}?v=j1`]]);
   assert.deepEqual(await go(), [['force-cache', `${J}?v=j1`]]);
