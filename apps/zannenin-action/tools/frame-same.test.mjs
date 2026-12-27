@@ -19,7 +19,7 @@ const BREAK = {
   描く順: ['g.fillRect(-46, -190, 14, 190); g.fillRect(32, -190, 14, 190);', 'g.fillRect(32, -190, 14, 190); g.fillRect(-46, -190, 14, 190);', '描く'],
   とげの跳ね返り: ['p.vy = -620;', 'p.vy = -621;', '世界'],
   保存の順: ['save.learn(sk.id, have + 1); save.store();', 'save.store(); save.learn(sk.id, have + 1);', '保存', SHOP],
-  保存を1回多く: ["save.store(); app.audio.sfx('levelup'); note = 'すべて授かった。';", "save.store(); save.store(); app.audio.sfx('levelup'); note = 'すべて授かった。';", '保存', SHOP],
+  保存を1回多く: ['save.learn(sk.id, have + 1); save.store();', 'save.learn(sk.id, have + 1); save.store(); save.store();', '保存', SHOP],
   結果の内訳の帯: ['const y0 = 678, hh = 40,', 'const y0 = 679, hh = 40,', '描く', RESULT],
 };
 
