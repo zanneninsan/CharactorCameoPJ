@@ -491,6 +491,11 @@ function revive(src, kept) {
 }
 
 export const LV_MAX = 50; // レベルの上限（経験値で上がるのは、ここまで）
+// レベル lv から次のレベルまでに要る経験値（2026-12-28 ユーザー指定：「もう少し指数的にあげていく。最初のレベルの上がりは変えずに」。数字は仮）。
+// LV_EASY までは 0.25.9 までと同じ数字（50 + 40×レベル）。そこから先は、1レベルごとに 9% ずつ増える（10を単位に丸める）。50までの合計は 51,450 → 154,300。
+// 式を書くのは、ここの1か所だけ（棒・デバッグ・点検も、これか save.expNext() を読む）。変えたら node tools/check-exp.mjs と、tools/level-measure.mjs で測り直す
+export const LV_EASY = 10;
+export const needExp = (lv) => (lv <= LV_EASY ? 50 + lv * 40 : Math.round(((50 + LV_EASY * 40) / 10) * 1.09 ** (Math.min(lv, LV_MAX) - LV_EASY)) * 10);
 let current = fresh();
 export const save = {
   get data() { return current; },
@@ -619,7 +624,8 @@ export const save = {
   maxHp() { return 100 + (this.data.lv - 1) * 12 + this.skill('hpUp') * 20; },
   atk() { return 1 + (this.data.lv - 1) * 0.08 + this.skill('atkUp') * 0.15; },
   gaugeRate() { return 1 + this.skill('gaugeUp') * 0.25; },
-  expNext() { return 50 + this.data.lv * 40; },
+  // いま選んでいるキャラの、次のレベルまでに要る経験値
+  expNext() { return needExp(this.data.lv); },
   // 経験値を足す。上がったレベル数を返す。
   addExp(n) {
     this.data.exp += n;

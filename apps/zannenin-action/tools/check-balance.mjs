@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { STAGES, stageLevel, stagePower, stageTough } = await import('../src/levels.js');
 const { CHAPTER2 } = await import('../src/chapter2.js'); // 第一章のつづきから、同じ育ち方で見る
-const { DIFFS } = await import('../src/save.js');
+const { DIFFS, LV_MAX, needExp } = await import('../src/save.js');
 const { hitDamage, foeHp, STD_HIT } = await import('../src/balance.js');
 
 // 敵の経験値と、いちばん重い攻撃（enemies.js から読む。DEFS は外へ出していないので、字面で拾う）
@@ -27,7 +27,6 @@ for (const m of src.matchAll(/dmg: (\d+)/g)) maxHit = Math.max(maxHit, Number(m[
 for (const m of fs.readFileSync(path.join(root, 'src/boss-upa.js'), 'utf8').match(/UPA_DMG = \{([^}]*)\}/)[1].matchAll(/: (\d+)/g)) maxHit = Math.max(maxHit, Number(m[1]));
 
 const hpAt = (lv, hpUp = 0) => 100 + (lv - 1) * 12 + hpUp * 20; // save.js の maxHp と同じ式
-const expNext = (lv) => 50 + lv * 40;
 const atkAt = (lv, atkUp = 0) => 1 + (lv - 1) * 0.08 + atkUp * 0.15; // save.js の atk と同じ式
 
 const bad = [];
@@ -39,7 +38,7 @@ let lv = 1, exp = 0;
   const tough = stageTough(s.id), power = stagePower(s.id);
   const lvIn = lv; // この話に入るときのレベル
   for (const e of level.ents) if (EXP[e.t] != null) exp += Math.round(EXP[e.t] * tough);
-  while (exp >= expNext(lv) && lv < 50) { exp -= expNext(lv); lv += 1; }
+  while (exp >= needExp(lv) && lv < LV_MAX) { exp -= needExp(lv); lv += 1; }
   const row = { id: s.id, lv: lvIn, power: (power * tough).toFixed(2) };
   let prev = Infinity, prevMax = Infinity;
   for (const d of DIFFS) {
