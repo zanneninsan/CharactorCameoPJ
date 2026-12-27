@@ -1,6 +1,7 @@
 // 評価（ランク）と称号。名前・条件・点の配分はすべて仮。
 import { save, SKILLS, growAll, skillIn, whole } from './save.js';
 import { STAGES, stageLevel, dailySeed } from './levels.js';
+import { counted, nextStory } from './chapters.js';
 import { ENT_DEFS } from './level.js';
 import { recordFeats, featCount, setStories, FEATS } from './feats.js';
 import { charById, colorsOf } from './characters.js';
@@ -41,15 +42,18 @@ export function rankOf(stats, maxHp) {
   return { rank, score, parts: { hurt: Math.round(hurt), lives, fight: Math.round(fight), time: Math.round(time) } };
 }
 
-const isStory = (id) => STAGES.some((s) => s.id === id); // うでだめし（rush など）は、話に数えない
-const clearedCount = (d) => STAGES.filter((s) => d.cleared[s.id]).length;
+// 「どれかの話で」の称号と、画面に出す数は、出してある章の話ぜんぶ（counted。chapters.js）。「話を1つ・5つ・すべて」の称号は、第一章の話だけで数える
+const isStory = (id) => counted().some((s) => s.id === id); // うでだめし（rush など）は、話に数えない
+const someStage = (d, f) => counted().some((s) => d.best[s.id] && f(d.best[s.id]));
+const clearedCount = (d, list = STAGES) => list.filter((s) => d.cleared[s.id]).length;
 const allStages = (d, f) => STAGES.every((s) => d.best[s.id] && f(d.best[s.id]));
 
 // 金の印（かくし収集物）。話ごとに3つ、取った印はビットで持つ。キャラごとの物なので、d に記録そのものを渡すと、いま選んでいるキャラの数。全員の合わせは whole(記録) を渡す。
 const bits3 = (v) => (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1);
-export const SEAL_TOTAL = STAGES.length * 3;
+export const SEAL_TOTAL = STAGES.length * 3; // 第一章の分（称号「印の守り人」と、第一章のエンディング）
+export const storyTotal = () => counted().length, sealTotal = () => counted().length * 3; // 画面に出す分母
 export const sealsOf = (stageId, d = save.data) => bits3(d.seals[stageId] || 0);
-export const sealCount = (d = save.data) => STAGES.reduce((n, s) => n + bits3(d.seals[s.id] || 0), 0);
+export const sealCount = (d = save.data, list = counted()) => list.reduce((n, s) => n + bits3(d.seals[s.id] || 0), 0);
 // 図鑑に載せる敵（エディタの敵の一覧と同じ並び）。名前は、頭の「ボス：」と、うしろの説明を外して出す。
 export const DEX = Object.keys(ENT_DEFS).filter((k) => ENT_DEFS[k].group === 'enemy' && !ENT_DEFS[k].hidden).map((k) => ({
   id: k, name: ENT_DEFS[k].name.replace(/^ボス：/, '').replace(/（.*）$/, ''), sheet: ENT_DEFS[k].sheet, frame: ENT_DEFS[k].frame, boss: k.startsWith('boss'), big: k.startsWith('big'),
@@ -113,9 +117,9 @@ export const MEDALS = [
   { id: 'survive', name: '生き残り', desc: '「生き残り戦」でゴールする', test: (d) => goalDone(d) },
   { id: 'wave20', name: '二十波しのぎ', desc: '「生き残り戦」で第20波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 20) },
   { id: 'seal9', name: '印あつめ', desc: '金の印を9つ見つける', test: (d) => sealCount(d) >= 9 },
-  { id: 'sealAll', name: '印の守り人', desc: 'すべての話で金の印をそろえる', test: (d) => sealCount(d) >= SEAL_TOTAL },
+  { id: 'sealAll', name: '印の守り人', desc: 'すべての話で金の印をそろえる', test: (d) => sealCount(d, STAGES) >= SEAL_TOTAL },
   { id: 'dexAll', name: '海のいきもの通', desc: '図鑑の敵をすべて倒す', test: (d) => dexCount(d) >= DEX.length },
-  { id: 'rankS', name: '満足の極み', desc: 'どれかの話でランクS', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].rank === 'S') },
+  { id: 'rankS', name: '満足の極み', desc: 'どれかの話でランクS', test: (d) => someStage(d, (b) => b.rank === 'S') },
   { id: 'allA', name: 'ゆるぎなき教え', desc: 'すべての話でランクA以上', test: (d) => allStages(d, (b) => rankValue(b.rank) >= rankValue('A')) },
   { id: 'allS', name: '満足教の開祖', desc: 'すべての話でランクS', test: (d) => allStages(d, (b) => b.rank === 'S') },
   { id: 'nodamage', name: '無傷の説法', desc: '一度も傷を受けずに話を終える', test: (d, c) => !!(c.stats && isStory(c.stageId) && c.stats.dmg <= 0 && c.stats.deaths <= 0) },
@@ -131,9 +135,9 @@ export const MEDALS = [
   { id: 'time1', name: '腰をすえて', desc: 'プレイ時間が、合わせて1時間になる', test: (d) => d.time.all >= HOUR },
   { id: 'time5', name: '入りびたり', desc: 'プレイ時間が、合わせて5時間になる', test: (d) => d.time.all >= 5 * HOUR },
   { id: 'time20', name: '住みこみ信者', desc: 'プレイ時間が、合わせて20時間になる', test: (d) => d.time.all >= 20 * HOUR },
-  { id: 'hard', name: '苦行', desc: '「むずかしい」で話を終える', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].hard) },
+  { id: 'hard', name: '苦行', desc: '「むずかしい」で話を終える', test: (d) => someStage(d, (b) => !!b.hard) },
   { id: 'hardAll', name: '大苦行', desc: '「むずかしい」ですべての話を終える', test: (d) => allStages(d, (b) => !!b.hard) },
-  { id: 'luna', name: '荒行', desc: '「ルナティック」で話を終える', test: (d) => STAGES.some((s) => d.best[s.id] && d.best[s.id].luna) },
+  { id: 'luna', name: '荒行', desc: '「ルナティック」で話を終える', test: (d) => someStage(d, (b) => !!b.luna) },
 ];
 
 // いまの記録で取れている称号を数え直し、新しく取れたものを返す。
@@ -153,16 +157,16 @@ export const medalCount = () => MEDALS.filter((m) => save.data.medals[m.id]).len
 // 終えた話・金の印・図鑑・称号を、どれも「1個」として数える（重みは仮）。pct は切り捨て（全部そろうまで 100 にならない）。
 export function completion(d = save.data) {
   const any = whole(d);
-  const got = clearedCount(any) + sealCount(any) + dexCount(d) + MEDALS.filter((m) => d.medals[m.id]).length;
-  const all = STAGES.length + SEAL_TOTAL + DEX.length + MEDALS.length;
+  const got = clearedCount(any, counted()) + sealCount(any) + dexCount(d) + MEDALS.filter((m) => d.medals[m.id]).length;
+  const all = storyTotal() + sealTotal() + DEX.length + MEDALS.length;
   return { got, all, pct: Math.floor((got / all) * 100) };
 }
 // 終えた話の数：全体（だれか1人でも）／そのキャラ
-export const storiesWhole = (d = save.data) => clearedCount(whole(d));
-export const storiesOf = (charId) => clearedCount(save.runOf(charId));
+export const storiesWhole = (d = save.data) => clearedCount(whole(d), counted());
+export const storiesOf = (charId) => clearedCount(save.runOf(charId), counted());
 // そのキャラの達成率。キャラごとに数える物だけ（終えた話・金の印・実績）。どれも「1個」として数え、切り捨て（仮）
 export function charCompletion(charId) {
-  const got = storiesOf(charId) + sealCount(save.runOf(charId)) + featCount(charId), all = STAGES.length + SEAL_TOTAL + FEATS.length;
+  const got = storiesOf(charId) + sealCount(save.runOf(charId)) + featCount(charId), all = storyTotal() + sealTotal() + FEATS.length;
   return { got, all, pct: Math.floor((got / all) * 100) };
 }
 // うでだめしの一覧に添える文：いま選んでいるキャラの成績。無ければ、ほかのキャラのいちばん良い成績。どちらも無ければ ''
@@ -175,11 +179,11 @@ export function bestNote(id, make, ok = (b) => !!b) {
 export const shortNote = (note) => (note.startsWith('ほかのキャラで') ? 'ほかで済' : '');
 // つぎの目標（ホームに1つだけ出す文）。話は、いま選んでいるキャラでまだの物。そのあとは、全体でまだの物。上から順に、まだのものを1つ返す。today は、きょうの日替わりの種。
 export function nextGoal(d = save.data, today = dailySeed()) {
-  const s = STAGES.find((x) => !d.cleared[x.id]);
+  const s = nextStory(d);
   if (s) return `「${stageLevel(s.id).name}」を終える`;
   const all = whole(d);
   if (!(all.best.daily && all.best.daily.seed === today)) return 'きょうの「日替わりの道」を終える';
-  if (sealCount(all) < SEAL_TOTAL) return `金の印を集める（あと${SEAL_TOTAL - sealCount(all)}個）`;
+  if (sealCount(all) < sealTotal()) return `金の印を集める（あと${sealTotal() - sealCount(all)}個）`;
   if (dexCount(d) < DEX.length) return `図鑑をうめる（あと${DEX.length - dexCount(d)}種）`;
   if (!all.best.rush) return 'うでだめし「ボス連戦」を終える';
   if (!goalDone(all)) return 'うでだめし「生き残り戦」でゴールする';

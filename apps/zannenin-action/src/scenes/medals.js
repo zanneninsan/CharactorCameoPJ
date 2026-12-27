@@ -4,7 +4,7 @@ import { createMenu, padFit, HEAD_DODGE } from '../ui.js';
 import { save, whole } from '../save.js';
 import { talkName } from '../talk.js';
 import { fmtPlay } from '../playtime.js';
-import { MEDALS, medalCount, checkMedals, DEX, dexCount, sealCount, SEAL_TOTAL, completion, charCompletion } from '../records.js';
+import { MEDALS, medalCount, checkMedals, DEX, dexCount, sealCount, sealTotal, completion, charCompletion } from '../records.js';
 import { charById } from '../characters.js';
 import { backdrop, heading } from '../ui/screen.js';
 
@@ -41,7 +41,7 @@ export function createMedalsScene(app) {
       g.font = `900 26px ${DISP}`; g.fillStyle = '#ffd84a'; g.fillText(fmtPlay(save.data.time.all), 178, 651);
       g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4';
       g.fillText(`倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}`, 64, 680, 880);
-      g.fillText(`達成率 全体 ${completion().pct}%・${talkName(charById(save.data.char))} ${charCompletion(charById(save.data.char).id).pct}%　　金の印（全員で） ${sealCount(whole(save.data))}/${SEAL_TOTAL}`, 400, 650, 544);
+      g.fillText(`達成率 全体 ${completion().pct}%・${talkName(charById(save.data.char))} ${charCompletion(charById(save.data.char).id).pct}%　　金の印（全員で） ${sealCount(whole(save.data))}/${sealTotal()}`, 400, 650, 544);
       menu.draw(g);
       g.restore();
     },

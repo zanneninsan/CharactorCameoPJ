@@ -7,8 +7,9 @@ import { W, H, THEMES } from './level.js';
 import { assets, drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking, outlined } from './fonts.js';
 import { save, skillsOf, whole } from './save.js';
-import { MEDALS, medalCount, DEX, dexCount, completion, nextGoal, storiesOf, storiesWhole, sealCount } from './records.js';
+import { MEDALS, medalCount, DEX, dexCount, completion, nextGoal, sealCount } from './records.js';
 import { STAGES, stageLevel, dailySeed } from './levels.js';
+import { nextStory, currentChapter, doneIn } from './chapters.js';
 import { CHARACTERS, charById, colorOf } from './characters.js';
 import { animFrame, sheetScale } from './player-look.js';
 import { talkName, createSpeaker } from './talk.js';
@@ -37,8 +38,8 @@ const GOLD = '#d4a72c', PALE = '#fff3c4', INK = '#151217';
 // 選んでいるキャラの、待機の絵の接頭辞（色ちがいを選んでいて、その絵があれば色ちがい）。
 // 絵がそろう前に開くので、currentChar（そろうまで残念院さんを返す）でなく、選んであるキャラをじかに見る
 export const homeSheets = (c = charById(save.data.char)) => { const col = colorOf(c); return [...(col ? [`${col.key}p-idle`] : []), `${c.key}p-idle`]; };
-// つぎに遊ぶ話（いま選んでいるキャラで、まだ終えていない、最初の話）。全部終えていれば null
-export const nextStage = () => STAGES.find((s) => !save.data.cleared[s.id]) || null;
+// つぎに遊ぶ話（いま選んでいるキャラで、まだ終えていない、最初の話。chapters.js）。全部終えていれば null
+export const nextStage = () => nextStory(save.data);
 // うしろの舞台：つぎに遊ぶ話の舞台。全部終えた人は、はじめの舞台
 export const homeBg = () => THEMES[stageLevel((nextStage() || STAGES[0]).id).theme].bg;
 
@@ -66,13 +67,13 @@ export function createHomeScene(app) {
 
   // 画面に出す数を、記録から数える（入ったとき・設定で記録が入れかわったとき）
   function refresh() {
-    const c = charById(save.data.char), next = nextStage(), done = storiesOf(c.id), all = storiesWhole(), today = whole(save.data).best.daily;
+    const c = charById(save.data.char), next = nextStage(), ch = currentChapter(save.data), done = doneIn(ch, save.data), all = doneIn(ch, whole(save.data)), today = whole(save.data).best.daily;
     const name = next ? stageLevel(next.id).name : '', cut = name.indexOf('　');
     const rest = skillsOf(c).filter((s) => save.skill(s.id) < s.max), can = rest.filter((s) => s.price <= save.data.coins).length;
     const buy = can ? `授かれる物 ${can}つ` : (rest.length ? '金貨を ためよう' : 'すべて 授かった');
     const daily = !!today && today.seed === dailySeed(); // だれか1人でも終えていれば「すんだ」
     info = {
-      c, next, done, all, no: cut < 0 ? '' : name.slice(0, cut), title: cut < 0 ? name : name.slice(cut + 1), bg: homeBg(),
+      c, next, done, all, total: ch.stages.length, no: cut < 0 ? '' : name.slice(0, cut), title: cut < 0 ? name : name.slice(cut + 1), bg: homeBg(),
       tickets: save.data.gacha.tickets, pct: completion().pct, goal: nextGoal(), daily, buy, unread: news.unread,
       sub: { chars: `${CHARACTERS.length}体`, gacha: `チケット ${save.data.gacha.tickets}`, list: `${ownedPrizes()} / ${openPrizes().length}`, dex: `${dexCount()} / ${DEX.length}`, medals: `${medalCount()} / ${MEDALS.length}`, prologue: '小話', editor: 'つくる', user: 'あそぶ' },
     };
@@ -82,7 +83,7 @@ export function createHomeScene(app) {
   }
   // つぎのひとこと。並びの先頭（進み具合の文）から、入るたび・押すたびに1つずつ
   function nextLine() {
-    const l = homeLines(info.c.id, { done: info.done, all: info.all, total: STAGES.length, tickets: info.tickets });
+    const l = homeLines(info.c.id, { done: info.done, all: info.all, total: info.total, tickets: info.tickets });
     if (!l.length) return null;
     let n = ((turns[info.c.id] ?? -1) + 1) % l.length;
     if (l[n] === line) n = (n + 1) % l.length;
@@ -99,7 +100,8 @@ export function createHomeScene(app) {
   const story = () => {
     if (!info.next) { app.go('select'); return; }
     const id = info.next.id, run = () => startStory(app, id, storyParams(app, id, 'home'));
-    if (nearLast(STAGES.findIndex((s) => s.id === id))) loadLastBoss();
+    const i = STAGES.findIndex((s) => s.id === id);
+    if (i >= 0 && nearLast(i)) loadLastBoss();
     if (app.heavyReady) run(); else app.go('wait', { run });
   };
   const PICK = {
@@ -367,16 +369,16 @@ export function createHomeScene(app) {
     const d = save.diff(); g.font = `800 17px ${DISP}`; const dw = g.measureText(d.name).width + 24;
     g.fillStyle = 'rgba(21,18,23,0.86)'; g.beginPath(); g.roundRect(r.x + r.w - 16 - dw, r.y + 16, dw, 30, 15); g.fill(); g.strokeStyle = DIFF_COLOR[d.id]; g.lineWidth = 1.5; g.stroke();
     g.fillStyle = DIFF_COLOR[d.id]; g.fillText(d.name, r.x + r.w - 4 - dw, r.y + 37);
-    const lead = info.next ? (info.done ? 'つづきから' : 'はじめから') : `全${STAGES.length}話、終えました`;
+    const lead = info.next ? (info.done ? 'つづきから' : 'はじめから') : `全${info.total}話、終えました`;
     g.font = `700 16px ${BODY}`; outlined(g, lead, r.x + 20, r.y + 108, PALE, 4);
     g.font = `800 40px ${DISP}`; tracking(g, 2); outlined(g, info.next ? info.no : '話をえらぶ', r.x + 18, r.y + 153, '#fff', 7); tracking(g, 0);
     if (info.next) { g.font = `800 25px ${DISP}`; outlined(g, info.title, r.x + 20, r.y + 190, PALE, 5); }
     // 下：すすみ具合の棒と「あそぶ」
     const bx = r.x + 20, bw = r.w - 178, by = r.y + r.h - 26;
-    g.font = `700 15px ${BODY}`; g.fillStyle = PALE; g.fillText(`${info.done} / ${STAGES.length} 話${info.all > info.done ? `（全員で ${info.all}）` : ''}`, bx, by - 8, bw);
+    g.font = `700 15px ${BODY}`; g.fillStyle = PALE; g.fillText(`${info.done} / ${info.total} 話${info.all > info.done ? `（全員で ${info.all}）` : ''}`, bx, by - 8, bw);
     g.fillStyle = 'rgba(255,243,196,0.22)'; g.beginPath(); g.roundRect(bx, by, bw, 8, 4); g.fill();
-    if (info.all > info.done) { g.fillStyle = 'rgba(255,243,196,0.42)'; g.beginPath(); g.roundRect(bx, by, (bw * info.all) / STAGES.length, 8, 4); g.fill(); } // ほかのキャラで終えた分
-    if (info.done) { g.fillStyle = GOLD; g.beginPath(); g.roundRect(bx, by, Math.max(8, (bw * info.done) / STAGES.length), 8, 4); g.fill(); }
+    if (info.all > info.done) { g.fillStyle = 'rgba(255,243,196,0.42)'; g.beginPath(); g.roundRect(bx, by, (bw * info.all) / info.total, 8, 4); g.fill(); } // ほかのキャラで終えた分
+    if (info.done) { g.fillStyle = GOLD; g.beginPath(); g.roundRect(bx, by, Math.max(8, (bw * info.done) / info.total), 8, 4); g.fill(); }
     const px = r.x + r.w - 142, py = r.y + r.h - 56, f = g.createLinearGradient(0, py, 0, py + 42); f.addColorStop(0, '#ffe27a'); f.addColorStop(1, '#c4901a');
     g.fillStyle = f; g.beginPath(); g.roundRect(px, py, 126, 42, 21); g.fill();
     g.fillStyle = INK; g.font = `800 22px ${DISP}`; g.textBaseline = 'middle'; g.fillText(info.next ? 'あそぶ' : '一覧へ', px + 22, py + 22);

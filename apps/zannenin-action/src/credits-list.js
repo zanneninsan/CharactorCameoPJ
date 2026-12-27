@@ -2,14 +2,14 @@
 // 出してよいかは src/credits.js の creditOf が決める。ここは、名前を付けて並べるだけ。
 import { MAKERS, ROLES, creditOf } from './credits.js';
 import { CHARACTERS, HIDDEN_CHARS } from './characters.js';
-import { STAGES } from './levels.js';
+import { stageLevel } from './levels.js';
 import { TRICKS } from './trick-levels.js';
 
 const SECTIONS = [['キャラクター', ['character']], ['ストーリー', ['story']], ['ステージ', ['stage']], ['音', ['music', 'voice']], ['制作', ['art', 'make']]];
 const charOf = (id) => [...CHARACTERS, ...HIDDEN_CHARS].find((c) => c.id === id);
 export function workName(role, id) {
   if (role === 'character') return charOf(id)?.name || '';
-  if (role === 'stage' || role === 'story') return TRICKS.find((t) => t.id === id)?.name || STAGES.find((s) => s.id === id)?.make().name || '';
+  if (role === 'stage' || role === 'story') return TRICKS.find((t) => t.id === id)?.name || stageLevel(id)?.name || '';
   return id;
 }
 // 1つの作品の分。note：公式の決まりで要る明記（キャラの定義の fanwork）。名前やリンクを出さない場所でも、必ず付く

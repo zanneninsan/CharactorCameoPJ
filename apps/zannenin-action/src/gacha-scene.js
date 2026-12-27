@@ -590,7 +590,7 @@ export function createGachaListScene(app) {
   }
 }
 
-// ---- 結果の画面の、小さな札（src/menus.js の createResultScene から1行で呼ぶ） ----
+// ---- 結果の画面の、小さな札（src/scenes/result.js の createResultScene から1行で呼ぶ） ----
 export function drawGachaNote(g, ga, t) {
   const k = clamp01(t / 0.25); if (!ga || t < 0) return;
   const x = 492, y = 34, h = 104;
