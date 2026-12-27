@@ -10,6 +10,8 @@
 // 効果の名前は、キャラごとに差し替えられる（characters.js の buffNames）。
 // しばらく続く効果（BUFFS）は、残り時間を画面の左上に出す（play.js の drawHud）。
 // 名前・数値・効果は、すべてゲームの中だけの仮。
+import { drawConcert } from './erise-concert.js';
+import { heartBurst } from './erise-encore.js';
 import { drawCard, drawGem, drawNote, drawWindow } from './fx.js';
 import { assets, drawFrame } from './assets.js';
 import { TILE } from './level.js';
@@ -24,6 +26,7 @@ export const BUFFS = {
   fly: { name: 'きらめき浮遊', color: '#e2d4ff' },        // 空を飛べる。飛んでいる間、足もとへ結晶が降る
   charge: { name: 'まじかるチャージ', color: '#ffb8e6' }, // 弾が3方向になり、大きく、強く、速く撃てる
   encore: { name: 'アンコール', color: '#ff9fd6' },       // 足と技が速い。打撃を当てると音符が追い撃ちする
+  concert: { name: 'エリセ・オン・ステージ！', color: '#ff86ce' },
   stage: { name: 'スターライト・ステージ', color: '#6ff0ea' }, // 置いた舞台。中の敵に当たり続ける
   bloom: { name: 'しだれ花火', color: '#ffb7d5' },        // 開いた花火。下へ火の粉が降りつづける
   backup: { name: 'バックアップ', color: '#ffc46b' },     // 体力が尽きても、1回だけ、その場で復元する
@@ -43,6 +46,10 @@ export function createSpecials(p, world, C, S, K) {
   // 必殺技から出る弾（追いかける結晶・おともの弾・降る結晶）。ふつうの弾（play.js の w.shots）とは別に持つ。
   let shards = [];
   let stage = null;
+  let divaAge = 1;
+  const beatTime = i => 0.55 + i * 0.42;
+  const windowSec = 0.10;
+  let tap = null;
   let bloom = null;   // 開いた花火（火の粉が降る場所）
   let shell = null;   // 打ち上げ中の花火玉
   let orbA = 0, orbT = 0, orbK = 0, rainT = 0, moteT = 0;
@@ -252,28 +259,40 @@ export function createSpecials(p, world, C, S, K) {
       return t >= 0.6;
     },
     // 自分を中心に、声の輪が広がる。近いほど強く押し返す。敵の弾を消す。
-    sonic(dt, t) {
+    sonic(dt, t, input) {
       const c = slot('beam');
       p.sheet = 'p-special';
-      if (t < 0.18) { p.frame = 2; return false; }
-      p.frame = 0;
+      p.frame = t < 0.4 ? 2 : 0;
       const pulses = c.pulses || 3, R = c.r || 640, dmg = c.dmg || [22, 14];
       const cy = p.y - 118 * K;
-      const k = Math.floor((t - 0.18) / 0.24);
-      while (cs.n <= k && cs.n < pulses) {
+      // 1拍につき最初の押下だけを判定。少し遅れても同じ拍に乗れるようにする。
+      const delta = t - beatTime(cs.n);
+      if (tap === null && delta >= -0.21 && delta <= windowSec && input?.pressed('attack')) {
+        tap = Math.abs(delta);
+      }
+      while (cs.n < pulses && t >= beatTime(cs.n) + windowSec) {
+        const bonus = tap === null || tap > windowSec ? 1 : tap <= 0.05 ? 2 : 1.5;
+        tap = null;
+        if (bonus > 1) {
+          fx.text(p.x, cy - 74, bonus === 2 ? 'PERFECT ×2' : 'GOOD ×1.5',
+            { color: bonus === 2 ? '#ff86ce' : '#65fff2', size: 30, life: 0.39 });
+          audio.sfx('ui_ok');
+        }
         cs.n += 1;
-        audio.sfx('special_hit'); fx.shake(10, 0.3); fx.flash('#eafffd', 0.3, 0.18);
-        fx.ring(p.x, cy, { r0: 40, r1: R, life: 0.42, color: C.color || col1, width: 30 });
+        const last = C.id === 'erise' && cs.n === pulses;
+        if (last) divaAge = 0;
+        audio.sfx('special_hit'); fx.shake(last ? 18 : 10, 0.3); fx.flash('#eafffd', 0.3, 0.18);
+        fx.ring(p.x, cy, { r0: 40, r1: R, life: 0.42, color: C.id === 'erise' && cs.n % 2 === 0 ? '#ff80c9' : C.color || col1, width: last ? 50 : 30 });
         fx.ring(p.x, cy, { r0: 20, r1: R * 0.6, life: 0.32, color: '#ffffff', width: 12 });
         fx.notes(p.x + 40, cy, 6, col1, 1, col2); fx.notes(p.x - 40, cy, 6, col1, -1, col2);
         const outer = { x: p.x - R, y: cy - R * 0.8, w: R * 2, h: R * 0.8 + 150 };
         const set = new Set();
-        world.hitEnemies({ x: p.x - R * 0.42, y: cy - R * 0.42, w: R * 0.84, h: R * 0.42 + 150 }, { dmg: dmg[0], kb: [900, -380], stun: 0.9, special: true, heavy: true, radial: p.x, dir: p.facing }, set);
-        world.hitEnemies(outer, { dmg: dmg[1], kb: [460, -180], stun: 0.7, special: true, heavy: true, radial: p.x, dir: p.facing }, set);
+        world.hitEnemies({ x: p.x - R * 0.42, y: cy - R * 0.42, w: R * 0.84, h: R * 0.42 + 150 }, { dmg: dmg[0] * bonus * (last ? 2 : 1), kb: last ? [1450, -650] : [900, -380], stun: 0.9, special: true, heavy: true, radial: p.x, dir: p.facing }, set);
+        world.hitEnemies(outer, { dmg: dmg[1] * bonus * (last ? 2 : 1), kb: last ? [960, -400] : [460, -180], stun: 0.7, special: true, heavy: true, radial: p.x, dir: p.facing }, set);
         world.clearEnemyShots(outer);
         world.breakTiles({ x: p.x - 420, y: cy - 62, w: 840, h: 120 });
       }
-      return t >= 0.18 + pulses * 0.24 + 0.12;
+      return t >= beatTime(pulses - 1) + 0.39;
     },
     // まわりを打ち上げて、自分も舞い上がる。そのあと、しばらく空を飛べる。
     ascend(dt, t) {
@@ -311,7 +330,7 @@ export function createSpecials(p, world, C, S, K) {
         const tx = Math.floor(p.x / TILE);
         for (let i = 0; i < 9; i += 1) { const ty = Math.floor((p.y + 2) / TILE) + i; if (world.solidOrPlat(tx, ty)) { gy = world.terrain?.slope(tx, ty) ? world.terrain.surf(tx, ty, p.x) : ty * TILE; break; } }
         const sec = c.sec || 9;
-        stage = { x: p.x, y: gy, w: c.w || 300, t: sec, max: sec, tick: 0.3, age: 0 };
+        stage = { x: p.x, y: gy, w: c.w || 300, t: sec, max: sec, tick: 0.3, age: 0, beats: 0, lastBeat: -1 };
         buffs.stage = { t: sec, max: sec };
         for (const off of [-0.66, -0.22, 0.22, 0.66]) fx.pillar(stage.x + off * stage.w, gy + 40, { rgb: C.rgb, core: C.core, cross: false, life: 0.8 });
         world.hitEnemies(stageRect(), { dmg: c.burst || 20, kb: [0, -900], stun: 1.0, special: true, heavy: true, launcher: true, dir: p.facing }, null);
@@ -386,18 +405,21 @@ export function createSpecials(p, world, C, S, K) {
     // その枠の技の種類（書いていなければ、もとの技）
     type: (kind) => slot(kind).type || kind,
     cfg: slot,
-    begin() { cs.ph = 0; cs.n = 0; cs.tick = 0; },
+    begin() { tap = null; cs.ph = 0; cs.n = 0; cs.tick = 0; },
     // 走る速さの倍率
-    runMul: () => (has('encore') ? 1.3 : 1) * (inStage() ? 1.15 : 1) * (has('fly') && !p.onGround ? 1.1 : 1),
+    runMul: () => (has('encore') ? 1.3 : 1) * (has('concert') ? 1.35 : inStage() ? 1.15 : 1) * (has('fly') && !p.onGround ? 1.1 : 1),
     // 技が速いか（アンコール中、または自分の舞台の中）
-    fast: () => has('encore') || inStage(),
+    jumpMul: () => has('concert') ? 1.15 : 1,
+    fast: () => has('concert') || has('encore') || inStage(),
     // 空中で攻撃できる回数に、限りが無いか
     freeAir: () => has('encore') || has('fly'),
     // 弾の強化（無ければ null）
     shotBoost: () => (has('charge') ? { dmg: 1.5, r: 1.3, pierce: 2 } : null),
     shotCdMul: () => (has('charge') ? 0.6 : 1),
     // 攻撃の倍率（学習）。world.hitEnemies が、敵へ当てるときに掛ける
-    atkMul: () => 1 + learned * ((cfg.learn && cfg.learn.step) || 0),
+    atkMul: () => C.id === 'erise'
+      ? (has('concert') ? 1.4 : 1) * (1 + 0.8 * Math.min(1, Math.max(0, (1 - p.hp / p.maxHp) / 0.7)))
+      : 1 + learned * ((cfg.learn && cfg.learn.step) || 0),
     // 傷を受けた（player.js の damage）
     onHurt: learn,
     // 体力が尽きる一撃を受けた。バックアップがあれば、消して、その場で復元する（true なら、倒れない）
@@ -423,6 +445,16 @@ export function createSpecials(p, world, C, S, K) {
     // 敵を鈍らせる（満足波）。mark は、頭の上に出す印
     slow(e, sec, mark) { if (!e.tut) { e.slowT = Math.max(e.slowT || 0, sec); e.slowMark = mark; } },
     inStage,
+    // 奥義の発動地点は演出にだけ使う。設置技とは独立し、再発動で時間を更新。
+    startConcert() {
+      if (C.id === 'erise') buffs.concert = { t: 20, max: 20, x: p.x, y: p.y };
+    },
+    drawConcertBackdrop(g, w, h, camX, camY, zoom) {
+      if (has('concert')) {
+        const live = buffs.concert;
+        drawConcert(g, { age: live.max - live.t, t: live.t }, w, h, (live.x - camX) * zoom, (live.y - 120 - camY) * zoom);
+      }
+    },
     // 画面に出す、続いている効果の一覧
     list() {
       const out = [];
@@ -431,10 +463,11 @@ export function createSpecials(p, world, C, S, K) {
       if (learned > 0) out.push({ id: 'learn', name: '学習', color: LEARN_COLOR, t: learned, max: cfg.learn.max, count: `${learned}/${cfg.learn.max}` });
       return out;
     },
-    clear() { for (const id of Object.keys(buffs)) delete buffs[id]; shards = []; stage = null; bloom = null; shell = null; logs = null; raid = null; sootT = 0; },
+    clear() { divaAge = 1; for (const id of Object.keys(buffs)) delete buffs[id]; shards = []; stage = null; bloom = null; shell = null; logs = null; raid = null; sootT = 0; },
 
     // 毎コマ（やられ・必殺技の最中も進む）
     update(dt, flying) {
+      if (divaAge < 1) divaAge += dt;
       for (const id of Object.keys(buffs)) {
         const b = buffs[id];
         if (b.t <= 0) continue;
@@ -534,19 +567,44 @@ export function createSpecials(p, world, C, S, K) {
         const c = slot('pillar');
         stage.t -= dt; stage.age += dt; stage.tick -= dt;
         if (stage.tick <= 0) {
-          stage.tick = 0.45;
+          stage.tick = 0.45 + (C.id === 'erise' ? stage.tick : 0);
+          const accent = C.id === 'erise' && ++stage.beats % 4 === 0;
+          if (accent) {
+            stage.lastBeat = stage.age;
+            world.clearEnemyShots(stageRect());
+            for (const d of [-0.68, 0, 0.68]) {
+              fx.pillar(stage.x + d * stage.w, stage.y + 40, { rgb: C.rgb, core: C.core, cross: false, life: 0.46, w: 110 });
+            }
+          }
           const set = new Set();
-          world.hitEnemies(stageRect(), { dmg: c.dmg || 4, kb: [0, -60], stun: 0.25, special: true, quiet: true, noCombo: true, chip: true, dir: p.facing }, set);
+          world.hitEnemies(stageRect(), { dmg: (c.dmg || 4) * (accent ? 3 : 1), pullTo: accent ? stage.x : null, kb: [0, -60], stun: 0.25, special: true, quiet: true, noCombo: true, chip: true, dir: p.facing }, set);
           // 見とれて、動きが鈍る
           for (const e of set) sp.slow(e, 0.7, c.mark || '♪');
         }
-        if (stage.t <= 0) { fx.ring(stage.x, stage.y - 40, { r1: stage.w, life: 0.4, color: BUFFS.stage.color, width: 8 }); stage = null; }
+        if (stage.t <= 0) {
+          // 自然に終わった時だけ発動。張り直しや戦闘終了では発動しない。
+          if (C.id === 'erise' && c.finish) {
+            const area = stageRect();
+            world.clearEnemyShots(area);
+            world.hitEnemies(area, { dmg: c.finish, kb: [120, -1050], radial: stage.x,
+              stun: 0.9, heavy: true, launcher: true, special: true, dir: p.facing }, null);
+            fx.pillar(stage.x, stage.y + 40, { rgb: C.rgb, core: C.core, cross: false, life: 0.75, w: 340 });
+            for (const side of [-1, 1]) fx.notes(stage.x, stage.y - 150, 12, col1, side, col2);
+            audio.sfx('special_hit', { vol: 0.65 });
+          }
+          fx.ring(stage.x, stage.y - 40, { r1: stage.w, life: 0.4, color: BUFFS.stage.color, width: 8 });
+          stage = null;
+        }
       }
     },
 
     // 自機より後ろに描くもの（舞台、体の後ろを回る結晶、足もとの輪、羽）
     drawBack(g) {
-      if (stage) drawStage(g);
+      if (stage) {
+        drawStage(g);
+        heartBurst(g, stage.x, stage.y - 185, stage.age - stage.lastBeat, 170);
+      }
+      heartBurst(g, p.x, p.y - 118 * K, divaAge, 244);
       if (has('calm')) {
         g.save(); g.globalCompositeOperation = 'lighter';
         const k = Math.min(1, buffs.calm.t / 0.6), pulse = 0.75 + Math.sin(world.time * 4) * 0.25;
@@ -578,6 +636,24 @@ export function createSpecials(p, world, C, S, K) {
     },
     // 自機より手前に描くもの（体の前を回る結晶、必殺技の弾、鈍った敵の印）
     drawFront(g) {
+      if (C.id === 'erise' && p.spec === 'beam' && cs.n < slot('beam').pulses) {
+        const left = beatTime(cs.n) - p.specT;
+        g.save();
+        g.translate(p.x, p.y - 126 * K);
+        g.fillStyle = '#170e32eb';
+        g.beginPath(); g.arc(0, 0, 36, 0, Math.PI * 2); g.fill();
+        g.lineWidth = 5;
+        g.strokeStyle = '#65fff2'; g.stroke();
+        g.strokeStyle = Math.abs(left) <= windowSec ? '#fff' : '#ff80c9';
+        g.beginPath(); g.arc(0, 0, 36 + left * 166, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.font = 'bold 21px sans-serif'; g.fillText('攻撃', 0, 1);
+        for (let i = 0; i < slot('beam').pulses; ++i) {
+          g.fillStyle = i === cs.n ? '#ff80c9' : i < cs.n ? '#65fff2' : '#fff';
+          g.beginPath(); g.arc((i - 1.5) * 17, 53, i === cs.n ? 7 : 4, 0, Math.PI * 2); g.fill();
+        }
+        g.restore();
+      }
       if (has('orbit')) for (const q of orbPts()) if (q.z >= 0) drawOrb(g, q, 1);
       if (shell) {
         g.save(); g.globalCompositeOperation = 'lighter';
@@ -691,6 +767,17 @@ export function createSpecials(p, world, C, S, K) {
       g.fillStyle = gr;
       g.beginPath(); g.moveTo(tx - 10, top); g.lineTo(tx + 10, top); g.lineTo(bx + 74, s.y); g.lineTo(bx - 74, s.y); g.closePath(); g.fill();
       g.fillStyle = `rgba(${cc},${0.22 * a})`; g.beginPath(); g.ellipse(bx, s.y - 3, 74, 12, 0, 0, TAU); g.fill();
+    }
+    if (C.id === 'erise' && s.t <= 1) {
+      g.strokeStyle = '#ff91d9'; g.lineWidth = 5;
+      for (const side of [-1, 1]) {
+        const x = s.x + side * s.w * Math.max(0, s.t);
+        g.beginPath(); g.moveTo(x, s.y); g.lineTo(x, s.y - 400); g.stroke();
+        for (let j = 0; j < 5; j++) {
+          const y = s.y - 45 - 76 * j;
+          g.beginPath(); g.moveTo(x + side * 22, y - 14); g.lineTo(x, y); g.lineTo(x + side * 22, y + 14); g.stroke();
+        }
+      }
     }
     // 床の光と、舞台の端
     const pulse = 0.7 + Math.sin(s.age * 6) * 0.3;

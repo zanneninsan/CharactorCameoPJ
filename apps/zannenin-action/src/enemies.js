@@ -169,7 +169,9 @@ export function createEnemy(world, type, x, y) {
       set('hurt');
     } else {
       const kdir = adir;
-      e.vx = kdir * spec.kb[0]; e.vy = spec.kb[1]; e.onGround = false;
+      // 舞台の中心に近いほど引き寄せを弱め、中心を通り過ぎないようにする。
+      e.vx = spec.pullTo == null ? kdir * spec.kb[0] : Math.max(-650, Math.min(650, (spec.pullTo - e.x) * 4));
+      e.vy = spec.kb[1]; e.onGround = false;
       e.stun = spec.stun || 0.4; e.facing = -kdir || e.facing;
       set('hurt');
     }

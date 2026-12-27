@@ -279,7 +279,7 @@ export function createHomeScene(app) {
     }
     const f = animFrame({ skey: name.slice(0, -6) }, c.anim && c.anim.idle, t) || { frame: 0 };
     const jump = hop < 0.62 ? Math.abs(Math.sin((hop / 0.31) * Math.PI)) * (hop < 0.31 ? 34 : 13) : 0;
-    const sc = homeScale(c, sh, f.frame) * (1 + 0.004 * Math.sin(t * 1.9));
+    const sc = homeScale(c, sh, f.frame) * (c.id === 'erise' ? 1 : 1 + 0.004 * Math.sin(t * 1.9));
     g.save(); g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 16; g.shadowOffsetX = 6;
     drawFrame(g, name, f.frame, FEET.x, FEET.y - jump, sc);
     g.restore();
