@@ -25,6 +25,7 @@ import { createDoctorScene } from './dopa-doctor.js';
 import { createHomeScene, homeSheets, homeBg } from './home.js';
 import { createTitleScene } from './scenes/title.js';
 import { createSelectScene } from './scenes/select.js';
+import { createStoryInfoScene } from './scenes/storyinfo.js';
 import { createMedalsScene } from './scenes/medals.js';
 import { createShopScene } from './scenes/shop.js';
 import { createUserLevelsScene } from './scenes/userlevels.js';
@@ -60,7 +61,7 @@ const g = canvas.getContext('2d');
 
 // 絵が全部そろう前でも開ける画面（題名とホームと、そこから開く設定の画面。ホームの絵は、先に読む：下の loadHome）。
 // ここに無い画面は、絵がそろうまで待ちの画面（scenes.wait）をはさむ。絵を使わない画面を足したら、ここへ足してよい。
-const LIGHT = new Set(['title', 'home', 'keys', 'pad', 'history', 'credits', 'account', 'profile', 'rank']);
+const LIGHT = new Set(['title', 'home', 'keys', 'pad', 'history', 'credits', 'account', 'profile', 'rank', 'storyinfo']);
 
 // 横持ちのタッチ端末では、移動スティックがゲーム画面の左下に重なる。その範囲を、ゲーム画面の座標の円で測る。
 // r：見えている部分の半径。PAD_VIS は、スティックの箱（200×200）の中で見えている半径（css/game.css の .stick・.dp・.arms と合わせる）。
@@ -212,7 +213,7 @@ uiIdle.init();
 // 遊んでいる最中か（ポーズ中は、メニューの扱い）
 function playing() {
   const w = app.sceneName === 'play' && app.scene ? app.scene.world : null;
-  return !!(w && !w.paused && !w.stallUI && !w.survival?.menu); // 出張布教所の画面と、生き残り戦のゴールのあとのメニュー（play.js）も、メニューの扱い
+  return !!(w && !w.paused && !w.stallUI && !w.survival?.menu); // 出張布教所の画面と、生き残り戦の5波ごとの確認（play.js）も、メニューの扱い
 }
 // タッチのスティックとボタンの消し方（場面が touchHide() で決める。無い場面は消さない）
 function touchHide() { const sc = app.scene; return sc && sc.touchHide ? sc.touchHide() || '' : ''; }
@@ -271,6 +272,7 @@ for (const c of [...CHARACTERS, ...HIDDEN_CHARS]) { assets.charExtra[c.key] = c.
 app.scenes.title = createTitleScene(app);
 app.scenes.home = createHomeScene(app);
 app.scenes.select = createSelectScene(app);
+app.scenes.storyinfo = createStoryInfoScene(app);
 app.scenes.chars = createCharsScene(app);
 app.scenes.history = createHistoryScene(app);
 app.scenes.credits = createCreditsScene(app);

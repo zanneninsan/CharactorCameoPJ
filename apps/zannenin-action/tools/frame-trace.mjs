@@ -200,8 +200,8 @@ export default async function run(errors) {
   });
   await scene('生き残り戦（ゴール・延長戦・終わり）', async () => {
     await who(); play({ level: L.survivalLevel(), from: 'survival', bgm: 'survival' }); step(60);
-    for (let i = 0; i < 60 * 150 && world() && !world().survival.menu; i += 1) { const w = world(); w.player.inv = 9; if (i % 40 === 0 && !w.cleared) kill(w); step(); }
-    step(120); tap('ArrowDown'); tap('Enter', 200); if (world()) { world().player.inv = 0; world().player.damage(1e6, null); } step(200);
+    for (let i = 0; i < 60 * 150 && world() && !(world().survival.menu && world().survival.goal); i += 1) { const w = world(); if (w.survival.menu) { step(60); tap('Enter', 5); continue; } w.player.inv = 9; if (i % 40 === 0 && !w.cleared) kill(w); step(); }
+    step(120); tap('Enter', 200); if (world()) { world().player.inv = 0; world().player.damage(1e6, null); } step(200);
   });
   await scene('からくりの見本', async () => {
     await who(); play({ level: demoLevel(), from: 'editor' }); step(150);
@@ -248,7 +248,7 @@ export default async function run(errors) {
     if (world()) { kill(world()); step(300); }
   });
   // メニューの画面。1つずつ開いて、矢印で動かし、決定と戻るを押す（絵の読みこみを待ってから書きとめる。待つ間は進めないので、早さではぶれない）
-  const MENUS = ['home', 'select', 'chars', 'shop', 'userlevels', 'medals', 'dex', 'challenge', 'tricks', 'gachabox', 'gachalist', 'history', 'credits', 'account', 'profile', 'rank', 'keys', 'pad'];
+  const MENUS = ['home', 'select', 'storyinfo', 'chars', 'shop', 'userlevels', 'medals', 'dex', 'challenge', 'tricks', 'gachabox', 'gachalist', 'history', 'credits', 'account', 'profile', 'rank', 'keys', 'pad'];
   for (const name of MENUS) await scene(`画面：${name}`, async () => {
     await who(); save.data.coins = 5000; app.go(name); step(2); await rest(); step(40);
     for (const k of ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowRight']) tap(k, 8);

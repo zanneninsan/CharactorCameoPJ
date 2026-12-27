@@ -37,12 +37,12 @@ export default async function run(errors) {
   // 買える物を、並びの順に買う（いちばん安い物から、ではなく、布教所の並び）
   const shop = () => { for (let more = true; more;) { more = false; for (const s of SKILLS) if (save.skill(s.id) < s.max && save.data.coins >= priceOf(s)) { save.data.coins -= priceOf(s); save.learn(s.id, save.skill(s.id) + 1); more = true; } } };
   grow();
-  const ids = STAGES.map((s) => s.id), a = ids.indexOf(opt('from', 's1')), b = ids.indexOf(opt('to', 's19')), all = { sec: 0, exp: 0 };
+  const ids = STAGES.map((s) => s.id), a = ids.indexOf(opt('from', 's1')), b = ids.indexOf(opt('to', 's19')), all = { sec: 0, exp: 0, coins: 0, clear: 0 };
   const held = new Set(), put = (keys) => { for (const [k, v] of Object.entries(keys)) { if (v && !held.has(k)) { window.kd(k); held.add(k); } else if (!v && held.has(k)) { window.ku(k); held.delete(k); } } }, free = () => { for (const k of [...held]) { window.ku(k); held.delete(k); } };
 
   for (const id of ids.slice(a, b + 1)) {
     if (same) grow(); else shop();
-    const lvIn = save.data.lv, sum0 = sum, st = { sec: 0, deaths: 0, tries: 0, clear: false, stuck: 0, clearSec: 0, clearExp: 0 };
+    const lvIn = save.data.lv, sum0 = sum, st = { sec: 0, deaths: 0, tries: 0, clear: false, stuck: 0, clearSec: 0, clearExp: 0, coins: 0, clearCoins: 0 };
     const raw = storyParams(id, () => app.go('home')); let plan = null;
     for (; st.tries < tries && !st.clear;) {
       st.tries += 1;
@@ -66,14 +66,15 @@ export default async function run(errors) {
       }
       if (walk) bot.free(); free();
       st.sec += w.time; st.deaths += w.deaths + (w.over ? 1 : 0);
-      if (w.cleared) { st.clear = true; for (let i = 0; i < 150; i += 1) tick(1); st.clearSec = w.time; st.clearExp = sum - s1; }
+      if (w.cleared) { st.clear = true; for (let i = 0; i < 150; i += 1) tick(1); st.clearSec = w.time; st.clearExp = sum - s1; st.clearCoins = w.coinsGot; }
+      st.coins += w.coinsGot;
       app.go('home'); tick(2);
     }
-    all.sec += st.sec; all.exp += sum - sum0;
-    console.log(JSON.stringify({ id, lvIn, lvOut: save.data.lv, clear: st.clear, tries: st.tries, deaths: st.deaths, sec: Math.round(st.clearSec), exp: st.clearExp, perMin: Math.round(st.clearExp / Math.max(1, st.clearSec) * 60), ...(st.stuck ? { stuck: st.stuck } : {}) }));
+    all.sec += st.sec; all.exp += sum - sum0; all.coins += st.coins; all.clear += st.clearCoins;
+    console.log(JSON.stringify({ id, lvIn, lvOut: save.data.lv, clear: st.clear, tries: st.tries, deaths: st.deaths, sec: Math.round(st.clearSec), exp: st.clearExp, coins: st.clearCoins, coinsAll: st.coins, perMin: Math.round(st.clearExp / Math.max(1, st.clearSec) * 60), ...(st.stuck ? { stuck: st.stuck } : {}) }));
   }
   shop(); console.log(JSON.stringify({ skills: Object.fromEntries(SKILLS.map((s) => [s.id, save.skill(s.id)])), left: save.data.coins })); // 終わりに持っている技と強化の段・残った金貨
   let rest = 0; for (let l = 1; l < LV_MAX; l += 1) { save.data.lv = l; rest += save.expNext(); }
-  console.log(JSON.stringify({ diff: save.data.diff, curve: opt('curve', 'いま'), min: +(all.sec / 60).toFixed(1), exp: all.exp, perMin: Math.round(all.exp / all.sec * 60), toMax: rest }));
+  console.log(JSON.stringify({ diff: save.data.diff, curve: opt('curve', 'いま'), min: +(all.sec / 60).toFixed(1), exp: all.exp, coins: all.clear, coinsAll: all.coins, perMin: Math.round(all.exp / all.sec * 60), toMax: rest }));
   if (errors.length) { console.log([...new Set(errors)].slice(0, 4).join('\n')); process.exitCode = 1; }
 }
