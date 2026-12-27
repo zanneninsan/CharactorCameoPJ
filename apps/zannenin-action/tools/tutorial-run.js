@@ -60,7 +60,7 @@ const STEPS = {
     }
   },
   special() {
-    for (let i = 0; i < 4 && st().phase === 'run'; i += 1) { const t = tg()[0]; if (!t) { tick(30); continue; } until(() => P().gauge >= 100, 200); face(sideOf(t.x)); tap('KeyV', 160); }
+    for (let i = 0; i < 4 && st().phase === 'run'; i += 1) { const t = tg()[0]; if (!t) { tick(30); continue; } until(() => P().gauge >= 100, 200); const s = sideOf(t.x); if (Math.abs(t.x - P().x) > 260) goX(t.x - s * 200); face(sideOf(t.x)); tap('KeyV', 160); }
   },
   ultimate() {
     for (let i = 0; i < 3 && st().phase === 'run'; i += 1) { until(() => P().gauge >= 300, 200); tap('KeyB', 300); }

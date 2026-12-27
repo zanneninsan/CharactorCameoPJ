@@ -134,7 +134,7 @@
   <!-- 読み込み画面（README「読み込み画面」）。ゲームのファイルが1つも届かないうちから出るように、見た目も線の絵も ここに直に書く。
        足してはいけない物：外のファイル（絵・書体・JS）、ぼかし・大きな影。動かすのは transform と opacity（と stroke-dashoffset）だけ。大きさの上限は tools/loading.test.mjs が見る。 -->
   <style>
-html{background:#000}
+html{background:#000;touch-action:none}
 #load{position:fixed;left:0;top:0;z-index:5;width:1280px;height:720px;overflow:hidden;transform-origin:0 0;pointer-events:none;font:0/0 serif}
 #load *,#load::before{position:absolute}
 #load::before{content:"";inset:0;background:#151217}
