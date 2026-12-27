@@ -641,7 +641,8 @@ export default [
     special: {
       beam: { type: 'beam' },
       pillar: { type: 'pillar' },
-      tea: { heal: 0.23, buff: 'backup', sec: 14 },
+      // バックアップの印は、小窓（書かないと、AIニケちゃんの焼き芋と、復元のひとことが出る）
+      tea: { heal: 0.23, buff: 'backup', sec: 14, mark: 'window', said: '' },
     },
     buffNames: { backup: 'バックアップ' },
     skillDescs: {

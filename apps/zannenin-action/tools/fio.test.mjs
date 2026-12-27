@@ -102,3 +102,32 @@ test('フィオを選ぶと、通常の8枚とは別にうにのPNGだけを読�
   assert.deepEqual(loaded.at(-1), ['fio/uni', 'assets/sprites/fio/uni.png']);
   assert.equal(loaded.filter(([key]) => key === 'fio/uni').length, 1);
 });
+
+// バックアップ（回復のあとの、1回だけの復元）は、AIニケちゃんと同じ型。印とひとことまで、そのまま出ていた
+test('フィオのバックアップは小窓の印で出て、AIニケちゃんの焼き芋・ひとことを出さない', t => {
+  const before = save.data.char;
+  t.after(() => { save.data.char = before; });
+  t.mock.method(assets, 'charReady', () => true);
+  const look = (id) => {
+    save.data.char = id;
+    const texts = [], visual = new Proxy({ text: (x, y, s) => texts.push(s) }, { get: (o, k) => o[k] || (() => {}) });
+    const had = save.data.skills.tea; save.data.skills.tea = 1;
+    const w = { ...world([], [], visual), comboBreak() {}, time: 0 }, p = createPlayer(w, 400, 400);
+    p.onGround = true; p.gauge = 300;
+    const down = { ...quietInput, down: key => key === 'down', pressed: key => key === 'special' };
+    p.update(1 / 60, down);
+    for (let i = 0; i < 90; i += 1) p.update(1 / 60, quietInput);
+    const fills = [], g = new Proxy({}, {
+      get: (o, k) => o[k] ?? (/^create/.test(String(k)) ? () => ({ addColorStop() {} }) : () => {}),
+      set: (o, k, v) => { if (k === 'fillStyle') fills.push(v); o[k] = v; return true; },
+    });
+    p.drawFront(g);
+    p.inv = 0; p.damage(99999, 500); save.data.skills.tea = had;
+    return { p, texts, fills };
+  };
+  const fio = look('fio'), nike = look('nike');
+  for (const [name, r] of [['フィオ', fio], ['AIニケちゃん', nike]]) assert.ok(r.texts.includes('復元しました！') && !r.p.dead, `${name}：復元していない`);
+  assert.ok(fio.fills.includes(fio.p.char.color), 'フィオの色の小窓が出ていない');
+  assert.ok(!fio.texts.some((x) => x.includes('記憶')), 'AIニケちゃんのひとことが、フィオに出ている');
+  assert.ok(nike.texts.some((x) => x.includes('記憶')) && !nike.fills.includes('#ff7f9f'), 'AIニケちゃんの印・ひとことが変わっている');
+});
