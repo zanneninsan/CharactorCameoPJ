@@ -1,8 +1,7 @@
 // 記録（src/save.js）の点検（ブラウザなしで動く）。
 // 使い方: node apps/zannenin-action/tools/check-save.mjs
 // 見るもの：
-//   記録の引っこし …… 書き出した文字を読み込むと同じ記録に戻るか、形のおかしい文字を「何も変えずに」断るか、
-//                      読み込む前の記録の控えと入れかえて戻せるか
+//   記録の置きかえ …… 別の端末の記録（クラウド）を受け取ると同じ記録になるか（save.replace）、分ける前の控えへ戻すとき、置けなければ何も変えないか（save.swapIn）
 //   記録の確かめ（clean）…… おかしな値の入った記録を読んでも落ちず、数字・入れ物の形に直るか
 //   キャラごとの成長 …… 分ける前の記録の成長が全キャラへ写るか、そのあとはキャラごとに別々に育つか、二段跳びだけは共通か
 //   キャラごとの成績と金の印・共通の金貨 …… 分ける前の記録（tools/save-samples.mjs）が、選んでいるキャラだけに渡り、何も減らないか、何度読んでも同じか、
@@ -10,7 +9,7 @@
 //   0.23.2〜0.23.5 の形（金貨がキャラごと・金の印が共通）から …… 金貨の合計と、金の印の全体の数が変わらないか、古い版が書き戻しても、金貨が増えず、印が消えないか
 //   引きつぎ先を選びなおす（swapHeir）…… 合計が変わらないか、2回で元に戻るか、開いたままの古い版が書き戻しても、入れかえが戻らず、二重にもならないか
 //   保存が使えない環境 …… localStorage が例外を投げても落ちないか
-// 記録の欄を足したり、確かめ方を変えたりしたあとに走らせる。画面（設定 →「記録の引っこし」）の確認の代わりにはならない。
+// 記録の欄を足したり、確かめ方を変えたりしたあとに走らせる。クラウドとのやりとりは tools/cloud.test.mjs、画面は tools/home-play.mjs。
 
 // localStorage の代わり（メモリ上）。save.js を読み込む前に置く。
 const store = new Map();
@@ -22,14 +21,16 @@ const memoryStorage = {
 globalThis.localStorage = memoryStorage;
 const { save, setGrowChars, growAll, skillIn, SKILLS, whole } = await import('../src/save.js');
 
-const KEY = 'zanact.save.v1', BACKUP = 'zanact.save.backup', HEAD = 'ZANACT1:';
+const KEY = 'zanact.save.v1', BACKUP = 'zanact.save.backup', BEFORE = 'zanact.save.before-by';
 const bad = [];
 let count = 0;
 const ok = (name, cond) => { count += 1; if (!cond) bad.push(name); };
 const now = () => JSON.stringify(save.data);
-const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
+// 記録を文字にする／その文字の記録で置きかえる（クラウドの記録を受け取るときと同じ道）
+const pack = () => JSON.stringify(save.data);
+const take = (text) => save.replace(JSON.parse(text));
 
-// ── 記録の引っこし ──
+// ── 記録の置きかえ ──
 save.load();
 // 記録A：育てた記録。いちど保存して読み直し、起動のときと同じ形にしてから比べる
 // 使うキャラを先に決める（lv・exp・skills は、いま選んでいるキャラの成長を指す）
@@ -59,52 +60,17 @@ ok('育てた記録が、保存と読み直しで変わらない', JSON.parse(A)
   ok('もとの記録へ戻る', now() === keep);
 }
 
-const text = save.exportText();
-ok('書き出した文字は目印で始まる', text.startsWith(HEAD));
-ok('書き出した文字は1行で、目印のあとは base64 だけ', /^[A-Za-z0-9+/]+={0,2}$/.test(text.slice(HEAD.length)));
-ok('書き出しても記録は変わらない', now() === A);
-
+const text = pack();
 save.data.char = '';
 Object.assign(save.data, { lv: 3, coins: 7, diff: 'normal' }); save.data.cleared = {}; save.store();
 const B = now();
-ok('読み込みが通る', save.importText(text) === true);
-ok('読み込むと、書き出したときと同じ記録になる', now() === A);
-ok('読み込んだ記録が保存にも入る', store.get(KEY) === A);
-ok('読み込む前の記録が控えに入る', save.hasBackup() === true && store.get(BACKUP) === B);
-ok('戻すと、読み込む前の記録になる', save.restoreBackup() === true && now() === B && store.get(KEY) === B);
-ok('もう一度戻すと、読み込んだ記録になる', save.restoreBackup() === true && now() === A);
-
-save.data.lv = 3; save.store();
-ok('前後の空白・途中の改行があっても読める', save.importText(`  \n${text.slice(0, 40)}\n${text.slice(40)}\n `) === true && now() === A);
-
-// だめな文字は、記録も控えも変えない
-const before = now(), beforeBak = store.get(BACKUP);
-const rejects = {
-  '空': '',
-  '空白だけ': '   \n',
-  '目印なし': text.slice(HEAD.length),
-  '目印だけ': HEAD,
-  'base64 でない': `${HEAD}これは記録ではない`,
-  'JSON でない': HEAD + b64('{lv:1'),
-  '配列': HEAD + b64('[1,2,3]'),
-  'null': HEAD + b64('null'),
-  '数字': HEAD + b64('5'),
-  'lv なし': HEAD + b64('{"coins":999999}'),
-  'lv が 0': HEAD + b64('{"lv":0}'),
-  'lv が文字': HEAD + b64('{"lv":"abc"}'),
-  // 中身は正しい記録だが、長さの上限（40万文字）を超える物
-  '長すぎる': HEAD + b64(JSON.stringify({ lv: 2, pad: 'x'.repeat(320000) })),
-};
-for (const [name, t] of Object.entries(rejects)) {
-  ok(`断る：${name}`, save.importText(t) === false && now() === before && store.get(BACKUP) === beforeBak);
-}
-for (const t of [null, undefined, 123, {}, []]) {
-  ok(`断る：文字でない物（${JSON.stringify(t)}）`, save.importText(t) === false && now() === before && store.get(BACKUP) === beforeBak);
-}
+ok('受け取りが通る', take(text) === true);
+ok('受け取ると、もとと同じ記録になる', now() === A);
+ok('受け取った記録が保存にも入る', store.get(KEY) === A);
 
 // ── 記録の確かめ（clean）──
 const weird = { lv: 5.9, exp: -10, coins: 'x', skills: [1, 2], cleared: 'yes', best: { s1: { time: 'fast' }, s2: { time: 30, rank: 'Z', maxCombo: -4, score: 12.7 } }, char: 12345, diff: 'zzz', medals: { first: true, second: 'yes' }, total: 7, seals: { s1: 15, s2: 'x' }, dex: null, extra: { a: 1 } };
-ok('おかしな値の入った記録も読める', save.importText(HEAD + b64(JSON.stringify(weird))) === true);
+ok('おかしな値の入った記録も読める', take(JSON.stringify(weird)) === true);
 {
   const d = save.data;
   ok('レベル・経験値・金貨が、0以上の整数になる', d.lv === 5 && d.exp === 0 && d.coins === 0);
@@ -117,7 +83,7 @@ ok('おかしな値の入った記録も読める', save.importText(HEAD + b64(J
   ok('金の印は 0〜7 に収まり、0 は残さない', d.seals.s1 === 7 && !('s2' in d.seals));
   ok('知らない欄は捨てる', !('extra' in d));
 }
-ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === true && save.data.lv === 999);
+ok('レベルの上限は 999', take('{"lv":1e9}') === true && save.data.lv === 999);
 
 // キャラ別の実績と、選んでいる色ちがい（src/feats.js、src/characters.js）
 {
@@ -129,23 +95,23 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
     },
     colors: { erise: '2p', zannenin: 7, mahou: '' },
   };
-  ok('キャラ別の実績の入った記録を読める', save.importText(HEAD + b64(JSON.stringify(src))) === true);
+  ok('キャラ別の実績の入った記録を読める', take(JSON.stringify(src)) === true);
   const f = save.data.feats, e = f.erise;
   ok('終えた話は true の物だけ残る', e && e.st.s1 === true && !('s2' in e.st) && !('s3' in e.st));
   ok('実績の数は、0以上の整数になる', e.kills === 120 && e.combo === 0 && e.boss === 0);
   ok('実績の旗は true の物だけ残り、知らない欄は捨てる', e.s === true && e.hard === true && !('nd' in e) && !('sp' in e) && !('extra' in e));
   ok('壊れたキャラの実績は、空の形になる', f.zannenin && f.zannenin.kills === 0 && Object.keys(f.zannenin.st).length === 0 && f.nobody && f.nobody.boss === 0);
   ok('色ちがいは、文字の物だけ残る', save.data.colors.erise === '2p' && !('zannenin' in save.data.colors) && !('mahou' in save.data.colors));
-  const again = save.exportText();
-  ok('実績と色ちがいは、書き出して読み直しても同じ', save.importText(again) === true && JSON.stringify(save.data.feats) === JSON.stringify(f) && save.data.colors.erise === '2p');
-  ok('実績の欄が無い古い記録は、空で始まる', save.importText(HEAD + b64('{"lv":3}')) === true && Object.keys(save.data.feats).length === 0 && Object.keys(save.data.colors).length === 0);
+  const again = pack();
+  ok('実績と色ちがいは、受け取り直しても同じ', take(again) === true && JSON.stringify(save.data.feats) === JSON.stringify(f) && save.data.colors.erise === '2p');
+  ok('実績の欄が無い古い記録は、空で始まる', take('{"lv":3}') === true && Object.keys(save.data.feats).length === 0 && Object.keys(save.data.colors).length === 0);
 }
 
 // ── キャラごとの成長（2026-12-24 追加）──
 {
   const IDS = ['zannenin', 'mahou', 'erise', 'hanabi', 'nike', 'niku', 'oto', 'vanilla', 'non'];
   // キャラの一覧を知る前に読んだ、分ける前の記録：成長は「引きつぐ元」に残り、どのキャラを見ても同じ値
-  ok('分ける前の記録を読める', save.importText(HEAD + b64(JSON.stringify({ lv: 7, exp: 33, coins: 50, skills: { doubleJump: 1, hpUp: 2 }, char: 'erise' }))) === true);
+  ok('分ける前の記録を読める', take(JSON.stringify({ lv: 7, exp: 33, coins: 50, skills: { doubleJump: 1, hpUp: 2 }, char: 'erise' })) === true);
   ok('一覧を知る前でも、いまのキャラの成長が読める', save.data.lv === 7 && save.data.exp === 33 && save.skill('hpUp') === 2 && save.growOf('hanabi').lv === 7);
   // 一覧を知らせると、全キャラへ写る
   setGrowChars(IDS);
@@ -169,12 +135,12 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   ok('キャラごとの成長が、保存と読み直しで残る', save.data.lv === 8 && save.data.grow.hanabi.skills.atkUp === 3 && save.data.grow.erise.lv === 7);
   const raw = JSON.parse(store.get(KEY));
   ok('保存した文字の頭に、いまのキャラの成長も入る（古い版のゲーム向け）', raw.lv === 8 && raw.skills.atkUp === 3 && raw.grow.hanabi.lv === 8);
-  const moved = save.exportText(), keep = now();
+  const moved = pack(), keep = now();
   save.reset();
   ok('記録を消すと、全キャラの成長が消える', save.data.lv === 1 && IDS.every((id) => save.growOf(id).lv === 1) && save.data.char === 'hanabi');
-  ok('書き出して読み込むと、キャラごとの成長が戻る', save.importText(moved) === true && now() === keep);
+  ok('受け取ると、キャラごとの成長が戻る', take(moved) === true && now() === keep);
   // grow のある記録は、頭の lv・exp・skills（窓の写し）を読まない
-  ok('grow のある記録は、キャラごとの値を使う', save.importText(HEAD + b64(JSON.stringify({ lv: 40, exp: 9, skills: { atkUp: 5 }, char: 'erise', grow: { erise: { lv: 4, exp: 1, skills: {} } } }))) === true && save.data.lv === 4 && save.skill('atkUp') === 0);
+  ok('grow のある記録は、キャラごとの値を使う', take(JSON.stringify({ lv: 40, exp: 9, skills: { atkUp: 5 }, char: 'erise', grow: { erise: { lv: 4, exp: 1, skills: {} } } })) === true && save.data.lv === 4 && save.skill('atkUp') === 0);
   ok('成長をまだ持たないキャラは、レベル1から', save.growOf('hanabi').lv === 1 && save.growOf('zannenin').lv === 1);
   // 二段跳びは、だれか1人が覚えれば全キャラが使える
   save.data.char = 'erise';
@@ -189,7 +155,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   ok('全部の技：二段跳びは共通ぶんで数える', growAll(save.data).some((g) => SKILLS.every((sk) => skillIn(save.data, g, sk.id) >= sk.max)) && !SKILLS.every((sk) => skillIn(save.data, save.data.grow.erise, sk.id) >= sk.max));
   // おかしな値
   const odd = { lv: 2, grow: { erise: { lv: 'x', exp: -4, skills: [1] }, hanabi: 'こわれた', zannenin: { lv: 1e9, exp: 2.9, skills: { hpUp: '3', atkUp: -1 } } }, carry: 5 };
-  ok('おかしな成長の入った記録も読める', save.importText(HEAD + b64(JSON.stringify(odd))) === true);
+  ok('おかしな成長の入った記録も読める', take(JSON.stringify(odd)) === true);
   const g = save.data.grow;
   ok('成長の数字は、0以上の整数になる（レベルは 1〜999）', g.erise.lv === 1 && g.erise.exp === 0 && Object.keys(g.erise.skills).length === 0 && g.hanabi.lv === 1 && g.zannenin.lv === 999 && g.zannenin.exp === 2 && g.zannenin.skills.hpUp === 3 && g.zannenin.skills.atkUp === 0 && !('carry' in save.data));
   // ただの入れ物を置いても、成長の窓が付く（撮影の道具が、控えた記録を戻すときの形）
@@ -199,20 +165,20 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
     ok('ただの入れ物を置いても、成長はキャラごとに書かれる', save.data !== plain && save.data.grow.erise.lv === 21 && save.data.grow.zannenin.lv === 999);
   }
   // 古い版のゲームが書いた記録（grow が落ちている）を、もう一度読む：そのときの成長を全キャラへ写す
-  ok('grow の落ちた記録は、分ける前の記録として読む', save.importText(HEAD + b64(JSON.stringify({ lv: 5, exp: 0, skills: { dive: 1 }, char: 'mahou' }))) === true && IDS.every((id) => save.data.grow[id].lv === 5 && save.data.grow[id].skills.dive === 1));
+  ok('grow の落ちた記録は、分ける前の記録として読む', take(JSON.stringify({ lv: 5, exp: 0, skills: { dive: 1 }, char: 'mahou' })) === true && IDS.every((id) => save.data.grow[id].lv === 5 && save.data.grow[id].skills.dive === 1));
 }
 
 // ── ガチャ（チケット・持っている景品・出し方） ──
 {
   const blank = '{"tickets":0,"got":{},"mode":"show","fast":false,"seed":0}';
-  ok('ガチャの欄が無い古い記録は、0枚・なし・その場で引く', save.importText(HEAD + b64('{"lv":3,"coins":5}')) === true && JSON.stringify(save.data.gacha) === blank);
-  for (const v of [null, 5, 'x', [], { tickets: 'x', got: [1], mode: 'なにか', fast: 1 }, { tickets: -3, got: 7 }]) ok(`おかしなガチャの欄でも読める：${JSON.stringify(v)}`, save.importText(HEAD + b64(JSON.stringify({ lv: 3, gacha: v }))) === true && JSON.stringify(save.data.gacha) === blank);
+  ok('ガチャの欄が無い古い記録は、0枚・なし・その場で引く', take('{"lv":3,"coins":5}') === true && JSON.stringify(save.data.gacha) === blank);
+  for (const v of [null, 5, 'x', [], { tickets: 'x', got: [1], mode: 'なにか', fast: 1 }, { tickets: -3, got: 7 }]) ok(`おかしなガチャの欄でも読める：${JSON.stringify(v)}`, take(JSON.stringify({ lv: 3, gacha: v })) === true && JSON.stringify(save.data.gacha) === blank);
   const ga = { tickets: 7.9, got: { 'zannenin-title-kv': 2, 'someday-new': 1, zero: 0, bad: 'x', big: 1e12, ['長'.repeat(50)]: 1 }, mode: 'stock', fast: true, extra: 1 };
-  ok('ガチャの欄を読む', save.importText(HEAD + b64(JSON.stringify({ lv: 3, gacha: ga }))) === true);
+  ok('ガチャの欄を読む', take(JSON.stringify({ lv: 3, gacha: ga })) === true);
   const g = save.data.gacha;
   ok('枚数・回数は整数。0回・おかしな値は捨てる。知らない景品は残す', g.tickets === 7 && g.got['zannenin-title-kv'] === 2 && g.got['someday-new'] === 1 && !('zero' in g.got) && !('bad' in g.got) && g.got.big === 9999999 && Object.keys(g.got).every((k) => k.length <= 32) && !('extra' in g));
   const kept = JSON.stringify(g);
-  ok('ガチャの欄は、書き出して読み直しても同じ', save.importText(save.exportText()) === true && JSON.stringify(save.data.gacha) === kept);
+  ok('ガチャの欄は、受け取り直しても同じ', take(pack()) === true && JSON.stringify(save.data.gacha) === kept);
   save.reset();
   ok('記録を消すと、チケットと景品は消え、出し方は残る', JSON.stringify(save.data.gacha) === '{"tickets":0,"got":{},"mode":"stock","fast":true,"seed":0}');
 }
@@ -220,25 +186,25 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 // ── 物語の導入を見たキャラ（いまは使っていない欄。古い記録で落ちないことを見る） ──
 {
   const seen = () => Object.keys(save.data.prologue).filter((k) => !k.startsWith('by:') && !k.startsWith('heir:') && !k.startsWith('coins:') && !['raised:st', 'time:1'].includes(k)); // by:… は金貨と成績の持ち主の印、raised:st は済の印を起こし終えた印（どちらも save.js の signOwner）
-  ok('導入の欄が無い古い記録も読める（だれも見ていない扱い）', save.importText(HEAD + b64(JSON.stringify({ lv: 9, exp: 3, cleared: { s1: true } }))) === true
+  ok('導入の欄が無い古い記録も読める（だれも見ていない扱い）', take(JSON.stringify({ lv: 9, exp: 3, cleared: { s1: true } })) === true
     && seen().length === 0 && save.data.cleared.s1 === true);
   save.data.prologue.erise = true;
-  const t2 = save.exportText();
-  ok('見たキャラは、書き出して読み直しても残る（ほかのキャラは、見ていないまま）', save.importText(t2) === true && save.data.prologue.erise === true && save.data.prologue.zannenin === undefined);
-  ok('導入のおかしな値は捨てる', save.importText(HEAD + b64(JSON.stringify({ lv: 1, prologue: { zannenin: 1, mahou: 'true', erise: false, hanabi: true } }))) === true
+  const t2 = pack();
+  ok('見たキャラは、受け取り直しても残る（ほかのキャラは、見ていないまま）', take(t2) === true && save.data.prologue.erise === true && save.data.prologue.zannenin === undefined);
+  ok('導入のおかしな値は捨てる', take(JSON.stringify({ lv: 1, prologue: { zannenin: 1, mahou: 'true', erise: false, hanabi: true } })) === true
     && seen().join() === 'hanabi');
-  for (const v of ['x', 5, null, [true]]) ok(`導入の欄が ${JSON.stringify(v)} でも読める`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, prologue: v }))) === true && typeof save.data.prologue === 'object' && save.data.prologue.zannenin === undefined);
+  for (const v of ['x', 5, null, [true]]) ok(`導入の欄が ${JSON.stringify(v)} でも読める`, take(JSON.stringify({ lv: 1, prologue: v })) === true && typeof save.data.prologue === 'object' && save.data.prologue.zannenin === undefined);
   save.data.prologue.mahou = true; save.reset();
   ok('記録を消すと、導入も見ていない扱いに戻る', seen().length === 0);
 }
 
 // ── 登場のムービーを見たキャラ（src/entry.js） ──
 {
-  ok('登場のムービーの欄が無い古い記録も読める（だれも見ていない扱い）', save.importText(HEAD + b64(JSON.stringify({ lv: 9, char: 'mahou' }))) === true && JSON.stringify(save.data.entry) === '{}');
+  ok('登場のムービーの欄が無い古い記録も読める（だれも見ていない扱い）', take(JSON.stringify({ lv: 9, char: 'mahou' })) === true && JSON.stringify(save.data.entry) === '{}');
   save.data.entry.mahou = true;
-  ok('ムービーを見た印は、書き出して読み直しても残る', save.importText(save.exportText()) === true && JSON.stringify(save.data.entry) === '{"mahou":true}');
-  ok('ムービーの欄のおかしな値は捨てる', save.importText(HEAD + b64(JSON.stringify({ lv: 1, entry: { zannenin: 1, mahou: 'true', hanabi: true } }))) === true && JSON.stringify(save.data.entry) === '{"hanabi":true}');
-  for (const v of ['x', 5, null, [true]]) ok(`ムービーの欄が ${JSON.stringify(v)} でも読める`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, entry: v }))) === true && typeof save.data.entry === 'object' && save.data.entry.mahou === undefined);
+  ok('ムービーを見た印は、受け取り直しても残る', take(pack()) === true && JSON.stringify(save.data.entry) === '{"mahou":true}');
+  ok('ムービーの欄のおかしな値は捨てる', take(JSON.stringify({ lv: 1, entry: { zannenin: 1, mahou: 'true', hanabi: true } })) === true && JSON.stringify(save.data.entry) === '{"hanabi":true}');
+  for (const v of ['x', 5, null, [true]]) ok(`ムービーの欄が ${JSON.stringify(v)} でも読める`, take(JSON.stringify({ lv: 1, entry: v })) === true && typeof save.data.entry === 'object' && save.data.entry.mahou === undefined);
   save.data.entry.mahou = true; save.reset();
   ok('記録を消すと、ムービーも見ていない扱いに戻る', Object.keys(save.data.entry).length === 0);
 }
@@ -253,22 +219,22 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   const best = Object.fromEntries(ids18.map((s) => [s, { time: 60, maxCombo: 5, rank: 'S', hard: true }]));
   const clearAll = FEATS.find((x) => x.id === 'clearAll');
   const oldSave = { lv: 36, cleared: flags, best, medals: { all: true, allS: true }, feats: { erise: { st: flags, kills: 1, combo: 1, boss: 4 }, hanabi: { st: { s1: true, s18: true }, kills: 1, combo: 1, boss: 0 } } };
-  ok('第十八話まで終えた古い記録が読める', save.importText(HEAD + b64(JSON.stringify(oldSave))) === true);
+  ok('第十八話まで終えた古い記録が読める', take(JSON.stringify(oldSave)) === true);
   ok('終えた話・最高記録・称号は、そのまま', ids18.every((s) => save.data.cleared[s] && save.data.best[s].rank === 'S') && save.data.medals.all === true && save.data.medals.allS === true);
   ok('第十九話は、まだ終えていない（つぎの目標に出る）', !save.data.cleared.s19 && R.nextGoal().includes('第十九話'));
   ok('エンディングの行が残る', save.data.ending === true);
   ok('実績「全話めぐり」は、取れたまま（それで開いた色ちがいも）', clearAll.test(save.data.feats.erise) === true);
   ok('全話を終えていないキャラには付かない', clearAll.test(save.data.feats.hanabi) === false);
-  const again = save.exportText();
-  ok('書き出して読み直しても残る', save.importText(again) === true && save.data.ending === true && clearAll.test(save.data.feats.erise) === true);
-  ok('第十八話を終えていない古い記録には、エンディングの行は出ない', save.importText(HEAD + b64(JSON.stringify({ lv: 9, cleared: { s1: true } }))) === true && save.data.ending === false);
-  ok('新しい記録では、第十八話を終えただけなら「見た」にならない', save.importText(HEAD + b64(JSON.stringify({ lv: 9, ending: false, cleared: flags, feats: { erise: { st: flags } } }))) === true && save.data.ending === false && clearAll.test(save.data.feats.erise) === false);
+  const again = pack();
+  ok('受け取り直しても残る', take(again) === true && save.data.ending === true && clearAll.test(save.data.feats.erise) === true);
+  ok('第十八話を終えていない古い記録には、エンディングの行は出ない', take(JSON.stringify({ lv: 9, cleared: { s1: true } })) === true && save.data.ending === false);
+  ok('新しい記録では、第十八話を終えただけなら「見た」にならない', take(JSON.stringify({ lv: 9, ending: false, cleared: flags, feats: { erise: { st: flags } } })) === true && save.data.ending === false && clearAll.test(save.data.feats.erise) === false);
   // 第十九話を終える：称号・実績が付く
   const stats = { time: 150, kills: 5, coins: 10, maxCombo: 20, deaths: 0, dmg: 50, par: 220, bosses: ['boss7'], diff: 'normal', foes: 4, foeKills: 4, char: 'erise' };
   const out = R.recordClear('s19', stats);
   ok('第十九話を終えると、称号「具にはしない」が取れる', save.data.cleared.s19 === true && out.medals.some((m) => m.id === 'boss7'));
   ok('全話を終えると、実績「全話めぐり」が取れて、印が残る', STAGES.length === 19 && clearAll.test(save.data.feats.erise) === true && save.data.feats.erise.all === true);
-  for (const v of ['x', 1, null, []]) ok(`エンディングの欄が ${JSON.stringify(v)} でも読める`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, ending: v, cleared: { s18: true } }))) === true && save.data.ending === false);
+  for (const v of ['x', 1, null, []]) ok(`エンディングの欄が ${JSON.stringify(v)} でも読める`, take(JSON.stringify({ lv: 1, ending: v, cleared: { s18: true } })) === true && save.data.ending === false);
   save.data.char = 'upa'; save.store(); save.load();
   const { currentChar } = await import('../src/characters.js');
   ok('記録の自機がかくしキャラ（うーぱ）でも、選ばれない', currentChar(null).id === 'zannenin');
@@ -340,19 +306,19 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
     const sp = () => save.runOf('zannenin'); boot(split());
     ok('済を起こす（0.23.2 で分けた記録）：いま選んでいるキャラにも、ほかのキャラにも付く', same(clOf('zannenin'), ['s1', 's2', 's3', 's4', 's5']) && same(clOf('erise'), ['s2', 's7']) && save.data.coins === 242 && !n(sp().best) && save.data.told === '');
     ok('済を起こす（0.23.2 で分けた記録）：引きついだキャラは変わらない', (() => { const a = save.runOf('hanabi'), b = split().by.hanabi; return ['cleared', 'best', 'ending'].every((k) => same(a[k], b[k])); })());
-    { const t = HEAD + b64(J(split())), a = J(save.data.by); wipe(); save.reset(); ok('済を起こす：引っこしの文字から読んでも同じ', save.importText(t) === true && J(save.data.by) === a); }
-    // 1度だけ：消したあとは、読み直しても、引っこしても戻らない
+    { const t = J(split()), a = J(save.data.by); wipe(); save.reset(); ok('済を起こす：別の端末から受け取っても同じ', take(t) === true && J(save.data.by) === a); }
+    // 1度だけ：消したあとは、読み直しても、受け取り直しても戻らない
     for (const [name, make] of [['分ける前の記録', SAMPLES.team], ['0.23.2 で分けた記録', split]]) {
       boot(make()); save.store(); delete save.data.by.zannenin; delete save.runOf('erise').cleared.s2; reload(); reload();
       ok(`済を起こすのは1度だけ（${name}）：消した印は、読み直しても戻らない`, !clOf('zannenin').length && !clOf('erise').includes('s2') && n(save.data.feats.zannenin.st) === 5);
-      save.importText(save.exportText()); ok(`済を起こすのは1度だけ（${name}）：引っこしても戻らない`, !clOf('zannenin').length);
+      take(pack()); ok(`済を起こすのは1度だけ（${name}）：受け取り直しても戻らない`, !clOf('zannenin').length);
     }
     save.reset(); save.data.char = 'erise'; recordClear('s1', { time: 60, maxCombo: 5, kills: 3, coins: 2, hurt: 0, lives: 0, foes: 5, par: 80, diff: 'normal' }); save.store();
     delete save.data.by.erise; save.data.by.hanabi = { cleared: { s1: true }, best: {}, ending: false, seals: {} }; reload();
     ok('まっさらから始めた記録でも、消した印は戻らない', !clOf('erise').length && save.data.feats.erise.st.s1 === true);
     // 0.23.3 で起こし終えた記録（ガチャの種は、まだ無い）
     boot(after()); { const s = save.data.gacha.seed, z = ['s1', 's2', 's4', 's5']; ok('0.23.3 の記録：消した済は戻らず、チケットは残り、種が決まる', same(clOf('zannenin'), z) && save.data.gacha.tickets === 3 && save.data.gacha.mode === 'stock' && s > 0);
-      reload(); save.importText(save.exportText()); ok('0.23.3 の記録：書き直しても、引っこしても、種と済が変わらない', save.data.gacha.seed === s && same(clOf('zannenin'), z)); }
+      reload(); take(pack()); ok('0.23.3 の記録：書き直しても、受け取り直しても、種と済が変わらない', save.data.gacha.seed === s && same(clOf('zannenin'), z)); }
     // 開いたままの古い版との行き来
     const keep = J(split()); boot(split()); save.store();
     store.set(KEY, keep); save.load(); ok('起こす前から開いたままの 0.23.2 が書き戻しても、つぎに読むと同じ', same(clOf('zannenin'), ['s1', 's2', 's3', 's4', 's5']) && same(clOf('erise'), ['s2', 's7']));
@@ -395,8 +361,8 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   save.data.char = 'hanabi'; ok('成績の添え書き：自分の物があれば、それ', bestNote('rush', (b) => b.rank) === 'B');
   const keep = J(save.data.by); reload();
   ok('キャラごとの成績と金の印が、保存と読み直しで残る', J(save.data.by) === keep);
-  { const t = save.exportText(), cur = now(); save.reset(); ok('記録を消すと、全キャラの成績と金の印と、金貨が消える', !save.data.coins && !Object.values(save.data.by).some((r) => n(r.seals) || n(r.cleared) || n(r.best)) && save.data.told === '');
-    save.load(); ok('消した記録は、読み直しても戻らない', storiesWhole() === 0); ok('書き出して読み込むと、キャラごとの成績が戻る', save.importText(t) === true && now() === cur); }
+  { const t = pack(), cur = now(); save.reset(); ok('記録を消すと、全キャラの成績と金の印と、金貨が消える', !save.data.coins && !Object.values(save.data.by).some((r) => n(r.seals) || n(r.cleared) || n(r.best)) && save.data.told === '');
+    save.load(); ok('消した記録は、読み直しても戻らない', storiesWhole() === 0); ok('受け取ると、キャラごとの成績が戻る', take(t) === true && now() === cur); }
   ok('知らないキャラは、残念院さんの成績（入れ物を増やさない）', (() => { save.data.char = 'だれか'; const c = save.data.seals; return same(c, { s1: 3 }) && !('だれか' in save.data.by); })());
 
   // 開いたままの古い版（0.22.9 まで）が書き戻すと、by と told が消える → 写しから戻す
@@ -480,12 +446,12 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
     // 知らせの札：0.23.4 で1度だけ出し直す。引きついだ人だけ
     at22(split); ok('札の出し直し：0.23.2 で引きつぎ、札を閉じた人に、もう1度だけ出る', save.data.told === 'hanabi' && save.heir() === 'hanabi');
     save.data.told = ''; reload(); reload(); ok('札の出し直し：閉じたら、もう出ない', save.data.told === '' && save.heir() === 'hanabi');
-    boot(split()); ok('札の出し直し：控えの無い記録（引っこしてきた物など）には出ない', save.data.told === '' && save.heir() === '' && save.swapHeir(T) === false);
+    boot(split()); ok('札の出し直し：控えの無い記録（受け取った物など）には出ない', save.data.told === '' && save.heir() === '' && save.swapHeir(T) === false);
     boot(SAMPLES.blank()); reload(); ok('札の出し直し：まっさらの人には出ない', save.data.told === '' && save.heir() === '');
     wipe(); save.load(); save.reset(); save.data.char = 'erise'; save.data.coins = 5; save.data.cleared.s1 = true; reload(); ok('札の出し直し：新しく始めた人には出ない', save.data.told === '' && save.heir() === '');
     { const s = split(); s.by = { zannenin: { coins: 3, cleared: { s1: true }, best: {}, ending: false } }; at22(() => s); ok('札の出し直し：0.23.2 で記録を消して始め直した人には出ない', save.data.told === '' && save.heir() === ''); }
     at22(split); save.reset(); save.load(); ok('記録を消すと、引きつぎ先も無くなり、札も出ない', save.data.told === '' && save.heir() === '' && store.get(HEIR) === '');
-    boot(SAMPLES.team()); save.swapHeir(T); { const t = save.exportText(), a = runs(); save.reset(); save.importText(t); save.load(); ok('入れかえた記録は、引っこしても、消してから戻しても同じ', runs() === a && save.heir() === T && save.data.told === ''); save.restoreBackup(); save.load(); ok('読み込む前へ戻しても、入れかえ直さない', save.heir() === '' && storiesWhole() === 0); }
+    boot(SAMPLES.team()); save.swapHeir(T); { const t = pack(), a = runs(); save.reset(); take(t); save.load(); ok('入れかえた記録は、受け取り直しても、消してから戻しても同じ', runs() === a && save.heir() === T && save.data.told === ''); take('{"lv":1}'); save.load(); ok('まっさらな記録を受け取っても、入れかえ直さない', save.heir() === '' && storiesWhole() === 0); }
 
     // 開いたままの古い版が、入れかえる前の形を書き戻す。writes：その版が、いまの記録を読んで持っていた物に、少し進めて書く
     const goOn = (o) => { o.total = { ...o.total, kills: 999 }; return o; };
@@ -548,13 +514,13 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
     boot(deal()); save.data.moved = ''; reload(); reload(); ok('知らせ（金貨が1つに）：閉じたら、もう出ない', save.data.moved === '');
     boot({ ...split(), seals: {}, by: { zannenin: { coins: 0, cleared: {}, best: {}, ending: false } }, feats: {} }); ok('知らせ（金貨が1つに）：まっさらの人には出ない', save.data.moved === '' && save.data.told === '');
     boot(SAMPLES.upTo3()); ok('知らせ（金貨が1つに）：分ける前の人には、引きつぎの札だけ', save.data.moved === '' && save.data.told === 'zannenin');
-    { boot(deal()); const t = HEAD + b64(J(deal())), a = kept(); save.reset(); ok('0.23.2〜0.23.5 の引っこしの文字も、同じ形になる', save.importText(t) === true && kept() === a && save.data.coins === 282 && save.data.moved === 'zannenin'); }
+    { boot(deal()); const t = J(deal()), a = kept(); save.reset(); ok('0.23.2〜0.23.5 の記録を受け取っても、同じ形になる', take(t) === true && kept() === a && save.data.coins === 282 && save.data.moved === 'zannenin'); }
 
     // いまの形の記録は、そのまま読む
-    // 0.24.0 の形：替えた順とガチャの種が、読み直し・引っこし・端末の写しが無いときも、そのまま残る
+    // 0.24.0 の形：替えた順とガチャの種が、読み直し・受け取り・端末の写しが無いときも、そのまま残る
     { boot(carried()); const m = carried(), full = () => same(save.data.heirs, m.heirs) && store.get(HEIR) === J(m.heirs) && save.data.gacha.seed === 1234567 && save.data.coins === 282 && same(save.data.time, m.time) && save.heir() === 'erise' && all() === J(S7);
-      reload(); ok('0.24.0 の形の記録：替えた順（端末の写しにも入る）・ガチャの種・金貨・金の印・プレイ時間が、そのまま読める', full()); const t = save.exportText();
-      wipe(); save.reset(); ok('0.24.0 の形の記録：まっさらな端末へ引っこしても、同じ', save.importText(t) === true && full()); reload(); ok('0.24.0 の形の記録：引っこして読み直しても、同じ', full());
+      reload(); ok('0.24.0 の形の記録：替えた順（端末の写しにも入る）・ガチャの種・金貨・金の印・プレイ時間が、そのまま読める', full()); const t = pack();
+      wipe(); save.reset(); ok('0.24.0 の形の記録：まっさらな端末で受け取っても、同じ', take(t) === true && full()); reload(); ok('0.24.0 の形の記録：受け取って読み直しても、同じ', full());
       boot({ ...carried(), heirs: { n: 5, path: ['niku'] } }); reload(); ok('0.24.0 の形の記録：印と合わない順は、使わない', same(save.data.heirs, { n: 2, path: ['erise'] })); }
     boot(made()); { const m = made(); ok('いまの形（0.23.6）の記録：金貨も、キャラごとの金の印も、そのまま読める', save.data.coins === 282 && IDS.every((x) => same(save.runOf(x).seals, m.by[x] ? m.by[x].seals : {})) && all() === J(S7) && save.heir() === 'hanabi' && save.data.moved === ''); const a = now(); reload(); reload(); ok('いまの形の記録：何度読んでも同じ', now() === a);
       ok('いまの形の記録：頭の金の印と、by の金貨は、読まない（二重に数えない）', (() => { const o = made(); o.seals = { s1: 7, s9: 7 }; o.by.hanabi.coins = 999; boot(o); return save.data.coins === 282 && all() === J(S7); })()); }
@@ -602,10 +568,10 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
     { const gaps = [], look = () => J([save.data.coins, kept()]); let seen = 0;
       for (const [name, make] of [...Object.entries(SAMPLES), ['split', split], ['swapped', swapped], ['dealt', deal], ['kept', made]]) for (const who of IDS) {
         boot(make()); save.data.char = who; save.runOf('erise').seals.s4 = 2; if (who !== 'erise') { save.data.cleared.s1 = true; save.data.seals.s4 = 4; } save.data.coins += 3; save.store(); seen += 1;
-        const a = look(), t = save.exportText();
+        const a = look(), t = pack();
         for (let i = 0; i < 3; i += 1) { save.load(); save.store(); } if (look() !== a) gaps.push(`${name}・${who}：保存と読み直し ${look()}（はずは ${a}）`);
-        wipe(); save.reset(); for (let i = 0; i < 3; i += 1) save.importText(i ? save.exportText() : t); if (look() !== a) gaps.push(`${name}・${who}：書き出しと読みこみ ${look()}（はずは ${a}）`);
-        boot(made()); save.importText(t); save.load(); if (look() !== a) gaps.push(`${name}・${who}：別の記録がある端末で読みこむ ${look()}（はずは ${a}）`);
+        wipe(); save.reset(); for (let i = 0; i < 3; i += 1) take(i ? pack() : t); if (look() !== a) gaps.push(`${name}・${who}：受け取り直し ${look()}（はずは ${a}）`);
+        boot(made()); take(t); save.load(); if (look() !== a) gaps.push(`${name}・${who}：別の記録がある端末で受け取る ${look()}（はずは ${a}）`);
       }
       ok(`書き出し→読みこみ・保存→読み直しで、財布もキャラごとの金の印も、1つも変わらない（${seen}通り）${gaps.length ? `　${gaps.length}件 ${gaps.slice(0, 3).join('／')}` : ''}`, !gaps.length); }
     // 別の端末の古い版をはさむ：いまの版 → 古い版で読む → 古い版が書き出す → いまの版で読む。文字のほかの写し（BY・HEIR・SEALS）は無い
@@ -614,9 +580,9 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
       for (const v of Object.keys(V)) for (const who of IDS) for (const add of [0, 7]) for (const room of ['まっさら', '別の記録がある']) {
         twoRuns(); save.data.char = who; save.store(); const w = all(), where = `${v}・${who}・${add}・${room}`; seen += 1;
         alone(store.get(KEY)); const tab = V[v].read(); if (V[v].sum(tab) !== 282) gaps.push(`${where}：古い版で開いた金貨 ${V[v].sum(tab)}`);
-        V[v].coin(tab, add); V[v].write(tab); const t = HEAD + b64(store.get(KEY));
+        V[v].coin(tab, add); V[v].write(tab); const t = store.get(KEY);
         wipe(); save.reset(); if (room !== 'まっさら') { boot(deal()); save.data.seals.s14 = 7; save.store(); }
-        const good = save.importText(t); for (let i = 0; i < 3; i += 1) { if (!good || save.data.coins !== 282 + add || all() !== w) gaps.push(`${where}：${i}回め 金貨 ${save.data.coins}（はずは ${282 + add}）・印 ${all()}`); reload(); }
+        const good = take(t); for (let i = 0; i < 3; i += 1) { if (!good || save.data.coins !== 282 + add || all() !== w) gaps.push(`${where}：${i}回め 金貨 ${save.data.coins}（はずは ${282 + add}）・印 ${all()}`); reload(); }
         if (save.heir() !== (v === '0.22.9' ? who : 'hanabi') || !only(save.heir(), S7)) gaps.push(`${where}：引きつぎ先が印を持っていない`); // 0.22.9 の文字は、分ける前の記録と同じ：選んでいたキャラが引きつぐ
       }
       ok(`別の端末の古い版（0.22.9・0.23.3・0.23.5）を通っても、財布は増えず、金の印の合わせは減らない（${seen}通り）${gaps.length ? `　${gaps.length}件 ${gaps.slice(0, 3).join('／')}` : ''}`, !gaps.length); }
@@ -678,9 +644,9 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   ok('称号「全話」：手分けして全部終えても取れる', save.data.medals.all === true);
 
   // おかしな値
-  ok('こわれた by も読める', save.importText(HEAD + b64('{"lv":1,"char":"erise","coins":77,"by":{"erise":{"coins":"x","cleared":[1],"best":{"s1":5,"s2":{"time":3,"rank":"Z"}},"ending":"yes"},"hanabi":null,"__proto__":{"coins":9}},"told":5}')) === true
+  ok('こわれた by も読める', take('{"lv":1,"char":"erise","coins":77,"by":{"erise":{"coins":"x","cleared":[1],"best":{"s1":5,"s2":{"time":3,"rank":"Z"}},"ending":"yes"},"hanabi":null,"__proto__":{"coins":9}},"told":5}') === true
     && save.data.coins === 0 && !n(save.data.cleared) && !n(save.data.seals) && same(save.data.best, { s2: { time: 3, maxCombo: 0 } }) && save.data.ending === false && save.data.told === '' && !n(save.runOf('hanabi').cleared));
-  ok('こわれた金の印も読める', save.importText(HEAD + b64('{"lv":1,"char":"erise","coins":77,"by":{"erise":{"coins":5,"seals":{"s1":15,"s2":"x","s3":0,"__proto__":3}},"hanabi":{"seals":7}},"moved":5}')) === true && save.data.coins === 77 && same(save.data.seals, { s1: 7 }) && save.data.moved === '');
+  ok('こわれた金の印も読める', take('{"lv":1,"char":"erise","coins":77,"by":{"erise":{"coins":5,"seals":{"s1":15,"s2":"x","s3":0,"__proto__":3}},"hanabi":{"seals":7}},"moved":5}') === true && save.data.coins === 77 && same(save.data.seals, { s1: 7 }) && save.data.moved === '');
   // キャラを足したあと：新しいキャラは、記録なしから。金貨は共通。前からいるキャラの物は、そのまま
   boot(SAMPLES.all()); save.store(); const had = J(save.data.by.erise);
   setGrowChars([...IDS, 'newchar']); save.load(); save.data.char = 'newchar';
@@ -699,15 +665,15 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 // ── ザンネーン博士を見たか（src/dopa-doctor.js） ──
 {
   save.reset();
-  ok('博士の欄の無い古い記録は、見ていない扱い', save.importText(HEAD + b64(JSON.stringify({ lv: 1, cleared: { s3: true } }))) === true && save.data.doctor === false && save.data.cleared.s3 === true);
+  ok('博士の欄の無い古い記録は、見ていない扱い', take(JSON.stringify({ lv: 1, cleared: { s3: true } })) === true && save.data.doctor === false && save.data.cleared.s3 === true);
   save.data.doctor = true;
-  const t3 = save.exportText(); save.reset();
+  const t3 = pack(); save.reset();
   ok('記録を消すと、博士も見ていない扱いに戻る', save.data.doctor === false);
-  ok('博士を見た印は、書き出して読み直しても残る', save.importText(t3) === true && save.data.doctor === true);
-  for (const v of ['true', 1, null, {}, [true]]) ok(`博士の欄が ${JSON.stringify(v)} なら、見ていない扱い`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, doctor: v }))) === true && save.data.doctor === false);
+  ok('博士を見た印は、受け取り直しても残る', take(t3) === true && save.data.doctor === true);
+  for (const v of ['true', 1, null, {}, [true]]) ok(`博士の欄が ${JSON.stringify(v)} なら、見ていない扱い`, take(JSON.stringify({ lv: 1, doctor: v })) === true && save.data.doctor === false);
 }
 
-// 生き残り戦のゴールの印（cleared.survival。2026-12-27 追加。形は変えていない）が、保存・引っこし・全員の合わせで残り、話の数には入らない
+// 生き残り戦のゴールの印（cleared.survival。2026-12-27 追加。形は変えていない）が、保存・受け取り・全員の合わせで残り、話の数には入らない
 {
   const keep = now(), { goalDone } = await import('../src/survival.js'), { storiesOf } = await import('../src/records.js');
   const n = storiesOf(save.data.char);
@@ -715,9 +681,9 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   save.store(); save.load();
   ok('生き残り戦のゴールの印が残る', save.data.cleared.survival === true && goalDone(save.data));
   ok('ゴールの印は、終えた話の数に入らない', storiesOf(save.data.char) === n);
-  const text = save.exportText(); save.data = JSON.parse(keep);
+  const text = pack(); save.data = JSON.parse(keep);
   ok('ゴールの印の無い記録は、ゴール済ではない', !goalDone(save.data) && !goalDone(whole(save.data)));
-  ok('引っこしで、ゴールの印が渡る', save.importText(text) === true && goalDone(save.data));
+  ok('受け取ると、ゴールの印が渡る', take(text) === true && goalDone(save.data));
   save.data.char = 'hanabi'; ok('ほかのキャラは、自分ではまだ。全員の合わせでは済', !goalDone(save.data) && goalDone(whole(save.data)));
   save.data = JSON.parse(keep); save.store(); save.load();
   ok('もとの記録へ戻る（ゴールの印）', now() === keep);
@@ -727,10 +693,11 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 store.set(KEY, '{こわれた');
 save.load();
 ok('保存が壊れていても起動できる（はじめの記録）', save.data.lv === 1 && save.data.coins === 0);
-store.set(BACKUP, '{こわれた');
+store.set(BEFORE, '{こわれた');
 {
   const cur = now();
-  ok('控えが壊れているときは、戻さずに断る', save.restoreBackup() === false && now() === cur);
+  ok('分ける前の控えが壊れているときは、戻さずに断る', save.hasBefore() === false && save.restoreBefore() === false && now() === cur);
+  store.delete(BEFORE);
 }
 
 // ── プレイ時間（data.time。数え方は tools/playtime.test.mjs） ──
@@ -740,11 +707,11 @@ store.set(BACKUP, '{こわれた');
   const reload = (old = (s) => s) => { store.set(KEY, JSON.stringify(old(read()))); save.load(); };
   const drop = (s) => { delete s.time; return s; };
   save.reset();
-  ok('時間の欄の無い記録は、0から', save.importText(HEAD + b64('{"lv":3}')) === true && time() === '{"all":0,"by":{}}');
+  ok('時間の欄の無い記録は、0から', take('{"lv":3}') === true && time() === '{"all":0,"by":{}}');
   Object.assign(save.data, { coins: 50, time: { all: 7300, by: { erise: 4000 } } }); save.data.total.kills = 9; save.store();
   const full = time(); save.load();
   ok('時間は、保存と読み直しで残る', time() === full);
-  const text9 = save.exportText();
+  const text9 = pack();
   reload(drop);
   ok('時間を知らない版のタブが書き戻しても、置き場から戻る', time() === full);
   save.data.time.all += 60; save.data.time.by.hanabi = 20; const main = store.get(KEY); let told = 0; const on = save.onStore; save.onStore = () => { told += 1; };
@@ -754,10 +721,9 @@ store.set(BACKUP, '{こわれた');
   ok('本体を書く前に閉じても、時間は残る', save.data.time.all === 7360 && save.data.time.by.hanabi === 20 && save.data.time.by.erise === 4000);
   store.delete(KEY); save.data.time = { all: 0, by: {} }; save.load();
   ok('まだ何も保存していない人の時間も残る', save.data.time.all === 7360);
-  save.importText(text9);
-  ok('引っこしでは、読み込んだ記録の時間になる', time() === full && (save.load(), time() === full));
-  save.restoreBackup(); ok('控えから戻すと、時間も戻る', save.data.time.all === 7360);
-  save.importText(text9); save.store();
+  take(text9);
+  ok('受け取ると、その記録の時間になる', time() === full && (save.load(), time() === full));
+  take(text9); save.store();
   { const blank = JSON.parse(JSON.stringify(save.data)); save.reset(); const wiped = drop(JSON.parse(JSON.stringify(save.data))); delete wiped.prologue['time:1']; /* 古い版は、この印を付けない */ save.data = blank; save.store(); reload(() => wiped); }
   ok('時間を知らない版で記録を消したあとは、時間を戻さない', time() === '{"all":0,"by":{}}');
   { const o = JSON.parse(store.get(KEY)); delete o.time; delete o.prologue['time:1']; o.total.kills = 1; o.dex = { 'e-slime': 1 }; store.set(KEY, JSON.stringify(o)); reload(); ok('消したあとの記録を1度読めば、古い版でまた遊んでも、消す前の時間は戻らない', time() === '{"all":0,"by":{}}'); }
@@ -777,39 +743,40 @@ store.set(BACKUP, '{こわれた');
   }
   // 0.23.8 の形の見本（tools/save-samples.mjs の timed）。ステージの中の時間は by の合計、開いていた時間は all
   { const { timed } = await import('./save-samples.mjs'); store.clear(); store.set(KEY, JSON.stringify(timed())); save.load(); ok('0.23.8 の形の記録は、時間がそのまま残る', time() === JSON.stringify(timed().time) && Object.values(save.data.time.by).reduce((a, n) => a + n, 0) <= save.data.time.all); }
-  save.importText(text9); save.reset(); save.load();
+  take(text9); save.reset(); save.load();
   ok('記録を消すと、時間も消える', time() === '{"all":0,"by":{}}');
-  save.importText(HEAD + b64(JSON.stringify({ lv: 1, time: { all: 'x', by: { erise: -5, hanabi: 1e99, mahou: '12.7', non: null } } })));
+  take(JSON.stringify({ lv: 1, time: { all: 'x', by: { erise: -5, hanabi: 1e99, mahou: '12.7', non: null } } }));
   ok('おかしな時間は、0か上限に直る', time() === '{"all":0,"by":{"hanabi":359999999,"mahou":12}}');
-  for (const v of [null, 5, 'x', [], [1]]) ok(`時間の欄が ${JSON.stringify(v)} でも読める`, save.importText(HEAD + b64(JSON.stringify({ lv: 1, time: v }))) === true && time() === '{"all":0,"by":{}}');
+  for (const v of [null, 5, 'x', [], [1]]) ok(`時間の欄が ${JSON.stringify(v)} でも読める`, take(JSON.stringify({ lv: 1, time: v })) === true && time() === '{"all":0,"by":{}}');
   save.hold = true; store.set(TIME, 'そのまま'); save.keepTime(); ok('記録しない回の間は、時間も書かない', store.get(TIME) === 'そのまま'); save.hold = false;
   save.reset(); save.data.time.all = 5; store.set(TIME, 'こわれた'); save.store(); store.set(TIME, 'こわれた'); save.load(); ok('時間の置き場が壊れていても読める', save.data.time.all === 5);
   save.reset();
 }
 
-// ── 書けない置き場があるとき：控えと本体の両方を置けたときだけ、記録を置きかえる（引っこしを外すときに、一緒に消す） ──
+// ── 書けない置き場があるとき：控えと本体の両方を置けたときだけ、記録を置きかえる（分ける前の控えへ戻す＝restoreBefore） ──
 {
   const COPIES = ['zanact.save.by', 'zanact.save.heir', 'zanact.save.seals', 'zanact.save.time'];
   const deny = (...keys) => { globalThis.localStorage = { ...memoryStorage, setItem: (k, v) => { if (keys.includes(k)) throw new Error('QuotaExceededError'); memoryStorage.setItem(k, v); } }; };
   for (const [what, key] of [['控え', BACKUP], ['本体', KEY]]) {
-    save.reset(); save.data.coins = 123; save.store(); store.set(BACKUP, B);
+    save.reset(); save.data.coins = 123; save.store(); store.set(BACKUP, B); store.set(BEFORE, text);
     const mem = now(), disk = JSON.stringify([...store].sort());
     deny(key);
-    ok(`${what}だけ書けないときは、読み込まない`, save.importText(text) === false && save.full === true);
+    ok(`${what}だけ書けないときは、置きかえない`, save.restoreBefore() === false);
     ok(`${what}だけ書けないときは、メモリの記録も、置いてある物も、もとのまま`, now() === mem && JSON.stringify([...store].sort()) === disk);
     globalThis.localStorage = memoryStorage;
   }
+  { const was = now(); ok('分ける前の控えへ戻すと、その記録になり、前の記録は控えに残る', save.restoreBefore() === true && now() === A && store.get(KEY) === A && store.get(BACKUP) === was); }
   // 写しだけ書けない：前の記録の写しは残さない（残ると、読み直しで、ちがう記録に当たる）
-  save.data.seals = { s4: 7 }; save.store(); deny(...COPIES); save.importText(text); save.load();
-  ok('写しだけ書けないときは、読み直しても、読み込んだ記録', now() === A);
-  globalThis.localStorage = memoryStorage; save.reset();
+  save.data.seals = { s4: 7 }; save.store(); deny(...COPIES); save.restoreBefore(); save.load();
+  ok('写しだけ書けないときは、読み直しても、戻した記録', now() === A);
+  globalThis.localStorage = memoryStorage; store.delete(BEFORE); save.reset();
 }
 
 // ── 保存が使えない環境 ──
 const boom = () => { throw new Error('storage is not available'); };
 globalThis.localStorage = { getItem: boom, setItem: boom, removeItem: boom };
-ok('保存が使えなくても読み込める（メモリ上だけ）', save.importText(text) === true && now() === A);
-ok('保存が使えないとき、控えは無い扱い', save.hasBackup() === false && save.restoreBackup() === false && now() === A);
+ok('保存が使えなくても受け取れる（メモリ上だけ）', take(text) === true && now() === A);
+ok('保存が使えないとき、控えは無い扱い', save.hasBefore() === false && save.restoreBefore() === false && now() === A);
 ok('保存が使えなくても store・load で落ちない', (() => { try { save.store(); save.load(); return true; } catch { return false; } })());
 globalThis.localStorage = memoryStorage;
 

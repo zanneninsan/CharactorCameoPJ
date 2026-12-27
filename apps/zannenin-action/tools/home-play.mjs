@@ -62,14 +62,14 @@ export default async function run(errors) {
   { const was = JSON.stringify(save.data), lines = () => { const said = [], keep = {}; home.draw(new Proxy(keep, { get: (o, k) => (k === 'fillText' ? (s) => said.push(String(s)) : k in o ? o[k] : k === 'measureText' ? (s) => ({ width: String(s).length * 12 }) : () => ({ addColorStop() {} })) })); return said.join('／'); };
     const old = (o = {}) => { save.data = { lv: 5, exp: 0, char: 'hanabi', grow: { hanabi: { lv: 5, exp: 0, skills: {} } }, seals: { s1: 3 }, told: '', prologue: { 'by:hanabi': true, 'raised:st': true }, by: { hanabi: { coins: 30, cleared: { s1: true }, best: {}, ending: false }, erise: { coins: 47, cleared: { s2: true }, best: {}, ending: false } }, ...o }; save.store(); app.go('title'); app.go('home'); tick(60); };
     old(); assert.equal(save.data.coins, 77); assert.equal(home.told.id, 'hanabi'); assert.ok(home.busy && !home.quick()); assert.deepEqual(window.__menu.items.map((i) => i.label), ['わかった']);
-    let s = lines(); assert.match(s, /金貨は、全員で1つに戻りました/); assert.match(s, /布教所で使う金貨は、全員の分を合わせて 77枚です/); assert.match(s, /話ごとに3つある 金の印が、キャラごとになりました/); assert.match(s, /いまの金の印は、「夜桜はなび」が持っています/); assert.ok(!s.includes('記録の引っこし'), '引きつぎ先が無い人に、行の場所を書いた');
+    let s = lines(); assert.match(s, /金貨は、全員で1つに戻りました/); assert.match(s, /布教所で使う金貨は、全員の分を合わせて 77枚です/); assert.match(s, /話ごとに3つある 金の印が、キャラごとになりました/); assert.match(s, /いまの金の印は、「夜桜はなび」が持っています/); assert.ok(!s.includes('引きつぎ先を えらぶ'), '引きつぎ先が無い人に、行の場所を書いた');
     window.tapk('Enter'); assert.ok(!home.told && !home.busy); app.go('title'); save.load(); app.go('home'); assert.ok(!home.told, '2度めも出た');
     old({ seals: {} }); s = lines(); assert.ok(!s.includes('いまの金の印は'), '印が無い人に、持ち主を書いた'); window.tapk('Escape'); assert.equal(save.data.moved, '');
-    old({ prologue: { 'by:hanabi': true, 'raised:st': true, 'heir:erise#1': true } }); assert.equal(home.told.id, 'erise'); s = lines(); assert.match(s, /「エリセ・ヴーガ」が持っています/); assert.match(s, /記録の引っこし/); window.tapk('Enter');
+    old({ prologue: { 'by:hanabi': true, 'raised:st': true, 'heir:erise#1': true } }); assert.equal(home.told.id, 'erise'); s = lines(); assert.match(s, /「エリセ・ヴーガ」が持っています/); assert.match(s, /「設定」の「引きつぎ先を えらぶ」/); window.tapk('Enter');
     old({ told: 'erise', prologue: { 'by:hanabi': true, 'raised:st': true, 'heir:erise#0': true } }); s = lines(); assert.match(s, /クリアの記録と金の印が、キャラごとになりました/); assert.match(s, /布教所で使う金貨は、全員の分を合わせて、1つに戻りました（77枚）/); assert.match(s, /話ごとに3つある 金の印も、「エリセ・ヴーガ」が持っています/); assert.equal(window.__menu.items.length, 2); window.tapk('Enter'); app.go('title'); app.go('home'); assert.ok(!home.told, '1枚にまとまっていない');
     save.data = JSON.parse(was); save.store(); app.go('home'); tick(60); ok('金貨が1つに戻った知らせ'); }
 
-  // 2の3. 引きつぎ先を選びなおす：札から／設定の「記録の引っこし」から。一覧 → 確かめ（「やめる」が先頭）→ 済んだ知らせ。やめる・もどる・自分を選ぶでは、何も変わらない
+  // 2の3. 引きつぎ先を選びなおす：札から／設定の行から。一覧 → 確かめ（「やめる」が先頭）→ 済んだ知らせ。やめる・もどる・自分を選ぶでは、何も変わらない
   { const was = JSON.stringify(save.data), M = () => window.__menu, on = (label) => { const m = M(); m.index = m.items.findIndex((i) => i.label === label); assert.ok(m.index >= 0, label); window.tapk('Enter'); };
     const now = () => ['erise', 'hanabi', 'niku'].map((id) => `${save.runOf(id).seals.s1 || 0}/${Object.keys(save.runOf(id).cleared).length}`).join(' '), talk = () => home.settings.talk.join('');
     save.data = JSON.parse(JSON.stringify({ lv: 5, coins: 77, cleared: { s1: true, s2: true }, best: {}, seals: { s1: 3 }, char: 'erise' })); save.store();
@@ -79,9 +79,9 @@ export default async function run(errors) {
     window.tapk('Enter'); assert.equal(M().items.length, CHARACTERS.length + 1); assert.equal(now(), '3/2 0/0 0/0', '「やめる」で変わった'); on('夜桜はなび'); window.tapk('Escape'); assert.equal(now(), '3/2 0/0 0/0');
     on('夜桜はなび'); on('入れかえる'); assert.equal(now(), '0/0 3/2 0/0'); assert.equal(talk(), '「夜桜はなび」が、クリアの記録と金の印を引きつぎました。'); assert.equal(M().items[M().index].label, 'もどる'); assert.equal(home.info.done, 0, 'ホームの数が、数え直されていない');
     window.tapk('Enter'); assert.ok(!home.busy && app.sceneName === 'home', '札から来たときは、「もどる」でホームへ'); app.go('title'); save.load(); app.go('home'); assert.ok(!home.told); assert.equal(now(), '0/0 3/2 0/0');
-    app.go('home', { open: 'settings', at: '記録の引っこし' }); on('記録の引っこし'); assert.equal(M().items.find((i) => i.label === '引きつぎ先を えらぶ').sub, 'いまは 夜桜はなび'); on('引きつぎ先を えらぶ'); on('夜桜はなび'); assert.equal(M().items[M().index].label, '引きつぎ先を えらぶ', '自分を選んだら、前の段へ戻る'); assert.equal(now(), '0/0 3/2 0/0');
+    app.go('home', { open: 'settings' }); assert.equal(M().items.find((i) => i.label === '引きつぎ先を えらぶ').sub, 'いまは 夜桜はなび'); on('引きつぎ先を えらぶ'); on('夜桜はなび'); assert.equal(M().items[M().index].label, '引きつぎ先を えらぶ', '自分を選んだら、前の段へ戻る'); assert.equal(now(), '0/0 3/2 0/0');
     on('引きつぎ先を えらぶ'); on('大鹿ニク'); on('入れかえる'); assert.equal(now(), '0/0 0/0 3/2'); window.tapk('Escape'); assert.equal(M().items[M().index].label, '引きつぎ先を えらぶ'); assert.equal(talk(), '', '一覧の文が、ほかの段に残った');
-    save.reset(); app.go('home', { open: 'settings', at: '記録の引っこし' }); on('記録の引っこし'); assert.ok(!M().items.some((i) => i.label === '引きつぎ先を えらぶ'), '引きついだ物が無い人にも、行が出た');
+    save.reset(); app.go('home', { open: 'settings' }); assert.ok(!M().items.some((i) => i.label === '記録の引っこし')); assert.ok(!M().items.some((i) => i.label === '引きつぎ先を えらぶ'), '引きついだ物が無い人にも、行が出た');
     save.data = JSON.parse(was); save.store(); app.go('home'); tick(60); ok('引きつぎ先を選びなおす'); }
 
   // 3. 設定：開く → もどる。中から開いた画面は、設定の同じ行へ戻る
@@ -93,13 +93,6 @@ export default async function run(errors) {
     if (up) window.tapk('Escape');
   }
   window.tapk('Escape'); assert.ok(!home.busy); assert.equal(home.cur, 'settings'); assert.equal(app.sceneName, 'home'); ok('設定');
-  // 記録を書き出す：コピーに失敗したら文字の窓を出す。失敗が届く前に設定を閉じていたら、出さない
-  { const nav = navigator, had = nav.clipboard, prompt = window.prompt; let shown = 0, fail; window.prompt = () => { shown += 1; return null; };
-    nav.clipboard = { writeText: () => new Promise((_, no) => { fail = no; }) };
-    const go = async (leave) => { app.go('home', { open: 'settings' }); pick('記録の引っこし'); pick('記録を書き出す'); if (leave) app.go('home'); fail(new Error('x')); await new Promise((r) => setTimeout(r, 200)); };
-    await go(false); assert.equal(shown, 1, '開いている間は、文字の窓を出す'); await go(true); assert.equal(shown, 1, '閉じたあとに、文字の窓が開いた');
-    nav.clipboard = had; window.prompt = prompt; app.go('home'); ok('記録の書き出し'); }
-
   // 4. ものがたりのカード：まだ終えていない最初の話。やめるとホームへ。終えると、つぎの話へ
   const next = STAGES.find((s) => !save.data.cleared[s.id]);
   save.data.doctor = true; // 1度だけ出る博士は、もう見たことにする

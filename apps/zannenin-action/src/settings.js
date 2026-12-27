@@ -1,9 +1,8 @@
-// 設定（音量・難しさ・演出・操作・記録の引っこし・アカウント・更新履歴・クレジット）。ホーム（src/home.js）の上に重ねて出す。
+// 設定（音量・難しさ・演出・操作・アカウント・更新履歴・クレジット）。ホーム（src/home.js）の上に重ねて出す。
 // 2026-12-26 に、題名の画面（src/menus.js）から分けた。行の中身は、題名にあったときと同じ。
 //   createSettings(app, { close, changed })　close：「もどる」で閉じる。changed：記録が入れかわった（呼ぶ側が、数を数え直す）
 //   開き方：buildSettings(行の名前)・buildControls(行の名前)・buildHeir(戻り先)。閉じる（close を呼ぶ側が、shut を呼ぶ）と、待っている入力の窓は開かない。
 import { W, H } from './level.js';
-import { assets } from './assets.js';
 import { DISP, BODY, NUM, tracking, outlined } from './fonts.js';
 import { danmakuOpt } from './danmaku.js';
 import { ambientOpt } from './ambient.js';
@@ -13,13 +12,12 @@ import { nextDiff, DIFF_NOTE } from './quickmenu.js';
 import { save } from './save.js';
 import { VERSION } from './version.js';
 import { TOUCH_CAPABLE } from './input.js';
-import { CHARACTERS, charById, colorOf } from './characters.js';
+import { CHARACTERS, charById } from './characters.js';
 import { storiesOf, sealCount } from './records.js';
 import { STAGES } from './levels.js';
 import { say } from './voice.js';
 import { tutorialParams } from './tutorial.js';
 import { dopaOpt, dopaRows, DOPA_MENU } from './dopa.js';
-import { askText } from './dialog.js';
 import { cloud } from './cloud.js';
 import { debug, secretStep } from './debug.js';
 import { openDebug, DEBUG_MENU } from './debug-menu.js';
@@ -58,7 +56,8 @@ export function createSettings(app, { close, changed }) {
       ...(dopaOpt.on ? [{ label: 'ドパの内わけ', sub: dopaOpt.count, onPick: () => buildDopa() }] : []),
       // 操作の設定（キーの割り当て、マウス、タッチのボタン）は、行が多いので中で分ける
       { label: '操作の設定', sub: TOUCH_CAPABLE ? 'ボタン・キー' : 'キー・マウス', onPick: () => buildControls() },
-      { label: '記録の引っこし', sub: '書き出す・読み込む', onPick: () => buildPort() },
+      // 分ける前の記録を引きついだ人だけ（過渡期の行。README の「引きつぎ先を選びなおす」）
+      ...(save.heir() ? [{ label: HEIR_ROW, sub: `いまは ${charById(save.heir()).name}`, onPick: () => buildHeir(() => buildSettings(HEIR_ROW)) }] : []),
       // アカウント（src/account-scene.js）。クラウド保存の設定（src/cloud-config.js）が空のあいだは、行を出さない
       ...(cloud.enabled ? [{ label: 'アカウント', sub: cloud.on ? (cloud.id ? `ID ${cloud.id}` : 'ログイン中') : '記録をクラウドに保存', onPick: () => app.go('account') }] : []),
       // 更新履歴（src/historyscene.js。中身は src/version.js の HISTORY）
@@ -104,52 +103,6 @@ export function createSettings(app, { close, changed }) {
     ];
     open(items, back);
     if (cur) at(cur);
-  }
-  // 記録の引っこし（別のブラウザ・端末へ移す）。書き出した文字を、移す先の「記録を読み込む」に貼り付ける。
-  // 文字の受け渡しは、ブラウザの入力の窓を使う（dialog.js の askText。指とマウスのボタンが離れてから開き、
-  // 閉じたあと、押したままになったキーを忘れさせる）。待っている間に画面が変わっていたら、開かない。
-  function buildPort(msg = '', sel = 0) {
-    const back = () => { buildSettings(); at('記録の引っこし'); };
-    // mine：行を押したときのメニュー。開くまでの間に、設定を閉じた・別の段へ移ったなら、開かない（コピーの失敗は、あとから届く）
-    const ask = (text, value, mine) => askText(text, value, () => !!mine && menu === mine);
-    // 記録が入れかわったあと：ホームの数を数え直す（changed）。使うキャラの絵がまだ無いとき（そのキャラを使ったことのない
-    // ブラウザへ移したとき）は、読み終わるまでこの画面から出さない。絵が無いまま話を始めると、その話のあいだ
-    // 残念院さんに固定されるため（currentChar は、絵がそろっていないキャラを残念院さんとして扱う）。
-    const swapped = (m, label) => {
-      changed();
-      // 色ちがいを選んである記録なら、その色の絵も読む（読めなければ、元の色で遊べる）
-      const c0 = charById(save.data.char), key = c0.key, col = colorOf(c0);
-      if (assets.charReady(key) && (!col || assets.charReady(col.key))) { buildPort(m, label); return; }
-      open([{ label: 'キャラクターの絵を読み込んでいる…', disabled: true }]);
-      const wait = menu;
-      // 読めなかったとき（回線が切れたなど）は、ホームより先へ進むときに、待ちの画面がもう一度読む。それでもだめなら、かえて進むかを聞く（main.js）。
-      Promise.all([assets.loadChar(key), col ? assets.loadSkin(col.key, key) : true]).then(([ok]) => { if (menu === wait) buildPort(ok ? m : '絵は読めず', label); });
-    };
-    const items = [
-      { label: '記録を書き出す', sub: 'コピーする', onPick: (it) => {
-        const text = save.exportText(), mine = menu;
-        const show = () => { ask('この文字をすべてコピーして、移す先の「記録を読み込む」に貼り付ける', text, mine).then(() => { it.sub = '文字を出した'; }); };
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => { it.sub = 'コピーした'; }, show);
-        else show();
-      } },
-      { label: '記録を読み込む', sub: '貼り付ける', onPick: async (it) => {
-        const mine = menu;
-        const text = await ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '', mine);
-        if (menu !== mine) return;
-        if (text == null || !text.trim()) { it.sub = 'やめた'; return; }
-        if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = save.full ? '保存できないので、やめた' : '読み込めなかった'; app.audio.sfx('ui_cancel'); }
-      } },
-      ...(save.hasBackup() ? [{ label: '読み込む前の記録へ戻す', onPick: (it) => {
-        if (save.restoreBackup()) { app.audio.sfx('ui_ok'); swapped('戻した', '読み込む前の記録へ戻す'); } else { it.sub = '戻せなかった'; app.audio.sfx('ui_cancel'); }
-      } }] : []),
-      // 分ける前の記録を引きついだ人だけ（過渡期の行。README の「引きつぎ先を選びなおす」）
-      ...(save.heir() ? [{ label: HEIR_ROW, sub: `いまは ${charById(save.heir()).name}`, onPick: () => buildHeir(() => buildPort('', HEIR_ROW)) }] : []),
-      { label: 'もどる', onPick: back },
-    ];
-    const cur = typeof sel === 'string' ? items.find((i) => i.label === sel) : null;
-    if (cur && msg) cur.sub = msg;
-    open(items, back);
-    if (cur) menu.index = items.indexOf(cur);
   }
   // 引きつぎ先を選びなおす：キャラごとに分ける前の、クリアの記録と金の印を、だれの物にするか（src/save.js の swapHeir）。
   // 一覧 → 確かめ → 一覧へ戻って、済んだ知らせを1行。back：「もどる」の先（ホームの札から来たときは、設定を閉じる）

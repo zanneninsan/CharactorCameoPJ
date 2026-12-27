@@ -328,12 +328,7 @@ function clean(src) {
 // 記録らしき物（JSON から戻した物）を、起動のときと同じ確かめ方で、記録の形にする。何も渡さなければ、まっさらな記録（src/cloud.js が使う）
 export const cleanRecord = (src) => clean(src);
 
-// 記録の引っこし（別のブラウザ・端末へ移す）。書き出した文字は、頭の目印のあとに、記録の JSON を base64 にしたものが続く。
-const PORT_HEAD = 'ZANACT1:';
-const PORT_MAX = 400000; // 読み込む文字の長さの上限
-const BACKUP_KEY = 'zanact.save.backup'; // 読み込む前の記録の控え（1回ぶん）
-const toB64 = (text) => { let b = ''; for (const c of new TextEncoder().encode(text)) b += String.fromCharCode(c); return btoa(b); };
-const fromB64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+const BACKUP_KEY = 'zanact.save.backup'; // 記録を丸ごと置きかえる前の控え（1回ぶん。swapIn）。0.25.2 までの「記録の引っこし」で読み込んだ人の、前の記録も入っている。消さない
 
 // 開いたままの古い版（0.22.9 まで）は、by を知らないので、書き戻すと by が消える（ほかのキャラの成績と金の印が無くなる）。
 // 保存のたびに、by の写しを別の名前でも置いておき、読むときに by が消えていたら、写しから戻す。
@@ -553,20 +548,18 @@ export const save = {
     t.all = Math.max(t.all, o.all);
     for (const k of Object.keys(o.by)) t.by[k] = Math.max(t.by[k] || 0, o.by[k]);
   },
-  // 記録を丸ごと置きかえる（引っこし・控えから戻す）。いまの記録を控えに置けて、新しい記録も保存できたときだけ true。
-  // どちらかがだめなら、メモリの中身も控えも、もとのまま false（full が true）。端末に記録が何も無い（保存がまるごと使えない）ときは、守る物が無いので、メモリの中だけ替える
-  full: false,
+  // 記録を丸ごと置きかえる（分ける前の控えから戻す＝restoreBefore）。いまの記録を控えに置けて、新しい記録も保存できたときだけ true。
+  // どちらかがだめなら、メモリの中身も控えも、もとのまま false。端末に記録が何も無い（保存がまるごと使えない）ときは、守る物が無いので、メモリの中だけ替える
   swapIn(next) {
     const was = this.data, wasRoot = root, wasTrail = trail, wasPlayed = played, text = JSON.stringify(was);
     let old = null, kept = false;
     if (this.hold) return false; // 記録しない回の間は、置く先が無い
     try { old = localStorage.getItem(BACKUP_KEY); kept = localStorage.getItem(KEY) != null; } catch { /* 下の put も失敗する */ }
-    this.full = !put(BACKUP_KEY, text) && kept;
-    if (this.full) return false;
+    if (!put(BACKUP_KEY, text) && kept) return false;
     if (was.profile.hide) next.profile.hide = true; // ランキングに「載らない」は、入れかえても残す（知らないうちに、また載らないように）
     this.data = next; root = rootOf(next);
     const r = this.write();
-    if (!r.ok && kept) { this.full = true; this.data = was; root = wasRoot; trail = wasTrail; played = wasPlayed; if (old == null || !put(BACKUP_KEY, old)) drop(BACKUP_KEY); return false; }
+    if (!r.ok && kept) { this.data = was; root = wasRoot; trail = wasTrail; played = wasPlayed; if (old == null || !put(BACKUP_KEY, old)) drop(BACKUP_KEY); return false; }
     if (this.onStore) this.onStore(r.text);
     return true;
   },
@@ -586,7 +579,7 @@ export const save = {
     return true;
   },
   // 引きつぎ先の移りかわりを、いまの記録の印に合わせて、記録の中（heirs）に置き、その文字を返す。
-  // 記録が持って来た順（クラウド・引っこし・控え）を先に使い、無ければ端末の順。どちらも印と合わなければ、いまの所から数え直す
+  // 記録が持って来た順（クラウド・控え）を先に使い、無ければ端末の順。どちらも印と合わなければ、いまの所から数え直す
   heirText() {
     const d = this.data, h = heirIn(d.prologue);
     trail = h && ([d.heirs, trail].find((t) => fits(t, h)) || { n: h.n, path: [h.now] });
@@ -604,35 +597,9 @@ export const save = {
     this.store();
     return true;
   },
-  // 記録を、引っこし用の文字にする。
-  exportText() { return PORT_HEAD + toB64(JSON.stringify(this.data)); },
-  // 引っこし用の文字から読み込む。読めたら、いまの記録を控えへ移してから置きかえて true。読めない・控えを置けない・保存できないときは、何も変えずに false。
-  // 中身は、起動のときと同じ確かめ方（clean）を通す。
-  importText(text) {
-    this.full = false;
-    try {
-      const t = String(text).trim();
-      if (t.length > PORT_MAX || !t.startsWith(PORT_HEAD)) return false;
-      const b64 = t.slice(PORT_HEAD.length).replace(/\s+/g, '');
-      if (!b64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return false;
-      const src = JSON.parse(fromB64(b64));
-      // 記録らしい形（レベルの数字がある）だけ受ける
-      if (!src || typeof src !== 'object' || Array.isArray(src) || !Number.isFinite(Number(src.lv)) || Number(src.lv) < 1) return false;
-      return this.swapIn(clean(src));
-    } catch { return false; }
-  },
   // 控えを取らずに入れかえて保存する（デバッグの控えへ戻すとき。src/debug.js）。ランキングに「載らない」は残す（swapIn と同じ）
   swap(next) { if (this.data.profile.hide) next.profile.hide = true; this.data = next; this.store(); },
-  hasBackup() { try { return localStorage.getItem(BACKUP_KEY) != null; } catch { return false; } },
-  // 読み込む前の記録へ戻す（控えと、いまの記録を入れかえる。もう一度選ぶと、読み込んだ記録へ戻る）。
-  restoreBackup() {
-    try {
-      const raw = localStorage.getItem(BACKUP_KEY);
-      if (!raw) return false;
-      return this.swapIn(clean(JSON.parse(raw)));
-    } catch { return false; }
-  },
-  // キャラごとに分ける前の記録の控え：あるか／戻す（いまの記録は、読み込む前の控え＝restoreBackup へ移す。デバッグの「記録と解放」から）
+  // キャラごとに分ける前の記録の控え：あるか／戻す（いまの記録は、BACKUP_KEY へ移す。デバッグの「記録と解放」から）
   hasBefore() { return isObj(readJson(BEFORE_KEY)); },
   restoreBefore() {
     const b = readJson(BEFORE_KEY);
