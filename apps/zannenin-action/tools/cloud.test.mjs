@@ -8,8 +8,8 @@ mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1.8e12 });
 const set = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
 const heard = {};
 const on = (n, f) => { (heard[n] ||= []).push(f); };
-let full = false; // 端末の保存がいっぱい
-const phone = (m) => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { if (full) throw new Error('いっぱい'); m.set(k, String(v)); }, removeItem: (k) => m.delete(k) });
+let full = false; // 端末の保存がいっぱい（文字を入れると、その名前の物だけが置けない）
+const phone = (m) => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { if (full === true || full === k) throw new Error('いっぱい'); m.set(k, String(v)); }, removeItem: (k) => m.delete(k) });
 set('window', { addEventListener: on, get localStorage() { return globalThis.localStorage; } }); set('document', { addEventListener: on, visibilityState: 'visible' }); set('localStorage', phone(new Map()));
 console.warn = () => {};
 
@@ -265,6 +265,27 @@ test('クラウドの記録で置きかえたあと、開いたままの 0.23.5 
   { const s = createServer(); await phoneOf(s, { ...FAR, best: { s1: { time: 41, maxCombo: 9, rank: 'S' } }, seals: { s8: 7 }, total: { kills: 9000, coins: 9000, clears: 90, daily: 0 } }).use(); await login(); await pass(20);
     const b = phoneOf(s), t = await oldForm(); b.m.set('zanact.save.v1', t); await b.use(); const own = seals(); await login(); await pass(20); assert.equal(cloud.due(), 'ask'); cloud.pick('cloud'); assert.equal(seals(), '[["s8",7]]');
     back(b.m, t); assert.equal(seals(), own, '別の遊びの金の印が混ざった'); }
+});
+test('クラウドの記録で置きかえたあと、時間を数える前から開いていた古い版のタブが書き戻しても、プレイ時間は消えない', async () => {
+  const { kept } = await import('./save-samples.mjs'), s = createServer(), t = JSON.stringify(kept()), a = phoneOf(s), b = phoneOf(s); assert.equal(kept().time, undefined);
+  for (const x of [a, b]) x.m.set('zanact.save.v1', t);
+  await b.use(); await login(); await pass(20); play((d) => { d.time.all = 5000; }); await pass(30); await a.use(); await login(); await pass(20);
+  play((d) => { for (const r of Object.values(d.by)) for (const k of Object.keys(r.best)) r.best[k].time -= 1; d.total.kills += 50; }); await pass(30);
+  await b.use(); cloud.visit(); await pass(30); assert.equal(cloud.due(), 'take'); cloud.take(); assert.equal(save.data.time.all, 5000);
+  b.m.set('zanact.save.v1', t); save.load(); assert.equal(save.data.time.all, 5000);
+});
+test('クラウドの記録を、端末に置けないとき：何も変えず、つぎに開いたときも、古い記録でクラウドを上書きしない', async () => {
+  const K = 'zanact.save.v1', s = createServer(), a = phoneOf(s, NEAR), b = phoneOf(s, NEAR); await a.use(); await login(); await pass(20); await b.use(); await login(); await pass(20);
+  await a.use(); play((d) => { d.coins = 500; }); await pass(30); const { rev } = s.docs['user-a'];
+  await b.use(); cloud.visit(); await pass(30); assert.equal(cloud.due(), 'take'); const was = JSON.stringify([...b.m].sort());
+  full = K; try { assert.equal(cloud.take(), false); assert.equal(save.data.coins, 40); assert.equal(cloud.due(), 'take'); assert.equal(JSON.stringify([...b.m].sort()), was); } finally { full = false; }
+  await pass(60); await b.use(); cloud.visit(); await pass(60); assert.equal(s.docs['user-a'].rev, rev, '古い記録で上書きした'); assert.equal(cloud.due(), 'take'); assert.equal(cloud.take(), true); assert.equal(save.data.coins, 500);
+  // 選ぶとき・控えへ戻すとき：前の控えも、そのまま
+  await a.use(); play((d) => { d.coins = 600; }); await pass(30); await b.use(); play((d) => { d.coins = 550; }); cloud.visit(); await pass(30); assert.equal(cloud.due(), 'ask'); const B = 'zanact.cloud.backup';
+  full = K; try { assert.equal(cloud.pick('cloud'), false); assert.equal(b.m.has(B), false); } finally { full = false; }
+  assert.equal(cloud.due(), 'ask'); assert.equal(cloud.pick('cloud'), true); assert.equal(save.data.coins, 600); const keep = b.m.get(B); assert.equal(cloud.keep().sum.coins, 550);
+  full = K; try { assert.equal(cloud.restore(), false); assert.equal(save.data.coins, 600); assert.equal(b.m.get(B), keep); } finally { full = false; }
+  assert.equal(cloud.restore(), true); assert.equal(save.data.coins, 550);
 });
 test('キャラを替えただけ・知らせの札を閉じただけでは、「進みがちがう」と聞かない', async () => {
   const s = createServer(); const a = phoneOf(s, NEAR); await a.use(); await login(); await pass(20);

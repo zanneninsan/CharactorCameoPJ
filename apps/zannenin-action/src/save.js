@@ -564,12 +564,20 @@ export const save = {
     if (this.onStore) this.onStore(r.text);
     return true;
   },
-  // 別の端末の記録（クラウド）で置きかえて保存する。遊びの見分け（root）は、受け取った記録がこの端末の遊びの続きなら、そのまま：
-  // 新しいほうへ進めると、受け取る前から開いていた古い版のタブが書き戻したときに、別の遊びと取りちがえて、金の印を戻せない
+  // 別の端末の記録（クラウド）で置きかえて保存する。遊びの見分け（root・played）は、受け取った記録がこの端末の遊びの続きなら、そのまま：
+  // 新しいほうへ進めると、受け取る前から開いていた古い版のタブが書き戻したときに、別の遊びと取りちがえて、金の印とプレイ時間を戻せない
+  // 本体を置けなければ、何も変えずに false（端末に記録が何も無い＝保存がまるごと使えないときは、メモリの中だけ替える）
   replace(rec) {
+    const was = this.data, old = [root, trail, played];
+    if (this.hold) return false;
     this.data = clean(rec);
     if (!root || differs(this.data, root)) root = rootOf(this.data);
-    this.store();
+    if (old[2].root && !differs(this.data, old[2].root)) played = { ...old[2] };
+    const r = this.write(); let kept = false;
+    try { kept = localStorage.getItem(KEY) != null; } catch { /* 使えない環境では、もともと無い */ }
+    if (!r.ok && kept) { this.data = was; [root, trail, played] = old; return false; }
+    if (this.onStore) this.onStore(r.text);
+    return true;
   },
   // 引きつぎ先の移りかわりを、いまの記録の印に合わせて、記録の中（heirs）に置き、その文字を返す。
   // 記録が持って来た順（クラウド・引っこし・控え）を先に使い、無ければ端末の順。どちらも印と合わなければ、いまの所から数え直す

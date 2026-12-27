@@ -42,6 +42,7 @@ const NOTE = {
   expired: 'ログインが切れた。もう一度ログインすると、つづきから保存する',
   gone: 'クラウドの記録は消されていた。この端末の記録は、そのまま',
 };
+const NO_ROOM = '端末に保存できなかったので、何も変えていない（ブラウザの保存の空きを確かめてください）';
 // 自作ステージのほうの、気になる事（cloud.stages.note） → 出す文
 const STAGE_NOTE = {
   net: NOTE.net,
@@ -121,7 +122,7 @@ export function createAccountScene(app) {
     if (mode === 'wait') return [back, { label: 'もう一度 小窓を開く', onPick: () => retry() }];
     if (mode === 'ask') {
       const pick = (side) => () => {
-        if (!cloud.pick(side)) { tell('控えを置けなかったので、何も変えていない（ブラウザの保存の空きを確かめてください）', true); set('main'); later = true; return; }
+        if (!cloud.pick(side)) { tell(NO_ROOM, true); set('main'); later = true; return; }
         if (side === 'cloud') swapped('クラウドの記録にした'); else if (auto) leave(); else { tell('この端末の記録にした'); set('main'); }
       };
       return [
@@ -245,7 +246,7 @@ export function createAccountScene(app) {
     update() {
       if (mode === 'main') {
         const d = cloud.due();
-        if (d === 'take' && cloud.take()) { swapped('クラウドの記録の、つづきから'); }
+        if (d === 'take' && !later) { if (cloud.take()) swapped('クラウドの記録の、つづきから'); else { later = true; tell(NO_ROOM, true); } }
         else if (d === 'ask' && !later) set('ask');
         else if (auto && !d) { leave(); return; }
       } else if (mode === 'ask' && cloud.due() !== 'ask') set('main');

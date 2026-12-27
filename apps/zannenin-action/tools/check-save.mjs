@@ -552,8 +552,8 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 
     // いまの形の記録は、そのまま読む
     // 0.24.0 の形：替えた順とガチャの種が、読み直し・引っこし・端末の写しが無いときも、そのまま残る
-    { boot(carried()); const m = carried(), full = () => same(save.data.heirs, m.heirs) && store.get(HEIR) === J(m.heirs) && save.data.gacha.seed === 1234567 && save.data.coins === 282 && save.heir() === 'erise' && all() === J(S7);
-      reload(); ok('0.24.0 の形の記録：替えた順（端末の写しにも入る）・ガチャの種・金貨・金の印が、そのまま読める', full()); const t = save.exportText();
+    { boot(carried()); const m = carried(), full = () => same(save.data.heirs, m.heirs) && store.get(HEIR) === J(m.heirs) && save.data.gacha.seed === 1234567 && save.data.coins === 282 && same(save.data.time, m.time) && save.heir() === 'erise' && all() === J(S7);
+      reload(); ok('0.24.0 の形の記録：替えた順（端末の写しにも入る）・ガチャの種・金貨・金の印・プレイ時間が、そのまま読める', full()); const t = save.exportText();
       wipe(); save.reset(); ok('0.24.0 の形の記録：まっさらな端末へ引っこしても、同じ', save.importText(t) === true && full()); reload(); ok('0.24.0 の形の記録：引っこして読み直しても、同じ', full());
       boot({ ...carried(), heirs: { n: 5, path: ['niku'] } }); reload(); ok('0.24.0 の形の記録：印と合わない順は、使わない', same(save.data.heirs, { n: 2, path: ['erise'] })); }
     boot(made()); { const m = made(); ok('いまの形（0.23.6）の記録：金貨も、キャラごとの金の印も、そのまま読める', save.data.coins === 282 && IDS.every((x) => same(save.runOf(x).seals, m.by[x] ? m.by[x].seals : {})) && all() === J(S7) && save.heir() === 'hanabi' && save.data.moved === ''); const a = now(); reload(); reload(); ok('いまの形の記録：何度読んでも同じ', now() === a);

@@ -240,7 +240,16 @@ async function wake() {
 // ---- 控え（選ばなかったほうの記録。1つだけ） ----
 function readKeep() { try { const b = JSON.parse(localStorage.getItem(KEEP) || 'null'); return b && typeof b.text === 'string' && weigh(b.text) ? b : null; } catch { return null; } }
 function writeKeep(from, t) { try { localStorage.setItem(KEEP, JSON.stringify({ from, at: Date.now(), text: t })); return true; } catch { return false; } }
-const put = (rec) => { meta.wiped = false; keepMeta(); save.replace(plain(rec)); };
+// 端末の記録を置きかえる。端末に置けなければ、何も変えずに false（置けないまま番号だけ進めると、つぎの起動で、古い記録がクラウドを上書きする。だから、base より先に呼ぶ）
+const put = (rec) => { if (!save.replace(plain(rec))) return false; meta.wiped = false; keepMeta(); return true; };
+// いまの記録を控えに置いて、置きかえる。どちらかでも置けなければ、控えも元のまま false
+function swap(rec) {
+  let old = null; try { old = localStorage.getItem(KEEP); } catch { /* 下の writeKeep も失敗する */ }
+  if (!writeKeep('local', text)) return false;
+  if (put(rec)) return true;
+  try { if (old == null) localStorage.removeItem(KEEP); else localStorage.setItem(KEEP, old); } catch { /* 戻せなければ、いまの記録の控えが残る */ }
+  return false;
+}
 
 export const cloud = {
   get enabled() { return enabled; },
@@ -335,19 +344,20 @@ export const cloud = {
   },
   // 選ぶ画面に出す、2つのあらまし
   sides() { return remote ? { local: outline(local().rec), cloud: outline(weigh(remote.data).rec), at: remote.at } : null; },
-  // クラウドの記録を、この端末で使う（端末がまっさらか、前に上げたままのとき）
+  // クラウドの記録を、この端末で使う（端末がまっさらか、前に上げたままのとき）。端末に置けなければ、何も変えずに false
   take() {
     if (this.due() !== 'take') return false;
     const doc = remote, r = weigh(doc.data), time = save.data.time, both = !anew(r);
-    base(doc, r); put(r.rec);
+    if (!put(r.rec)) return false;
+    base(doc, r);
     if (both) keepTime(time);
     return true;
   },
-  // 選んだほうを使い、選ばなかったほうを控えに残す。控えを置けなければ、何も変えずに false
+  // 選んだほうを使い、選ばなかったほうを控えに残す。端末に置けなければ、何も変えずに false
   pick(side) {
     if (this.due() !== 'ask') return false;
     const doc = remote, r = weigh(doc.data), time = save.data.time, both = !anew(r) && !anewHere(); // both：どちらでも、記録を消していない（プレイ時間は、多いほうを残す）
-    if (side === 'cloud') { if (!writeKeep('local', text)) return false; base(doc, r); put(r.rec); if (both) keepTime(time); return true; }
+    if (side === 'cloud') { if (!swap(r.rec)) return false; base(doc, r); if (both) keepTime(time); return true; }
     if (!writeKeep('cloud', doc.data)) return false;
     if (both) keepTime(r.rec.time);
     base(doc, r); plan(0);
@@ -358,8 +368,7 @@ export const cloud = {
   // 控えと、いまの記録を入れかえる（もう一度やると、元へ戻る）
   restore() {
     const b = readKeep();
-    if (!b || save.hold || !writeKeep('local', text)) return false;
-    put(weigh(b.text).rec);
+    if (!b || save.hold || !swap(weigh(b.text).rec)) return false;
     if (local().prog === BLANK) this.wiped();
     return true;
   },
