@@ -13,7 +13,7 @@ import { TILE, normalizeLevel } from './level.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
 import { CHARACTERS, charById, colorOf } from './characters.js';
 import { GOAL_WAVE } from './survival.js';
-import { MEDALS, DEX, dexCount, sealCount, SEAL_TOTAL, medalCount, storiesOf } from './records.js';
+import { MEDALS, DEX, dexCount, sealCount, storyTotal, sealTotal, medalCount, storiesOf } from './records.js';
 import { FEATS, featCount } from './feats.js';
 import { RIVALS, metCount, rivalStage, setRivals } from './dex-rivals.js';
 import { GAUGE_MAX } from './player.js';
@@ -21,6 +21,7 @@ import { nextDiff } from './quickmenu.js';
 import { tutorialFlag } from './tutorial-flag.js';
 import { startStory } from './prologue.js';
 import { TRICKS, trickParams } from './trick-levels.js';
+import { CHAPTERS, counted } from './chapters.js';
 import { hasTale } from './prologue-lines.js';
 import { openPrizes, ownedPrizes, rollPrize, ownedCount } from './gacha.js';
 import { RARITY, PRIZES, needFill } from './gacha-prizes.js';
@@ -61,16 +62,16 @@ const each = (list, v) => Object.fromEntries(list.map((x) => [x.id, v]));
 // 「そろえる／消す」を行き来する物。have・all：いまの数と全部の数
 const SETS = [
   // 話のクリア・からくりの記録・エンディング・金の印は、いま選んでいるキャラの物（ほかのキャラは「キャラ別の記録」の段で）
-  { name: '話のクリア', mine: true, have: () => STAGES.filter((s) => save.data.cleared[s.id]).length, all: () => STAGES.length,
-    fill: () => { Object.assign(save.data.cleared, each(STAGES, true)); },
-    drop: () => { for (const s of STAGES) { delete save.data.cleared[s.id]; delete save.data.best[s.id]; } } },
+  { name: '話のクリア', mine: true, have: () => counted().filter((s) => save.data.cleared[s.id]).length, all: () => storyTotal(),
+    fill: () => { Object.assign(save.data.cleared, each(counted(), true)); },
+    drop: () => { for (const s of counted()) { delete save.data.cleared[s.id]; delete save.data.best[s.id]; } } },
   { name: 'からくりステージの記録', mine: true, have: () => TRICKS.filter((t) => save.data.best[t.id]).length, all: () => TRICKS.length,
     fill: () => { for (const t of TRICKS) save.data.best[t.id] ??= { time: t.par, maxCombo: 0, rank: 'B' }; }, drop: () => { for (const t of TRICKS) { delete save.data.best[t.id]; delete save.data.cleared[t.id]; } } },
-  { name: '金の印', mine: true, have: () => sealCount(), all: () => SEAL_TOTAL, fill: () => { Object.assign(save.data.seals, each(STAGES, 7)); }, drop: () => { save.data.seals = {}; } },
+  { name: '金の印', mine: true, have: () => sealCount(), all: () => sealTotal(), fill: () => { Object.assign(save.data.seals, each(counted(), 7)); }, drop: () => { save.data.seals = {}; } },
   { name: '図鑑', have: () => dexCount(), all: () => DEX.length, fill: () => { for (const e of DEX) save.data.dex[e.id] = save.data.dex[e.id] || 1; }, drop: () => { for (const e of DEX) delete save.data.dex[e.id]; } },
   { name: '称号', have: () => medalCount(), all: () => MEDALS.length, fill: () => { Object.assign(save.data.medals, each(MEDALS, true)); }, drop: () => { save.data.medals = {}; } },
   { name: 'このキャラの実績（色ちがい）', have: () => featCount(me().id), all: () => FEATS.length,
-    fill: () => { save.data.feats[me().id] = { st: each(STAGES, true), kills: 300, combo: 30, boss: 1, s: true, nd: true, hard: true, sp: true }; },
+    fill: () => { save.data.feats[me().id] = { st: each(counted(), true), kills: 300, combo: 30, boss: 1, s: true, nd: true, hard: true, sp: true }; },
     drop: () => { delete save.data.feats[me().id]; delete save.data.colors[me().id]; } },
   { name: 'ガチャのコレクション', have: () => ownedPrizes(), all: () => openPrizes().length,
     fill: () => { for (const p of openPrizes()) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; } },
@@ -215,7 +216,7 @@ export function openDebug(host) {
   // キャラ別の記録：だれが、どこまで終えて、金の印をいくつ持っているか。えらぶと、そのキャラの分だけを足す・消す
   function byChar(cur = 0) {
     show([back(records, 'キャラ別の記録'), ...CHARACTERS.map((c, i) => ({ label: `${c.name}${c.id === me().id ? '（いま）' : ''}`,
-      sub: `話 ${storiesOf(c.id)}/${STAGES.length}　金の印 ${sealCount(save.runOf(c.id))}/${SEAL_TOTAL}`, onPick: () => oneChar(c, i + 1) }))], () => records(), cur);
+      sub: `話 ${storiesOf(c.id)}/${storyTotal()}　金の印 ${sealCount(save.runOf(c.id))}/${sealTotal()}`, onPick: () => oneChar(c, i + 1) }))], () => records(), cur);
   }
   function oneChar(c, from, cur = 0) {
     const r = save.runOf(c.id), n = storiesOf(c.id), seals = sealCount(r), page = (at) => oneChar(c, from, at);
@@ -223,9 +224,9 @@ export function openDebug(host) {
     const put = (fn, at) => () => write(() => { const box = save.runOf(c.id); fn(box); save.data.by[c.id] = box; }, page, at);
     show([
       { label: 'もどる', onPick: () => byChar(from) },
-      { label: '第三話まで 終えたことにする', sub: `${c.name}　いま ${n} / ${STAGES.length}`, onPick: put((b) => { Object.assign(b.cleared, each(STAGES.slice(0, 3), true)); }, 1) },
-      { label: `話のクリア：${n >= STAGES.length ? '消す' : 'そろえる'}`, sub: `いま ${n} / ${STAGES.length}`, onPick: put((b) => { if (n < STAGES.length) Object.assign(b.cleared, each(STAGES, true)); else for (const s of STAGES) { delete b.cleared[s.id]; delete b.best[s.id]; } }, 2) },
-      { label: `金の印：${seals >= SEAL_TOTAL ? '消す' : 'そろえる'}`, sub: `いま ${seals} / ${SEAL_TOTAL}`, onPick: put((b) => { b.seals = seals >= SEAL_TOTAL ? {} : each(STAGES, 7); }, 3) },
+      { label: '第三話まで 終えたことにする', sub: `${c.name}　いま ${n} / ${storyTotal()}`, onPick: put((b) => { Object.assign(b.cleared, each(STAGES.slice(0, 3), true)); }, 1) },
+      { label: `話のクリア：${n >= storyTotal() ? '消す' : 'そろえる'}`, sub: `いま ${n} / ${storyTotal()}`, onPick: put((b) => { if (n < storyTotal()) Object.assign(b.cleared, each(counted(), true)); else for (const s of counted()) { delete b.cleared[s.id]; delete b.best[s.id]; } }, 2) },
+      { label: `金の印：${seals >= sealTotal() ? '消す' : 'そろえる'}`, sub: `いま ${seals} / ${sealTotal()}`, onPick: put((b) => { b.seals = seals >= sealTotal() ? {} : each(counted(), 7); }, 3) },
       { label: `エンディング：${r.ending ? 'まだに戻す' : '見たことにする'}`, sub: r.ending ? 'いま 見た' : 'いま まだ', onPick: put((b) => { b.ending = !r.ending; }, 4) },
       { label: 'このキャラの記録を すべて消す', sub: '成績・金の印・エンディング', onPick: () => ask(`${c.name}の記録を消す`, 'レベルと技は残る', () => write(() => { delete save.data.by[c.id]; }, page, 5), page, 5) },
     ], () => byChar(from), cur);
@@ -258,7 +259,7 @@ export function openDebug(host) {
       { label: `難しさ：${save.diff().name}`, onPick: (r) => { debug.write(nextDiff, true); r.label = `難しさ：${save.diff().name}`; } },
       { label: `始める所：${FROM[from]}`, sub: '無い話は、はじめから', onPick: (r) => { const k = Object.keys(FROM); from = k[(k.indexOf(from) + 1) % k.length]; r.label = `始める所：${FROM[from]}`; } },
       { label: `話の前の小話・博士・変身：${opening ? '流す' : '飛ばす'}`, onPick: (r) => { opening = !opening; r.label = `話の前の小話・博士・変身：${opening ? '流す' : '飛ばす'}`; } },
-      ...STAGES.map((s) => { const lv = stageLevel(s.id); return { label: lv.name, sub: lv.ents.some((e) => e.t.startsWith('boss')) ? 'ボス' : '', onPick: () => meet(STORY_GUEST[s.id], () => play(storyParams(s.id, home), lv)) }; }),
+      ...CHAPTERS.flatMap((c) => c.stages).map((s) => { const lv = stageLevel(s.id); return { label: lv.name, sub: lv.ents.some((e) => e.t.startsWith('boss')) ? 'ボス' : '', onPick: () => meet(STORY_GUEST[s.id], () => play(storyParams(s.id, home), lv)) }; }),
       { label: 'ボス連戦', onPick: () => play({ level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: home }) },
       { label: '生き残り戦', onPick: () => play({ level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: home }) },
       { label: '生き残り戦　ゴールの手前', sub: `第${GOAL_WAVE - 1}波から`, onPick: () => play({ level: survivalLevel(), from: 'survival', bgm: 'survival', startWave: GOAL_WAVE - 1, onExit: home }) },

@@ -6,6 +6,7 @@ export async function findStage(id) {
   try { tricks = (await import('../src/trick-levels.js')).TRICKS; } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; }
   const t = tricks.find((q) => q.id === id);
   if (t) return t.level();
-  if (L.STAGES.some((s) => s.id === id)) return L.stageLevel(id);
+  const lv = L.stageLevel(id); // 第一章（s1〜）と第二章（c2s1〜）
+  if (lv) return lv;
   throw new Error(`その番号のステージは無い：${id}`);
 }

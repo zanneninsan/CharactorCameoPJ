@@ -150,7 +150,7 @@ export default async function run(errors) {
   ok('生き残り戦も残らない');
 
   // 9. 行き先：ぜんぶの話で、ボス・ゴールの手前に立てる所がある
-  for (const st of STAGES) {
+  for (const st of [...STAGES, ...(await import('/src/chapter2.js')).CHAPTER2]) {
     const lv = normalizeLevel(stageLevel(st.id));
     if (lv.ents.some((e) => e.t.startsWith('boss'))) assert.ok(bossSpot(lv), `${st.id} ボスの手前`);
     if (lv.ents.some((e) => e.t === 'goal')) assert.ok(goalSpot(lv), `${st.id} ゴールの手前`);

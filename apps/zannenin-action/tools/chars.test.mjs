@@ -1,4 +1,4 @@
-// キャラクターの画面と、実績の板（src/menus.js の createCharsScene・src/feats-board.js・src/feats.js）の点検。ブラウザなしで動く。
+// キャラクターの画面と、実績の板（src/scenes/chars.js の createCharsScene・src/feats-board.js・src/feats.js）の点検。ブラウザなしで動く。
 //   進み（feats.js の prog）…… 数で進む物だけに出る、取れたときに満ちる、条件と同じ数で止まる
 //   外のページの印（ui.js の extMark）…… 幅に合わせて、行き先を出す・出さない
 //   通し（tools/chars-play.mjs）…… 見るための絵と、遊ぶための絵の読み分け（すぐ閉じる・決める・とりやめる・読めない）、開く・閉じる、キャラの切り替え、戻るの2段、押せる範囲、替えた色が「戻る」でも残る
