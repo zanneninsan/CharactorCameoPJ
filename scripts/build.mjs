@@ -124,6 +124,7 @@ async function build() {
           await writeFile(path.join(manzokukyoRedHouseDir, "index.html"), archiveManzokukyoPage(renderManzokukyoRedHouse(character), "truth/red-house"), "utf8");
           await writeFile(path.join(manzokukyoArchiveDir, "index.html"), archiveManzokukyoPage(renderManzokukyoArchiveNovel(character), "truth/red-house/archive"), "utf8");
           await copyStaticSite(character, characterDir, "desktopchillko");
+          await copyStaticSite(character, characterDir, "grow");
           await buildStreamWorld(path.join(characterDir, "stream-world"), {
             pageUrl: absoluteUrl(`${character.id}/stream-world/`),
             imageUrl: absoluteUrl(`${character.id}/stream-world/og.png`)
