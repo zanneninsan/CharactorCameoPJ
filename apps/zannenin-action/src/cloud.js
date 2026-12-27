@@ -10,7 +10,7 @@
 //
 // 番号（rev）：クラウドの記録は、書くたびに1つ増える。端末は「自分の記録のもとになった番号と中身」（base）を覚えておき、
 //   クラウドの番号が base と違えば、別の端末で進んでいる、と分かる。
-import { save, cleanRecord, whole, restarted } from './save.js';
+import { save, cleanRecord, whole, mark, restarted } from './save.js';
 import { VERSION } from './version.js';
 import { FIREBASE, configured } from './cloud-config.js';
 
@@ -76,10 +76,10 @@ export function outline(rec) {
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
 
 // ---- 端末に覚えておく物 ----
-// on：ログイン済みの印。uid：だれの記録か。rev・all・prog：もとになったクラウドの番号と中身。sent：最後に送ろうとした中身。
+// on：ログイン済みの印。uid：だれの記録か。rev・all・prog：もとになったクラウドの番号と中身。run：そのときの、遊びの見分け（save.js の mark の JSON）。sent：最後に送ろうとした中身。
 // at：最後に保存した時刻。removing：アカウントを消している途中。wiped：ログイン中に、自分で「記録をすべて消す」を選んだ
 //   （印が無いのに端末がまっさらなら、消したつもりは無い＝クラウドの続きを使う。印があれば、クラウドも消す）
-const blankMeta = (uid = '') => ({ on: false, uid, rev: 0, all: '', prog: '', sent: '', at: 0, removing: false, wiped: false });
+const blankMeta = (uid = '') => ({ on: false, uid, rev: 0, all: '', prog: '', run: '', sent: '', at: 0, removing: false, wiped: false });
 function readMeta() {
   const m = blankMeta();
   try {
@@ -121,9 +121,12 @@ const dirty = () => { const l = local(); return !!l && l.all !== meta.all && !(l
 const stopped = () => note === 'newer' || note === 'broken' || meta.removing;
 const active = () => enabled && meta.on && !!api && !!uid;
 
-function base(doc, w) { meta.rev = doc.rev; meta.all = w.all; meta.prog = w.prog; meta.at = doc.at || meta.at; meta.sent = ''; if (w.prog === local().prog) meta.wiped = false; remote = null; keepMeta(); }
+function base(doc, w) { meta.rev = doc.rev; meta.all = w.all; meta.prog = w.prog; meta.run = JSON.stringify(mark(w.rec)); meta.at = doc.at || meta.at; meta.sent = ''; if (w.prog === local().prog) meta.wiped = false; remote = null; keepMeta(); }
 // プレイ時間は、多いほうを残す。これから上げる文字（text）の時間もそろえる（そろえないと、クラウドの長いほうを、短い時間で上書きする）
 const keepTime = (t) => { if (save.hold) return; save.raiseTime(t); save.keepTime(); try { text = JSON.stringify({ ...JSON.parse(text), time: save.data.time }); } catch { /* 読めない文字は、上げる前に止まる */ } };
+// 前に合わせたあとで「記録をすべて消す」をした記録か（そのあとに遊んだ物も）。前に合わせた記録もまっさらなら、消したのではない。その記録と、ほかの記録の時間は合わせない（消した時間が戻る）
+const anew = (w) => meta.rev > 0 && (w.prog === BLANK ? meta.prog !== BLANK : restarted(w.rec, JSON.parse(meta.run || 'null')));
+const anewHere = () => meta.wiped || anew(local());
 // 見つけた記録を、どうするか。'' ＝ もう片づいた（同じ、または、この端末の記録を上げればよい）、'take' ＝ クラウドを使う、'ask' ＝ 選んでもらう
 function decide() {
   if (!remote) return '';
@@ -133,7 +136,7 @@ function decide() {
   if (synced && l.all === meta.all) return 'take'; // この端末は、前に上げたまま（設定も変えていない）
   if (r.prog !== BLANK && lostHere()) return 'take';
   // まっさらなクラウドに上げてよいのは、はじめて合わせるときだけ。合わせたあとでまっさらなら、別の端末で「記録をすべて消す」をしている（下で、受け取るか、聞く）
-  if (r.prog === l.prog || r.prog === (synced ? meta.prog : BLANK)) { if (!meta.wiped) keepTime(r.rec.time); base(remote, r); return ''; }
+  if (r.prog === l.prog || r.prog === (synced ? meta.prog : BLANK)) { if (!anewHere()) keepTime(r.rec.time); base(remote, r); return ''; }
   if (synced && l.prog === meta.prog) return 'take';
   return 'ask';
 }
@@ -295,16 +298,15 @@ export const cloud = {
   // クラウドの記録を、この端末で使う（端末がまっさらか、前に上げたままのとき）
   take() {
     if (this.due() !== 'take') return false;
-    const doc = remote, r = weigh(doc.data), l = local(), time = save.data.time;
-    const fresh = (r.prog === BLANK && l.prog !== BLANK) || restarted(r.rec, l.rec); // 別の端末で「記録をすべて消す」をしている（そのあとに遊んだ物も）。どちらもまだ何も進めていないなら、消したのではない
+    const doc = remote, r = weigh(doc.data), time = save.data.time, both = !anew(r);
     base(doc, r); put(r.rec);
-    if (!fresh) keepTime(time);
+    if (both) keepTime(time);
     return true;
   },
   // 選んだほうを使い、選ばなかったほうを控えに残す。控えを置けなければ、何も変えずに false
   pick(side) {
     if (this.due() !== 'ask') return false;
-    const doc = remote, r = weigh(doc.data), time = save.data.time, both = r.prog !== BLANK && !meta.wiped; // both：どちらでも、記録を消していない（プレイ時間は、多いほうを残す）
+    const doc = remote, r = weigh(doc.data), time = save.data.time, both = !anew(r) && !anewHere(); // both：どちらでも、記録を消していない（プレイ時間は、多いほうを残す）
     if (side === 'cloud') { if (!writeKeep('local', text)) return false; base(doc, r); put(r.rec); if (both) keepTime(time); return true; }
     if (!writeKeep('cloud', doc.data)) return false;
     if (both) keepTime(r.rec.time);
