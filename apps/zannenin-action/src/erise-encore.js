@@ -25,7 +25,7 @@ export function createEncore(p, world) {
       } else if (held) {
         pending = level(); held = 0; wait = 0.25;
       }
-      wait -= dt;
+      if (!(p.shotCd > 0)) wait -= dt; // 前の弾の撃ち直しを待つ間は、ためた分を消さない
       if (wait <= 0) pending = 0;
     },
     get ready() { return pending; },

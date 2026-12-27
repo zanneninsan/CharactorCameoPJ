@@ -60,3 +60,25 @@ test('マウスを押しっぱなしでも、ため撃ちがたまる（連射�
   };
   assert.deepEqual([run(6), run(40), run(70)], [0, 1, 2]);
 });
+
+test('マウスの連射の途中で離しても、ためた弾は必ず1回出る（撃ち直しの待ちで消えない）', async () => {
+  const { input } = await import('../src/input.js'), { createPlayer } = await import('../src/player.js');
+  const { save } = await import('../src/save.js'), { assets } = await import('../src/assets.js');
+  save.data.char = 'erise'; assets.charReady = () => true;
+  const fx = new Proxy({}, { get: () => () => {} }), miss = [];
+  for (let frames = 62; frames <= 122; frames++) {
+    let boosted = 0;
+    const w = { fx, app: { audio: fx }, enemies: [], hitEnemies: () => 0, hitShots() {}, breakTiles() {}, moveBody() {}, say() {}, onOneWay: () => false,
+      firePlayerShot: (...a) => { if (a.some((x) => x && x.full)) boosted++; } };
+    const p = createPlayer(w, 400, 400); p.onGround = true; p.ammo = 9; // 和音（撃ち直しの待ちが長い）で連射する
+    input.setContext('play'); input._mouseOn = true; input.mouseAim = { x: 1, y: 0, low: false, side: 1 };
+    input._mouseHeld.add('shot'); input._mouseLatch.add('shot');
+    for (let i = 0; i < frames + 60; i++) {
+      if (i === frames) input._mouseHeld.delete('shot');
+      input.step(); p.onGround = true; p.update(1 / 60, input);
+    }
+    input.clear(); input._mouseOn = false; input.step();
+    if (boosted !== 1) miss.push(`${frames}コマ:${boosted}`);
+  }
+  assert.deepEqual(miss, []);
+});
