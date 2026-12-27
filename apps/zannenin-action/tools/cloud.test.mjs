@@ -165,6 +165,16 @@ test('プレイ時間：増えただけでは「進みがちがう」と聞か�
   // 別の端末で「記録をすべて消す」をしていたら、時間も0へ
   play(() => {}); await pass(30); await b.use(); cloud.visit(); await pass(60); if (cloud.due() === 'take') cloud.take(); play((d) => Object.assign(d, cleanRecord(null))); cloud.wiped(); await pass(60); assert.equal(inCloud(s).time.all, 0);
   await a.use(); cloud.visit(); await pass(60); assert.equal(cloud.due(), 'take'); cloud.take(); assert.equal(save.data.time.all, 0);
+  // 別の端末が時間だけ延ばしたあとに、こちらで難しさだけ変えて上げても、クラウドの時間を短くしない
+  await b.use(); cloud.visit(); await pass(60); if (cloud.due() === 'take') cloud.take(); play((d) => { d.time.all = 700; }); await pass(30); assert.equal(inCloud(s).time.all, 700);
+  await a.use(); play((d) => { d.diff = d.diff === 'hard' ? 'normal' : 'hard'; }); await pass(60); assert.equal(save.data.time.all, 700); assert.equal(inCloud(s).time.all, 700); assert.equal(inCloud(s).diff, save.data.diff);
+  // 両方で進んで、選んでもらったとき：どちらを選んでも、多いほう
+  for (const side of ['local', 'cloud']) {
+    await b.use(); cloud.visit(); await pass(60); if (cloud.due() === 'take') cloud.take(); await a.use(); cloud.visit(); await pass(60); if (cloud.due() === 'take') cloud.take();
+    const top = save.data.time.all + 50; await b.use(); play((d) => { d.coins += 3; if (side === 'local') d.time.all = top; }); await pass(30);
+    await a.use(); play((d) => { d.coins += 7; if (side === 'cloud') d.time.all = top; }); await pass(60);
+    assert.equal(cloud.due(), 'ask'); assert.equal(cloud.pick(side), true); assert.equal(save.data.time.all, top, side); play(() => {}); await pass(60); assert.equal(inCloud(s).time.all, top, side);
+  }
   // こちらで消した直後に、別の端末が時間だけ上げていても、消した時間は戻らない
   play((d) => { d.coins = 5; d.time.all = 300; }); await pass(30); await b.use(); cloud.visit(); await pass(60); if (cloud.due() === 'take') cloud.take(); play((d) => { d.time.all = 5000; }); await pass(30); assert.equal(inCloud(s).time.all, 5000);
   await a.use(); play((d) => Object.assign(d, cleanRecord(null))); cloud.wiped(); await pass(60); assert.equal(save.data.time.all, 0); assert.equal(inCloud(s).time.all, 0);
