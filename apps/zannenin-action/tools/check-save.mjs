@@ -219,7 +219,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 
 // ── 物語の導入を見たキャラ（いまは使っていない欄。古い記録で落ちないことを見る） ──
 {
-  const seen = () => Object.keys(save.data.prologue).filter((k) => !k.startsWith('by:') && !k.startsWith('heir:') && !k.startsWith('coins:') && k !== 'raised:st'); // by:… は金貨と成績の持ち主の印、raised:st は済の印を起こし終えた印（どちらも save.js の signOwner）
+  const seen = () => Object.keys(save.data.prologue).filter((k) => !k.startsWith('by:') && !k.startsWith('heir:') && !k.startsWith('coins:') && !['raised:st', 'time:1'].includes(k)); // by:… は金貨と成績の持ち主の印、raised:st は済の印を起こし終えた印（どちらも save.js の signOwner）
   ok('導入の欄が無い古い記録も読める（だれも見ていない扱い）', save.importText(HEAD + b64(JSON.stringify({ lv: 9, exp: 3, cleared: { s1: true } }))) === true
     && seen().length === 0 && save.data.cleared.s1 === true);
   save.data.prologue.erise = true;
@@ -734,9 +734,18 @@ store.set(BACKUP, '{こわれた');
   ok('引っこしでは、読み込んだ記録の時間になる', time() === full && (save.load(), time() === full));
   save.restoreBackup(); ok('控えから戻すと、時間も戻る', save.data.time.all === 7360);
   save.importText(text9); save.store();
-  { const blank = JSON.parse(JSON.stringify(save.data)); save.reset(); const wiped = drop(JSON.parse(JSON.stringify(save.data))); save.data = blank; save.store(); reload(() => wiped); }
+  { const blank = JSON.parse(JSON.stringify(save.data)); save.reset(); const wiped = drop(JSON.parse(JSON.stringify(save.data))); delete wiped.prologue['time:1']; /* 古い版は、この印を付けない */ save.data = blank; save.store(); reload(() => wiped); }
   ok('時間を知らない版で記録を消したあとは、時間を戻さない', time() === '{"all":0,"by":{}}');
-  { const o = JSON.parse(store.get(KEY)); delete o.time; o.total.kills = 1; o.dex = { 'e-slime': 1 }; store.set(KEY, JSON.stringify(o)); reload(); ok('消したあとの記録を1度読めば、古い版でまた遊んでも、消す前の時間は戻らない', time() === '{"all":0,"by":{}}'); }
+  { const o = JSON.parse(store.get(KEY)); delete o.time; delete o.prologue['time:1']; o.total.kills = 1; o.dex = { 'e-slime': 1 }; store.set(KEY, JSON.stringify(o)); reload(); ok('消したあとの記録を1度読めば、古い版でまた遊んでも、消す前の時間は戻らない', time() === '{"all":0,"by":{}}'); }
+  // 時間を知らない版の記録（0.23.6 の「記録を消す」は、印 coins:・raised:st を付けなおすが、time:1 は付けない）
+  const old9 = (f) => { const o = drop(JSON.parse(store.get(KEY))); delete o.prologue['time:1']; f(o); return o; };
+  for (const late of [true, false]) {
+    store.clear(); save.reset(); save.data.total.kills = 9; save.data.dex = { 'e-slime': 9 }; save.store(); if (!late) { store.delete(TIME); save.load(); }
+    save.data.total.kills = 60; save.data.time.all = 7300; save.store(); const body = store.get(KEY), side = store.get(TIME), again = (o) => { store.set(TIME, side); store.set(KEY, JSON.stringify(o)); save.load(); return save.data.time.all; }, name = late ? 'はじめから数えた人' : '途中から数えた人';
+    ok(`${name}：古い版で消して、少し遊んだあとでも、消す前の時間は戻らない`, again(old9((o) => { o.total.kills = 1; o.dex = { 'e-slime': 1 }; })) === 0);
+    store.set(KEY, body); ok(`${name}：この版の記録を読んだタブが、前の形を書き戻しても、時間は残る`, again((() => { const o = drop(JSON.parse(body)); o.total.kills = 20; return o; })()) === 7300);
+    store.set(KEY, body); if (!late) ok(`${name}：この版より前から開いていたタブが、前の形を書き戻しても、時間は残る`, again(old9((o) => { o.total.kills = 10; })) === 7300);
+  }
   // 話をまだ何も進めていない人：古い版のタブが設定だけを変えて書いても、消したのではないので、時間は残る
   for (const by of ['store', 'keepTime']) {
     store.clear(); save.reset(); save.store(); save.data.time.all = 1700; save[by](); const o = drop(JSON.parse(store.get(KEY))); o.diff = 'hard'; store.set(KEY, JSON.stringify(o)); reload();
