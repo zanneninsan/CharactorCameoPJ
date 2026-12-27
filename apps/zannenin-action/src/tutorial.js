@@ -174,7 +174,9 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
       t: 0, ph: Math.random() * 6, shake: 0, sayT: 0, goneT: 0,
     };
     e.w = e.r * 2; e.h = e.r * 2; e.y = e.cy + e.r;
-    e.box = () => ({ x: e.x - e.r, y: e.cy - e.r, w: e.r * 2, h: e.r * 2 });
+    // wide：当たりを、見た目の円より左右へ広げる量。tall：上へ広げる量（省くと、見た目のまま）
+    const wide = o.wide || 0, tall = o.tall || 0;
+    e.box = () => ({ x: e.x - e.r - wide, y: e.cy - e.r - tall, w: (e.r + wide) * 2, h: e.r * 2 + tall });
     e.takeHit = (spec) => {
       if (e.dead || st.phase === 'done') return false;
       const res = o.accept ? o.accept(spec) : true;
@@ -214,6 +216,7 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
     fx.ring(e.x, e.y - 80, { r0: 160, r1: 50, life: 0.25, width: 6 });
     return e;
   }
+  const UP_WIDE = 40, UP_TALL = 60; // 「上」の的の当たりを、左右と上へ広げる量（tools/tutorial-play.mjs が、全キャラで割れる幅を見る）
   const MELEE_HINT = { shot: '弾ではなく、攻撃で', special: '必殺技ではなく、攻撃で' };
   // 打撃の、決まった技だけを受ける
   // spec.partner：飛んでいった相棒の打撃（遠くへ届くので弾と同じに扱われるが、ここでは出した技として見る。値は、共通の技の名前）
@@ -521,15 +524,16 @@ const MISS_SEC = 1.9; // やり直しの わけを出しておく秒数
       text: (c) => (c.kind === 'mouse' && c.aim
         ? `弾は、カーソルの向きへ飛びます。上の的は、カーソルを上へ。足もとの低い的は、カーソルを足もとへ。4つ 割りましょう。`
         : `${c.up} を入れて撃つと、弾は上へ。しゃがんで（${c.down}）撃つと、低く飛びます。上の的と低い的を、4つ 割りましょう。`),
-      hint: (c) => (c.kind === 'mouse' && c.aim ? `撃つのは ${c.shot}。` : `撃つのは ${c.shot}。左右も入れると、ななめに飛びます。`),
+      hint: (c) => (c.kind === 'mouse' && c.aim ? `撃つのは ${c.shot}。` : `撃つのは ${c.shot}。上の的は、真下から。左右も入れると、ななめに飛びます。`),
       setup() { st.s.k = 0; this.next(); },
       next() {
         const k = st.s.k, hi = k % 2 === 0;
         const side = k < 2 ? 1 : -1;
         // 上の的は、真上へ撃った弾の出る高さより下へは下げない（画面が小さくて札が重なるときも）。
         // 弾の出る高さは、背丈と shotH で変わる。的がそれより低いと、真下から撃った弾が的の上から出て、当たらない
+        // 下げた的は、背の高いキャラの頭の横に来る。当たりが見た目の円だけだと、ほぼ真下（幅80ほど）でしか割れないので、左右と上へ広げる（0.25.2）
         const muzzle = (((p.char.shotH && p.char.shotH.nen) || 124) + 78) * KK;
-        const o = hi ? { x: CX + side * 150, up: upTo(258, 36, Math.max(170, muzzle - 26)), r: 36, label: '上' } : { x: clampX(CX + side * 420), up: 52, r: 26, label: '低' };
+        const o = hi ? { x: CX + side * 150, up: upTo(258, 36, Math.max(170, muzzle - 26)), r: 36, wide: UP_WIDE, tall: UP_TALL, label: '上' } : { x: clampX(CX + side * 420), up: 52, r: 26, label: '低' };
         addTarget({ ...o, color: '#8fd0ff', accept: (spec) => isShot(spec) || '弾で', onBreak: () => { st.s.k += 1; ok(); if (st.phase === 'run') later(0.45, () => this.next()); } });
       },
     },
