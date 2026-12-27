@@ -8,9 +8,9 @@ import { normalizeLevel } from '../src/level.js';
 import { sealPlaces } from '../src/levels.js';
 import { findStage } from './stage-list.mjs';
 import { planStage, createStageBot } from './stage-bot.js';
-import { charList, ink } from './stage-play.mjs';
+import { charList, ink, offPlates } from './stage-play.mjs';
 
-const T = 64, FLOOR = '#=~BCJL1234tT', opt = (k) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? undefined : (process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true); };
+const T = 64, FLOOR = '#=~BCJL1234tTrayRAY', opt = (k) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? undefined : (process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true); };
 
 // 印の真下の、立てるマス（印から6マス下まで）。無ければ null
 export function standUnder(level, seal) {
@@ -24,8 +24,9 @@ export default async function run(errors) {
   const { save, SKILLS } = await import('/src/save.js'), { debug } = await import('/src/debug.js'), { assets } = await import('/src/assets.js');
   for (let i = 0; i < 600 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
   let bad = 0, good = 0;
+  const plans = new Map(); // 道さがしは、体の大きさが同じなら同じ答えになるので、使い回す
   for (const id of String(opt('stage') || '').split(',').filter(Boolean)) {
-    const raw = await findStage(id); raw.ents = raw.ents.filter((e) => !e.t.startsWith('boss'));
+    const raw = await findStage(id); raw.ents = offPlates(raw.ents.filter((e) => !e.t.startsWith('boss')));
     const seals = sealPlaces(id, normalizeLevel(structuredClone(raw)));
     if (seals.length !== 3) { console.log(`✖ ${id}：印が ${seals.length} 個`); bad += 1; }
     for (const ch of charList(opt('char'))) {
@@ -38,7 +39,11 @@ export default async function run(errors) {
         app.go('play', { level: structuredClone(raw), from: 'story', stageId: id, debug: true, skipOpening: true, onExit: () => app.go('title') });
         const w = window.W(), p = w.player, me = w.seals[n], foot = standUnder(w.level, seal), aim = foot || { x: Math.floor(seal.x / T), y: Math.floor(seal.y / T) + 3 };
         // 道は、印の所をゴールにした写しで引く（endOk：その床に立ってから着く道だけ。下の床から跳んで、頭が触れただけの道は選ばない）。遊ぶのは、もとのまま
-        const lv = normalizeLevel({ ...structuredClone(raw), ents: [...raw.ents.filter((e) => e.t !== 'goal'), { t: 'goal', ...aim }] }), plan = planStage(lv, { body: { w: p.w, h: p.h }, endOk: foot && ((l) => Math.abs(l.node.y - (foot.y + 1) * T) < 40) });
+        // まず、印より右を24マスまでに切った面で探し（広い面では、ずっと速い）、見つからなければ全体で探す
+        const cut = (width) => normalizeLevel({ ...structuredClone(raw), w: Math.min(raw.w, width), tiles: raw.tiles.map((r) => r.slice(0, width)), ents: [...raw.ents.filter((e) => e.t !== 'goal' && e.x < width), { t: 'goal', ...aim }] }), same = `${id}/${n}/${p.w}/${p.h}`;
+        const find = (width) => { const q = planStage(cut(width), { body: { w: p.w, h: p.h }, endOk: foot && ((l) => Math.abs(l.node.y - (foot.y + 1) * T) < 40) }); return q.ok && q.left.some((v) => v < Infinity) ? q : null; };
+        if (!plans.has(same)) plans.set(same, find(aim.x + 24) || (aim.x + 24 < raw.w && find(raw.w)) || { ok: false });
+        const plan = plans.get(same);
         if (!plan.ok || !plan.left.some((v) => v < Infinity)) { out.push(`${n + 1}：道が見つからない`); bad += 1; app.go('title'); continue; }
         for (let i = 0; i < 900 && (w.introT > 0 || w.entry || !p.onGround); i += 1) { w.entry?.skip?.(); tick(1); }
         const bot = createStageBot(plan, () => w, { down: window.kd, up: window.ku }, { log: opt('trace') ? console.log : null, used: new WeakMap() }), it = bot.play();

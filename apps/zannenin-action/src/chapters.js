@@ -37,6 +37,12 @@ export function nextStory(d) {
   }
   return null;
 }
+// 結果の画面の「つぎの話へ」：同じ章の、つぎの話。章の最後の話のあとと、伏せている章の話では null
+// （伏せている間に案内すると、デバッグの記録しない回から、記録する回へ入ってしまう）
+export function nextInChapter(id) {
+  const c = chapters().find((x) => x.stages.some((s) => s.id === id));
+  return (c && c.stages[c.stages.findIndex((s) => s.id === id) + 1]) || null;
+}
 // ホームのカードなどに、数を出す章：つぎの話のある章。全部終えていれば、開いている最後の章
 export const currentChapter = (d) => { const s = nextStory(d); return s ? chapterOf(s.id) : chapters().filter((c) => chapterOpen(c, d)).at(-1); };
 export const doneIn = (c, d) => c.stages.filter((s) => d.cleared[s.id]).length;

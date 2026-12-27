@@ -4,8 +4,7 @@ import { assets, drawFrame } from '../assets.js';
 import { DISP, BODY, tracking } from '../fonts.js';
 import { createMenu, padEdge, extMark, EXT_NOTE } from '../ui.js';
 import { save } from '../save.js';
-import { sealCount, SEAL_TOTAL, charCompletion, storiesOf } from '../records.js';
-import { STAGES } from '../levels.js';
+import { sealCount, sealTotal, storyTotal, charCompletion, storiesOf } from '../records.js';
 import { playerScale, idleFrame, lookReady, loadLook } from '../player-look.js';
 import { CHARACTERS, setChar, charById, colorsOf, colorOpen, colorOf, setColor } from '../characters.js';
 import { featCount } from '../feats.js';
@@ -210,7 +209,7 @@ export function createCharsScene(app) {
         g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(90, top, 560, at.h);
         // 右上に、そのキャラの進み（話・達成率・金の印）
         g.textAlign = 'right'; g.font = `700 16px ${BODY}`; g.fillStyle = '#ffe9a8';
-        const got = `話 ${storiesOf(c.id)}/${STAGES.length}　達成率 ${charCompletion(c.id).pct}%　金の印 ${sealCount(save.runOf(c.id))}/${SEAL_TOTAL}`, gw = Math.min(270, g.measureText(got).width);
+        const got = `話 ${storiesOf(c.id)}/${storyTotal()}　達成率 ${charCompletion(c.id).pct}%　金の印 ${sealCount(save.runOf(c.id))}/${sealTotal()}`, gw = Math.min(270, g.measureText(got).width);
         g.fillText(got, CX + CW, top + 37, gw); g.textAlign = 'left';
         g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(c.name, CX, top + 38, CW - gw - 14); tracking(g, 0);
         g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`; g.fillText(c.blurb, CX, top + 70, CW);
