@@ -10,7 +10,8 @@ const FADE_OUT = 0.4, FADE_IN = 0.12; // 消える・戻る速さ（秒）
 const IGNORE_KEY = /^(Meta|OS|Control|Alt|AltGraph|PrintScreen|ContextMenu|CapsLock|NumLock|ScrollLock|F\d{1,2})$/;
 
 export const uiIdle = {
-  t: 0,          // 最後の操作からの秒数
+  t: 0,          // 最後の操作からの秒数（隠さない画面では、いつも 0）
+  away: 0,       // 最後の操作からの、本当の時計の秒数（どの画面でも数える。src/playtime.js が使う）
   alpha: 1,      // 操作UIの濃さ（1：出ている、0：隠れている）。キャンバスに描く案内が使う
   hidden: false, // 隠している最中か
   _poked: false, _keys: new Set(), _ptrs: new Set(), _mx: -1, _my: -1, _root: null,
@@ -38,8 +39,11 @@ export const uiIdle = {
     window.addEventListener('wheel', () => this.poke(), cap);
     window.addEventListener('blur', () => { this._keys.clear(); this._ptrs.clear(); });
   },
+  // 描く回ごとに、前の回からの本当の時間を足す（重い端末では、下の update の時間が、本当の時間より遅れるため）。裏から戻った回の、長い間は数えない
+  pass(sec) { this.away += Math.min(1, Math.max(0, sec)); },
   // 毎ステップ呼ぶ。eligible：隠してよい画面か（遊んでいる最中・エディタでは false）。active：いま何かの操作が入っているか（ゲームパッドを含む）。
   update(dt, eligible, active) {
+    if (this._poked || active || this._keys.size || this._ptrs.size) this.away = 0;
     if (this._poked || active || !eligible || this._keys.size || this._ptrs.size) this.t = 0; else this.t += dt;
     this._poked = false;
     const hide = this.t >= IDLE_HIDE_SEC;

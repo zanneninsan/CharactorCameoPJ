@@ -137,10 +137,10 @@ export function createSettings(app, { close, changed }) {
         const text = await ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '', mine);
         if (menu !== mine) return;
         if (text == null || !text.trim()) { it.sub = 'やめた'; return; }
-        if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = '読み込めなかった'; app.audio.sfx('ui_cancel'); }
+        if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = save.full ? '保存できないので、やめた' : '読み込めなかった'; app.audio.sfx('ui_cancel'); }
       } },
-      ...(save.hasBackup() ? [{ label: '読み込む前の記録へ戻す', onPick: () => {
-        if (save.restoreBackup()) { app.audio.sfx('ui_ok'); swapped('戻した', '読み込む前の記録へ戻す'); } else app.audio.sfx('ui_cancel');
+      ...(save.hasBackup() ? [{ label: '読み込む前の記録へ戻す', onPick: (it) => {
+        if (save.restoreBackup()) { app.audio.sfx('ui_ok'); swapped('戻した', '読み込む前の記録へ戻す'); } else { it.sub = '戻せなかった'; app.audio.sfx('ui_cancel'); }
       } }] : []),
       // 分ける前の記録を引きついだ人だけ（過渡期の行。README の「引きつぎ先を選びなおす」）
       ...(save.heir() ? [{ label: HEIR_ROW, sub: `いまは ${charById(save.heir()).name}`, onPick: () => buildHeir(() => buildPort('', HEIR_ROW)) }] : []),
