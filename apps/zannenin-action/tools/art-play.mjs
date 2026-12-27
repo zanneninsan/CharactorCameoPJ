@@ -38,6 +38,16 @@ export default async function run(errors) {
   assert.equal(of('hanabi'), before);
   ok('かえて進むと、動く人・体力・経験値・金の印・クリア・実績が、同じキャラにそろう');
 
+  // キャラクターの画面で決めてから進む道。絵が読めなければ、替えずに知らせる。ほかのキャラに決めれば、待ちの画面をはさまずに、そのキャラで始まる
+  setChar('hanabi'); app.go('home'); tick(5); app.go('chars'); tick(2);
+  const on = () => window.__menu.items.filter((x) => (x.sub || '').startsWith('えらんでいる')).map((x) => x.c.id), take = (id) => { window.__menu.index = CHARACTERS.findIndex((x) => x.id === id); tick(1); window.tapk('Enter'); };
+  assert.deepEqual(on(), ['hanabi'], '「えらんでいる」が、記録のキャラに付いていない');
+  take('hanabi'); await until(() => !app.scenes.chars.waiting, '読めないのに、待ちつづける'); assert.equal(app.sceneName, 'chars'); assert.equal(me(), 'hanabi');
+  take('nike'); await until(() => app.sceneName !== 'chars', '決めても、進まない'); assert.equal(me(), 'nike'); assert.equal(app.heavyReady, true);
+  app.go('chars'); tick(2); take('hanabi'); await until(() => !app.scenes.chars.waiting, '読めないのに、待ちつづける'); assert.equal(me(), 'nike', '読めなかったのに、替わっている');
+  app.go('play', params()); assert.equal(app.sceneName, 'play', '待ちの画面をはさんだ'); assert.equal(W().player.char.id, 'nike'); assert.equal(of('hanabi'), before);
+  ok('キャラクターの画面で決めたら、待ちの画面をはさまず、決めたキャラで始まる。読めないキャラには替わらない');
+
   app.go('home'); tick(5); window.__fail = null; setChar('hanabi');
   app.go('play', params()); assert.equal(app.sceneName, 'wait');
   await until(() => app.sceneName === 'play', '読めるのに、進まない'); assert.equal(W().player.char.id, 'hanabi');

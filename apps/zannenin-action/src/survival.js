@@ -32,7 +32,7 @@ export const waveTough = (n) => 1.1 ** Math.max(0, n - 3);
 export const waveHurt = (n) => 1.08 ** Math.max(0, n - 3);
 
 // ゴールしたか。d は1人分の記録か、全員を合わせた記録（save.js の whole）。
-// 印は、終えた話と同じ cleared に入れる（記録の形は変わらない）。ゴールができる前（0.23.6 まで）に、ゴールの波より先まで進んだ記録は、ゴールした物と見なす（記録は書きかえない）
+// 印は、終えた話と同じ cleared に入れる（記録の形は変わらない）。ゴールができる前（0.23.9 まで）に、ゴールの波より先まで進んだ記録は、ゴールした物と見なす（記録は書きかえない）
 export const goalDone = (d) => !!(d.cleared.survival || (d.best.survival && d.best.survival.wave > GOAL_WAVE));
 // うでだめしの一覧の、行に添える文。まだ遊んでいなければ ''
 export const survivalNote = (d) => { const b = d.best.survival; return b && b.wave ? `${goalDone(d) ? 'ゴール済　' : ''}最高 第${b.wave}波` : ''; };

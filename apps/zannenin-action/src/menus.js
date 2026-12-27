@@ -372,7 +372,7 @@ export function createCharsScene(app) {
     return true;
   }
   function build() {
-    curId = currentChar(assets).id;
+    curId = charById(save.data.char).id; // 記録のキャラ（絵がまだ無くても。currentChar だと、残念院さんに「えらんでいる」が付く）
     const items = CHARACTERS.map((c) => ({
       label: c.name,
       sub: `${c.id === curId ? 'えらんでいる　' : ''}レベル ${save.growOf(c.id).lv}`,
