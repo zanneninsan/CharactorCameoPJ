@@ -26,7 +26,9 @@ for (let i = 2; i < process.argv.length; i += 1) {
 const which = Number(args.which || 2), runs = Number(args.runs || 3), skill = Number(args.skill ?? 0.6), maxSec = Number(args.sec || 400);
 
 // ブラウザの「/src/…」「/tools/…」という読み込みを、このフォルダへ向ける（test-helper.js がこの形で読む）。
-register(`data:text/javascript,${encodeURIComponent(`export async function resolve(s, c, n) { if (s.startsWith('/src/') || s.startsWith('/tools/')) return { url: ${JSON.stringify(BASE)} + s, shortCircuit: true }; return n(s, c); }`)}`);
+// --src <フォルダ>：src/ だけを、別の写し（前の版など）に替えて動かす。絵・道具は、このフォルダの物のまま（tools/frame-same.mjs が使う）。
+const SRC = typeof args.src === 'string' ? pathToFileURL(path.resolve(args.src)).href : '';
+register(`data:text/javascript,${encodeURIComponent(`const base = ${JSON.stringify(BASE)}, src = ${JSON.stringify(SRC)}; export async function resolve(s, c, n) { const r = s.startsWith('/src/') || s.startsWith('/tools/') ? { url: base + s, shortCircuit: true } : await n(s, c); return src && r.url.startsWith(base + '/src/') ? { ...r, url: src + r.url.slice(base.length + 4) } : r; }`)}`);
 
 // 何を呼んでも・何を読んでも、自分を返すだけの物（描く先、画面の部品の代わり）。
 function hole() {

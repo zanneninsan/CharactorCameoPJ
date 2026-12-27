@@ -17,6 +17,7 @@ import { LOOSE } from '../src/stage-bound.js';
 import { jumpStage, canJump } from './jump-table.mjs';
 import { compare } from './stage-fuzz.mjs';
 import { planStage } from './stage-bot.js';
+import { playSrc } from './play-src.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const node = (args) => new Promise((ok) => { execFile(process.execPath, args, { cwd: root, encoding: 'utf8', timeout: 170000 }, (e, out, err) => ok({ code: e ? e.code ?? 1 : 0, out: `${out}\n${err}` })); });
@@ -28,7 +29,7 @@ test('自機の数字が、本物のゲームと同じ', () => {
   const p = read('src/player.js'), g = read('src/gimmicks.js'), num = (s, k) => Number(new RegExp(`\\b${k} = (-?[\\d.]+)`).exec(s)[1]);
   for (const k of ['RUN', 'ACC_G', 'ACC_A', 'GRAV', 'JUMP', 'DJUMP', 'MAXFALL']) assert.equal(MOVE[k], num(p, k), k);
   for (const k of ['WIND_UP', 'WIND_SIDE']) assert.equal(MOVE[k], num(g, k), k);
-  assert.match(read('src/play.js'), new RegExp(`p\\.spring\\(${MOVE.SPRING}\\)`));
+  assert.match(playSrc(), new RegExp(`p\\.spring\\(${MOVE.SPRING}\\)`));
   // 弾は、どのキャラでも、検査が見ている距離まで届く
   for (const c of CHARACTERS) { const n = { ...BASE_STATS.nen, ...c.stats?.nen }; assert.ok(n.speed * n.life >= MOVE.SHOT_RANGE, `${c.name}：弾の届く距離が、stage-check.js の SHOT_RANGE より短い`); }
   // 弾の出る高さ（player.js）と背丈の比が、検査の「いちばん低い・高いキャラ」の間に入る

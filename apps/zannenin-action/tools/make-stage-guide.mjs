@@ -21,12 +21,13 @@ const { CHARACTERS, BASE_STATS } = await import('../src/characters.js');
 const farShot = Math.max(...CHARACTERS.map((c) => { const n = { ...BASE_STATS.nen, ...c.stats?.nen }; return n.speed * n.life; })); // いちばん遠くまで届く弾
 const { expandDraw } = await import('../src/stage-draw.js');
 const { jumpTable, widest } = await import('./jump-table.mjs');
+const { playSrc } = await import('./play-src.mjs');
 
 const FILE = fileURLToPath(new URL('../docs/stage-authoring-for-agents.md', import.meta.url));
 const T = 64, L = LEVEL_LIMITS, f1 = (n) => (Math.round(n * 10) / 10).toString();
 const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 const pick = (s, re, what) => { const m = re.exec(s); if (!m) throw new Error(`コードから読めない：${what}`); return Number(m[1]); };
-const play = read('play.js');
+const play = playSrc();
 const N = {
   shake: pick(play, /shake: ([\d.]+), gone: false/, '崩れる床の、消えるまで'), back: pick(play, /st\.gone = true; st\.back = ([\d.]+)/, '崩れる床の、戻るまで'),
   pit: pick(play, /w\.dmgOf\((\d+), true\); \/\/ 穴に落ちた傷/, '穴の傷'), spike: pick(play, /w\.dmgOf\((\d+), true\); \/\/ トゲの傷/, 'トゲの傷'),

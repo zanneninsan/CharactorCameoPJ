@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { playSrc } from './play-src.mjs';
 
 const arg = process.argv.slice(2), md = arg.includes('--md'), at = arg.indexOf('--root');
 const root = at >= 0 ? path.resolve(arg[at + 1] || '.') : fileURLToPath(new URL('..', import.meta.url));
@@ -334,7 +335,7 @@ if (PART_TILES.length) {
     if (p.part) return new RegExp(`type === '${p.id}'|case '${p.id}'`).test(text('src/parts-draw.js')) ? '' : 'parts-draw.js の drawPartIcon に無い';
     return need(sheet('', d.sheet)) || (JSON.parse(text(`assets/sprites/${d.sheet}.json`)).bbox?.[d.frame] ? '' : `${d.sheet} の ${d.frame} 番のコマが無い`);
   });
-  row('part-move', '動き', (p) => (p.ch ? null : new RegExp(`['"]${p.id}['"]`).test(text(p.part ? 'src/gimmicks.js' : 'src/play.js')) ? '' : `${p.part ? 'gimmicks.js' : 'play.js'} に無い`));
+  row('part-move', '動き', (p) => (p.ch ? null : new RegExp(`['"]${p.id}['"]`).test(p.part ? text('src/gimmicks.js') : playSrc(root)) ? '' : `${p.part ? 'gimmicks.js' : 'play.js'} に無い`));
   // 坂とからくりは「坂とからくり」の節に、記号・id で（`J`、`r a y` など）。前からあるしかけは、名前で書いてある
   const at0 = rd.indexOf('### 坂とからくり'), words = new Set([...rd.slice(at0, rd.indexOf('\n### ', at0 + 5)).matchAll(/`([^`\n]+)`/g)].flatMap((m) => m[1].split(/[\s/]+/)).flatMap((x) => (/^\d+$/.test(x) ? [...x] : [x])));
   row('part-readme', 'README の説明', (p) => (p.ch || p.part ? (words.has(p.ch || p.id) ? '' : '「坂とからくり」の節に無い') : rd.includes(ENT_DEFS[p.id].name.split('（')[0]) ? '' : '名前が出てこない'));
