@@ -10,6 +10,7 @@
 //   loadThumb・thumbReady …… 小さい絵についての、同じ2つ
 //   size(prize)      …… 大きく見せるときの、縦横の比に使う大きさ { w, h }
 //   draw(g, prize, box, t) …… 大きく見せる（ガチャの結果と、コレクションの大きい表示）。box は size の比に合わせた枠
+//   card(g, prize, box) …… シェアのカードに大きく載せるとき（src/share.js。省くと draw。ゲームの中だけの案内が入る種類で書く）
 //   thumb(g, prize, box, known) …… 小さく見せる（一覧・結果の画面・10回まとめて）。known=false は、影だけ
 //   play             …… true なら、コレクションで選ぶと全画面で流れる（src/gallery-movie.js。中身は prize.data）。
 //                        流す物をゲームの中に置いていない景品（YouTube にだけある物）は、流さずに、大きな札を出す。見分けるのは下の canPlay
@@ -143,6 +144,7 @@ TYPES.icon = {
     iconBack(g, box); drawIcon(g, p.data.icon, box.x + box.w / 2, box.y + box.h / 2, box.h * 0.86);
   },
 };
+TYPES.icon.card = (g, p, box) => TYPES.icon.thumb(g, p, box, true); // 「ホームのプロフィールで選べる」の案内は、カードには要らない
 TYPES.movie = playable('ムービー', 'movie', '▶');
 TYPES.song = playable('曲', 'music', '♪');
 const UNKNOWN = { label: '？', load: () => Promise.resolve(true), ready: () => true, size: () => ({ w: 3, h: 2 }), draw: (g, p, box) => blank(g, box, '？'), loadThumb: () => Promise.resolve(true), thumbReady: () => true, thumb: (g, p, box) => blank(g, box, '？') };

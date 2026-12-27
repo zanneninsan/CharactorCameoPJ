@@ -10,9 +10,10 @@ import { save } from './save.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, drawGlow, wordSize } from './fonts.js';
 import { createMenu, padEdge, padFit, btnTop, btnEdge, HEAD_DODGE, extMark, EXT_NOTE } from './ui.js';
 import { watchDevice } from './ctltext.js';
-import { openPage } from './share.js';
+import { createShare, openPage } from './share.js';
 import { uiIdle } from './idle.js';
 import { backdrop, heading } from './menus.js';
+import { GACHA_NAME, clamp01, rareColor, rareFrame, star, stars, starsW } from './gacha-mark.js';
 import { RARITY, prizeById, youtubeOf } from './gacha-prizes.js';
 import { typeOf, canPlay, GENRES } from './gacha-types.js';
 import { createGalleryMovie, button, keyCap, capName, TUBE_LABEL, WATCH_LABEL } from './gallery-movie.js';
@@ -20,10 +21,8 @@ import { loadGachaVideos, pickGachaVideo, createGachaVideo } from './gacha-video
 import { useTickets, openPrizes, ownedCount, ownedPrizes, gachaMode, genrePrizes, genreCount } from './gacha.js';
 
 const TAU = Math.PI * 2;
-const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const easeOut = (v) => 1 - (1 - clamp01(v)) ** 3;
 const inside = (p, q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h;
-export const GACHA_NAME = '満足教幸運ガチャ'; // ガチャの名前（ユーザー指定。機械の看板の字）
 // ガチャ機の絵（tools/make-gacha-machine.py）。つまみ・出口の場所は、絵の幅・高さに対する割合
 const MACHINE = ['gacha/machine', 'assets/gacha/machine.webp'];
 const KNOB = { x: 0.5, y: 0.694, r: 0.1 }, OUTLET = { x: 0.5, y: 0.87 };
@@ -39,32 +38,6 @@ function drawMachine(g, cx, cy, h, turn = 0) {
   return { x, y, w, h };
 }
 
-// レア度の色（虹は、時間で色が回る）
-export const rareColor = (r, t = 0) => (RARITY[r].rainbow ? `hsl(${Math.round((t * 90) % 360)} 100% 74%)` : RARITY[r].color);
-function rareFrame(g, x, y, w, h, r, t, lw) {
-  if (RARITY[r].rainbow) {
-    const gr = g.createLinearGradient(x, y, x + w, y + h);
-    for (let i = 0; i <= 6; i += 1) gr.addColorStop(i / 6, `hsl(${Math.round((i * 60 + t * 90) % 360)} 100% 72%)`);
-    g.strokeStyle = gr;
-  } else g.strokeStyle = RARITY[r].color;
-  g.lineWidth = lw; g.strokeRect(x, y, w, h);
-}
-// 星（レア度の印）。n 個ぶんを (x, y) から右へ。面は塗り、まだの分は出さない
-function star(g, x, y, s, rot = 0) {
-  g.beginPath();
-  for (let i = 0; i < 10; i += 1) { const a = -Math.PI / 2 + rot + (i * Math.PI) / 5, q = i % 2 ? s * 0.45 : s; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
-  g.closePath();
-}
-function stars(g, x, y, s, r, t, pop = () => 1) {
-  for (let i = 0; i <= r; i += 1) {
-    const k = pop(i); if (k <= 0) continue;
-    star(g, x + i * s * 2.25, y, s * (1 + (1 - k) * 1.6));
-    g.save(); g.globalAlpha *= clamp01(k * 1.5);
-    g.lineJoin = 'round'; g.lineWidth = Math.max(3, s * 0.4); g.strokeStyle = '#151217'; g.stroke();
-    g.fillStyle = rareColor(r, t + i * 0.4); g.fill(); g.restore();
-  }
-}
-const starsW = (s, r) => r * s * 2.25 + s * 2;
 function coinIcon(g, x, y, r) {
   g.fillStyle = '#7a5a12'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
   g.fillStyle = '#ffd84a'; g.beginPath(); g.arc(x, y, r * 0.86, 0, TAU); g.fill();
@@ -91,7 +64,11 @@ const SHOW_MIN = 0.7;                // 出た物を、少なくとも見せる�
 const WAIT_MAX = 6;                  // 絵の読み込みを待つ上限
 const FLIP = 0.17;                   // まとめて引いたとき、札をめくる間隔
 
+// 「シェア」のボタン（出そろってから出る）。どこを押しても進む画面なので、右手の連打が当たりにくい左上に置く。hit：指を受ける範囲（まとめて引いたときの、1枚目の札には掛からない）
+export const SHARE_BTN = { x: 14, y: 24, w: 112, h: 56, hit: { x: 0, y: 4, w: 130, h: 96 } };
 export function createGachaScene(app) {
+  const share = createShare(app); // 「シェア」（src/share.js）
+  let shared = false; // シェアの画像を、作りはじめたか
   let p, list, top, phase, t, quiet, bgmOn, total, step, flips, clock, sparks, vid = null, hot = 0, cue = 0;
   let lit = 0, litMax = 0; // 開いた瞬間の光（1 → 0）と、そのはじめの濃さ
   loadGachaVideos();
@@ -112,10 +89,12 @@ export function createGachaScene(app) {
     setPhase('show'); flips = 0;
     if (!multi()) { if (se) app.audio.sfx(top >= 2 ? 'gacha_big' : 'gacha_get'); burst([10, 24, 60, 110][top], W / 2, 320, [260, 380, 560, 700][top]); }
   }
+  const canShare = () => shared && phase === 'show' && showDone();
   const showDone = () => (multi() ? flips >= list.length && t > SHOW_MIN : t > SHOW_MIN);
   return {
-    // results：[{ id, isNew, dup, coins }]、fast：演出なし、next：見せおわったら呼ぶ、clear：クリアのあと（曲を結果の画面のものへ替える）
+    // results：[{ id, isNew, dup, coins }]、fast：演出なし、next：見せおわったら呼ぶ、clear：クリアのあと（曲を結果の画面のものへ替える）、dbg：デバッグの、記録しない回（よそへ見せないので、シェアを出さない）
     enter(params) {
+      share.reset(); shared = false;
       p = params; list = (p.results || []).map((r) => ({ ...r, prize: prizeById(r.id) })).filter((r) => r.prize);
       top = Math.max(0, ...list.map((r) => r.prize.r)); total = list.reduce((a, r) => a + r.coins, 0);
       quiet = 0; clock = 0; bgmOn = !p.clear; step = 0; flips = 0; sparks = [];
@@ -126,12 +105,17 @@ export function createGachaScene(app) {
       for (const x of list) { const ty = typeOf(x.prize); ty.loadThumb(x.prize); if (!multi()) ty.load(x.prize); } // 小さい絵は、結果の画面の札でも使う
       setPhase('wait');
     },
-    exit() { if (vid) { vid.stop(); vid = null; } },
+    exit() { share.reset(); if (vid) { vid.stop(); vid = null; } },
     update(dt) {
       if (!list.length) { p.next(); return; }
-      clock += dt; t += dt;
+      if (share.open) { quiet = 0; share.update(app.input); return; } // シェアのメニューの間は、うしろを止める。閉じた一押しで進まないよう、手が止まるのを待ち直す
+      clock += dt; t += dt; watchDevice(app.input);
+      if (!shared && !p.dbg && phase === 'show' && showDone()) { shared = true; share.prepareGacha(list); } // 渡す画像は、押される前に作っておく
       const input = app.input, press = input.pressed('ok') || input.pressed('attack') || input.pressed('cancel') || app.pointer.clicked;
       const go = press && quiet >= QUIET;
+      // シェア：ボタンを押す・必殺技のボタン（決定・戻ると同じボタンに割り当ててあるときは、そちらが先）。連打の続きでは開かない
+      const onShare = canShare() && (app.pointer.clicked ? inside(app.pointer, SHARE_BTN.hit) : input.pressed('special') && !press);
+      if (onShare) { const ok = quiet >= QUIET; quiet = 0; app.pointer.clicked = false; if (ok) { app.audio.sfx('ui_ok'); share.start(); } return; }
       if (press) { quiet = 0; app.pointer.clicked = false; } else quiet += dt;
       if (vid) vid.update(dt);
       // 結果の画面の曲（動画の間は流さない）
@@ -171,8 +155,8 @@ export function createGachaScene(app) {
         } else if (go && showDone()) { app.audio.sfx('ui_ok'); p.next(); }
       }
     },
-    touchHide: () => 'cine', // 演出：スティックもボタンも出さない。画面のどこを押しても進む
-    get phase() { return phase; }, get list() { return list; }, get vid() { return vid; }, // 動作確認用
+    touchHide: () => (share.open ? '' : 'cine'), // 演出：スティックもボタンも出さない。画面のどこを押しても進む。シェアのメニューの間は、結果の画面と同じに出す
+    get phase() { return phase; }, get list() { return list; }, get vid() { return vid; }, share, get canShare() { return canShare(); }, // 動作確認用
     draw(g) {
       if (!list.length) { g.fillStyle = '#151217'; g.fillRect(0, 0, W, H); return; }
       if (vid && phase !== 'show') { vid.draw(g); if (hot) drawHot(g, vid.el.currentTime - vid.ent.hot[0], vid.ent.hot[1] - vid.el.currentTime); if (phase === 'wait' && t > 0.6) loading(g); hint(g); return; }
@@ -189,6 +173,8 @@ export function createGachaScene(app) {
       // 開いた瞬間の光は、1回だけ（画面全体の点滅はさせない）
       if (phase === 'show' && lit > 0) { g.save(); g.globalAlpha = litMax * lit ** 2; g.fillStyle = '#fff7dc'; g.fillRect(0, 0, W, H); g.restore(); }
       hint(g);
+      if (canShare()) { g.save(); g.textBaseline = 'alphabetic'; button(g, SHARE_BTN, 'シェア', '', capName('special')); g.restore(); }
+      share.draw(g);
     },
   };
 
