@@ -44,6 +44,7 @@ export default async function run(errors) {
     warpTo(w, Math.floor(seal.x / 64), Math.floor(seal.y / 64) + 1); assert.ok(until(() => seal.got, 60), `${c.id}：印にさわっても取れない`);
     warpTo(w, Math.floor(goal.x / 64), Math.floor(goal.y / 64) - 1); assert.ok(until(() => w.cleared, 200), `${c.id}：ゴールにさわっても終わらない`);
     until(() => { if (app.sceneName === 'gacha') { tick(60); if (app.sceneName === 'gacha') window.tapk('Enter'); } return app.sceneName === 'result'; }); assert.equal(app.sceneName, 'result'); tick(60);
+    assert.ok(!labels().some((l) => /つぎの話へ|エンディングへ/.test(l)), `${c.id} の結果に、「つぎの話へ」が出る（伏せている間は、記録する回へ入ってしまう）`);
     app.go('home'); tick(5);
     assert.equal(localStorage.getItem('zanact.save.v1'), was, `${c.id}：記録が変わった`); assert.ok(!/c2s/.test(JSON.stringify(save.data)) && !/c2s/.test(JSON.stringify(outline(save.data))), `${c.id} が記録に残った`);
   }
@@ -54,8 +55,16 @@ export default async function run(errors) {
   try {
     give(3); app.go('home'); tick(20); assert.deepEqual(leak(text()), [], '第一章の途中なのに、第二章が出る');
     give(19); app.go('home'); tick(20); assert.ok(text().some((s) => s.includes('第二章 第一話'))); assert.ok(text().some((s) => s.startsWith(`0 / ${CHAPTER2.length} 話`)));
+    // 結果の画面の「つぎの話へ」：同じ章の、つぎの話へ行く。章の最後では出さない（第一章の最後は「エンディングへ」）
+    const all = [...ids, ...CHAPTER2.map((c) => c.id)], end = new Set([ids.at(-1), CHAPTER2.at(-1).id]);
+    for (const id of ['s1', 's18', ...ids.slice(-1), ...CHAPTER2.map((c) => c.id)]) {
+      app.go('result', { stats: { name: '', time: 60, kills: 0, maxCombo: 0, coins: 0, deaths: 0 }, from: 'story', stageId: id, retry() {}, back: 'select' }); until(() => false, 400);
+      const go = labels().filter((l) => /つぎの話へ|エンディングへ/.test(l)).map((l) => l.trim());
+      assert.deepEqual(go, end.has(id) ? (id === 's19' ? ['エンディングへ'] : []) : ['つぎの話へ'], `${id} のあとの案内`);
+      if (go[0] === 'つぎの話へ') { pick('つぎの話へ'); until(() => app.sceneName === 'play', 3000); assert.equal(W().level.name, stageLevel(all[all.indexOf(id) + 1]).name, `${id} のつぎ`); }
+    }
   } finally { C.showChapter2(false); app.go('home'); }
-  ok('出したとき：ホームのカード');
+  ok('出したとき：ホームのカード・結果の「つぎの話へ」');
 
   // 4. すべり台日和（c2s1）の見せ場。検査（src/stage-check.js）は、すべった勢いを数えないので、ここで見る
   //    すべって飛び出せば上の道、歩けば下の道。まとめの坂は、右を押すだけでもゴールへ着く
