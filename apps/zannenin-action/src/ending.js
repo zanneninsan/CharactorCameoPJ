@@ -87,7 +87,7 @@ function buildRoll(C) {
   add('stat', 33, { text: 'プレイ時間', value: fmtPlay(d.time.all) });
   add('stat', 33, { text: '倒した数', value: String(d.total.kills) });
   add('stat', 33, { text: '集めた金貨', value: String(d.total.coins) });
-  add('stat', 33, { text: '金の印', value: `${sealCount(whole(d))} / ${SEAL_TOTAL}` });
+  add('stat', 33, { text: '金の印', value: `${sealCount(whole(d), STAGES)} / ${SEAL_TOTAL}` });
   add('stat', 33, { text: '称号', value: `${medalCount()} / ${MEDALS.length}` });
   add('stat', 33, { text: '図鑑', value: `${dexCount()} / ${DEX.length}` });
   add('gap', 44);

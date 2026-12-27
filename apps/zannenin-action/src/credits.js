@@ -35,7 +35,7 @@ export const MAKERS = [
     name: { text: '', on: [] }, links: [],
     roles: [
       { role: 'character', of: ['zannenin', 'mahou', 'upa'] },
-      { role: 'stage', of: [...run('s', 19), ...run('t', 3)] },
+      { role: 'stage', of: [...run('s', 19), ...run('t', 3), ...run('c2s', 3)] },
       { role: 'story', of: ['s1', 's4', 's7', 's10', 's13', 's16', 's19'] },
     ],
     consent: { state: 'open', date: '2026-12-26', at: 'README「制作者クレジット」', todo: 'このゲームの作り手の活動名・リンクを、どこに、どう出すか（うーぱは「クレジット不要」）' },

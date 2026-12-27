@@ -8,11 +8,12 @@ import { moverAt, BEAT, COLOR_KEYS } from '../src/stage-parts.js';
 const T = 64;
 const SPIN = (o, u) => { if (o.mode === 'ride') return Math.min(1, u); if (o.mode === 'swing') { const c = (u * 2) % 2; return c <= 1 ? c : 2 - c; } return u % 1; };
 
-// 見つけた道から「ここからゴールまで、あと何コマ」の表を作る
+// 見つけた道から「ここからゴールまで、あと何コマ」の表を作る。opt.endOk(l)：ゴールに着いてよい、手前の場所を選ぶ（seal-play.mjs）
 export function planStage(level, opt = {}) {
   const r = createReach(level, { ...opt, trace: true });
   while (!r.step(1000));
-  const L = r.labels, back = L.map(() => []), left = new Float64Array(L.length).fill(Infinity), q = [];
+  const L = r.labels; if (opt.endOk) for (const l of L) if (l.ends && !opt.endOk(l)) l.ends = [];
+  const back = L.map(() => []), left = new Float64Array(L.length).fill(Infinity), q = [];
   for (const l of L) { for (const o of l.out || []) back[o.to].push([l.i, o.f + (o.edge.act === 'fly' ? 6 : 0)]); for (const e of l.ends || []) if (e.f < left[l.i]) left[l.i] = e.f; if (left[l.i] < Infinity) q.push(l.i); }
   // 近い順に広げる（数が多くないので、段ごとの入れ物で足りる）
   const bucket = new Map(), put = (i) => { const k = Math.floor(left[i] / 8); if (!bucket.has(k)) bucket.set(k, []); bucket.get(k).push(i); };
