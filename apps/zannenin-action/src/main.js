@@ -195,7 +195,7 @@ uiIdle.init();
 // 遊んでいる最中か（ポーズ中は、メニューの扱い）
 function playing() {
   const w = app.sceneName === 'play' && app.scene ? app.scene.world : null;
-  return !!(w && !w.paused && !w.stallUI); // 出張布教所の画面（play.js）も、メニューの扱い
+  return !!(w && !w.paused && !w.stallUI && !w.survival?.menu); // 出張布教所の画面と、生き残り戦のゴールのあとのメニュー（play.js）も、メニューの扱い
 }
 // タッチのスティックとボタンの消し方（場面が touchHide() で決める。無い場面は消さない）
 function touchHide() { const sc = app.scene; return sc && sc.touchHide ? sc.touchHide() || '' : ''; }

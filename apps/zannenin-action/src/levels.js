@@ -549,7 +549,7 @@ export function special2Level() {
   b.ground(2).box(-2, 1, 2, 11, '#');
   return b.done();
 }
-// 生き残り戦：ゴールの無い広場。敵は play.js が波ごとに出す。
+// 生き残り戦：広場（ゴールの置き物は無い）。敵は play.js が波ごとに出し、決まった波を倒し切るとゴール（survival.js）。
 export function survivalLevel() {
   const b = builder('生き残り戦', 'harbor');
   b.ent('start', 17);

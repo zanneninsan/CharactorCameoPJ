@@ -5,6 +5,7 @@ import { ENT_DEFS } from './level.js';
 import { recordFeats, featCount, setStories, FEATS } from './feats.js';
 import { charById, colorsOf } from './characters.js';
 import { HOUR } from './playtime.js';
+import { goalDone } from './survival.js';
 
 export const RANK_ORDER = ['C', 'B', 'A', 'S'];
 export const RANK_COLOR = { S: '#ffd84a', A: '#ff7a6b', B: '#7ecbff', C: '#c9c2b0' };
@@ -109,6 +110,7 @@ export const MEDALS = [
   { id: 'rush', name: '連戦鎮め', desc: 'うでだめし「ボス連戦」を終える', test: (d) => !!d.best.rush },
   { id: 'daily', name: '日々の修行', desc: 'うでだめし「日替わりの道」を終える', test: (d) => !!d.best.daily },
   { id: 'wave10', name: '十波しのぎ', desc: '「生き残り戦」で第10波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 10) },
+  { id: 'survive', name: '生き残り', desc: '「生き残り戦」でゴールする', test: (d) => goalDone(d) },
   { id: 'wave20', name: '二十波しのぎ', desc: '「生き残り戦」で第20波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 20) },
   { id: 'seal9', name: '印あつめ', desc: '金の印を9つ見つける', test: (d) => sealCount(d) >= 9 },
   { id: 'sealAll', name: '印の守り人', desc: 'すべての話で金の印をそろえる', test: (d) => sealCount(d) >= SEAL_TOTAL },
@@ -180,6 +182,7 @@ export function nextGoal(d = save.data, today = dailySeed()) {
   if (sealCount(all) < SEAL_TOTAL) return `金の印を集める（あと${SEAL_TOTAL - sealCount(all)}個）`;
   if (dexCount(d) < DEX.length) return `図鑑をうめる（あと${DEX.length - dexCount(d)}種）`;
   if (!all.best.rush) return 'うでだめし「ボス連戦」を終える';
+  if (!goalDone(all)) return 'うでだめし「生き残り戦」でゴールする';
   const left = MEDALS.filter((m) => !d.medals[m.id]).length;
   if (left) return `称号を集める（あと${left}個）`;
   return 'すべて達成！';
@@ -236,19 +239,26 @@ export function recordClear(stageId, stats) {
 
 // keep=false：その場のランクだけ出して、記録に残さない（デバッグ）。
 // 生き残り戦の記録。ランクは、進んだ波の数で決める（S：20、A：12、B：6）。
-export function recordSurvival(stats, keep = true) {
+// 呼ぶのは、やられたとき（1回）か、ゴールしたとき＋延長戦の終わり（2回）。kept：ゴールのときに残した分 { stats, rec }。
+// 2回目は、増えた分だけを合計に足し、ゴールのときに取れた称号・実績も一緒に返す（結果の画面は1回なので）。
+// ゴールの印は、終えた話と同じ cleared に入れる（記録の形は変わらない。古い版も、知らない名前の済を残す）。
+export function recordSurvival(stats, keep = true, kept = null) {
   const d = save.data, wv = stats.wave;
   const rank = wv >= 20 ? 'S' : (wv >= 12 ? 'A' : (wv >= 6 ? 'B' : 'C'));
-  const out = { rank, score: wv, label: `第 ${wv} 波まで`, newBest: false, newRank: false, medals: [], feats: [], colors: [] };
+  const was = kept ? kept.rec : { newBest: false, newGoal: false, medals: [], feats: [], colors: [] };
+  const out = { ...was, rank, score: wv, label: `第 ${wv} 波まで`, newRank: false };
   if (!keep) return out;
-  d.total.kills += stats.kills; d.total.coins += stats.coins;
+  const more = { ...stats, kills: stats.kills - (kept ? kept.stats.kills : 0), coins: stats.coins - (kept ? kept.stats.coins : 0) };
+  d.total.kills += more.kills; d.total.coins += more.coins;
+  if (stats.goal && !kept) { out.newGoal = !goalDone(d); d.cleared.survival = true; d.total.clears += 1; }
   const b = d.best.survival;
   if (!b || wv > (b.wave || 0)) {
     out.newBest = true;
     d.best.survival = { time: stats.time, maxCombo: Math.max(stats.maxCombo, (b && b.maxCombo) || 0), rank, wave: wv };
   } else b.maxCombo = Math.max(b.maxCombo || 0, stats.maxCombo);
-  out.medals = checkMedals({ stats }).map((m) => ({ id: m.id, name: m.name, desc: m.desc }));
-  addFeats(out, 'survival', stats, rank);
+  out.medals = [...was.medals, ...checkMedals({ stats }).map((m) => ({ id: m.id, name: m.name, desc: m.desc }))];
+  addFeats(out, 'survival', more, rank);
+  out.feats = [...was.feats, ...out.feats]; out.colors = [...was.colors, ...out.colors];
   save.store();
   return out;
 }

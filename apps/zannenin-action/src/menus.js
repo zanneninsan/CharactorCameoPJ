@@ -10,6 +10,7 @@ import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
 import { talkName } from './talk.js';
 import { fmtPlay } from './playtime.js';
+import { GOAL_WAVE, goalLeft, survivalNote } from './survival.js';
 import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, charCompletion, storiesOf, storiesWhole, bestNote, shortNote } from './records.js';
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
@@ -657,7 +658,7 @@ export function createResultScene(app) {
       const rw = C.fx.resultWord;
       if (wordSize(rw, 120)) { const pk = Math.min(1, t / 0.25); drawWord(g, rw, 74, 136 + (1 - pk) * -20, 120 * (1.3 - 0.3 * pk), 'left', pk); }
       else { g.font = `800 ${rw.length > 4 ? 56 : 72}px ${DISP}`; tracking(g, 3); outlined(g, rw, 86, 120, '#ffd84a', 8); tracking(g, 0); }
-      g.fillStyle = '#fff3c4'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(p.stats.name, 92, 180); tracking(g, 0);
+      g.fillStyle = '#fff3c4'; g.font = `800 28px ${DISP}`; tracking(g, 3); g.fillText(p.stats.goal ? `${p.stats.name}　生き残った！` : p.stats.name, 92, 180); tracking(g, 0);
       const s = p.stats;
       const rows = resultRows(s);
       const rowH = rows.length > 5 ? 34 : 38;
@@ -690,7 +691,7 @@ export function createResultScene(app) {
         g.textAlign = 'center'; g.font = `800 18px ${DISP}`;
         const marks = [];
         if (p.stageId && rec.newBest) marks.push('最速を更新');
-        if (s.wave != null && rec.newBest) marks.push('記録を更新');
+        if (s.wave != null) marks.push(...(s.goal ? [rec.newGoal ? 'はじめての ゴール！' : 'ゴール！', ...(s.extra ? ['延長戦'] : [])] : [goalLeft(s.wave) ? `ゴールまで あと${goalLeft(s.wave)}波` : 'ゴールの波で おしい！']), ...(rec.newBest && !rec.newGoal ? ['記録を更新'] : []));
         if (p.stageId && rec.newRank) marks.push('ランクを更新');
         if (s.diff && s.diff !== 'normal') marks.push((DIFFS.find((x) => x.id === s.diff) || {}).name || '');
         if (t >= plan.marks && marks.length) outlined(g, marks.join('　'), 600, 424, '#9dffb0', 5);
@@ -1037,7 +1038,7 @@ export function createChallengeScene(app) {
   let menu = null;
   const NOTES = [
     '4体のボスと、順に戦う。あいだの通路で回復できる。\nランクと最速が残る。',
-    'ゴールの無い広場で、敵の波をしのぐ。やられた所で終わり。\n波が進むと、数と種類が増える。進んだ波の数が残る。',
+    `敵の波をしのぐ。第${GOAL_WAVE}波を倒し切れば ゴール。\nそのあとは、やられるまで つづく延長戦にも進める。`,
     'その日だけのステージ。日付が変わると、形も敵も入れ替わる。\nきょうのランクと最速が残る。',
     '入るたびに形が変わるステージ。記録は残らない。\n「もう一度」なら、同じ形でやり直せる。',
     'ゲストのエリセ・ヴーガと、ライブハウスで1対1。相手は、こちらと同じ技を使う。\n体力が減ると覚醒して、動きが変わる。ランクと最速が残る。',
@@ -1066,7 +1067,7 @@ export function createChallengeScene(app) {
       const back = () => app.go('challenge');
       const items = [
         { label: 'ボス連戦', ...noted(bestNote('rush', rankTime)), onPick: () => app.go('play', { level: rushLevel(), from: 'challenge', stageId: 'rush', onExit: back }) },
-        { label: '生き残り戦', ...noted(bestNote('survival', (b) => `最高 第${b.wave}波`, (b) => !!(b && b.wave))), onPick: () => app.go('play', { level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: back }) },
+        { label: '生き残り戦', ...noted(survivalNote(save.data) || (survivalNote(whole(save.data)) && `ほかのキャラで　${survivalNote(whole(save.data))}`)), onPick: () => app.go('play', { level: survivalLevel(), from: 'survival', bgm: 'survival', onExit: back }) },
         { label: '日替わりの道', sub: bd ? `きょう　${bd}` : `きょうは まだ${days ? `（これまで ${days}日）` : ''}`, subShort: bd ? shortNote(bd) : '', onPick: () => {
           // ステージと種は、選んだ時点の日付から一緒に決める（画面を開いたまま日付が変わっても、きょうの道に入る）
           const d = new Date();
