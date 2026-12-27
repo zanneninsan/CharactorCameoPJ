@@ -279,7 +279,7 @@ export function openDebug(host) {
   function gacha() {
     const see = (list) => () => {
       const results = list.map((p) => ({ id: p.id, isNew: !ownedCount(p.id), dup: ownedCount(p.id) > 0, coins: ownedCount(p.id) ? RARITY[p.r].coins : 0 }));
-      app.go('gacha', { results, next: () => app.go('home', { open: 'settings', at: 'デバッグ' }) });
+      app.go('gacha', { results, dbg: true, next: () => app.go('home', { open: 'settings', at: 'デバッグ' }) });
     };
     show([
       back(goto, 99),

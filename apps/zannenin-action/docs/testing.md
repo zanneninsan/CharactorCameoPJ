@@ -124,7 +124,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `parts.test.mjs` | 坂とからくり、やられて戻る場所 | 7.7 | 要らない | 動く | 公開後 |
 | `patrol.test.mjs` | この見回りの道具と、この表の足し忘れ | 0.2 | 要らない | 動く | 公開後 |
 | `result-show.test.mjs` | 結果の画面で出す順と音 | 0.3 | 要らない | 動く | 公開後 |
-| `share.test.mjs` | シェアの文・URL・共有シートの失敗 | 1.4 | 要らない | 動く | 公開後 |
+| `share.test.mjs` | 結果とガチャのシェアの文・URL・共有シートの失敗、ガチャのカードで伏せる景品・ゲストの明記 | 3.1 | 要らない | 動く | 公開後 |
 | `slide.test.mjs` | 坂のすべり（キャラごと） | 28.2 | 要らない | 動く | 公開後 |
 | `slopes.test.mjs` | 坂の当たり（埋まらない・抜けない） | 1.3 | 要らない | 動く | 公開後 |
 | `stage-check.test.mjs` | ステージの検査が正しいか（でたらめな面と、からくりの面を本物で通す） | 93.7 | 要らない | 動く | 公開後 |
@@ -158,6 +158,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `credits-play.mjs` | `credits.test.mjs` |
 | `debug-play.mjs` | `debug.test.mjs` |
 | `foe-play.mjs` | どこからも呼ばれない（手） |
+| `gacha-share-play.mjs` | `share.test.mjs` |
 | `gallery-play.mjs` | `gallery.test.mjs` |
 | `home-play.mjs` | `home.test.mjs` |
 | `hover-play.mjs` | `hover.test.mjs` |
