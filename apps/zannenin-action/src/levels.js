@@ -1,8 +1,9 @@
 // はじめから入っているステージ。小さな組み立て関数で地形を書く（エディタと同じデータ形式になる）。
 // ステージ名・文章はすべて仮。
-import { reachable } from './seals.js';
+import { reachable, sealSpots, cellSpot } from './seals.js';
 import { powerOfIndex, MODE_POWER } from './balance.js';
 import { reliefOf } from './relief.js';
+import { CHAPTER2 } from './chapter2.js';
 
 function builder(name, theme, h = 14, baseGround = 12) {
   const cols = [];
@@ -680,22 +681,29 @@ export const STAGES = [
   // par：めやすの時間（秒）を決め打ちする話（書かなければ、横幅とボスの数から決まる。records.js の parTime）
   { id: 's19', make: stage19, tough: 1.6, par: LAST_BOSS_PAR },
 ].map((s) => ({ ...s, flat: s.make, make: () => reliefOf(s.id, s.make()) })); // 坂と高低差は、ここで付ける（relief.js）。flat：付ける前の形（見比べ用）
+// 番号から話を引く（第一章と第二章）。どちらでもなければ undefined。章の並びと、数に入れるかは chapters.js
+const storyOf = (id) => STAGES.find((x) => x.id === id) || CHAPTER2.find((x) => x.id === id);
 // その話の敵の強さの倍率。ものがたりの話でなければ 1。
 export function stageTough(id) {
-  const s = STAGES.find((x) => x.id === id);
+  const s = storyOf(id);
   return (s && s.tough) || 1;
 }
-// その話の、敵の攻めの強さ（balance.js）。ものがたりは話が進むほど強い。ボス連戦・日替わりは決まった値、それ以外は 1。
+// その話の、敵の攻めの強さ（balance.js）。ものがたりは話が進むほど強い（第二章は、話ごとに書いた値）。ボス連戦・日替わりは決まった値、それ以外は 1。
 export function stagePower(id) {
   const i = STAGES.findIndex((x) => x.id === id);
-  return i >= 0 ? powerOfIndex(i) : (MODE_POWER[id] || 1);
+  return i >= 0 ? powerOfIndex(i) : (storyOf(id)?.power || MODE_POWER[id] || 1);
 }
 // めやすの時間を決め打ちした話の秒数（無ければ undefined。play/outcome.js の params.par へ渡す）
 export function stagePar(id) {
-  const s = STAGES.find((x) => x.id === id);
+  const s = storyOf(id);
   return (s && s.par) || undefined;
 }
 export function stageLevel(id) {
-  const s = STAGES.find((x) => x.id === id);
+  const s = storyOf(id);
   return s ? s.make() : null;
+}
+// 金の印の置き場所（世界の座標）。話に seals: [[x, y]…]（マス）があればそこ、無ければステージの形から決める（seals.js）
+export function sealPlaces(id, level) {
+  const s = storyOf(id);
+  return s && s.seals ? s.seals.map(cellSpot) : sealSpots(level);
 }

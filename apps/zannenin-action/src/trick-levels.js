@@ -8,20 +8,7 @@
 // 決めごと：どのキャラでも、二段跳びもダッシュも無しで行ける。1か所の跳ぶ幅は3マス、登りは2マスまで。
 
 import { expandDraw } from './stage-draw.js';
-
-// 方眼紙。x は左から、y は上から（どちらも 0 はじまり）。fill は両端をふくむ。
-// できる物は、手引きに書いてある「塗る指示」（draw と repeat。src/stage-draw.js）の形。手引きの手本に、そのまま載る
-function sheet(name, theme, w, h) {
-  const draw = [], ents = [];
-  const s = {
-    fill(x0, y0, x1, y1, ch) { draw.push(x0 === x1 && y0 === y1 ? [ch, x0, y0] : [ch, x0, y0, x1, y1]); return s; },
-    ent(t, x, y, props = {}) { ents.push({ t, x, y, ...props }); return s; },
-    sign(x, y, text) { return s.ent('sign', x, y, { text }); },
-    coins(x, y, n, dx = 1, dy = 0) { return s.ent('coin', x, y, n > 1 ? { repeat: [n, dx, dy] } : {}); },
-    done: () => ({ version: 2, name, theme, w, h, draw, ents }),
-  };
-  return s;
-}
+import { sheet } from './stage-sheet.js';
 
 // ---------------------------------------------------------------- 1本目：崩れる床だけ
 function crumbleLevel() {

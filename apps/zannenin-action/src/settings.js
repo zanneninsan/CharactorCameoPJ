@@ -13,8 +13,7 @@ import { save } from './save.js';
 import { VERSION } from './version.js';
 import { TOUCH_CAPABLE } from './input.js';
 import { CHARACTERS, charById } from './characters.js';
-import { storiesOf, sealCount } from './records.js';
-import { STAGES } from './levels.js';
+import { storiesOf, storyTotal, sealCount } from './records.js';
 import { say } from './voice.js';
 import { tutorialParams } from './tutorial.js';
 import { dopaOpt, dopaRows, DOPA_MENU } from './dopa.js';
@@ -110,7 +109,7 @@ export function createSettings(app, { close, changed }) {
     const now = save.heir();
     const items = CHARACTERS.map((c) => {
       const st = storiesOf(c.id), seals = sealCount(save.runOf(c.id)), mine = c.id === now;
-      return { label: c.name, sub: `${mine ? 'いまの引きつぎ先　' : ''}話 ${st}/${STAGES.length}　金の印 ${seals}`, subShort: `話 ${st}　印 ${seals}`, onPick: () => (mine ? back() : confirmHeir(c, back)) };
+      return { label: c.name, sub: `${mine ? 'いまの引きつぎ先　' : ''}話 ${st}/${storyTotal()}　金の印 ${seals}`, subShort: `話 ${st}　印 ${seals}`, onPick: () => (mine ? back() : confirmHeir(c, back)) };
     });
     items.push({ label: 'もどる', onPick: back });
     open(items, back, { y: 146, lineH: 53 });

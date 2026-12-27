@@ -84,6 +84,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `check-save.mjs` | 記録の読み書き・置きかえ・キャラごとの成長と、クリア・金の印、全員で1つの金貨、プレイ時間、こわれた記録・古い版が書き戻したとき、保存できないときの置きかえ（見本は `save-samples.mjs`） | 0.1 | 要らない | 動く | PR |
 | `old-saves.test.mjs` | 14の版（0.1.0〜0.25.0）が書いた記録を、いまの版が読めるか。分ける前の記録は、選んでいたキャラだけが金の印とランクを受けとり、ほかのキャラには実績に残る「済」だけが起きるか | 0.2 | 要らない | 動く | PR |
 | `playtime.test.mjs` | プレイ時間の数え方（触らないと止まる・1回に足す上限・キャラごと）と、書き方、称号 | 0.2 | 要らない | 動く | PR |
+| `chapters.test.mjs` | ものがたりの章：第二章を伏せている間、名前・数・入口がどこにも出ず、達成率・称号・ホームの数字が動かないか。デバッグの行き先から遊んでも記録に残らないか。出したときの数え方・開く条件・ホームのカード。面のデータの形と、すべり台日和の分かれ道 | 14 | 要らない | 動く | PR |
 | `cloud.test.mjs` | クラウド保存（偽物の雲で、2台の端末のやりとり。古い形の記録や、引きつぎ先を入れかえた記録が、クラウドから戻るときも）とアカウントの画面 | 2.4 | 要らない | 動く | PR |
 | `rank.test.mjs` | ランキングの点数・順位・載る条件・ルールとの食いちがいと、画面（偽物の雲） | 3.5 | 要らない | 動く | PR |
 | `rules.test.mjs` | Firestore のルールを、手元のエミュレータで本当に動かす（だれが・何を・どの大きさまで。0.24.0 のタブの消し方も）。道具（`rules-emulator.mjs`）の置き場所は README「ルールを手元で確かめる」 | 10 | 要らない | 飛ばす（エミュレータと Java 21 が無い） | 手（ルールか `src/cloud-firebase.js` を直したとき） |
@@ -155,6 +156,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `boot-play.mjs`・`art-play.mjs` | `boot.test.mjs` |
 | `bound-play.mjs` | `stage-check.test.mjs`（36面だけ。`src/stage-bound.js` を直したら `--n 100` を手で） |
 | `challenge-play.mjs` | `challenge.test.mjs` |
+| `chapter-play.mjs` | `chapters.test.mjs` |
 | `chars-play.mjs` | `chars.test.mjs` |
 | `controls-play.mjs` | `controls.test.mjs` |
 | `credits-play.mjs` | `credits.test.mjs` |
@@ -170,6 +172,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `pad-play.mjs` | `pad.test.mjs` |
 | `parts-play.mjs` | `parts.test.mjs` |
 | `rank-play.mjs` | `rank.test.mjs` |
+| `seal-play.mjs` | どこからも呼ばれない（手） |
 | `slide-play.mjs` | `slide.test.mjs` |
 | `stage-play.mjs` | `stage-check.test.mjs`（でたらめな面と見本だけ。ものがたりの話を通すのは手） |
 | `survival-play.mjs` | `survival.test.mjs`（ほかのキャラは `--char` で手） |
@@ -183,9 +186,11 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `frame-same.mjs` | コードを動かすだけの直しで、ゲームの動きが変わっていないか（上の「コードを動かすだけの直しをしたとき」） | 130〜200 | 前の版と比べる物なので、動きを変える直しでは、ちがって当たり前 |
 | `headless-duel.mjs`（`--which 1〜3`） | 対バン・対戦・第十九話を自動操作で最後まで | 1回 約2.5 | 乱数で勝ち負けと時間が揺れる。止まらない・エラーが出ない事だけなら、毎晩の候補 |
 | `stage-play.mjs --stage 話 --char 全員` | 話をスタートからゴールまで | 1話1人 約3 | 全キャラ×全話で長い。毎晩の候補 |
+| `seal-play.mjs --stage 話 --char all` | 金の印3つを、本物のゲームで取れるか（二段跳び・技なし）。第二章と、第一章・からくりステージ（印を置いたとしたら）に使える | 1話1人 約10 | 全キャラ×全話で長い。`src/chapter2.js` の面や印を直したとき |
 | `foe-play.mjs` | 敵が坂や地面に埋まらないか（全話） | 22 | どの検査からも呼ばれていないだけ。埋まる・壁に入るは失敗になり、「穴へ落ちた」は数えるだけ（課題-023）。毎晩の、いちばん先の候補 |
 | `stage-fuzz.mjs 1 100` | ステージの検査の、探索と「行けない」の食い違い | 20面で47 | 短い版が `stage-check.test.mjs` に入っている。`src/stage-check.js`・`src/stage-bound.js` を直したとき |
 | `loading-look.mjs`（`measure`・`shots`・`video`） | 読み込み画面の、遅い回線での時間と見た目 | 形による | 人が見て決める。`index.html`・`src/main.js` の起動まわりを直したとき |
+| `stage-look.mjs` | ステージの全体図と要所の画面、第二章を出したときのホーム | 1話約60 | 人が見て決める。面を足した・直したとき |
 | `rank-look.mjs` | ランキングとプロフィールの見た目（偽物の雲で、20の場面を写す） | 1つの大きさ約20 | 人が見て決める。画面を直したとき |
 | `load-measure.mjs`（`chars`・`pace`・`draw`・`same`） | キャラクターの画面の取得量と待ち時間、アイテムの描画の時間、前の版と同じ絵か | 形による | 時間は PC の混みぐあいで揺れる。`src/char-queue.js`・`src/scenes/chars.js` の `createCharsScene`・`src/play.js` の描画を直したとき。前の版の `src` を取り出して `--with` で並べる |
 | `check-character-art.py` | キャラの絵（ふち・緑残り・まつ毛・頭身） | 1体3 | Python と画像の部品が要る。絵を足した・直したとき |
