@@ -1,11 +1,12 @@
 // 話えらびの右の字（だれが終えたか）と、話のくわしい画面を、本物のゲームで通す（画面は出さない）。tools/storyinfo.test.mjs が、PC と タッチ（--touch）の両方で呼ぶ
 // 単独なら：node tools/headless-duel.mjs --run tools/storyinfo-play.mjs [--touch]
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 export default async function run(errors) {
   const app = window.__app, tick = window.__tick, key = window.tapk;
-  const { save, cleanRecord } = await import('/src/save.js'), { setChar } = await import('/src/characters.js'), { STAGES } = await import('/src/levels.js'), { counted } = await import('/src/chapters.js');
-  const { STORY_NOTES, noteOf, bossesOf } = await import('/src/story-notes.js'), { startStory } = await import('/src/prologue.js'), { storyParams } = await import('/src/story-params.js'), { TALES } = await import('/src/prologue-lines.js');
+  const { save, cleanRecord } = await import('/src/save.js'), { setChar, CHARACTERS, HIDDEN_CHARS } = await import('/src/characters.js'), { STAGES } = await import('/src/levels.js'), { counted } = await import('/src/chapters.js');
+  const { STORY_NOTES, noteOf, bossesOf } = await import('/src/story-notes.js'), { startStory } = await import('/src/prologue.js'), { storyParams } = await import('/src/story-params.js'), { TALES } = await import('/src/prologue-lines.js'), { assets } = await import('/src/assets.js'), { THEMES } = await import('/src/level.js');
   const ok = (name) => { assert.deepEqual(errors.splice(0), [], name); console.log(`ok ${name}`); };
   for (let i = 0; i < 400 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
   assert.ok(app.heavyReady, '絵がそろわない');
@@ -81,17 +82,54 @@ export default async function run(errors) {
   // 8. ほかの字：小話・難しさ（サブメニューで替えたら、替わる）・だれが終えたか・公式の明記
   rec({ nike: { cleared: { s2: true }, best: { s2: { time: 65, maxCombo: 1, rank: 'S' } } } });
   for (const s of STAGES) assert.equal(info(s.id).includes('小話あり'), Object.hasOwn(TALES, s.id), `${s.id}：小話の印`);
-  t = info('s2'); for (const w of ['未クリア', '他キャラでクリア済', '全員のベスト　ランクS　1:05', 'AIニケちゃんの非公式ファンメイド作品', 'ふつう（残機2）']) assert.ok(t.includes(w), w);
+  t = info('s2'); for (const w of ['未クリア', '他キャラでクリア済', '最速記録：1:05（AIニケちゃん）', '最高ランク：S（AIニケちゃん）', 'AIニケちゃんの非公式ファンメイド作品', 'ふつう（残機2）']) assert.ok(t.includes(w), w);
   assert.ok(!info('s3').includes('他キャラでクリア済')); info('s2');
   // 自分だけが終えた話を、「他キャラ」に数えない（はじめのキャラは、記録の上の名前が空）
   for (const id of ['zannenin', 'erise']) {
-    rec({ [id]: { cleared: { s1: true } } }); await be(id); t = info('s1'); assert.ok(t.includes('クリア済') && t.includes('まだ、だれもクリアしていない') && !t.includes('他キャラでクリア済'), `${id}：自分だけが終えた話`);
+    rec({ [id]: { cleared: { s1: true } } }); await be(id); t = info('s1'); assert.ok(t.includes('クリア済') && t.includes('他キャラは まだ未クリア') && !t.includes('他キャラでクリア済'), `${id}：自分だけが終えた話`);
   }
   rec({ nike: { cleared: { s2: true }, best: { s2: { time: 65, maxCombo: 1, rank: 'S' } } } }); await be('zannenin'); info('s2');
   key('KeyV'); key('ArrowDown'); key('Enter'); key('KeyV'); assert.ok(words().some((w) => w.startsWith('むずかしい（')), '替えた難しさが出ない'); assert.equal(app.sceneName, 'storyinfo');
   // サブメニューからキャラを替えて戻ると、同じ話のまま、その人の記録になる
   key('KeyV'); key('Enter'); assert.equal(app.sceneName, 'chars'); await be('nike'); tick(2); key('Escape'); for (let i = 0; i < 200 && app.sceneName !== 'storyinfo'; i += 1) { tick(1); await new Promise((r) => setTimeout(r, 2)); }
   assert.equal(app.sceneName, 'storyinfo'); t = words(); assert.ok(t.includes(STAGES[1].make().name)); assert.ok(t.includes('クリア済') && t.includes('1:05')); ok('ほかの字と、サブメニュー');
+
+  // 9. 終えたのに成績が無い人：「記録なし」と、残し方の1行。未クリアの「―」と分ける
+  const HINT = 'もう一度クリアすると 記録が残る', count = (w) => words().filter((x) => x === w).length;
+  // 起こる道1：キャラごとに分ける前の記録。残念院さんの成績と、エリセの実績の印から、エリセには済の印だけが起きる（save.js の raiseCleared）
+  const old = { char: '', cleared: { s4: true }, best: { s4: { time: 30, maxCombo: 1, rank: 'S' } }, feats: { erise: { st: { s4: true } } } };
+  save.data = cleanRecord(old); assert.deepEqual([save.data.by.erise.cleared.s4, save.data.by.erise.best.s4], [true, undefined], '見本の記録が、済だけになっていない');
+  await be('erise'); const kept = JSON.stringify(save.data); t = info('s4');
+  assert.ok(t.includes('クリア済') && t.includes(HINT)); assert.deepEqual([count('記録なし'), count('―')], [2, 0], '成績の無いクリア済'); assert.ok(t.includes('最速記録：0:30（残念院さん）') && t.includes('最高ランク：S（残念院さん）')); assert.equal(JSON.stringify(save.data), kept, '見せるだけなのに、記録を書きかえた');
+  // 道2：成績の欄がこわれていて、読むときに落とした記録。道3：ランクの無い、古い成績（時間は出す）
+  save.data = cleanRecord({ by: { erise: { cleared: { s4: true }, best: { s4: { rank: 'S' } } } }, char: 'erise' }); t = info('s4'); assert.deepEqual([count('記録なし'), t.includes(HINT), t.includes('最速記録：記録なし'), t.includes('最高ランク：記録なし')], [2, true, true, true]);
+  save.data = cleanRecord({ by: { erise: { cleared: { s4: true }, best: { s4: { time: 30 } } } }, char: 'erise' }); t = info('s4'); assert.deepEqual([count('記録なし'), t.includes(HINT), t.includes('0:30')], [1, true, true]);
+  t = info('s5'); assert.deepEqual([t.includes('未クリア'), count('―'), count('記録なし'), t.includes(HINT), t.includes('最速記録：―')], [true, 2, 0, false, true], '未クリア');
+  rec({ erise: { cleared: { s4: true }, best: { s4: { time: 30, maxCombo: 1, rank: 'A' } } } }); setChar('erise'); t = info('s4'); assert.ok(!t.includes(HINT) && !count('記録なし'), '成績のある人に、記録なしが出た'); ok('成績の無いクリア済');
+
+  // 10. 最速記録・最高ランク：全員（選んでいるキャラも）の中でいちばんの人。同じなら、一覧で先の人。済だけの人・かくしキャラ・知らない名前は数えない
+  const run = (time, rank) => ({ cleared: { s2: true }, best: { s2: { time, maxCombo: 1, rank } } }), tops = () => words().filter((w) => /^最(速|高)/.test(w));
+  rec({ zannenin: { cleared: { s2: true } }, non: run(50, 'A'), erise: run(50, 'B'), hanabi: run(70, 'A'), [HIDDEN_CHARS[0].id]: run(1, 'S'), dareka: run(1, 'S') }); setChar('erise'); info('s2');
+  const first = (...ids) => CHARACTERS.find((c) => ids.includes(c.id)).name; assert.deepEqual(tops(), [`最速記録：0:50（${first('non', 'erise')}）`, `最高ランク：A（${first('non', 'hanabi')}）`]);
+  // どの名前でも、字をつぶさずに収まる（全角は字の大きさ、半角は6割で数える）
+  for (const c of CHARACTERS) { rec({ [c.id]: run(3599, 'S') }); info('s2'); assert.ok(tops()[0].endsWith(`（${c.name}）`)); for (const w of tops()) assert.ok([...w].reduce((n, ch) => n + (ch < '\u0100' ? 12 : 20), 0) <= 492, `はみ出す：${w}`); } ok('最速記録・最高ランク');
+
+  // 11. うしろの絵：その話の場面の絵。読めるまでは舞台の背景、それも無ければ、ほかの画面と同じ背景。どのときも、始められる
+  const drawn = () => { const out = [], keep = {}; app.scene.draw(new Proxy(keep, { get: (o, k) => (k === 'drawImage' ? (im) => out.push(im) : k in o ? o[k] : k === 'measureText' ? () => ({ width: 9 }) : () => ({ addColorStop() {} })), set: (o, k, v) => { o[k] = v; return true; } })); return out; };
+  const { SPOTS } = await import('./make-story-shots.mjs'); assert.deepEqual(Object.keys(SPOTS), counted().map((s) => s.id), '場面を決めていない話か、無い話の場面');
+  for (const s of counted()) {
+    const file = `assets/story/${s.id}.webp`; assert.ok(fs.existsSync(file), `${file} が無い（node tools/make-story-shots.mjs ${s.id}）`); assert.ok(fs.statSync(file).size < 250000, `${file} が重い`);
+    info(s.id); assert.ok(await assets.loadLazy(`story/${s.id}`, file)); tick(30); assert.equal(drawn()[0], assets.img(`story/${s.id}`), `${s.id}：場面の絵でない`); assert.ok(!drawn().includes(assets.img(THEMES[s.make().theme].bg)), '下の絵が残った');
+  }
+  const real = assets.loadLazy, had = { ...assets.images }, asked = []; assets.loadLazy = (...a) => { asked.push(a); return Promise.resolve(false); }; delete assets.images['story/s10'];
+  const begins = () => assert.deepEqual(started(() => key('Enter')), started(() => startStory(app, 's10', storyParams(app, 's10'))), 'うしろの絵が読めないと、始められない');
+  try {
+    info('s10'); assert.deepEqual(asked.filter(([n]) => !n.startsWith('icon/')), [['story/s10', 'assets/story/s10.webp']], 'その話の1枚だけを、読みにいく'); assert.equal(drawn()[0], had['bg-harbor'], '場面の絵が読めないとき'); begins();
+    delete assets.images['bg-harbor']; info('s10'); assert.equal(drawn()[0], had['title-kv'], '舞台の背景も無いとき'); begins();
+    assets.images['bg-harbor'] = had['bg-harbor']; info('s10'); assets.images['story/s10'] = had['story/s10']; tick(3); assert.deepEqual(drawn().slice(0, 2), [had['bg-harbor'], had['story/s10']], '途中で読めたら、重ねて替える'); tick(30); assert.equal(drawn()[0], had['story/s10']);
+  } finally { assets.loadLazy = real; Object.assign(assets.images, had); }
+  ok('場面の絵');
+
   // 知らない話・何も渡さないときも、落ちない
   app.go('storyinfo'); tick(2); assert.ok(words().includes(STAGES[0].make().name)); app.go('storyinfo', { id: 'nai' }); tick(2); words(); ok('知らない話');
   console.log('すべて通った');
