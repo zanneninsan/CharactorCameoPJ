@@ -122,6 +122,11 @@ function setHeir(d, now, n = 0) {
   for (const k of Object.keys(d.prologue)) if (k.startsWith(HEIR)) delete d.prologue[k];
   if (now) d.prologue[`${HEIR}${now}#${n}`] = true;
 }
+// 引きつぎ先の移りかわり { n: 入れかえた回数, path: [引きつぎ先…（最後が、いま）] }。記録の中（d.heirs。0.24.0 から）と、端末（HEIR_KEY）の両方に置く。
+// 記録の中にも要る：別の端末で替えた記録をクラウドから受け取ると、順が分からず、開いたままの古い版が書き戻したときに、足す先を読みかえられない（ほかのキャラの記録がずれる）
+const PATH_MAX = 64; // 覚えておく順の数
+const trailIn = (v) => (isObj(v) && Array.isArray(v.path) && v.path.length && v.path.every((x) => typeof x === 'string' && x && x !== '__proto__' && x.length <= 32) && Number.isInteger(v.n) && v.n >= v.path.length - 1 ? { n: v.n, path: v.path.slice(-PATH_MAX) } : null);
+const fits = (t, h) => !!t && !!h && t.n === h.n && t.path[t.path.length - 1] === h.now; // 記録の中の印と合っているか
 // 2人の成績と金の印を、丸ごと入れかえる。実績から起こした済（最高記録が無く、ほかのキャラの記録にもある話）は、記録ではなく、そのキャラの実績の写しなので、
 // 先に外して、入れかえたあとに起こし直す（外さないと、相手へ移って、2回入れかえても元に戻らない）
 function swapRuns(d, a, b) {
@@ -156,8 +161,19 @@ export function skillIn(d, g, id) {
 export function setGrowChars(ids) { GROW_IDS = [...ids]; settle(save.data); }
 
 // ガチャ（src/gacha.js）。tickets：チケットの枚数、got：景品のid → 出た回数、mode：クリアしたときの出し方、fast：チケットで引くとき演出を飛ばすか。
+// seed：出る物を決める種（1〜4294967295。0 は、まだ引いていない）。記録を前へ戻して引き直しても、同じ物が出るようにするため（src/gacha.js）。
 const GACHA_MODES = ['show', 'stock', 'quick'];
-const gachaBlank = () => ({ tickets: 0, got: {}, mode: 'show', fast: false });
+const gachaBlank = () => ({ tickets: 0, got: {}, mode: 'show', fast: false, seed: 0 });
+// 種の無い古い記録の種。中身から決めるので、同じ控えを何度読み込んでも、同じ種になる（乱数で決めると、古い控えで引き直せる）。まだ何も終えていなければ 0。
+// 金貨と終えた話は、全キャラを合わせて見る（whole）。窓の値で決めると、選んでいるキャラを替えただけで、別の種になる
+// 終えた話は、並べ直してから使う。済の印を起こす（raiseCleared）と、合わせたときの順だけが変わるため
+function oldSeed(d) {
+  const g = d.gacha, all = whole(d);
+  if (!g.tickets && !Object.keys(g.got).length && !Object.keys(all.cleared).length) return 0;
+  let h = 0x811c9dc5;
+  for (const c of JSON.stringify([all.coins, d.total, g.tickets, g.got, Object.keys(all.cleared).sort(), d.dex])) h = Math.imul(h ^ c.codePointAt(0), 0x01000193);
+  return (h >>> 0) || 1;
+}
 
 function fresh() {
   // lv・exp・skills・cleared・best・ending・seals は、いま選んでいるキャラの物を指す窓（頭の説明）。grow・by より先に置く（書き出すとき、窓を読んでから grow・by を書くため）。
@@ -284,6 +300,7 @@ function clean(src) {
     for (const k of Object.keys(gg).slice(0, 1024)) { const v = Math.min(9999999, num(gg[k], 0, 0)); if (v && k !== '__proto__') d.gacha.got[k.slice(0, 32)] = v; }
     if (GACHA_MODES.includes(ga.mode)) d.gacha.mode = ga.mode;
     d.gacha.fast = ga.fast === true;
+    d.gacha.seed = Number.isInteger(ga.seed) && ga.seed > 0 && ga.seed <= 0xffffffff ? ga.seed : oldSeed(d);
     // 物語の導入を見たキャラ（キャラのID → true）。0.14.1 からは毎回流すので使っていない。古い記録のために、欄だけ残す
     const pr = obj(src.prologue);
     for (const k of Object.keys(pr).slice(0, 16)) if (pr[k] === true && k !== '__proto__') d.prologue[k.slice(0, 32)] = true;
@@ -292,6 +309,9 @@ function clean(src) {
     if (!isObj(src.by) || (d.told && !heirIn(d.prologue))) setHeir(d, d.told);
     if (isObj(src.by) && !isKept(src)) shareSeals(d, sealsIn(src.seals));
     signOwner(d);
+    // 引きつぎ先を替えた順。1度も替えていなければ、いまの所だけ（ここで置かないと、受け取っただけの記録が、つぎの保存で変わって、上げ直しになる）
+    const heir = heirIn(d.prologue), road = trailIn(src.heirs);
+    if (fits(road, heir)) d.heirs = road; else if (heir && !heir.n) d.heirs = { n: 0, path: [heir.now] };
     // ザンネーン博士（ドパモードのおすすめ。src/dopa-doctor.js）を見たか。この欄の無い古い記録は「見ていない」
     d.doctor = src.doctor === true;
     // 登場のムービーを見たキャラ（キャラのID → true。src/entry.js）。この欄の無い古い記録は「見ていない」
@@ -333,12 +353,11 @@ function signOwner(d) {
 const BEFORE_KEY = 'zanact.save.before-by'; // 分ける前の記録の控え（はじめて引きついだときに1度だけ置く）
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const readJson = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
-// 引きつぎ先の移りかわり { n: 入れかえた回数, path: [引きつぎ先…（最後が、いま）] } の置き場（引きついだ物が無ければ ''）。古い版は、この名前を知らないので書きかえない。
+// 引きつぎ先の移りかわり（trailIn）の、端末での置き場（引きついだ物が無ければ ''）。古い版は、この名前を知らないので書きかえない。
 // 記録の中の印の回数が、ここより少なければ、入れかえる前から開いていた古い版のタブが、前の形を書き戻した物なので、そのあとの入れかえを、同じ順にやり直す。
 // はじめと終わりだけでなく、途中も要る：3人以上にわたって替えると、途中のキャラの物も動いている
 const HEIR_KEY = 'zanact.save.heir';
 let trail = null; // いまの記録の移りかわり
-const trailIn = (v) => (isObj(v) && Array.isArray(v.path) && v.path.length && v.path.every((x) => typeof x === 'string' && x) && Number.isInteger(v.n) && v.n >= v.path.length - 1 ? { n: v.n, path: v.path } : null);
 // 金の印の写し { trail: 書いたときの引きつぎ先の移りかわり, root: 遊びの見分け（rootOf）, by: { キャラ: 金の印 } } の置き場。0.23.2〜0.23.5 は、写し（BY_KEY）ごと by の中の seals を消すので、古い版が知らない名前に分けて置く
 const SEALS_KEY = 'zanact.save.seals';
 const readSeals = () => { const v = readJson(SEALS_KEY); return isObj(v) && isObj(v.by) ? { trail: trailIn(v.trail), root: isObj(v.root) && isObj(v.root.best) ? v.root : null, by: Object.fromEntries(Object.keys(v.by).filter((k) => k !== '__proto__').map((k) => [k, sealsIn(v.by[k])])) } : null; };
@@ -449,8 +468,10 @@ function revive(src, kept) {
   const to = readTrail(kept), steps = to && stepsSince(heirIn(src.prologue), to);
   const follow = (id) => { for (const [a, b] of steps || []) id = id === a ? b : (id === b ? a : id); return id; };
   const owner = follow(whose);
-  // 終えた話は足し合わせ、成績は良いほう
-  const now = clean({ by: { [owner]: { cleared: src.cleared, best: src.best, ending: src.ending } } }).by[owner];
+  // 終えた話は足し合わせ、成績は良いほう。
+  // 順がたどれないとき（受け取った記録と、別の順に入れかえた物を持っていた古い版など）は、だれの成績か分からないので、終えた話だけを足す
+  const lost = to && !steps;
+  const now = clean({ by: { [owner]: { cleared: src.cleared, best: lost ? {} : src.best, ending: !lost && src.ending } } }).by[owner];
   const was = clean({ by: { [owner]: k.by[owner] } }).by[owner];
   // 足す先が変わったら、実績から起こした済は足さない（swapRuns と同じ理由）
   const st = isObj(src.feats) && isObj(src.feats[whose]) && isObj(src.feats[whose].st) ? src.feats[whose].st : {};
@@ -492,6 +513,7 @@ export const save = {
         else if (old && !kept) shareSeals(d, sealsIn(src.seals)); // 引きつぎ先が、いま分かった人もいる
         root = kept && !other ? kept.root : rootOf(d);
         this.data = d;
+        this.heirText();
       }
     } catch { this.data = fresh(); root = null; }
     played = !gone && isObj(at) && (at.root === null || (isObj(at.root) && isObj(at.root.best))) ? { root: at.root, late: at.late === true } : playedAt(this.data);
@@ -542,11 +564,27 @@ export const save = {
     if (this.onStore) this.onStore(r.text);
     return true;
   },
-  // 引きつぎ先の移りかわりの文字。いまの記録の印と合わなければ（引っこし・控えから戻したなど）、いまの所から数え直す
+  // 別の端末の記録（クラウド）で置きかえて保存する。遊びの見分け（root・played）は、受け取った記録がこの端末の遊びの続きなら、そのまま：
+  // 新しいほうへ進めると、受け取る前から開いていた古い版のタブが書き戻したときに、別の遊びと取りちがえて、金の印とプレイ時間を戻せない
+  // 本体を置けなければ、何も変えずに false（端末に記録が何も無い＝保存がまるごと使えないときは、メモリの中だけ替える）
+  replace(rec) {
+    const was = this.data, old = [root, trail, played];
+    if (this.hold) return false;
+    this.data = clean(rec);
+    if (!root || differs(this.data, root)) root = rootOf(this.data);
+    if (old[2].root && !differs(this.data, old[2].root)) played = { ...old[2] };
+    const r = this.write(); let kept = false;
+    try { kept = localStorage.getItem(KEY) != null; } catch { /* 使えない環境では、もともと無い */ }
+    if (!r.ok && kept) { this.data = was; [root, trail, played] = old; return false; }
+    if (this.onStore) this.onStore(r.text);
+    return true;
+  },
+  // 引きつぎ先の移りかわりを、いまの記録の印に合わせて、記録の中（heirs）に置き、その文字を返す。
+  // 記録が持って来た順（クラウド・引っこし・控え）を先に使い、無ければ端末の順。どちらも印と合わなければ、いまの所から数え直す
   heirText() {
-    const h = heirIn(this.data.prologue);
-    if (!h) trail = null;
-    else if (!trail || trail.n !== h.n || trail.path[trail.path.length - 1] !== h.now) trail = { n: h.n, path: [h.now] };
+    const d = this.data, h = heirIn(d.prologue);
+    trail = h && ([d.heirs, trail].find((t) => fits(t, h)) || { n: h.n, path: [h.now] });
+    if (trail) d.heirs = trail; else delete d.heirs;
     return trail ? JSON.stringify(trail) : '';
   },
   // 分ける前の記録の、いまの引きつぎ先のキャラのID（引きついだ物が無い記録では ''）
@@ -555,7 +593,7 @@ export const save = {
   swapHeir(id) {
     const now = this.heir();
     if (this.hold || !now || id === now || !GROW_IDS || !GROW_IDS.includes(id)) return false;
-    this.heirText(); trail = { n: trail.n + 1, path: [...trail.path, id] };
+    this.heirText(); trail = { n: trail.n + 1, path: [...trail.path, id].slice(-PATH_MAX) };
     swapRuns(this.data, now, id); setHeir(this.data, id, trail.n); this.data.told = ''; this.data.moved = '';
     this.store();
     return true;

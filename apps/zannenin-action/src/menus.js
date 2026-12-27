@@ -14,7 +14,7 @@ import { GOAL_WAVE, goalLeft, survivalNote } from './survival.js';
 import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, charCompletion, storiesOf, storiesWhole, bestNote, shortNote } from './records.js';
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
-import { listUserLevels, loadUserLevel, decodeShare } from './userlevels.js';
+import { listUserLevels, loadUserLevel, decodeShare, userStages, STAGE_MAX } from './userlevels.js';
 import { playerScale, idleFrame, lookReady, loadLook } from './player.js';
 import { CHARACTERS, BASE_STAND_H, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor, hiddenChar } from './characters.js';
 import { featCount } from './feats.js';
@@ -539,13 +539,14 @@ export function createCharsScene(app) {
 function menuFit(c) { return Math.sqrt(BASE_STAND_H / c.standH); }
 
 export function createUserLevelsScene(app) {
-  let menu = null, note = '', live = false;   // live：この場面が出ている間だけ true
+  let menu = null, note = '', live = false, stamp = 0, held = 0, asking = false;   // live：この場面が出ている間だけ true。stamp：一覧を作ったときの番号。asking：貼り付けの窓を開いている
   const toHome = () => app.go('home', { at: 'user' });
   function build() {
     const list = listUserLevels();
+    stamp = userStages.stamp; held = list.filter((lv) => lv.mine).length;
     const items = list.map((lv) => ({
       label: lv.name,
-      sub: `${THEMES[lv.theme] ? THEMES[lv.theme].name : ''}　${lv.w}×${lv.h}`,
+      sub: `${THEMES[lv.theme] ? THEMES[lv.theme].name : ''}　${lv.w}×${lv.h}${lv.away ? '　クラウドにはまだ無い' : ''}`,
       onPick: () => {
         const level = loadUserLevel(lv.id);
         if (level) app.go('play', { level, from: 'user', onExit: () => app.go('userlevels') });
@@ -555,7 +556,8 @@ export function createUserLevelsScene(app) {
       const mine = menu;
       // 指を離す前に「戻る」でホームへ出たら、窓を開かない（exit では menu が変わらないので、live も見る）
       const here = () => live && menu === mine;
-      const code = await askText('共有コード・共有URL・ステージのJSONのどれかを貼ってください', '', here);
+      asking = true;
+      const code = await askText('共有コード・共有URL・ステージのJSONのどれかを貼ってください', '', here).finally(() => { asking = false; });
       if (!code || !here()) return;
       try {
         const level = await decodeShare(code); // 共有コード・共有URL・ステージのJSON のどれでもよい
@@ -576,12 +578,20 @@ export function createUserLevelsScene(app) {
   }
   return {
     quick: true,
-    enter() { live = true; note = ''; build(); app.audio.bgm('title'); },
+    enter() { live = true; note = ''; build(); cloud.visit(); app.audio.bgm('title'); },
     exit() { live = false; },
-    update() { menu.update(app.input); },
+    update() {
+      // クラウドのステージが届いた：選んでいた行のまま、一覧を作り直す（貼り付けの窓が開いている間は、待つ）
+      if (stamp !== userStages.stamp && !asking) {
+        const { label } = menu.items[menu.index], { scroll } = menu;
+        note = ''; build();
+        menu.index = Math.max(0, menu.items.findIndex((r) => r.label === label)); menu.scroll = Math.max(0, Math.min(scroll, menu.items.length - menu.maxRows));
+      }
+      menu.update(app.input);
+    },
     draw(g) {
       backdrop(g);
-      heading(g, '自作ステージ');
+      heading(g, '自作ステージ', `${held} / ${STAGE_MAX}本`);
       menu.draw(g);
       g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 680);
     },

@@ -60,7 +60,7 @@ export function createSettings(app, { close, changed }) {
       { label: '操作の設定', sub: TOUCH_CAPABLE ? 'ボタン・キー' : 'キー・マウス', onPick: () => buildControls() },
       { label: '記録の引っこし', sub: '書き出す・読み込む', onPick: () => buildPort() },
       // アカウント（src/account-scene.js）。クラウド保存の設定（src/cloud-config.js）が空のあいだは、行を出さない
-      ...(cloud.enabled ? [{ label: 'アカウント', sub: cloud.on ? 'ログイン中' : '記録をクラウドに保存', onPick: () => app.go('account') }] : []),
+      ...(cloud.enabled ? [{ label: 'アカウント', sub: cloud.on ? (cloud.id ? `ID ${cloud.id}` : 'ログイン中') : '記録をクラウドに保存', onPick: () => app.go('account') }] : []),
       // 更新履歴（src/historyscene.js。中身は src/version.js の HISTORY）
       { label: '更新履歴', sub: `いまの版 ${VERSION}`, onPick: () => app.go('history', { back: { open: 'settings', at: '更新履歴' } }) },
       // 制作者クレジット（src/credits-scene.js。中身は src/credits.js）

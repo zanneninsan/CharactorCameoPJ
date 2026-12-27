@@ -204,7 +204,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 
 // ── ガチャ（チケット・持っている景品・出し方） ──
 {
-  const blank = '{"tickets":0,"got":{},"mode":"show","fast":false}';
+  const blank = '{"tickets":0,"got":{},"mode":"show","fast":false,"seed":0}';
   ok('ガチャの欄が無い古い記録は、0枚・なし・その場で引く', save.importText(HEAD + b64('{"lv":3,"coins":5}')) === true && JSON.stringify(save.data.gacha) === blank);
   for (const v of [null, 5, 'x', [], { tickets: 'x', got: [1], mode: 'なにか', fast: 1 }, { tickets: -3, got: 7 }]) ok(`おかしなガチャの欄でも読める：${JSON.stringify(v)}`, save.importText(HEAD + b64(JSON.stringify({ lv: 3, gacha: v }))) === true && JSON.stringify(save.data.gacha) === blank);
   const ga = { tickets: 7.9, got: { 'zannenin-title-kv': 2, 'someday-new': 1, zero: 0, bad: 'x', big: 1e12, ['長'.repeat(50)]: 1 }, mode: 'stock', fast: true, extra: 1 };
@@ -214,7 +214,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   const kept = JSON.stringify(g);
   ok('ガチャの欄は、書き出して読み直しても同じ', save.importText(save.exportText()) === true && JSON.stringify(save.data.gacha) === kept);
   save.reset();
-  ok('記録を消すと、チケットと景品は消え、出し方は残る', JSON.stringify(save.data.gacha) === '{"tickets":0,"got":{},"mode":"stock","fast":true}');
+  ok('記録を消すと、チケットと景品は消え、出し方は残る', JSON.stringify(save.data.gacha) === '{"tickets":0,"got":{},"mode":"stock","fast":true,"seed":0}');
 }
 
 // ── 物語の導入を見たキャラ（いまは使っていない欄。古い記録で落ちないことを見る） ──
@@ -278,7 +278,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
 
 // ── キャラごとの成績と金の印、共通の金貨（2026-12-27 追加）──
 {
-  const { SAMPLES, STORY_IDS, split, swapped, dealt, kept: made } = await import('./save-samples.mjs');
+  const { SAMPLES, STORY_IDS, split, raised: after, swapped, dealt, kept: made, carried } = await import('./save-samples.mjs');
   const { CHARACTERS } = await import('../src/characters.js');
   const { recordClear, dexCount, sealCount, SEAL_TOTAL, checkMedals, nextGoal, completion, charCompletion, storiesOf, storiesWhole, bestNote } = await import('../src/records.js');
   const { openPrizes } = await import('../src/gacha.js');
@@ -320,7 +320,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   }
   // 共通の物は、引き継ぎで変わらない
   boot(SAMPLES.all());
-  { const s = SAMPLES.all(), d = save.data; ok('引き継ぎ：共通の物（称号・金貨・図鑑・ガチャ・合計・色・博士）と、金の印の全体の数は変わらない', same(d.medals, s.medals) && d.coins === s.coins && same(whole(d).seals, s.seals) && same(d.dex, s.dex) && same(d.gacha, s.gacha) && same(d.total, s.total) && same(d.colors, s.colors) && d.doctor && d.diff === 'hard'); }
+  { const s = SAMPLES.all(), d = save.data; ok('引き継ぎ：共通の物（称号・金貨・図鑑・ガチャ・合計・色・博士）と、金の印の全体の数は変わらない', same(d.medals, s.medals) && d.coins === s.coins && same(whole(d).seals, s.seals) && same(d.dex, s.dex) && same({ ...d.gacha, seed: 0 }, { ...s.gacha, seed: 0 }) && d.gacha.seed > 0 && same(d.total, s.total) && same(d.colors, s.colors) && d.doctor && d.diff === 'hard'); }
   ok('エンディングを見た印は、受けとったキャラだけ', save.runOf('erise').ending === true && save.runOf('zannenin').ending === false);
   boot(SAMPLES.oldest());
   ok('もっと古い記録（第十八話が最後）：エンディングは、受けとったキャラが見た扱い', save.data.ending === true && save.data.char === 'erise' && save.runOf('hanabi').ending === false);
@@ -350,6 +350,9 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
     save.reset(); save.data.char = 'erise'; recordClear('s1', { time: 60, maxCombo: 5, kills: 3, coins: 2, hurt: 0, lives: 0, foes: 5, par: 80, diff: 'normal' }); save.store();
     delete save.data.by.erise; save.data.by.hanabi = { cleared: { s1: true }, best: {}, ending: false, seals: {} }; reload();
     ok('まっさらから始めた記録でも、消した印は戻らない', !clOf('erise').length && save.data.feats.erise.st.s1 === true);
+    // 0.23.3 で起こし終えた記録（ガチャの種は、まだ無い）
+    boot(after()); { const s = save.data.gacha.seed, z = ['s1', 's2', 's4', 's5']; ok('0.23.3 の記録：消した済は戻らず、チケットは残り、種が決まる', same(clOf('zannenin'), z) && save.data.gacha.tickets === 3 && save.data.gacha.mode === 'stock' && s > 0);
+      reload(); save.importText(save.exportText()); ok('0.23.3 の記録：書き直しても、引っこしても、種と済が変わらない', save.data.gacha.seed === s && same(clOf('zannenin'), z)); }
     // 開いたままの古い版との行き来
     const keep = J(split()); boot(split()); save.store();
     store.set(KEY, keep); save.load(); ok('起こす前から開いたままの 0.23.2 が書き戻しても、つぎに読むと同じ', same(clOf('zannenin'), ['s1', 's2', 's3', 's4', 's5']) && same(clOf('erise'), ['s2', 's7']));
@@ -426,7 +429,7 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
   {
     const T = 'niku', sorted = (v) => (v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
     const runs = () => J(IDS.map((x) => sorted(save.runOf(x)))), sum = () => { const { coins, cleared, best, ending, seals } = whole(save.data); return J(sorted({ coins, cleared, best, ending, seals })); };
-    const rest = () => { const { by, cleared, best, ending, seals, told, moved, prologue, ...o } = JSON.parse(now()); void [by, cleared, best, ending, seals, told, moved, prologue]; return J(o); };
+    const rest = () => { const { by, cleared, best, ending, seals, told, moved, prologue, heirs, ...o } = JSON.parse(now()); void [by, cleared, best, ending, seals, told, moved, prologue, heirs]; return J(o); };
     // 3人で遊んだ記録に、うでだめし・エンディング・自分の成績のあるキャラ（エリセの第二話）を足した物
     const rich = () => { const s = split(); s.by.hanabi.ending = true; s.by.erise = { coins: 40, cleared: { s2: true, t1: true }, best: { s2: { time: 33, maxCombo: 9, rank: 'S' }, t1: { time: 20, maxCombo: 2, rank: 'A' } }, ending: false }; return s; };
     const at22 = (rec) => { const s = rec(); boot(s); store.set(BEFORE, J(SAMPLES.team())); save.load(); };
@@ -548,6 +551,11 @@ ok('レベルの上限は 999', save.importText(HEAD + b64('{"lv":1e9}')) === tr
     { boot(deal()); const t = HEAD + b64(J(deal())), a = kept(); save.reset(); ok('0.23.2〜0.23.5 の引っこしの文字も、同じ形になる', save.importText(t) === true && kept() === a && save.data.coins === 282 && save.data.moved === 'zannenin'); }
 
     // いまの形の記録は、そのまま読む
+    // 0.24.0 の形：替えた順とガチャの種が、読み直し・引っこし・端末の写しが無いときも、そのまま残る
+    { boot(carried()); const m = carried(), full = () => same(save.data.heirs, m.heirs) && store.get(HEIR) === J(m.heirs) && save.data.gacha.seed === 1234567 && save.data.coins === 282 && same(save.data.time, m.time) && save.heir() === 'erise' && all() === J(S7);
+      reload(); ok('0.24.0 の形の記録：替えた順（端末の写しにも入る）・ガチャの種・金貨・金の印・プレイ時間が、そのまま読める', full()); const t = save.exportText();
+      wipe(); save.reset(); ok('0.24.0 の形の記録：まっさらな端末へ引っこしても、同じ', save.importText(t) === true && full()); reload(); ok('0.24.0 の形の記録：引っこして読み直しても、同じ', full());
+      boot({ ...carried(), heirs: { n: 5, path: ['niku'] } }); reload(); ok('0.24.0 の形の記録：印と合わない順は、使わない', same(save.data.heirs, { n: 2, path: ['erise'] })); }
     boot(made()); { const m = made(); ok('いまの形（0.23.6）の記録：金貨も、キャラごとの金の印も、そのまま読める', save.data.coins === 282 && IDS.every((x) => same(save.runOf(x).seals, m.by[x] ? m.by[x].seals : {})) && all() === J(S7) && save.heir() === 'hanabi' && save.data.moved === ''); const a = now(); reload(); reload(); ok('いまの形の記録：何度読んでも同じ', now() === a);
       ok('いまの形の記録：頭の金の印と、by の金貨は、読まない（二重に数えない）', (() => { const o = made(); o.seals = { s1: 7, s9: 7 }; o.by.hanabi.coins = 999; boot(o); return save.data.coins === 282 && all() === J(S7); })()); }
 

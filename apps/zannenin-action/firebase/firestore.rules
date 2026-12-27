@@ -1,15 +1,29 @@
 rules_version = '2';
 
 // 残念院さんアクション：クラウド保存のルール（README「アカウントとクラウド保存」）。
-// 決まり：自分の文書だけ読み書きできる。欄は6つだけで、大きさと形に上限がある。ここに書いていない場所は、だれも読み書きできない。
-// 書く側は src/cloud.js（大きさの上限 DATA_MAX・あらまし outline）と src/cloud-firebase.js（場所の名前・rev の進め方）。
+// 決まり：自分の文書だけ読み書きできる。欄は決まった物だけで、大きさと形に上限がある。書きかえは、前の保存から5秒以上あける。ここに書いていない場所は、だれも読み書きできない。
+// saves＝記録、stages＝自作ステージ（1人に1つの文書で、10本まで）、members＝アカウントID（登録した順の番号）、counters/members＝最後に配った番号。
+// 書く側は src/cloud.js（大きさの上限 DATA_MAX・あらまし outline）と src/cloud-stages.js（1本の大きさの上限 STAGE_LEN。本数は src/userlevels.js の STAGE_MAX）と
+// src/cloud-firebase.js（場所の名前・rev の進め方・書く間の下限 WRITE_GAP）。
 // 食いちがいは node --test tools/cloud.test.mjs が見る。変えたら、Firebase のコンソールへ、もう一度反映する。
 service cloud.firestore {
   match /databases/{database}/documents {
+    function me(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    // 番号・時刻・ゲームの版の形
+    function stampOk(d) {
+      return d.rev is int
+        && d.at == request.time
+        && d.v is string && d.v.matches('[0-9]{1,4}[.][0-9]{1,4}[.][0-9]{1,4}');
+    }
+    // 番号を1つ進めていて、前の保存（at はサーバーの時計）から5秒たっているか
+    function nextOk() {
+      return request.resource.data.rev == resource.data.rev + 1
+        && request.time.toMillis() - resource.data.at.toMillis() >= 5000;
+    }
+
     match /saves/{uid} {
-      function mine() {
-        return request.auth != null && request.auth.uid == uid;
-      }
       function count(v, max) {
         return v is int && v >= 0 && v <= max;
       }
@@ -24,16 +38,61 @@ service cloud.firestore {
         return d.keys().hasOnly(['data', 'rev', 'at', 'v', 'dbg', 'sum'])
           && d.keys().hasAll(['data', 'rev', 'at', 'v', 'dbg', 'sum'])
           && d.data is string && d.data.size() > 1 && d.data.size() <= 200000
-          && d.rev is int
-          && d.at == request.time
-          && d.v is string && d.v.matches('[0-9]{1,4}[.][0-9]{1,4}[.][0-9]{1,4}')
+          && stampOk(d)
           && d.dbg is bool
           && sumOk(d.sum);
       }
 
-      allow get, delete: if mine();
-      allow create: if mine() && shapeOk(request.resource.data) && request.resource.data.rev == 1;
-      allow update: if mine() && shapeOk(request.resource.data) && request.resource.data.rev == resource.data.rev + 1;
+      allow get, delete: if me(uid);
+      allow create: if me(uid) && shapeOk(request.resource.data) && request.resource.data.rev == 1;
+      allow update: if me(uid) && shapeOk(request.resource.data) && nextOk();
+    }
+
+    match /stages/{uid} {
+      // i 番目が無いか、決まった長さまでの文字か
+      function textOk(list, i) {
+        return list.size() <= i || (list[i] is string && list[i].size() <= 90000);
+      }
+      function allOk(list) {
+        return list.size() <= 10
+          && textOk(list, 0) && textOk(list, 1) && textOk(list, 2) && textOk(list, 3) && textOk(list, 4)
+          && textOk(list, 5) && textOk(list, 6) && textOk(list, 7) && textOk(list, 8) && textOk(list, 9);
+      }
+      function shapeOk(d) {
+        return d.keys().hasOnly(['stages', 'rev', 'at', 'v'])
+          && d.keys().hasAll(['stages', 'rev', 'at', 'v'])
+          && stampOk(d)
+          && d.stages is map && allOk(d.stages.values());
+      }
+
+      allow get, delete: if me(uid);
+      allow create: if me(uid) && shapeOk(request.resource.data) && request.resource.data.rev == 1;
+      allow update: if me(uid) && shapeOk(request.resource.data) && nextOk();
+    }
+
+    // アカウントID：1番から、登録した順に1つずつ。番号（members）と「最後に配った番号」（counters/members）を、かならず一緒に書く。
+    // 片方だけ・飛ばした番号・もう配った番号は、断る。付いた番号は変えられない。アカウントを消した番号は、だれにも配り直さない
+    match /members/{uid} {
+      function noOk(d) {
+        return d.keys().hasOnly(['no', 'at']) && d.keys().hasAll(['no', 'at'])
+          && d.no is int && d.at == request.time
+          && ((!exists(/databases/$(database)/documents/counters/members) && d.no == 1)
+            || (exists(/databases/$(database)/documents/counters/members) && d.no == get(/databases/$(database)/documents/counters/members).data.n + 1))
+          && getAfter(/databases/$(database)/documents/counters/members).data.n == d.no;
+      }
+      allow get, delete: if me(uid);
+      allow create: if me(uid) && noOk(request.resource.data);
+    }
+    match /counters/members {
+      // 番号をまだ持っていない人が、自分の番号を作るときだけ、進められる
+      function givenOk(d) {
+        return d.keys().hasOnly(['n']) && d.n is int
+          && !exists(/databases/$(database)/documents/members/$(request.auth.uid))
+          && getAfter(/databases/$(database)/documents/members/$(request.auth.uid)).data.no == d.n;
+      }
+      allow get: if request.auth != null;
+      allow create: if request.auth != null && givenOk(request.resource.data) && request.resource.data.n == 1;
+      allow update: if request.auth != null && givenOk(request.resource.data) && request.resource.data.n == resource.data.n + 1;
     }
   }
 }

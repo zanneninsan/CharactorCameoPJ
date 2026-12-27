@@ -11,6 +11,9 @@
 //     ほかのサイトの保存を止めるブラウザで動かない（https://firebase.google.com/docs/auth/web/redirect-best-practices）
 export const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 export const COLLECTION = 'saves'; // firebase/firestore.rules と合わせる
+export const STAGES = 'stages';    // 自作ステージ。1人に1つの文書（同上）
+export const MEMBERS = 'members';  // アカウントID。登録した順の番号（同上）。最後に配った番号は counters/members
+export const WRITE_GAP = 5000;     // 書きかえの間の下限（ミリ秒）。これより早いと、ルールが断る。firebase/firestore.rules と合わせる
 const FRESH_MS = 4 * 60 * 1000;    // アカウントを消せる「ログインしたばかり」のめやす。これより古ければ、先にログインし直してもらう
 
 export async function connect(config) {
@@ -18,27 +21,39 @@ export async function connect(config) {
   const app = A.initializeApp(config), auth = U.getAuth(app), db = S.getFirestore(app);
   auth.useDeviceLanguage();
   const provider = () => { const p = new U.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); return p; };
-  const ref = (uid) => S.doc(db, COLLECTION, uid);
-  const plain = (d) => ({ data: d.data, rev: d.rev, v: d.v, at: d.at && d.at.toMillis ? d.at.toMillis() : 0 });
+  const plain = (d) => ({ ...d, at: d.at && d.at.toMillis ? d.at.toMillis() : 0 });
+  // 読む・書く。記録もステージも、同じやり方（場所だけが違う）
+  const read = (where) => async (uid) => { const s = await S.getDoc(S.doc(db, where, uid)); return s.exists() ? plain(s.data()) : null; };
+  // base：この中身のもとになった番号（はじめては 0）。クラウドの番号が違えば、書かずに、いまの中身を返す
+  //   返り値：{ rev }（書いた）／{ doc }（食い違い）／{ gone: true }（あったはずの物が、消されている）
+  const write = (where) => (uid, body, base) => S.runTransaction(db, async (t) => {
+    const ref = S.doc(db, where, uid), s = await t.get(ref);
+    if (!s.exists() && base > 0) return { gone: true };
+    if (s.exists() && s.data().rev !== base) return { doc: plain(s.data()) };
+    t.set(ref, { ...body, rev: base + 1, at: S.serverTimestamp() });
+    return { rev: base + 1 };
+  });
   return {
+    gap: WRITE_GAP,
     // 前のログインが残っているかを確かめ終わるまで待つ
     ready: () => auth.authStateReady(),
     uid: () => (auth.currentUser ? auth.currentUser.uid : ''),
     // 小窓を開く。人が押した直後に呼ぶ
     login: async () => (await U.signInWithPopup(auth, provider())).user.uid,
     logout: () => U.signOut(auth),
-    // 記録を読む。無ければ null
-    read: async (uid) => { const s = await S.getDoc(ref(uid)); return s.exists() ? plain(s.data()) : null; },
-    // 記録を書く。base：この記録のもとになった番号（はじめては 0）。クラウドの番号が違えば、書かずに、いまの中身を返す
-    //   返り値：{ rev }（書いた）／{ doc }（食い違い）／{ gone: true }（あったはずの記録が、消されている）
-    write: (uid, body, base) => S.runTransaction(db, async (t) => {
-      const s = await t.get(ref(uid));
-      if (!s.exists() && base > 0) return { gone: true };
-      if (s.exists() && s.data().rev !== base) return { doc: plain(s.data()) };
-      t.set(ref(uid), { ...body, rev: base + 1, at: S.serverTimestamp() });
-      return { rev: base + 1 };
+    read: read(COLLECTION), write: write(COLLECTION),
+    readStages: read(STAGES), writeStages: write(STAGES),
+    // 自分の番号。まだ無ければ、つぎの番号をもらう。同時に登録した人がいたら、トランザクションがやり直して、つぎの番号になる
+    member: (uid) => S.runTransaction(db, async (t) => {
+      const me = S.doc(db, MEMBERS, uid), last = S.doc(db, 'counters', MEMBERS), had = await t.get(me);
+      if (had.exists()) return had.data().no;
+      const c = await t.get(last), no = (c.exists() ? c.data().n : 0) + 1;
+      t.set(last, { n: no });
+      t.set(me, { no, at: S.serverTimestamp() });
+      return no;
     }),
-    erase: (uid) => S.deleteDoc(ref(uid)),
+    // 記録・ステージ・番号を、一度に消す（どれかだけ残らないように）
+    erase: (uid) => { const b = S.writeBatch(db); for (const where of [COLLECTION, STAGES, MEMBERS]) b.delete(S.doc(db, where, uid)); return b.commit(); },
     // アカウントを消すには、ログインしたばかりでないといけない（Firebase の決まり）
     fresh: async () => { const r = await U.getIdTokenResult(auth.currentUser); return Date.now() - Date.parse(r.authTime) < FRESH_MS; },
     reauth: async () => { await U.reauthenticateWithPopup(auth.currentUser, provider()); await auth.currentUser.getIdToken(true); },

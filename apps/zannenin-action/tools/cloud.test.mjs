@@ -8,9 +8,9 @@ mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1.8e12 });
 const set = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
 const heard = {};
 const on = (n, f) => { (heard[n] ||= []).push(f); };
-let full = false; // 端末の保存がいっぱい
-const phone = (m) => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { if (full) throw new Error('いっぱい'); m.set(k, String(v)); }, removeItem: (k) => m.delete(k) });
-set('window', { addEventListener: on }); set('document', { addEventListener: on, visibilityState: 'visible' }); set('localStorage', phone(new Map()));
+let full = false; // 端末の保存がいっぱい（文字を入れると、その名前の物だけが置けない）
+const phone = (m) => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { if (full === true || full === k) throw new Error('いっぱい'); m.set(k, String(v)); }, removeItem: (k) => m.delete(k) });
+set('window', { addEventListener: on, get localStorage() { return globalThis.localStorage; } }); set('document', { addEventListener: on, visibilityState: 'visible' }); set('localStorage', phone(new Map()));
 console.warn = () => {};
 
 await import('../src/characters.js');
@@ -25,7 +25,7 @@ const settle = async () => { for (let i = 0; i < 8; i += 1) await new Promise((r
 const pass = async (sec) => { for (let i = 0; i < sec; i += 1) { mock.timers.tick(1000); await settle(); } };
 // 端末を1台つくる。use で、その端末の前に座る（ページを開きなおしたのと同じ）
 function phoneOf(server, rec = {}, account) {
-  const m = new Map([['zanact.save.v1', JSON.stringify(cleanRecord(rec))]]), dev = server.device(account);
+  const m = new Map([['zanact.save.v1', JSON.stringify(cleanRecord(rec))], ['zanact.userLevels', '{"version":1,"levels":{}}'], ['zanact.editorDraft', 'null']]), dev = server.device(account);
   return { m, dev, async use() { set('localStorage', phone(m)); save.load(); cloud._use(dev.connect); await settle(); return this; }, saved: () => JSON.parse(m.get('zanact.save.v1')) };
 }
 const play = (fn) => { fn(save.data); save.store(); };
@@ -34,9 +34,9 @@ const login = async () => { assert.equal(await cloud.prepare(), true); const r =
 const FAR = { cleared: { s1: true, s2: true, s3: true }, coins: 300 }, NEAR = { cleared: { s1: true }, coins: 40 };
 
 test('設定が空：行も見張りも無く、通信もしない。読み込みにも SDK が入らない', async () => {
-  assert.deepEqual(Object.values(FIREBASE), ['', '', '', '']); assert.equal(configured(FIREBASE), false);
+  assert.equal(configured(FIREBASE), true); assert.equal(configured({}), false);
   assert.equal(configured({ apiKey: 'a', authDomain: 'b', projectId: 'c', appId: ' ' }), false);
-  cloud._use(null);
+  cloud._use(null, {});
   assert.equal(cloud.enabled, false); assert.equal(save.onStore, null);
   cloud.visit(); save.store(); await pass(120);
   assert.equal(await cloud.prepare(), false); assert.equal(cloud.on, false); assert.equal(cloud.due(), ''); assert.equal(cloud.keep(), null); assert.equal(cloud.ready, false);
@@ -100,6 +100,14 @@ test('タブが隠れたら、待たずに上げる', async () => {
   play((d) => { d.coins = 77; }); document.visibilityState = 'hidden'; for (const f of heard.visibilitychange) f(); await settle(); document.visibilityState = 'visible';
   assert.equal(inCloud(s).coins, 77);
 });
+test('前の保存からすぐに書くとき：ルールの間（5秒）だけ待ってから上げる。断られない', async () => {
+  const s = createServer(); await phoneOf(s, NEAR).use(); await login(); await pass(30);
+  play((d) => { d.coins = 50; }); cloud.saveNow(); await settle(); assert.equal(inCloud(s).coins, 50);
+  let end = null; play((d) => { d.coins = 51; }); cloud.saveNow().then((r) => { end = r; }); await pass(3); assert.equal(inCloud(s).coins, 50, '待たずに書いた');
+  play((d) => { d.coins = 52; }); await pass(3); assert.equal(end, ''); assert.equal(inCloud(s).coins, 52, '待っている間の進みが入っていない');
+  // ページを開きなおした直後・ログアウトの前でも、同じ
+  const a = phoneOf(s, NEAR); await a.use(); await login(); if (cloud.due() === 'ask') cloud.pick('local'); play((d) => { d.coins = 53; }); let out = false; cloud.logout().then(() => { out = true; }); await pass(7); assert.equal(out, true); assert.equal(inCloud(s).coins, 53); assert.equal(cloud.note, '');
+});
 test('番号の食い違い：別の端末で進んでいたら上書きせず、選んでもらう。片方だけ進んでいれば、その続き', async () => {
   const s = createServer(), a = phoneOf(s, NEAR), b = phoneOf(s);
   await a.use(); await login(); await pass(20); await b.use(); await login(); cloud.take(); await pass(20);
@@ -144,6 +152,140 @@ test('キャラごとの成績と金の印、共通の金貨：ほかのキャ�
   assert.deepEqual([s.docs['user-a'].sum.stages, s.docs['user-a'].sum.coins, s.docs['user-a'].sum.seals], [2, 47, 2]);
   const b = phoneOf(s); await b.use(); await login(); await pass(20);
   assert.equal(cloud.due(), 'take'); assert.equal(cloud.take(), true); assert.deepEqual([b.saved().coins, b.saved().by.hanabi.seals.s1, b.saved().by.zannenin.cleared.s1], [47, 3, true]);
+});
+test('古い形の記録がクラウドから戻る：済の印は1度だけ起き、二重にならない。起こし終えた印は落ちず、消した済は戻らない', async () => {
+  const { SAMPLES, split, raised, dealt } = await import('./save-samples.mjs');
+  const ids = (r, id) => Object.keys((r.by[id] || { cleared: {} }).cleared).sort().join();
+  const five = 's1,s2,s3,s4,s5', H = 'rush,s1,s2,s3,s4,s5,s6';
+  for (const [name, make, z, e, h, coins] of [['分ける前', SAMPLES.team, five, 's2', H, 210], ['0.23.2', split, five, 's2,s7', `${H},s7`, 242], ['0.23.3', raised, 's1,s2,s4,s5', 's2,s7', `${H},s7`, 242], ['0.23.5（金貨がキャラごと、金の印が共通）', dealt, five, 's2,s7', `${H},s7`, 282]]) {
+    const check = (r, at, zz = z, cc = coins) => {
+      assert.deepEqual([ids(r, 'zannenin'), ids(r, 'erise'), ids(r, 'hanabi'), outline(cleanRecord(r)).coins], [zz, e, h, cc], `${name}：${at}`);
+      assert.equal(r.prologue['raised:st'], true, `${name}：${at}：起こし終えた印が無い`);
+    };
+    const doc = () => ({ data: JSON.stringify(make()), rev: 3, v: VERSION, dbg: false, sum: {}, at: 1 });
+    // まっさらな端末が受け取る → 読み直す → 遊んで上げる
+    const s = createServer(); s.docs['user-a'] = doc(); const a = phoneOf(s); await a.use(); await login(); await pass(20);
+    assert.equal(cloud.due(), 'take', name); cloud.take(); check(save.data, '受け取ったあと'); check(a.saved(), '端末'); await a.use(); await a.use(); check(save.data, '読み直したあと');
+    cloud.visit(); await pass(60); assert.equal(cloud.due(), '', name); assert.equal(s.docs['user-a'].rev, 3, `${name}：受け取っただけなのに、また上げた`);
+    play((d) => { d.coins += 1; }); await pass(30); check(inCloud(s), '上げたあと', z, coins + 1);
+    // 済を1つ消して上げる（実績には残っている）→ 別の端末で受け取っても、戻らない
+    play((d) => { delete d.by.zannenin.cleared.s1; }); await pass(30);
+    const less = z.replace('s1,', ''); check(inCloud(s), '消して上げたあと', less, coins + 1); assert.equal(inCloud(s).feats.zannenin.st.s1, true);
+    const b = phoneOf(s); await b.use(); await login(); await pass(20); assert.equal(cloud.due(), 'take'); cloud.take(); await b.use(); await b.use(); check(save.data, '別の端末', less, coins + 1);
+    // 端末にも同じ古い記録があれば、聞かない
+    const t = createServer(); t.docs['user-a'] = doc(); const c = phoneOf(t); c.m.set('zanact.save.v1', JSON.stringify(make())); await c.use(); await login(); await pass(30);
+    assert.equal(cloud.due(), '', `${name}：同じ記録なのに、聞いている`); check(save.data, '両方にあるとき');
+    // 選ばずに控えへ回った古い記録を、あとで戻しても同じ
+    const u = createServer(); u.docs['user-a'] = doc(); await phoneOf(u, NEAR).use(); await login(); await pass(20);
+    assert.equal(cloud.due(), 'ask', name); assert.equal(cloud.pick('local'), true); assert.equal(cloud.restore(), true); check(save.data, '控えから戻したあと');
+  }
+});
+// 引きつぎ先（0.23.4。src/save.js の swapHeir）を入れかえた記録が、別の端末から来るとき。記録の中の印（heir:だれ#回数）と、端末の移りかわり（zanact.save.heir）は、食いちがっていることがある
+test('引きつぎ先を入れかえた記録を、別の端末で受け取る：合計は変わらず、二重に入れかわらない。開いたままの古い版が書き戻しても同じ', async () => {
+  const { dealt } = await import('./save-samples.mjs'), { whole } = await import('../src/save.js'), { CHARACTERS } = await import('../src/characters.js');
+  const KEY = 'zanact.save.v1', TRAIL = 'zanact.save.heir', gaps = [], IDS = CHARACTERS.map((c) => c.id);
+  // はなびが引きついだ、3人で遊んだ記録。0.24.0 で1度読んで、札も閉じてある
+  const first = () => { const o = dealt(); o.told = 'hanabi'; const r = JSON.parse(JSON.stringify(cleanRecord(o))); r.told = ''; r.moved = ''; return r; };
+  const sorted = (v) => (v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+  const runs = (r) => { const { by } = cleanRecord(JSON.parse(JSON.stringify(r))); return JSON.stringify(IDS.map((x) => sorted(by[x] || { cleared: {}, best: {}, ending: false, seals: {} }))); }, sum = (r) => { const { coins, cleared, best, ending, seals } = whole(cleanRecord(JSON.parse(JSON.stringify(r)))); return JSON.stringify(sorted({ coins, cleared, best, ending, seals })); };
+  const W = sum(first()), go = (road) => { for (const id of road) assert.equal(save.swapHeir(id), true); };
+  // 古い版のタブが書き戻す物：0.23.3 は by を残すが、中の金の印（seals）は知らないので落とし、頭の金貨は選んでいるキャラの分になる。0.22.9 は by を知らない。
+  // bare は、引きつぎ先の印（0.23.4）も金貨の印（0.23.6）もまだ無いころに開いた物で、金貨はキャラごと
+  const old = (m, keepBy, bare) => {
+    const o = JSON.parse(m.get(KEY));
+    if (bare) { const was = dealt().by; for (const k of Object.keys(o.by)) o.by[k].coins = was[k] ? was[k].coins : 0; o.prologue = Object.fromEntries(Object.entries(o.prologue).filter(([k]) => !/^(heir|coins):/.test(k))); }
+    o.coins = (o.by[o.char] || { coins: 0 }).coins; for (const r of Object.values(o.by)) delete r.seals;
+    for (const k of ['moved', 'heirs']) delete o[k]; if (!keepBy) { delete o.by; delete o.told; }
+    return JSON.stringify(o);
+  };
+  for (const [name, roadA, roadB, how] of [
+    ['受け取る', ['zannenin'], [], 'take'], ['3人にわたって替えた物を受け取る', ['zannenin', 'erise', 'niku'], [], 'take'],
+    ['こちらも同じ回数だけ、別の順に替えていた', ['zannenin', 'erise'], ['niku', 'erise'], 'ask'], ['こちらのほうが多く替えていた', ['erise'], ['niku', 'zannenin', 'erise'], 'ask'],
+  ]) for (const who of ['hanabi', 'zannenin', 'erise', 'niku']) for (const keepBy of [true, false]) for (const bare of [true, false]) {
+    const tag = `${name}・${who}・${keepBy ? '0.23.3' : '0.22.9'}${bare ? '・印なし' : ''}`, is = (ok, at) => { if (!ok) gaps.push(`${tag}：${at}`); };
+    const s = createServer(), rec = { ...first(), char: who }, a = phoneOf(s, rec), b = phoneOf(s, rec);
+    await a.use(); await login(); await pass(20); await b.use(); await login(); await pass(20); save.store(); assert.equal(cloud.due(), '', tag); const tab = old(b.m, keepBy, bare);
+    let late = ''; roadB.forEach((id, i) => { go([id]); if (!i) late = old(b.m, keepBy, false); }); const mine = runs(save.data);
+    await a.use(); go(roadA); await pass(30); const want = runs(save.data), heir = save.heir(); is(sum(inCloud(s)) === W && runs(inCloud(s)) === want, '上げた記録');
+    await b.use(); cloud.visit(); await pass(30); assert.equal(cloud.due(), how, tag);
+    const two = cloud.sides(); is(two.local.coins === two.cloud.coins && two.local.stages === two.cloud.stages, 'あらまし');
+    if (how === 'take') cloud.take(); else cloud.pick('cloud');
+    const same = (at) => is(runs(save.data) === want && sum(save.data) === W && save.heir() === heir, at);
+    same('受け取ったあと'); save.load(); same('読み直したあと'); save.store(); save.load(); same('もう一度');
+    // 開いたままの古い版が、受け取る前の形を書き戻す
+    const back = (t) => { b.m.set(KEY, t); if (keepBy) b.m.set('zanact.save.by', JSON.stringify({ by: JSON.parse(t).by })); }; // 0.23.3 は、写しも書きかえる
+    back(tab); save.load(); same('古い版が書き戻したあと'); save.store(); save.load(); same('書き戻しのあとの読み直し');
+    // 控えと入れかえて、また戻す
+    if (how === 'ask') { assert.equal(cloud.restore(), true); is(runs(save.data) === mine && sum(save.data) === W, '控えへ戻したあと'); save.load(); is(runs(save.data) === mine && sum(save.data) === W, '控えへ戻して、読み直したあと'); cloud.restore(); save.load(); same('控えから、また戻したあと'); }
+    // こちらで別の順に替えたあとに開いた古い版は、順がたどれない。だれの物か決められなくても、合計は増やさない
+    if (late) { const keep = new Map(b.m); back(late); save.load(); is(sum(save.data) === W, '別の順に替えたあとの古い版'); save.store(); save.load(); is(sum(save.data) === W, '別の順に替えたあとの古い版（読み直し）'); for (const [k, v] of keep) b.m.set(k, v); save.load(); same('元に置き直したあと'); }
+    // 移りかわりの写しだけが、前の端末の物のまま残っていても、合計は変わらない
+    b.m.set(TRAIL, '{"n":9,"path":["erise","hanabi"]}'); save.load(); is(sum(save.data) === W, '写しが別の物'); b.m.delete(TRAIL); save.load(); is(sum(save.data) === W, '写しが無い');
+  }
+  assert.deepEqual(gaps.slice(0, 12), [], `${gaps.length}通り`);
+  // 入れかえて、また戻しただけ（替えた順だけが違う）なら、「どちらを使う？」と聞かない
+  const s = createServer(), a = phoneOf(s, first()), b = phoneOf(s, first()); await a.use(); await login(); await pass(20); await b.use(); go(['erise', 'hanabi']); await login(); await pass(30);
+  assert.equal(cloud.due(), ''); assert.equal(sum(inCloud(s)), W); assert.deepEqual(inCloud(s).heirs, { n: 2, path: ['hanabi', 'erise', 'hanabi'] });
+});
+// 0.23.6 より前の形の記録（金貨がキャラごと・金の印が共通）が、クラウドや端末に残っているとき。gen：0.23.5 が書く形
+const oldForm = async (fn = () => {}) => { const { dealt } = await import('./save-samples.mjs'), o = dealt(); o.told = ''; o.prologue = { 'by:zannenin': true, 'raised:st': true, 'heir:hanabi#0': true }; o.by.erise.cleared.s7 = true; fn(o); return JSON.stringify(o); };
+test('版が上がって記録の形が変わっても、同じ進みなら聞かない。片方だけ進んでいれば続き、両方なら聞く', async () => {
+  const more = (o) => { o.by.hanabi.coins += 5; o.total.kills += 9; }, less = (o) => { o.by.erise.coins += 3; o.total.coins += 3; };
+  for (const [name, here, there, how, coins] of [['同じ', null, null, '', 282], ['クラウドだけ進んだ', null, more, 'take', 287], ['端末だけ進んだ', less, null, '', 285], ['両方が進んだ', less, more, 'ask', 285]]) for (const fresh of [false, true]) {
+    const s = createServer(), a = phoneOf(s, JSON.parse(await oldForm())); await a.use(); await login(); await pass(20);
+    // 前の版が残した物に置きかえる：要約は、いまの版と出し方がちがう。もとになった記録の文字は、古い形
+    const M = 'zanact.cloud.v1', B = 'zanact.cloud.base', m = JSON.parse(a.m.get(M)); assert.equal(JSON.parse(a.m.get(B)).rev, m.rev);
+    for (const k of ['zanact.save.by', 'zanact.save.seals', 'zanact.save.heir']) a.m.delete(k);
+    a.m.set('zanact.save.v1', await oldForm(here || undefined)); a.m.set(M, JSON.stringify({ ...m, all: '前の版', prog: '前の版' })); a.m.set(B, JSON.stringify({ uid: m.uid, rev: m.rev, text: await oldForm() }));
+    // 別の端末が、同じ版（古い形）か、いまの版（新しい形）で書いた
+    const t = await oldForm(there || undefined); s.docs['user-a'] = { ...s.docs['user-a'], rev: m.rev + 1, data: fresh ? JSON.stringify(cleanRecord(JSON.parse(t))) : t };
+    await a.use(); cloud.visit(); await pass(30); const tag = `${name}・${fresh ? '新しい形' : '古い形'}`;
+    assert.equal(cloud.due(), how, tag); if (how === 'take') cloud.take(); assert.equal(save.data.coins, coins, tag); await pass(30);
+    assert.equal(cleanRecord(inCloud(s)).coins, how === 'ask' ? 287 : coins, tag);
+    if (how === 'take') { const n = s.docs['user-a'].rev; await a.use(); cloud.visit(); await pass(60); assert.equal(s.docs['user-a'].rev, n, `${tag}：受け取っただけなのに、また上げた`); }
+  }
+  // もとになった記録が置けなかった・別の番号の物なら、使わない（分からないときは、聞くほうへ）
+  for (const base of [null, { uid: 'user-a', rev: 99 }, { uid: 'だれか', rev: 1 }]) {
+    const s = createServer(), a = phoneOf(s, FAR); await a.use(); await login(); await pass(20);
+    const m = JSON.parse(a.m.get('zanact.cloud.v1')), t = JSON.parse(a.m.get('zanact.cloud.base')).text; a.m.set('zanact.cloud.v1', JSON.stringify({ ...m, all: '前の版', prog: '前の版' }));
+    if (base) a.m.set('zanact.cloud.base', JSON.stringify({ ...base, text: t })); else a.m.delete('zanact.cloud.base');
+    s.docs['user-a'] = { ...s.docs['user-a'], rev: 2, data: JSON.stringify(cleanRecord({ ...FAR, coins: 500 })) }; await a.use(); cloud.visit(); await pass(30); assert.equal(cloud.due(), 'ask');
+  }
+});
+test('クラウドの記録で置きかえたあと、開いたままの 0.23.5 が書き戻しても：続きなら金の印は減らず、別の遊びなら混ざらない', async () => {
+  const { whole } = await import('../src/save.js'), seals = () => JSON.stringify(Object.entries(whole(save.data).seals).sort());
+  const back = (m, t) => { m.set('zanact.save.v1', t); m.set('zanact.save.by', JSON.stringify({ by: JSON.parse(t).by })); save.load(); };
+  // 続き：別の端末で、話の時間をぜんぶ縮めて、印を1つ取った
+  { const s = createServer(), t = await oldForm(), a = phoneOf(s), b = phoneOf(s); for (const x of [a, b]) x.m.set('zanact.save.v1', t);
+    await b.use(); await login(); await pass(20); save.store(); await a.use(); await login(); await pass(20);
+    play((d) => { for (const r of Object.values(d.by)) for (const k of Object.keys(r.best)) r.best[k].time -= 1; d.total.kills += 50; d.seals.s3 = 4; }); await pass(30); const want = seals();
+    await b.use(); cloud.visit(); await pass(30); assert.equal(cloud.due(), 'take'); cloud.take(); assert.equal(seals(), want);
+    back(b.m, t); assert.equal(seals(), want, '続きなのに、金の印が減った'); assert.equal(save.data.coins, 282); }
+  // 別の遊び：この端末の記録を選ばず、クラウドの記録（たくさん遊んだ物）にした
+  { const s = createServer(); await phoneOf(s, { ...FAR, best: { s1: { time: 41, maxCombo: 9, rank: 'S' } }, seals: { s8: 7 }, total: { kills: 9000, coins: 9000, clears: 90, daily: 0 } }).use(); await login(); await pass(20);
+    const b = phoneOf(s), t = await oldForm(); b.m.set('zanact.save.v1', t); await b.use(); const own = seals(); await login(); await pass(20); assert.equal(cloud.due(), 'ask'); cloud.pick('cloud'); assert.equal(seals(), '[["s8",7]]');
+    back(b.m, t); assert.equal(seals(), own, '別の遊びの金の印が混ざった'); }
+});
+test('クラウドの記録で置きかえたあと、時間を数える前から開いていた古い版のタブが書き戻しても、プレイ時間は消えない', async () => {
+  const { kept } = await import('./save-samples.mjs'), s = createServer(), t = JSON.stringify(kept()), a = phoneOf(s), b = phoneOf(s); assert.equal(kept().time, undefined);
+  for (const x of [a, b]) x.m.set('zanact.save.v1', t);
+  await b.use(); await login(); await pass(20); play((d) => { d.time.all = 5000; }); await pass(30); await a.use(); await login(); await pass(20);
+  play((d) => { for (const r of Object.values(d.by)) for (const k of Object.keys(r.best)) r.best[k].time -= 1; d.total.kills += 50; }); await pass(30);
+  await b.use(); cloud.visit(); await pass(30); assert.equal(cloud.due(), 'take'); cloud.take(); assert.equal(save.data.time.all, 5000);
+  b.m.set('zanact.save.v1', t); save.load(); assert.equal(save.data.time.all, 5000);
+});
+test('クラウドの記録を、端末に置けないとき：何も変えず、つぎに開いたときも、古い記録でクラウドを上書きしない', async () => {
+  const K = 'zanact.save.v1', s = createServer(), a = phoneOf(s, NEAR), b = phoneOf(s, NEAR); await a.use(); await login(); await pass(20); await b.use(); await login(); await pass(20);
+  await a.use(); play((d) => { d.coins = 500; }); await pass(30); const { rev } = s.docs['user-a'];
+  await b.use(); cloud.visit(); await pass(30); assert.equal(cloud.due(), 'take'); const was = JSON.stringify([...b.m].sort());
+  full = K; try { assert.equal(cloud.take(), false); assert.equal(save.data.coins, 40); assert.equal(cloud.due(), 'take'); assert.equal(JSON.stringify([...b.m].sort()), was); } finally { full = false; }
+  await pass(60); await b.use(); cloud.visit(); await pass(60); assert.equal(s.docs['user-a'].rev, rev, '古い記録で上書きした'); assert.equal(cloud.due(), 'take'); assert.equal(cloud.take(), true); assert.equal(save.data.coins, 500);
+  // 選ぶとき・控えへ戻すとき：前の控えも、そのまま
+  await a.use(); play((d) => { d.coins = 600; }); await pass(30); await b.use(); play((d) => { d.coins = 550; }); cloud.visit(); await pass(30); assert.equal(cloud.due(), 'ask'); const B = 'zanact.cloud.backup';
+  full = K; try { assert.equal(cloud.pick('cloud'), false); assert.equal(b.m.has(B), false); } finally { full = false; }
+  assert.equal(cloud.due(), 'ask'); assert.equal(cloud.pick('cloud'), true); assert.equal(save.data.coins, 600); const keep = b.m.get(B); assert.equal(cloud.keep().sum.coins, 550);
+  full = K; try { assert.equal(cloud.restore(), false); assert.equal(save.data.coins, 600); assert.equal(b.m.get(B), keep); } finally { full = false; }
+  assert.equal(cloud.restore(), true); assert.equal(save.data.coins, 550);
 });
 test('キャラを替えただけ・知らせの札を閉じただけでは、「進みがちがう」と聞かない', async () => {
   const s = createServer(); const a = phoneOf(s, NEAR); await a.use(); await login(); await pass(20);
@@ -237,6 +379,14 @@ test('ログアウト中に消した・端末の記録が無くなった：ロ�
   assert.equal(inCloud(s).coins, 300); assert.equal(cloud.due(), 'take'); cloud.take(); assert.equal(save.data.coins, 300);
   await pass(20); a.m.delete('zanact.save.v1'); save.data = cleanRecord(null); cloud._use(a.dev.connect); cloud.visit(); await pass(60); assert.equal(inCloud(s).coins, 300); assert.equal(cloud.due(), 'take');
 });
+test('ガチャ：引いてから、クラウド・控えで前の記録へ戻しても、同じ物が出る', async () => {
+  const { useTickets } = await import('../src/gacha.js');
+  const s = createServer(); await phoneOf(s, { ...NEAR, gacha: { tickets: 1 } }).use(); await login(); await pass(20);
+  const got = new Set();
+  for (let i = 0; i < 6; i += 1) { await cloud.logout(); got.add(useTickets(1)[0].id); save.reset(); cloud.wiped(); await login(); await pass(10); assert.equal(cloud.due(), 'take'); cloud.take(); assert.equal(save.data.gacha.tickets, 1); }
+  assert.equal(got.size, 1, [...got].join());
+  assert.equal(Object.keys(cleanRecord(null).gacha).includes('seed'), true); assert.equal(cloud.waiting, false, '種だけの違いで、上げ直している');
+});
 test('ログインが切れていた：印を消して、端末の記録で続ける。もう一度ログインすると続きから', async () => {
   const s = createServer(); const a = phoneOf(s, NEAR); await a.use(); await login(); await pass(20);
   a.dev.uid = ''; await a.use(); cloud.visit(); await settle(); assert.equal(cloud.on, false); assert.equal(cloud.note, 'expired');
@@ -255,6 +405,14 @@ test('消す途中で止まったら：上げ直さず、もう一度押すと�
   const gone = a.dev.api.removeUser; a.dev.api.removeUser = async () => { throw Object.assign(new Error('x'), { code: 'auth/network-request-failed' }); };
   assert.equal(await cloud.remove(), 'net'); assert.equal(cloud.removing, true); play((d) => { d.coins = 9; }); await pass(90); assert.deepEqual(s.docs, {});
   a.dev.api.removeUser = gone; await a.use(); assert.equal(cloud.removing, true); assert.equal(await cloud.remove(), ''); assert.deepEqual(s.users, {});
+});
+test('消すのを、ルールに断られたとき：何も消えていないので、保存は続く。途中まで消えていたら、消している途中のまま', async () => {
+  const s = createServer(), a = phoneOf(s, FAR), refuse = async () => { throw Object.assign(new Error('x'), { code: 'permission-denied' }); }; await a.use(); await login(); await pass(10);
+  const { erase, removeUser } = a.dev.api; a.dev.api.erase = refuse;
+  assert.equal(await cloud.remove(), 'denied'); assert.equal(cloud.removing, false, '消している途中のままで、保存が止まる'); assert.equal(cloud.on, true); play((d) => { d.coins = 321; }); await pass(90); assert.equal(inCloud(s).coins, 321, '保存が止まった');
+  // 記録は消えて、アカウントだけ残った回のつぎに断られても、印は戻さない（戻すと、消した記録がまた上がる）
+  a.dev.api.erase = erase; a.dev.api.removeUser = async () => { throw new TypeError('x'); }; assert.equal(await cloud.remove(), 'net'); assert.equal(cloud.removing, true); a.dev.api.erase = refuse; assert.equal(await cloud.remove(), 'denied'); assert.equal(cloud.removing, true);
+  a.dev.api.erase = erase; a.dev.api.removeUser = removeUser; assert.equal(await cloud.remove(), ''); assert.deepEqual([s.docs, s.users], [{}, {}]);
 });
 test('別の端末で消されていた：作り直さずに、ログアウトする', async () => {
   const s = createServer(), a = phoneOf(s, NEAR); await a.use(); await login(); await pass(20);
@@ -293,14 +451,23 @@ test('アプリの中のブラウザの見分け', () => {
 // ルールそのものは、ここでは動かせない（エミュレーターに JDK が要る）。書く側と、欄・上限・場所の名前がそろっているかだけを見る
 test('Firestore のルールと、書く側の欄・上限・場所がそろっている', async () => {
   const R = src('firebase/firestore.rules').replace(/\/\/.*/g, ''), F = src('src/cloud-firebase.js').replace(/\/\/.*/g, '');
-  assert.ok(R.includes(`match /${/COLLECTION = '(\w+)'/.exec(F)[1]}/{uid}`)); assert.ok(R.includes('request.auth.uid == uid')); assert.ok(R.includes(`d.data.size() <= ${DATA_MAX}`));
+  for (const n of ['COLLECTION', 'STAGES', 'MEMBERS']) assert.ok(R.includes(`match /${new RegExp(`${n} = '(\\w+)'`).exec(F)[1]}/{uid}`), n); assert.match(R, /function me\(uid\) \{\s*return request\.auth != null && request\.auth\.uid == uid;\s*\}/); assert.ok(R.includes(`d.data.size() <= ${DATA_MAX}`));
+  assert.ok(R.includes(`request.resource.data.rev == resource.data.rev + 1`)); assert.ok(R.includes(`request.time.toMillis() - resource.data.at.toMillis() >= ${/WRITE_GAP = (\d+)/.exec(F)[1]};`));
+  assert.equal((R.match(/allow update: if me\(uid\) && shapeOk\(request\.resource\.data\) && nextOk\(\);/g) || []).length, 2); assert.equal((R.match(/allow create: if me\(uid\) && shapeOk\(request\.resource\.data\) && request\.resource\.data\.rev == 1;/g) || []).length, 2);
+  // 自作ステージ：本数・1本の大きさ。10本ぶん、1つも抜けずに見ている
+  const { STAGE_MAX } = await import('../src/userlevels.js'), { STAGE_LEN } = await import('../src/cloud-stages.js');
+  assert.ok(R.includes(`list.size() <= ${STAGE_MAX}\n`) || R.includes(`list.size() <= ${STAGE_MAX}\r\n`)); assert.ok(R.includes(`list[i].size() <= ${STAGE_LEN})`)); assert.deepEqual([...R.matchAll(/textOk\(list, (\d+)\)/g)].map((m) => Number(m[1])), Array.from({ length: STAGE_MAX }, (_, i) => i));
   const lists = [...R.matchAll(/\[('[a-z]+'(?:, '[a-z]+')*)\]/g)].map((m) => m[1].replace(/'/g, '').split(', ').sort().join());
   const s = createServer(); await phoneOf(s, FAR).use(); await login(); await pass(20);
   const sum = Object.keys(outline(save.data)).sort().join(), body = Object.keys(s.docs['user-a']).sort().join();
-  assert.deepEqual(lists, [sum, sum, body, body]);
+  assert.deepEqual(lists, [sum, sum, body, body, 'at,rev,stages,v', 'at,rev,stages,v', 'at,no', 'at,no', 'n']);
+  // アカウントID：番号と「最後に配った番号」を、かならず一緒に、1つずつ。書きかえは無し
+  const M = /match \/members\/\{uid\} \{[\s\S]*?\n    \}/.exec(R)[0], C = /match \/counters\/members \{[\s\S]*?\n    \}/.exec(R)[0];
+  assert.ok(M.includes('/counters/members).data.n + 1') && /getAfter\([^;]*counters\/members\)\.data\.n == d\.no;/.test(M)); assert.ok(!/allow[^;]*(update|write)/.test(M));
+  assert.ok(C.includes('!exists(/databases/$(database)/documents/members/$(request.auth.uid))') && C.includes('.data.no == d.n;') && C.includes('request.resource.data.n == resource.data.n + 1') && C.includes('request.resource.data.n == 1')); assert.ok(!/allow[^;]*delete/.test(C));
   assert.match(VERSION, /^[0-9]{1,4}[.][0-9]{1,4}[.][0-9]{1,4}$/);
   // だれでも通る決まり・一覧の読み取りが無い
-  assert.ok(!/if true/.test(R)); assert.ok(!/allow[^;]*\b(list|read|write)\b/.test(R)); assert.equal((R.match(/allow /g) || []).length, 3); for (const l of R.match(/allow [^;]*;/g)) assert.ok(l.includes('if mine()'), l);
+  assert.ok(!/if true/.test(R)); assert.ok(!/allow[^;]*\b(list|read|write)\b/.test(R)); assert.equal((R.match(/allow /g) || []).length, 11); for (const l of R.match(/allow [^;]*;/g)) assert.ok(l.includes(C.includes(l) ? 'if request.auth != null' : 'if me(uid)'), l);
   // はみ出す数は、上限で切って送る
   const max = Object.fromEntries([...R.matchAll(/count\(s\.(\w+), (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
   for (const [k, v] of Object.entries(outline(cleanRecord({ coins: 1e15, grow: { zannenin: { lv: 1e9 } } })))) assert.ok(v <= max[k], k);
@@ -323,18 +490,34 @@ test('大鹿ニク（7体目）の成長も、進みとあらましに入る。�
   await b.use(); await login(); assert.equal(cloud.due(), 'ask'); assert.equal(cloud.sides().local.lv, 9);
   assert.equal(cloud.pick('local'), true); await pass(60); assert.equal(inCloud(s).grow.niku.lv, 9); assert.equal(inCloud(s).char, 'niku'); assert.equal(s.docs['user-a'].sum.lv, 9);
 });
-test('公開の用意：設定が空なら、プライバシーの下書きを公開へ写さず、更新履歴にも載せない。設定を入れるなら、仕上げて写す', async () => {
+test('公開の用意：設定が空なら、プライバシーポリシーを公開へ写さず、更新履歴にも載せない。設定を入れるなら、仕上げて写す', async () => {
   const { FIREBASE, configured } = await import('../src/cloud-config.js'), { HISTORY } = await import('../src/version.js');
   const on = configured(FIREBASE), page = src('privacy.html');
   assert.equal(/^\s*copyFile\('privacy\.html'\)/m.test(src('tools/make-site.mjs')), on);
   assert.equal(HISTORY.some((h) => h.headline === '続きはどこでも！'), on);
   if (on) assert.ok(!/下書き|未定|noindex/.test(page), 'privacy.html が下書きのまま');
 });
+test('アカウントID：登録した順に1番から。どの端末でも同じで、ログアウトしても変わらない。消した番号は、配り直さない', async () => {
+  const s = createServer(), a = phoneOf(s, NEAR, 'user-a'), b = phoneOf(s, {}, 'user-b');
+  const wait = async (p) => { await pass(8); return p; }, swap = async (who) => { await wait(cloud.logout()); assert.equal(cloud.id, ''); a.dev.account = who; await cloud.prepare(); await wait(cloud.login()); }; // 時計を止めてあるので、待ちの分だけ進める
+  await a.use(); assert.equal(cloud.id, ''); await login(); assert.equal(cloud.id, '000001');
+  await b.use(); await login(); assert.equal(cloud.id, '000002');
+  await phoneOf(s, {}, 'user-a').use(); await login(); assert.equal(cloud.id, '000001');
+  const n = s.log.length; await a.use(); assert.equal(cloud.id, '000001', '開いてすぐ出ない'); assert.equal(s.log.length, n); await swap('user-a'); assert.equal(cloud.id, '000001');
+  await swap('user-b'); assert.equal(cloud.id, '000002', '前の人の番号のまま'); await swap('user-a');
+  assert.equal(await wait(cloud.remove()), ''); assert.equal(cloud.id, ''); assert.deepEqual(Object.keys(s.members), ['user-b']); assert.equal(s.last, 2);
+  a.dev.account = 'user-c'; await login(); assert.equal(cloud.id, '000003');
+});
+test('アカウントID：もらえなくても、記録の保存は止まらない。つぎに見に行くと、もらえる', async () => {
+  const s = createServer(), a = phoneOf(s, NEAR); await a.use(); const real = a.dev.api.member; a.dev.api.member = async () => { throw Object.assign(new Error('x'), { code: 'permission-denied' }); };
+  await login(); await pass(20); assert.equal(cloud.id, ''); assert.equal(cloud.note, ''); assert.equal(inCloud(s).coins, 40);
+  a.dev.api.member = real; const p = cloud.saveNow(); await pass(8); await p; assert.equal(cloud.id, '000001');
+});
 test('メールアドレス・名前・アイコンを、読まない・出さない・送らない', () => {
-  for (const f of ['cloud', 'cloud-firebase', 'account-scene']) { const t = src(`src/${f}.js`).split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'); assert.ok(!/\bemail\b|displayName|photoURL|providerData/.test(t), f); }
+  for (const f of ['cloud', 'cloud-firebase', 'cloud-stages', 'account-scene']) { const t = src(`src/${f}.js`).split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'); assert.ok(!/\bemail\b|displayName|photoURL|providerData/.test(t), f); }
 });
 for (const more of [[], ['--touch']]) test(`画面：本物のゲームで、ログインから消すまで${more.length ? '（タッチ）' : ''}`, async () => {
   const { execFile } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
   const out = await new Promise((done) => { execFile(process.execPath, ['tools/headless-duel.mjs', '--run', 'tools/account-play.mjs', ...more], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }, (e, a, b) => done(e ? `${a}\n${b}` : a)); });
-  assert.equal((out.match(/^ok /gm) || []).length, 11, out);
+  assert.equal((out.match(/^ok /gm) || []).length, 12, out);
 });

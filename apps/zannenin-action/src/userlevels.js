@@ -3,6 +3,7 @@
 // 読み書きの失敗はメモリ上の控えで受け止める（その場合、ページを閉じると消える）。
 import { expandDraw } from './stage-draw.js';
 
+export const STAGE_MAX = 10; // 1人が持てるステージの数。ログインしていなくても同じ（firebase/firestore.rules と合わせる）
 const KEY_LEVELS = 'zanact.userLevels';
 const KEY_DRAFT = 'zanact.editorDraft';
 const SHARE_MAX_CHARS = 400000; // 共有コードの長さの上限（壊れた・悪意ある入力への備え）
@@ -35,18 +36,68 @@ function removeRaw(key) {
 export function storageAvailable() { return storageOk; }
 
 // ---- 保存済みステージ ----
-// 'zanact.userLevels' は { version: 1, levels: { [id]: { id, name, theme, w, h, updatedAt, level } } } の1つのJSON。
-function readStore() {
-  const s = readRaw(KEY_LEVELS);
-  if (s) {
-    try {
-      const o = JSON.parse(s);
-      if (o && typeof o === 'object' && o.levels && typeof o.levels === 'object') return o;
-    } catch { /* 壊れていたら空として扱う */ }
-  }
-  return { version: 1, levels: {} };
+// 'zanact.userLevels' は { version: 1, levels: { [id]: { id, name, theme, w, h, updatedAt, level, acct?, up? } } } の1つのJSON。
+// acct：だれの物か（アカウントの番号）。ログイン中に作った・直した・クラウドから受け取った物に付く。まだ上がっていなくても付ける（付けないと、つぎに入った別の人のクラウドへ混ざる）。
+// up：その人のクラウドにあるか（src/cloud-stages.js が付ける）。どちらも無ければ、この端末だけの物で、つぎにログインした人の物になる（adopt）
+function parseStore() {
+  try {
+    const o = JSON.parse(readRaw(KEY_LEVELS) || 'null');
+    if (o && typeof o === 'object' && o.levels && typeof o.levels === 'object') return o;
+  } catch { /* 壊れていたら空として扱う */ }
+  return null;
 }
-function writeStore(store) { return writeRaw(KEY_LEVELS, JSON.stringify(store)); }
+const readStore = () => parseStore() || { version: 1, levels: {} };
+function writeStore(store) { userStages.stamp += 1; return writeRaw(KEY_LEVELS, JSON.stringify(store)); }
+function changed(store) { writeStore(store); if (userStages.onChange) userStages.onChange(); }
+const entries = (store) => Object.values(store.levels).filter((e) => e && e.id && e.level);
+// いまの人の分か。同じ端末で、別のアカウントに保存してある物は、数にも、クラウドへ上げる分にも入れない
+const mine = (e) => !(userStages.owner && e.acct && e.acct !== userStages.owner);
+const makeEntry = (id, lv, at) => ({ id, name: String(lv.name || '名前のないステージ'), theme: lv.theme, w: lv.w, h: lv.h, updatedAt: at, level: lv });
+// クラウド保存（cloud-stages.js）との受け渡し。工房と一覧の画面は、下の関数だけを使う
+export const userStages = {
+  owner: '',       // ログイン中のアカウントの番号。していなければ空
+  stamp: 0,        // 書きかわるたびに増える（一覧の画面が、作り直すかを見る）
+  onChange: null,  // 人が保存・削除したときの知らせ
+  onDrop: null,    // 別のアカウントに保存してある物を、この端末から消したときの知らせ（アカウントの番号, id）
+  open: false,     // 工房を開いているか
+  mine,
+  // 端末にある物 { id: 中身 }。しまってある所が無い・壊れているときは null（人が全部消したときとは、分ける）
+  // 端末に書けているか。書けていないあいだに合わせると、ページを開きなおしたとき「人が消した」と取りちがえて、クラウドからも消してしまう
+  get safe() { return !unsaved.has(KEY_LEVELS); },
+  read() { const s = parseStore(); return s && Object.fromEntries(entries(s).map((e) => [e.id, e])); },
+  // 工房で編集中の物。開いているか、保存していない下書きがあるときだけ
+  editing() { const m = loadDraftMeta(); return m.savedId && (this.open || m.dirty) ? m.savedId : ''; },
+  entry: (id, level, at) => makeEntry(id, toSerialized(level), at),
+  newId: () => newId(),
+  // クラウドで変わった分を、端末に入れる。書けなければ false
+  apply(put, del) {
+    const s = readStore();
+    for (const e of put) s.levels[e.id] = e;
+    for (const id of del) delete s.levels[id];
+    return writeStore(s);
+  },
+  // だれの物でもない物（ログインする前に作った物）を、この人の物にする。クラウドに上がれるかどうかは、関係ない
+  adopt(uid) {
+    const s = readStore(), l = entries(s).filter((e) => !e.acct);
+    for (const e of l) e.acct = uid;
+    if (l.length) writeStore(s);
+  },
+  // クラウドにある物へ、印を付ける。has(id) が偽なら「クラウドにある」だけを外す（この人の物なのは変わらない）
+  claim(uid, has) {
+    const s = readStore();
+    let n = 0;
+    for (const e of entries(s)) {
+      if (has(e.id)) { if (e.acct !== uid || !e.up) { e.acct = uid; e.up = true; n += 1; } } else if (e.acct === uid && e.up) { delete e.up; n += 1; }
+    }
+    if (n) writeStore(s);
+  },
+  // アカウントが消えた：この人の物を、だれの物でもない、この端末だけの物に戻す
+  release(uid) {
+    const s = readStore(), l = entries(s).filter((e) => e.acct === uid);
+    for (const e of l) { delete e.acct; delete e.up; }
+    if (l.length) writeStore(s);
+  },
+};
 
 // 編集中の形（tiles が配列の配列）が来ても、保存用の形（文字列の配列）へそろえる。
 function toSerialized(level) {
@@ -62,10 +113,10 @@ function newId() {
 }
 
 export function listUserLevels() {
-  const store = readStore();
-  return Object.values(store.levels)
-    .filter((e) => e && e.id && e.level)
-    .map((e) => ({ id: e.id, name: e.name, theme: e.theme, w: e.w, h: e.h, updatedAt: e.updatedAt || 0 }))
+  const { owner } = userStages;
+  return entries(readStore())
+    // away：ログイン中なのに、クラウドにはまだ無い
+    .map((e) => ({ id: e.id, name: e.name, theme: e.theme, w: e.w, h: e.h, updatedAt: e.updatedAt || 0, mine: mine(e), away: !!owner && !(e.acct === owner && e.up) }))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -74,29 +125,31 @@ export function loadUserLevel(id) {
   return e && e.level ? JSON.parse(JSON.stringify(e.level)) : null;
 }
 
-// id 省略で新規。戻り値は id（localStorage へ書けなかったときもメモリには残るので id を返す）。
+// 新しいステージを保存できるか（前から上限より多く持っている人の分は、消さない。新しく足せないだけ）
+export const hasRoom = () => entries(readStore()).filter(mine).length < STAGE_MAX;
+
+// id 省略で新規。戻り値は id（localStorage へ書けなかったときもメモリには残るので id を返す）。上限まで持っていて、新しく足せないときは空の文字。
 export function saveUserLevel(level, id) {
   const store = readStore();
-  const lv = toSerialized(level);
-  const useId = id && typeof id === 'string' ? id : newId();
-  store.levels[useId] = {
-    id: useId,
-    name: String(lv.name || '名前のないステージ'),
-    theme: lv.theme,
-    w: lv.w,
-    h: lv.h,
-    updatedAt: Date.now(),
-    level: lv,
-  };
-  writeStore(store);
+  // 別のアカウントに保存してある物を直して保存したら、もとの1本はそのまま残し、いまの人の新しい1本にする（同じ番号のままだと、前の人のクラウドへ混ざる）
+  const kept = id && typeof id === 'string' ? store.levels[id] : null, fork = !!kept && !mine(kept);
+  const useId = id && typeof id === 'string' && !fork ? id : newId(), old = fork ? null : kept;
+  if (!old && !hasRoom()) return '';
+  store.levels[useId] = makeEntry(useId, toSerialized(level), Date.now());
+  const who = userStages.owner || (old && old.acct);
+  if (who) store.levels[useId].acct = who;
+  if (old && old.up) store.levels[useId].up = true;
+  changed(store);
   return useId;
 }
 
 export function deleteUserLevel(id) {
   const store = readStore();
-  if (!store.levels[id]) return;
+  const old = store.levels[id];
+  if (!old) return;
+  if (!mine(old) && userStages.onDrop) userStages.onDrop(old.acct, id);
   delete store.levels[id];
-  writeStore(store);
+  changed(store);
 }
 
 // ---- 編集中の下書き ----
