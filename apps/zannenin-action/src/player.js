@@ -771,8 +771,8 @@ export function createPlayer(world, x, y) {
   };
 
   p.draw = (g) => {
-    // 無敵の間の点滅（消えているコマ）
-    const blink = p.inv > 0 && p.state !== 'special' && p.state !== 'tea' && p.state !== 'dash' && Math.floor(p.inv * 24) % 2 === 0 && !p.dead;
+    // 無敵の間の点滅（消えているコマ）。クリアの姿勢の間は点滅させない（無敵が99秒続き、メニューで止まると消えたまま見える）
+    const blink = p.inv > 0 && p.state !== 'win' && p.state !== 'special' && p.state !== 'tea' && p.state !== 'dash' && Math.floor(p.inv * 24) % 2 === 0 && !p.dead;
     // 光らせる濃さ：ゲージが1本たまった瞬間（glowT）と、満タンの間のゆっくりした明滅（奥義が出せる合図）
     const glow = p.glowT > 0 ? Math.min(0.85, (p.glowT / (p.glowMax || 0.5)) * 0.9) : p.gauge >= GAUGE_MAX && !p.dead ? 0.16 + 0.14 * Math.sin(world.time * 7) : 0;
     // 坂をすべっている間は、足もとを中心に、体を坂へ少し傾ける
