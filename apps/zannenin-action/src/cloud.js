@@ -90,10 +90,10 @@ const keepMeta = () => { userStages.owner = enabled && meta.on ? meta.uid : ''; 
 const keepBase = (rec) => { try { localStorage.setItem(BASE, JSON.stringify({ uid: meta.uid, rev: meta.rev, text: JSON.stringify(rec) })); } catch { /* 置けなければ、要約だけで見くらべる */ } };
 let origin = null; // もとになった記録の、遊びの見分け（save.js の mark）。置いてある文字から求める。読めなければ null（消したかどうかは見分けられないので、プレイ時間は減らさない）
 function readBase() {
-  origin = null;
+  origin = null; shape = null;
   try {
     const b = JSON.parse(localStorage.getItem(BASE) || 'null'), w = b && meta.rev > 0 && b.uid === meta.uid && b.rev === meta.rev && typeof b.text === 'string' ? weigh(b.text) : null;
-    if (w) { meta.all = w.all; meta.prog = w.prog; origin = mark(w.rec); }
+    if (w) { meta.all = w.all; meta.prog = w.prog; origin = mark(w.rec); shape = w.rec.profile; }
   } catch { /* 読めなければ、要約だけで見くらべる */ }
 }
 const limit = (p) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('時間切れ'), { code: 'timeout' })), TIMEOUT); })]).finally(() => clearTimeout(t)); };
@@ -131,18 +131,29 @@ const rank = createRankSync({ limit, why,
   open: () => (closed() ? Promise.reject(new Error('ログインした人だけ')) : load()) });
 // ランキングを見られないか（設定が空・ログインしていない）
 const closed = () => !enabled || !(OPEN_TO_ALL || meta.on);
-// 端末の記録のほうを使うとき：クラウドの側で「ランキングに載らない」にしてあれば、引きつぐ（選び方のせいで、知らないうちに、また載らないように）
-function stayHidden(r) { if (r.rec.profile.hide && !save.hold && !save.data.profile.hide) { save.data.profile.hide = true; save.store(); } }
-
-// クラウドの記録に入れかえるとき：この端末で「載らない」にして、まだ上げていなければ、残す（端末が前に上げたままなら、クラウドの側の選び直しに合わせる）
-function keepHidden(rec) { const l = local(), r = plain(rec); if (l && l.rec.profile.hide && l.all !== meta.all) r.profile.hide = true; return r; }
+// プロフィール（名前・アイコン・「載らない」）は、どちらの記録を使うときも、欄ごとに、前に合わせたあとで変えたほうを残す（どちらも変えていれば、使うほうの物）。
+// 記録の中身ぜんぶの要約（all）では見分けない：プレイ時間は開いているだけで増えるので、別の端末で変えた名前や「載る」を、変えていない端末が前の物で上書きしてしまう。
+// 前に合わせた記録が分からないときは、使うほうの物にして、「載らない」だけは、どちらかがそうなら残す（知らないうちに、また載らないように）。
+//   端末の記録を使うなら、空の欄はクラウドの物で埋める。逆はしない（同じ端末で別の人がログインしたときに、前の人の名前が載る）
+// 合わせた番号を進める（base）より先に呼ぶ。mine：端末の記録のほうを使うか
+let shape = null; // 前に合わせた記録のプロフィール（分からなければ null）
+function blend(r, mine) {
+  const l = local().rec.profile, c = r.rec.profile, b = meta.rev > 0 && !(lostHere() && meta.prog !== BLANK) ? shape : null, o = { ...(mine ? l : c) };
+  if (b) { for (const k of Object.keys(o)) if (l[k] === b[k]) o[k] = c[k]; else if (c[k] === b[k]) o[k] = l[k]; return o; }
+  o.hide = l.hide || c.hide;
+  if (mine) { o.name ||= c.name; o.icon ||= c.icon; }
+  return o;
+}
+const same = (a, b) => canon(a) === canon(b);
+const wear = (p) => { if (!same(p, save.data.profile)) { save.data.profile = { ...p }; save.store(); } };
+const dressed = (r) => ({ ...plain(r.rec), profile: blend(r, false) });
 
 const lostHere = () => local().prog === BLANK && !meta.wiped; // 端末がまっさらで、ログイン中に自分で消したのでもない
 const dirty = () => { const l = local(); return !!l && l.all !== meta.all && !(lostHere() && (meta.rev === 0 || meta.prog !== BLANK)); };
 const stopped = () => note === 'newer' || note === 'broken' || meta.removing;
 const active = () => enabled && meta.on && !!api && !!uid;
 
-function base(doc, w) { meta.rev = doc.rev; meta.all = w.all; meta.prog = w.prog; origin = mark(w.rec); meta.at = doc.at || meta.at; meta.sent = ''; if (w.prog === local().prog) meta.wiped = false; remote = null; keepMeta(); keepBase(w.rec); }
+function base(doc, w) { meta.rev = doc.rev; meta.all = w.all; meta.prog = w.prog; origin = mark(w.rec); shape = w.rec.profile; meta.at = doc.at || meta.at; meta.sent = ''; if (w.prog === local().prog) meta.wiped = false; remote = null; keepMeta(); keepBase(w.rec); }
 // プレイ時間は、多いほうを残す。これから上げる文字（text）の時間もそろえる（そろえないと、クラウドの長いほうを、短い時間で上書きする）
 const keepTime = (t) => { if (save.hold) return; save.raiseTime(t); save.keepTime(); try { text = JSON.stringify({ ...JSON.parse(text), time: save.data.time }); } catch { /* 読めない文字は、上げる前に止まる */ } };
 // 前に合わせたあとで「記録をすべて消す」をした記録か（そのあとに遊んだ物も）。前に合わせた記録もまっさらなら、消したのではない。その記録と、ほかの記録の時間は合わせない（消した時間が戻る）
@@ -157,7 +168,13 @@ function decide() {
   if (synced && l.all === meta.all) return 'take'; // この端末は、前に上げたまま（設定も変えていない）
   if (r.prog !== BLANK && lostHere()) return 'take';
   // まっさらなクラウドに上げてよいのは、はじめて合わせるときだけ。合わせたあとでまっさらなら、別の端末で「記録をすべて消す」をしている（下で、受け取るか、聞く）
-  if (r.prog === l.prog || r.prog === (synced ? meta.prog : BLANK)) { if (!anewHere()) keepTime(r.rec.time); base(remote, r); stayHidden(r); return ''; }
+  if (r.prog === l.prog || r.prog === (synced ? meta.prog : BLANK)) {
+    const p = blend(r, true);
+    if (save.hold && !same(p, l.rec.profile)) return 'take'; // 記録しない回の間は、プロフィールを直せない。終わってから合わせる（それまで上げない）
+    if (!anewHere()) keepTime(r.rec.time);
+    base(remote, r); if (!save.hold) wear(p);
+    return '';
+  }
   if (synced && l.prog === meta.prog) return 'take';
   return 'ask';
 }
@@ -380,7 +397,7 @@ export const cloud = {
   // クラウドの記録を、この端末で使う（端末がまっさらか、前に上げたままのとき）。端末に置けなければ、何も変えずに false
   take() {
     if (this.due() !== 'take') return false;
-    const doc = remote, r = weigh(doc.data), rec = keepHidden(r.rec), time = save.data.time, both = !anew(r);
+    const doc = remote, r = weigh(doc.data), rec = dressed(r), time = save.data.time, both = !anew(r);
     if (!put(rec)) return false;
     base(doc, r); rank.again();
     if (both) keepTime(time);
@@ -390,10 +407,11 @@ export const cloud = {
   pick(side) {
     if (this.due() !== 'ask') return false;
     const doc = remote, r = weigh(doc.data), time = save.data.time, both = !anew(r) && !anewHere(); // both：どちらでも、記録を消していない（プレイ時間は、多いほうを残す）
-    if (side === 'cloud') { if (!swap(keepHidden(r.rec))) return false; base(doc, r); rank.again(); if (both) keepTime(time); return true; }
+    if (side === 'cloud') { if (!swap(dressed(r))) return false; base(doc, r); rank.again(); if (both) keepTime(time); return true; }
     if (!writeKeep('cloud', doc.data)) return false;
+    const p = blend(r, true);
     if (both) keepTime(r.rec.time);
-    base(doc, r); rank.again(); stayHidden(r); plan(0);
+    base(doc, r); rank.again(); wear(p); plan(0);
     return true;
   },
   // 控え：{ from: 'local' | 'cloud', at, sum } か null

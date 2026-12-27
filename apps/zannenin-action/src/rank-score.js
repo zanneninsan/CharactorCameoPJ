@@ -1,9 +1,9 @@
 // ランキングの6種と、点数の計算。2026-12-27 追加（ユーザー指定の6種）。点数を数えるのは、ここの1か所だけ（画面と Firestore のルールでは、数え直さない）。
-//   lvAll 全キャラのレベルの合計　lv キャラごとのレベル　coins 全キャラが、いま持っている金貨の合計　clears 話などを終えた回数
+//   lvAll 全キャラのレベルの合計　lv キャラごとのレベル　coins いま持っている金貨（全員で1つの財布）　clears 話などを終えた回数
 //   feats 取った実績の数（全キャラの合計）　coll 持っている景品の種類の数
 // 実績とコレクションは、率でなく「数」を送り、率は見るときに、いまの版の全部の数で割って出す。率で送ると、景品やキャラを足したあと、
 // しばらく遊んでいない人の率だけが、古い分母のまま上に残るため。並び順は、数でも率でも同じ。
-import { whole, LV_MAX } from './save.js';
+import { LV_MAX } from './save.js';
 import { CHARACTERS } from './characters.js';
 import { FEATS, featCount } from './feats.js';
 import { PRIZES } from './gacha-prizes.js';
@@ -21,7 +21,7 @@ export function scoreOf(rec) {
   return {
     lvAll: CHARACTERS.reduce((n, c) => n + lvOf(c.id), 0),
     lv,
-    coins: cut(whole(rec).coins, RANK_CAP.coins),
+    coins: cut(rec.coins, RANK_CAP.coins),
     clears: cut(rec.total.clears, RANK_CAP.clears),
     feats: cut(CHARACTERS.reduce((n, c) => n + featCount(c.id, rec), 0), RANK_CAP.feats),
     coll: cut(PRIZES.filter((p) => rec.gacha.got[p.id] > 0).length, RANK_CAP.coll),
@@ -38,8 +38,8 @@ const comma = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
 export const BOARDS = [
   { id: 'lvAll', name: '全体レベル', note: '全キャラのレベルの合計', text: (n) => [comma(n), 'レベル'] },
   { id: 'lv', name: 'キャラ別レベル', note: 'レベル2から載る', chars: true, text: (n) => [comma(n), 'レベル'] },
-  { id: 'coins', name: 'コイン所持数', note: 'いま持っている金貨。全キャラの合計', text: (n) => [comma(n), '枚'] },
-  { id: 'clears', name: 'クリア回数', note: 'ステージを終えた回数。くり返しも数える', text: (n) => [comma(n), '回'] },
+  { id: 'coins', name: 'コイン所持数', note: 'いま持っている金貨。全キャラで1つ', text: (n) => [comma(n), '枚'] },
+  { id: 'clears', name: 'クリア回数', note: 'ステージと生き残り戦を終えた回数。くり返しも数える', text: (n) => [comma(n), '回'] },
   { id: 'feats', name: '実績達成率', note: '全キャラの合計', text: (n) => [pct(n, FEATS_ALL), `${Math.min(n, FEATS_ALL)} / ${FEATS_ALL}`] },
   { id: 'coll', name: 'コレクション達成率', note: '持っているガチャの景品の種類', text: (n) => [pct(n, COLL_ALL), `${Math.min(n, COLL_ALL)} / ${COLL_ALL}`] },
 ];
