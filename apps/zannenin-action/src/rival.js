@@ -25,7 +25,7 @@ import { drawNote } from './fx.js';
 const RUN = 380, ACC_G = 4200, ACC_A = 2600, GRAV = 2700, JUMP = 930, DJUMP = 820, MAXFALL = 1300;
 const RUN_CYCLE = 200;
 const MELEE = new Set(['a1', 'a2', 'a3', 'a4', 'up', 'air', 'dup', 'adup', 'akick', 'dive']);
-// 技ごとの、もとの傷（受ける傷は、難しさなどを掛けて play.js が決める）
+// 技ごとの、もとの傷（受ける傷は、難しさなどを掛けて play/combat.js が決める）
 const DMG = { a1: 14, a2: 14, a3: 17, a4: 24, up: 16, dup: 16, air: 14, adup: 14, akick: 18 };
 const DMG_NOTE = 10, DMG_SONIC = 22, DMG_PILLAR = 24, DMG_ULT = 32;
 // 奥義を止めるのに要る傷（体力の上限に対する割合）

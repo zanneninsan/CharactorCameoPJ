@@ -415,7 +415,7 @@ export function createDopa(w, app, { all = false } = {}) {
       nums.push({ x: x + (rnd() - 0.5) * 40, y: y - 26, vx: (spec.dir || 1) * (20 + rnd() * 90), vy: -270 - rnd() * 80, str: String(dmg) + (big ? '！' : ''), size: Math.min(big ? 84 : 62, 30 + Math.min(24, c * 0.7) + (big ? 24 : 0) + (S.fever > 0 ? 6 : 0)), col: big ? '#ffd84a' : TIER[Math.min(5, Math.floor(c / 10))], t: 0, life: 0.72 });
       return true;
     },
-    // 1体に当たった（play.js の hitEnemies）
+    // 1体に当たった（play/combat.js の hitEnemies）
     hit(e, spec) {
       const quiet = !!(spec.quiet || spec.noCombo);
       const b = e.box(), p = w.player;

@@ -84,7 +84,7 @@ export function createPlayScene(app) {
       atk: save.atk(), boss: null, bosses: [], cleared: false, clearT: 0, clearCoins: 0, clearCoinsShown: false, introT: 2.4, turn: p.from === 'story' ? turnLine(currentChar(assets).id, p.stageId) : '', turnT: 0, turnSay: p.from === 'story' ? turnVoice(currentChar(assets).id, p.stageId) : '', deadT: 0, paused: false,
       checkpoint: null, lastSafe: null, safeT: 0, bossBanner: 0, msg: null, carry: {},
       viewW: VW, viewH: VH, lvToast: 0, danmaku: createDanmaku(W, currentChar(assets).danmaku),
-      tough: stageTough(p.stageId), // 話ごとの強さの倍率（levels.js の STAGES）。敵の体力は enemies.js、受ける傷（敵・トゲ・穴）と稼ぎはこのファイルで掛ける
+      tough: stageTough(p.stageId), // 話ごとの強さの倍率（levels.js の STAGES）。敵の体力は enemies.js、受ける傷（敵・トゲ・穴）と稼ぎは play/combat.js で掛ける
       power: p.power || stagePower(p.stageId), // 話の進みで強くなる、敵の攻めの倍率（balance.js）
       lives: 0, lifeFlash: 0, over: null, // lives：残機（下で決める）。over：ゲームオーバーの演出中（{ t }）
       diff, bossKilled: [], bossCount: 0, // bossCount：このステージに出たボスの数（倒すと bosses からは消えるので、別に数える）
