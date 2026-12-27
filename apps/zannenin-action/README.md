@@ -2276,7 +2276,7 @@ python ../../tools/art-cleanup/tests/test_art_cleanup.py   # 仕上げの本体�
 | `src/stage-check.js` / `src/editor-check.js` / `src/stage-draw.js` | ステージの検査／工房の検査の窓／塗る指示を `tiles` へ直す |
 | `src/home.js` / `src/home-layout.js` / `src/home-lines.js` | ホーム（ロビー）の画面／押せる物の置き場所とカーソルの動き／キャラごとのひとこと |
 | `src/settings.js` / `src/news.js` | 設定の札（ホームの上に重ねる）／ホームの「更新履歴」の印（いまの版まで見たか） |
-| `src/save.js` / `src/menus.js` / `src/ui.js` | 記録と成長、難しさの倍率、メニュー画面 |
+| `src/save.js` / `src/menus.js` / `src/ui.js` / `src/ui/screen.js` | 記録と成長、難しさの倍率、メニュー画面、行の並ぶメニューの部品、画面で共通の背景・見出し・文の折り返し（`screen.js` から個別の画面は読まない） |
 | `src/balance.js` | 受ける傷と敵の体力の決め方（難しさ・話の進み・自機の育ち方から） |
 | `src/lunatic.js` | ルナティックの増援（ステージへ敵を足す） |
 | `src/rival.js` | スペシャルステージ「対バン！」のライバル、エリセ・ヴーガ（自機と同じ体と技表で動く相手）。次の手の選び方、守り、覚醒、奥義 |

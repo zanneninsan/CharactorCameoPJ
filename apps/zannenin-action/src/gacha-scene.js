@@ -12,7 +12,7 @@ import { createMenu, padEdge, padFit, btnTop, btnEdge, HEAD_DODGE, extMark, EXT_
 import { watchDevice } from './ctltext.js';
 import { createShare, openPage } from './share.js';
 import { uiIdle } from './idle.js';
-import { backdrop, heading } from './menus.js';
+import { backdrop, heading } from './ui/screen.js';
 import { GACHA_NAME, clamp01, rareColor, rareFrame, star, stars, starsW } from './gacha-mark.js';
 import { RARITY, prizeById, youtubeOf } from './gacha-prizes.js';
 import { typeOf, canPlay, GENRES } from './gacha-types.js';

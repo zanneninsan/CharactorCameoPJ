@@ -35,34 +35,9 @@ import { resultPlan, QUIET as RESULT_QUIET } from './result-show.js';
 import { createShare, openPage } from './share.js';
 import { RIVALS, rivalStage, metCount, rivalArt, rivalLink } from './dex-rivals.js';
 import { creditOf } from './credits.js';
+import { cover, backdrop, heading, wrapText } from './ui/screen.js';
 
 export const GAME_TITLE = '残念院さんアクション';
-
-function cover(g, img, alpha = 1, dx = 0, top = false) {
-  if (!img) return;
-  const s = Math.max(W / img.width, H / img.height);
-  g.save(); g.globalAlpha = alpha;
-  // top=true のときは上端をそろえる（頭が切れないように）
-  g.drawImage(img, (W - img.width * s) / 2 + dx, top ? 0 : (H - img.height * s) / 2, img.width * s, img.height * s);
-  g.restore();
-}
-export function backdrop(g, t) {
-  g.fillStyle = '#151217'; g.fillRect(0, 0, W, H);
-  cover(g, assets.img('title-kv'), 0.28);
-  g.fillStyle = 'rgba(21,18,23,0.55)'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#d4a72c'; g.fillRect(0, 96, W, 2);
-  void t;
-}
-export function heading(g, text, sub, max = 0) {
-  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-  // 見出しの頭に、金の十字
-  g.fillStyle = '#d4a72c'; g.fillRect(64, 30, 6, 46); g.fillRect(50, 42, 34, 6);
-  g.font = `800 46px ${DISP}`; tracking(g, 6); outlined(g, text, 100, 72, '#ffd84a', 8); tracking(g, 0);
-  if (sub) { // max：右の字の幅の上限。超えるなら、字を小さくする
-    g.font = `700 18px ${BODY}`; const w = g.measureText(sub).width; if (max && w > max) g.font = `700 ${Math.max(12, Math.floor((18 * max) / w))}px ${BODY}`;
-    g.textAlign = 'right'; outlined(g, sub, W - 60, 70, '#fff3c4', 4);
-  }
-}
 
 export function createTitleScene(app) {
   // 「はじめる」のボタン（見た目の置き場所。押すのは、画面のどこでもよい）
@@ -842,15 +817,6 @@ function dexFigure(g, e, cx, by, maxW, maxH, known) {
     shadeCache.set(key, cv);
   }
   g.drawImage(cv, cx - cv.width / 2, by - cv.height + 4);
-}
-// 文を、幅 maxW に収まるように折り返す（日本語なので1字ずつ見る。行の頭に句読点が来ないようにする）。
-export function wrapText(g, text, maxW) {
-  const lines = []; let cur = '';
-  for (const ch of text) {
-    if (cur && g.measureText(cur + ch).width > maxW && !'、。）'.includes(ch)) { lines.push(cur); cur = ch; } else cur += ch;
-  }
-  if (cur) lines.push(cur);
-  return lines;
 }
 // 話の番号の並びを短く書く。3つ以上つづく所は「1〜6」にまとめる（例：1〜6・9・10・13）。
 function runs(nums) {

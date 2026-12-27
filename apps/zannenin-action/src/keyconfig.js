@@ -3,7 +3,7 @@
 // 2つの画面は同じ作り（bindScene）で、何を割り当てるか（spec）だけが違う。
 import { H } from './level.js';
 import { BODY, DISP, tracking } from './fonts.js';
-import { backdrop, heading } from './menus.js';
+import { backdrop, heading } from './ui/screen.js';
 import { padFit } from './ui.js';
 import { keyOpt, KEY_ACTIONS, KEY_SLOTS, bindable } from './keys.js';
 import { padOpt, PAD_ACTIONS, PAD_SLOTS, padBindable } from './pad.js';

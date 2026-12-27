@@ -38,6 +38,7 @@ export default async function run(errors) {
   const put = (k, s) => { let h = sum[k]; s = String(s); for (let i = 0; i < s.length; i += 1) h = Math.imul(h ^ s.charCodeAt(i), 16777619); sum[k] = Math.imul(h ^ 31, 16777619); count[k] += 1; if (log && n === dump) log.push([k, s]); };
   let clock = 5e6;
   performance.now = () => clock; Date.now = () => 1.8e12 + clock;
+  globalThis.Date = class extends Date { constructor(...a) { super(...(a.length ? a : [1.8e12 + clock])); } }; // 日替わりの面と、日付の表示
   Math.random = () => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; put(drawing ? '描く間の乱数' : '乱数', seed); return seed / 0x7fffffff; };
   for (const k of ['sfx', 'bgm', 'voice', 'stopBgm', 'warmVoices']) { const f = app.audio[k]; app.audio[k] = function (...a) { put('音', `${k} ${JSON.stringify(a)}`); return f.apply(this, a); }; }
   // 描く先：命令と、色・太さなどの設定を、順番どおりに
@@ -234,6 +235,13 @@ export default async function run(errors) {
   await scene('対戦（夜桜はなび）', async () => {
     await who(); await window.startSpecial(true, 30, 2); mash(25, 33, (w, i) => { if (i % 300 === 0) w.player.hp = w.player.maxHp; });
     if (world()) { kill(world()); step(300); }
+  });
+  // メニューの画面。1つずつ開いて、矢印で動かし、決定と戻るを押す（絵の読みこみを待ってから書きとめる。待つ間は進めないので、早さではぶれない）
+  const MENUS = ['home', 'select', 'chars', 'shop', 'userlevels', 'medals', 'dex', 'challenge', 'tricks', 'gachabox', 'gachalist', 'history', 'credits', 'account', 'profile', 'rank', 'keys', 'pad'];
+  for (const name of MENUS) await scene(`画面：${name}`, async () => {
+    await who(); save.data.coins = 5000; app.go(name); step(2); await new Promise((r) => setTimeout(r, 150)); step(40);
+    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowRight']) tap(k, 8);
+    tap('Enter', 40); for (const k of ['ArrowDown', 'ArrowRight', 'Enter', 'Escape', 'Escape']) tap(k, 20);
   });
   for (const btns of ['full', 'compact']) await scene(`タッチ：おけいことポーズ（${btns}）`, async () => {
     await who(); touchOpt.btns = btns; html = true; app.go('play', tutorialParams(app, { first: btns === 'full' })); step(60); mash(10, 61);
