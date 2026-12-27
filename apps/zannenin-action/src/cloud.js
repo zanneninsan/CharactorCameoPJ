@@ -122,8 +122,8 @@ const stopped = () => note === 'newer' || note === 'broken' || meta.removing;
 const active = () => enabled && meta.on && !!api && !!uid;
 
 function base(doc, w) { meta.rev = doc.rev; meta.all = w.all; meta.prog = w.prog; meta.at = doc.at || meta.at; meta.sent = ''; if (w.prog === local().prog) meta.wiped = false; remote = null; keepMeta(); }
-// プレイ時間は、多いほうを残す（つぎに保存したときに、クラウドへも上がる）
-const keepTime = (t) => { if (!save.hold) { save.raiseTime(t); save.keepTime(); } };
+// プレイ時間は、多いほうを残す。これから上げる文字（text）の時間もそろえる（そろえないと、クラウドの長いほうを、短い時間で上書きする）
+const keepTime = (t) => { if (save.hold) return; save.raiseTime(t); save.keepTime(); try { text = JSON.stringify({ ...JSON.parse(text), time: save.data.time }); } catch { /* 読めない文字は、上げる前に止まる */ } };
 // 見つけた記録を、どうするか。'' ＝ もう片づいた（同じ、または、この端末の記録を上げればよい）、'take' ＝ クラウドを使う、'ask' ＝ 選んでもらう
 function decide() {
   if (!remote) return '';
@@ -303,9 +303,10 @@ export const cloud = {
   // 選んだほうを使い、選ばなかったほうを控えに残す。控えを置けなければ、何も変えずに false
   pick(side) {
     if (this.due() !== 'ask') return false;
-    const doc = remote, r = weigh(doc.data);
-    if (side === 'cloud') { if (!writeKeep('local', text)) return false; base(doc, r); put(r.rec); return true; }
+    const doc = remote, r = weigh(doc.data), time = save.data.time, both = r.prog !== BLANK && !meta.wiped; // both：どちらでも、記録を消していない（プレイ時間は、多いほうを残す）
+    if (side === 'cloud') { if (!writeKeep('local', text)) return false; base(doc, r); put(r.rec); if (both) keepTime(time); return true; }
     if (!writeKeep('cloud', doc.data)) return false;
+    if (both) keepTime(r.rec.time);
     base(doc, r); plan(0);
     return true;
   },
