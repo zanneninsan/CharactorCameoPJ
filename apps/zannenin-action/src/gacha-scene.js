@@ -2,7 +2,7 @@
 //   gacha     …… 引いた物を見せる（演出あり：動画（gacha-video.js）か、動画が無い・読めないときは、ガチャ機の絵を動かす短い演出／演出なし：すぐに見せる）。クリアのあとと、チケットで引いたときの両方で使う
 //   gachabox  …… おたのしみの「満足教幸運ガチャ」。チケットで引く。「出るもの」（確率）もここ
 //   gachalist …… おたのしみの「コレクション」。集めた景品の一覧。上の札で、ジャンルを切り替える。ムービーと曲は、選ぶと全画面で流れる（YouTube にだけある物は、札を出す）
-//   drawGachaNote …… 結果の画面に出す、小さな札
+//   drawGachaNote・drawLostNote …… 結果の画面に出す、小さな札
 // 何が出たかは、この画面に来る前に決まっていて、記録も済んでいる（src/gacha.js）。ここは見せるだけ。
 import { W, H } from './level.js';
 import { assets } from './assets.js';
@@ -591,18 +591,26 @@ export function createGachaListScene(app) {
 }
 
 // ---- 結果の画面の、小さな札（src/scenes/result.js の createResultScene から1行で呼ぶ） ----
+// 生き残り戦で、切り上げずにやられた回：同じ場所に、チケットは無いと1行だけ（ごほうびではないので、音は鳴らさず、色もひかえめ）
+export function drawLostNote(g, t) {
+  if (t < 0) return;
+  g.save(); g.globalAlpha *= clamp01(t / 0.25); g.textBaseline = 'alphabetic'; g.textAlign = 'center';
+  g.fillStyle = 'rgba(21,18,23,0.88)'; g.beginPath(); g.roundRect(492, 64, 336, 48, 6); g.fill(); g.strokeStyle = 'rgba(255,243,196,0.45)'; g.lineWidth = 2; g.stroke();
+  g.font = `700 19px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText('やられたので チケットは なし', 660, 95, 312);
+  g.restore();
+}
 export function drawGachaNote(g, ga, t) {
   const k = clamp01(t / 0.25); if (!ga || t < 0) return;
   const x = 492, y = 34, h = 104;
   g.save(); g.globalAlpha *= k; g.translate((1 - k) * 24, 0); g.textBaseline = 'alphabetic';
   g.fillStyle = 'rgba(21,18,23,0.88)'; g.beginPath(); g.roundRect(x, y, 336, h, 6); g.fill(); g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
   const line = (a, b, c = '#fff3c4') => { g.textAlign = 'left'; g.font = `800 22px ${DISP}`; g.fillStyle = c; g.fillText(a, x + 152, y + 58, 174); g.font = `700 15px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(b, x + 152, y + 84, 174); };
-  if (ga.mode === 'stock') { ticket(g, x + 76, y + 52, 0.9); line('ガチャチケ ＋1', `いま ${ga.tickets} 枚`, '#ffd84a'); } else {
-    const r = ga.results[0], q = prizeById(r.id);
+  if (ga.mode === 'stock') { ticket(g, x + 76, y + 52, 0.9); line(`ガチャチケ ＋${ga.add || 1}`, `いま ${ga.tickets} 枚${ga.results ? `（確定の ${ga.results.length}枚は 引いた）` : ''}`, '#ffd84a'); } else {
+    const r = ga.results.reduce((a, x) => ((prizeById(x.id)?.r ?? -1) > (prizeById(a.id)?.r ?? -1) ? x : a)), q = prizeById(r.id), more = ga.results.length - 1; // 何回も引いたとき（生き残り戦）は、いちばん上の物を出す
     if (q) {
       typeOf(q).thumb(g, q, { x: x + 10, y: y + 10, w: 126, h: 84 }, true); rareFrame(g, x + 10, y + 10, 126, 84, q.r, t, 3);
       stars(g, x + 160, y + 24, 9, q.r, t);
-      line(q.name, r.dup ? `かぶり → 金貨 +${r.coins}` : (r.isNew ? 'はじめて！' : q.who));
+      line(q.name, more ? `ほか ${more}個` : r.dup ? `かぶり → 金貨 +${r.coins}` : (r.isNew ? 'はじめて！' : q.who));
     }
   }
   g.restore();

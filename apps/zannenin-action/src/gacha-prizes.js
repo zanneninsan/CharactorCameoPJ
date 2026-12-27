@@ -23,7 +23,7 @@ import { liveSong } from './erise-live.js';
 import { ICONS, OFF_ICONS } from './icons.js';
 
 // レア度。rate：出る確率（％。合計 100）。coins：かぶったときに替わる金貨。
-// 金貨の相場：布教所の値段は 30〜80枚。話に置いてある金貨は 3〜27枚（ほかに、宝箱と、敵が落とす分）。
+// 金貨の相場：布教所の値段は、1回きりの技が 30〜240枚、段で上がる強化が 100枚から 1段ごとに約3倍（save.js の prices）。話に置いてある金貨は 3〜27枚（ほかに、宝箱と、敵が落とす分）。
 export const RARITY = [
   { name: 'ほどほど', rate: 40, coins: 10, color: '#d5dcec' },
   { name: '満足', rate: 32, coins: 20, color: '#7ecbff' },

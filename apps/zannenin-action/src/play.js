@@ -29,8 +29,7 @@ import { turnLine, turnVoice } from './prologue-lines.js';
 import { byline } from './credits.js';
 import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
 import { createMinimap } from './minimap.js'; // 広域マップ。上下に広いステージだけ（ほかでは w.map が null）
-import { GOAL_WAVE, isStep, leftOk } from './survival.js'; // 生き残り戦の決まり
-import { PRAISE_SEC, BANNER_SEC, GOAL_BANNER_SEC } from './survival-show.js';
+import { EXP_RATE, COIN_RATE } from './survival.js'; // 生き残り戦の決まり
 import { T, Z, VW, VH, ITEM_FRAME, TURN_AT, TURN_LEN, CLEAR_SUCK } from './play/const.js';
 import { drawProp, signBubble, drawSignBubble } from './play/draw-props.js';
 import { drawBoxes, drawShots } from './play/draw-shots.js';
@@ -101,9 +100,12 @@ export function createPlayScene(app) {
     w.clearByKills = !w.hasGoal && !w.boss && w.enemies.length > 0 && !w.training;
     w.trainT = 0;
     // 生き残り戦：敵を波ごとに出す。wave：いまの波、wait：次の波までの秒、banner：「第N波」を出す残り秒、praise：「突破！」の字 { big, sub, t }、told：突破を知らせた波
-    //   goal：ゴールの波を倒し切ったか、menu：そのあとの「ここで終える／延長戦へ」、extra：延長戦か、kept：ゴールのときに残した記録とガチャ { stats, rec, gacha }
+    //   clock：時間で次の波が来るまでの秒（null なら、時間では来ない）、ask：区切りの波のあと、確認を出すまでの秒（0 なら出さない）、menu：その確認「つづける／ここで 切り上げる」
+    //   goal：ゴールの波を倒し切ったか、extra：延長戦か、kept：ゴールのときに残した記録 { stats, rec }
     //   p.startWave：デバッグの行き先（その波から始める）
-    w.survival = p.from === 'survival' ? { wave: p.debug && p.startWave ? p.startWave - 1 : 0, wait: 2.4, banner: 0, floorY: start.y, praise: null, told: 0, goal: false, menu: null, extra: false, kept: null } : null;
+    w.survival = p.from === 'survival' ? { wave: p.debug && p.startWave ? p.startWave - 1 : 0, wait: 2.4, banner: 0, floorY: start.y, praise: null, told: 0, clock: null, ask: 0, goal: false, menu: null, extra: false, kept: null } : null;
+    w.expRate = w.survival ? EXP_RATE : 1; // もらえる経験値の倍率（敵もアイテムも。combat.js の gainExp）
+    w.coinRate = w.survival ? COIN_RATE : 1; // 敵が落とす金貨の倍率（combat.js の killed）
     w.bgmBack = 0;
     // まっくら（大あんこう）：{ t, dur }。提灯と自機のまわりしか見えない。
     w.dark = null;
@@ -206,7 +208,7 @@ export function createPlayScene(app) {
     if (p.dead) {
       w.deadT += dt;
       // 生き残り戦は、やられた所で終わり
-      if (w.survival) { if (w.deadT > RESPAWN_DELAY && !w.done) { w.done = true; finishSurvival(); return; } }
+      if (w.survival) { if (w.deadT > RESPAWN_DELAY && !w.done) { finishSurvival(); return; } }
       // 残機なし：演出（ゆっくりになり、自機へ向かって丸く暗くなる）のあと、ゲームオーバーの画面へ。進め方は update。
       // （クリアの演出に入ったあとは、ゲームオーバーにしない。勝ちのポーズ中は無敵だが、足場ごと穴へ落ちることはありうる）
       else if (w.lives <= 0 && !w.cleared) { if (!w.over) { w.over = { t: 0 }; w.live?.stop(); app.audio.stopBgm(1.4); fx.shake(10, 0.5); } }
@@ -229,20 +231,7 @@ export function createPlayScene(app) {
       if (!w.bosses.length) { w.bossDead = true; w.boss = null; }
       else w.boss = w.bosses.find((b) => b.awake && !b.dead) || w.bosses.find((b) => !b.dead) || w.bosses[0];
     }
-    // 生き残り戦：敵がいなくなったら、少し間をおいて次の波。ゴールの波を倒し切ったら、クリアの演出へ
-    if (w.survival && !p.dead && !w.cleared) {
-      const sv = w.survival;
-      if (sv.banner > 0) sv.banner -= dt;
-      if (sv.praise) { sv.praise.t += dt; if (sv.praise.t > PRAISE_SEC) sv.praise = null; }
-      if (w.enemies.length <= leftOk(sv.wave)) {
-        if (sv.wave === GOAL_WAVE && !sv.goal) { sv.goal = true; sv.told = sv.wave; clear(app, w); app.audio.sfx('cheer'); }
-        else {
-          if (isStep(sv.wave) && sv.told !== sv.wave) breakWave();
-          sv.wait -= dt;
-          if (sv.wait <= 0) { sv.wave += 1; sv.wait = 2.0; sv.banner = sv.wave === GOAL_WAVE ? GOAL_BANNER_SEC : BANNER_SEC; sv.praise = null; spawnWave(sv.wave); }
-        }
-      }
-    }
+    if (w.survival && !p.dead && !w.cleared) stepWaves(dt); // 生き残り戦：波の進み（play/outcome.js）
     if (w.dark) {
       w.dark.t += dt;
       // 明かりを消したボスがいなくなったら、すぐ明るくする
@@ -306,7 +295,7 @@ export function createPlayScene(app) {
 
   // いま遊んでいる物の窓口。部品は、読むたびにここから取り直す（やり直しで中身が入れ替わるため、控えて持たない）
   const play = { get world() { return world; }, get params() { return params; } };
-  const { spawnWave, breakWave, openGoal, again, gameOver, finishSurvival, finish } = createOutcome(app, play, { syncMouse });
+  const { stepWaves, openGoal, again, gameOver, finishSurvival, finish } = createOutcome(app, play, { syncMouse });
 
   function updateCamera(dt) {
     const w = world, p = w.player, level = w.level;
@@ -509,7 +498,7 @@ export function createPlayScene(app) {
       if (world.paused) { pause.update(input); return; }
       // 出張布教所の画面：開いている間、ゲームは止まる（時間も進まない）
       if (world.stallUI) { world.stallUI.t += dt; if (world.stallUI.t > 0.5) world.stallUI.menu.update(input); return; }
-      // 生き残り戦のゴールのあとのメニュー：選ぶまで、ゲームは止まる
+      // 生き残り戦の、5波ごとの確認：選ぶまで、ゲームは止まる（次の波までの時間も進まない）
       if (world.survival?.menu) { world.survival.menu.update(dt, input); return; }
       // ゲームオーバーの演出中：ゆっくり進める。ポーズは受けない。終わったら、ゲームオーバーの画面へ。
       if (world.over) {
