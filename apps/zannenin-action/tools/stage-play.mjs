@@ -5,7 +5,7 @@
 //   node tools/headless-duel.mjs --run tools/stage-play.mjs --fuzz <種のはじめ>,<本数>　でたらめなステージのうち、検査が「行ける」と言う物を、本物でも通せるか（言いすぎが無いか）。--hill を足すと、坂だらけの面で
 // 道は src/stage-check.js が見つけた物を使う。技は無し（--double なら二段跳びだけ）。
 // 敵の攻撃は、無敵（ゲームの中のデバッグ）で受け流す。だから分かるのは「地形としかけを、本物の動きで通れるか」まで。敵の強さ・手ごたえは分からない。
-// --foes：無敵にしない。--trace：1手ごとに書き出す。
+// --foes：無敵にしない。--trace：1手ごとに書き出す。--falls：穴に落ちた所の、さいごに立っていた列を書き出す。
 import fs from 'node:fs';
 import { normalizeLevel } from '../src/level.js';
 import { CHARACTERS, charById } from '../src/characters.js';
