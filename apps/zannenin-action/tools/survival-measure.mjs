@@ -2,7 +2,8 @@
 // 使い方（apps/zannenin-action で）：
 //   node tools/headless-duel.mjs --run tools/survival-measure.mjs --lv 1,10,30 --skills none,some,max --diff normal --dodge 0.5 --runs 4 [--char erise] [--sec 900] [--waves] [--goal]
 //   lv と skills は、同じ並びで組にする。dodge：敵の攻めの合図を見て、よけられる割合（0〜1）。combo：連打の速さ（1＝0.15秒に1回）。idle：手が止まっている時間の割合（1秒ごとに決める）
-//   ゴールで「延長戦へ」を選んで、やられるまで続ける（--goal：ゴールで終わり。早い）。自動操作なので、人の腕とは合わない。比べるための物さし
+//   5波ごとの確認で「つづける」を選んで、やられるまで続ける（--goal：ゴールで終わり。早い）。--stop 5,10,15：その波で切り上げたときの、1時間あたりのチケット（やられた回は0枚で、時間だけ数える。1回につき、始めと終わりの25秒を足す）
+//   timed：時間切れで来た波の数、foes：同時に出ていた敵のいちばん多い数。自動操作なので、人の腕とは合わない。比べるための物さし
 const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : (process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true); };
 const DANGER = new Set(['windup', 'prep', 'rattle', 'rise', 'swell', 'aim', 'charge', 'lunge', 'lock', 'tell', 'glow', 'drop', 'roll', 'spike']);
 
@@ -37,6 +38,7 @@ export default async function run(errors) {
   const app = window.__app, W = window.W, tick = window.__tick;
   const { save, SKILLS } = await import('/src/save.js');
   const L = await import('/src/levels.js');
+  const { stepTickets, leftOk } = await import('/src/survival.js');
   const { charById } = await import('/src/characters.js');
   const { assets } = await import('/src/assets.js');
   const char = opt('char', ''), diff = opt('diff', 'normal'), dodges = String(opt('dodge', '0.5')).split(',').map(Number), runs = Number(opt('runs', 3)), maxSec = Number(opt('sec', 900)), tempo = Math.round(9 / Number(opt('combo', 1))), idle = Number(opt('idle', 0));
@@ -53,25 +55,33 @@ export default async function run(errors) {
       const kind = sks[Math.min(n, sks.length - 1)], grow = () => { save.data.lv = lv; save.data.exp = 0; save.data.skills = {}; for (const s of SKILLS) save.data.skills[s.id] = kind === 'max' ? s.max : (kind === 'some' ? (s.max > 1 ? 1 : (s.price <= 40 ? 1 : 0)) : 0); };
       grow(); sum = 0;
       app.go('play', { level: L.survivalLevel(), from: 'survival', skipEntry: true, onExit: () => app.go('home') }); tick(2);
-      const act = pilot(dodge, tempo, idle), down = new Set(); let wave = 0, sec = 0, goal = 0;
+      const act = pilot(dodge, tempo, idle), down = new Set(); let wave = 0, sec = 0, goal = 0, timed = 0, foes = 0, last = 0; const steps = {};
       for (let i = 0; i < 60 * maxSec && app.sceneName === 'play'; i += 1) {
         const w = W();
-        if (w.survival.menu) { // ゴール：--goal なら、そこで終わり。無ければ延長戦へ（手を離して、メニューが受けつけるまで待つ）
-          goal = Math.round(w.time); if (opt('goal', false)) break;
-          for (const k of down) window.ku(k); down.clear(); tick(60); window.tapk('ArrowDown'); window.tapk('Enter'); continue;
+        if (w.survival.menu) { // 5波ごとの確認：先頭の「つづける」（手を離して、メニューが受けつけるまで待つ）。--goal なら、ゴールで終わり
+          steps[w.survival.wave] = w.time;
+          if (w.survival.goal && !w.survival.extra) { goal = Math.round(w.time); if (opt('goal', false)) break; }
+          for (const k of down) window.ku(k); down.clear(); tick(60); window.tapk('Enter'); continue;
         }
-        if (w.survival.wave !== wave) { wave = w.survival.wave; (at[wave] ||= []).push(w.time); (ex[wave] ||= []).push(sum); }
-        sec = w.time;
+        foes = Math.max(foes, w.enemies.length);
+        if (w.survival.wave !== wave) {
+          if (wave && last > leftOk(wave)) timed += 1; wave = w.survival.wave; (at[wave] ||= []).push(w.time); (ex[wave] ||= []).push(sum); }
+        sec = w.time; last = w.enemies.length;
         const keys = act(w);
         for (const [k, v] of Object.entries(keys)) { if (v && !down.has(k)) { window.kd(k); down.add(k); } else if (!v && down.has(k)) { window.ku(k); down.delete(k); } }
         tick(1);
       }
       for (const k of down) window.ku(k);
-      res.push({ wave, sec: Math.round(sec), lv: save.data.lv, goal, exp: sum });
+      res.push({ wave, sec: Math.round(sec), lv: save.data.lv, goal, exp: sum, timed, foes, steps });
       app.go('home'); tick(2);
     }
     const w = res.map((x) => x.wave);
     console.log(JSON.stringify({ char: char || 'zannenin', diff, lv, skills: sks[Math.min(n, sks.length - 1)], dodge, waves: w, med: med(w), goals: `${res.filter((x) => x.goal).length}/${runs}`, goalSec: res.filter((x) => x.goal).map((x) => x.goal), sec: res.map((x) => x.sec), endLv: res.map((x) => x.lv), exp: res.map((x) => x.exp), perMin: Math.round(res.reduce((a, x) => a + x.exp, 0) / Math.max(1, res.reduce((a, x) => a + x.sec, 0)) * 60) }));
+    console.log(`  時間切れで来た波：${res.map((x) => x.timed).join(' ')}　同時の敵の最大：${res.map((x) => x.foes).join(' ')}`);
+    for (const s of String(opt('stop', '5,10,15,20,25')).split(',').map(Number)) {
+      const won = res.filter((x) => x.steps[s]).length, spent = res.reduce((a, x) => a + (x.steps[s] || x.sec) + 25, 0);
+      console.log(`  第${s}波で切り上げ：${won}/${runs} 回　${won ? `${Math.round(med(res.filter((x) => x.steps[s]).map((x) => x.steps[s])))}秒　` : ''}1時間に ${Math.round((won * stepTickets(s) / spent) * 3600)}枚（1回 ${stepTickets(s)}枚）`);
+    }
     if (opt('waves', false)) console.log(`  波の始まり（秒、まん中の値）：${Object.keys(at).map((k) => `${k}:${Math.round(med(at[k]))}`).join(' ')}\n  それまでの経験値：${Object.keys(ex).map((k) => `${k}:${med(ex[k])}`).join(' ')}`);
   }
   if (errors.length) { console.log([...new Set(errors)].slice(0, 4).join('\n')); process.exitCode = 1; }

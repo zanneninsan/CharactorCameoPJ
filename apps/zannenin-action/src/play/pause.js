@@ -16,6 +16,9 @@ import { openDebug, DEBUG_MENU } from '../debug-menu.js';
 import { minimapItem } from '../minimap.js'; // 広域マップ。上下に広いステージだけ（ほかでは w.map が null）
 import { TOUCH_UI, drawControls } from './controls-help.js';
 
+// 生き残り戦：チケットがもらえるのは、5波ごとの確認で切り上げたときだけ。やられる直前にポーズでやめても、持ち帰れない
+const NO_TICKET = 'チケットは もらえない';
+
 // play：いま遊んでいる物の窓口（world・params を、読むたびに play.js から取り直す。やり直しで中身が入れ替わるため、控えて持たない）
 export function createPause(app, play, { syncMouse, again, finishSurvival, clear }) {
   let pauseMenu = null;
@@ -56,8 +59,8 @@ export function createPause(app, play, { syncMouse, again, finishSurvival, clear
       { label: '最初からやり直す', onPick: again },
       // チュートリアル：はじめての回は「スキップ」（済みの目印を立てて先へ）、もう一度遊んでいる回は「やめる」
       tut ? { label: play.params.first ? 'スキップして はじめる' : 'やめる', onPick: () => leaveTutorial(play.params.first ? 'skip' : 'quit') }
-        : play.world.survival?.extra ? { label: '延長戦を 終える', sub: '結果へ', onPick: () => finishSurvival() } // ゴールはしているので、結果とガチャを見せて終わる
-          : { label: play.params.from === 'editor' ? 'エディタへ戻る' : 'やめる', onPick: () => exitToCaller() },
+        : play.world.survival?.extra ? { label: '延長戦を 終える', sub: NO_TICKET, onPick: () => finishSurvival() } // ゴールの記録は残っているので、結果を見せて終わる
+          : { label: play.params.from === 'editor' ? 'エディタへ戻る' : 'やめる', ...(play.world.survival ? { sub: NO_TICKET } : {}), onPick: () => exitToCaller() },
     ];
     // タッチで9行以上になると（ドパ・デバッグ・マップなどの行が重なったとき）、指で押すには細いので、7行ずつ送る
     const long = TOUCH_UI && items.length > 8, fit = long ? { lineH: 50, maxRows: 7, nav: 'side' } : (items.length > 6 ? { lineH: Math.floor(350 / items.length) } : {});

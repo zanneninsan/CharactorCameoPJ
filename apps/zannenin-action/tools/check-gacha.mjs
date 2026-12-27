@@ -168,9 +168,15 @@ for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data)
   const again = gachaForClear({ from: 'challenge' });
   ok(again.results[0].dup && again.results[0].coins === RARITY[q.r].coins && save.data.coins === RARITY[q.r].coins && save.data.total.coins === 0, 'かぶりが、金貨に替わらない（ひろった金貨の合計には入れない）');
   for (const from of ['user', 'share', 'editor', 'training', 'tutorial', 'survival', undefined]) ok(gachaForClear({ from }) === null, `from=${from} で引けてしまう`);
-  ok(gachaForClear({ from: 'user' }, true) === null, '自作ステージで引けてしまう');
+  ok(gachaForClear({ from: 'user' }, 3) === null, '自作ステージで引けてしまう');
   ok(save.data.gacha.got[q.id] === 2, '引けないステージで、回数が動いた');
-  { const keep = JSON.stringify(save.data); ok(gachaForClear({ from: 'survival' }, true)?.results?.length === 1, '生き残り戦でゴールしても引けない'); save.data = JSON.parse(keep); }
+  { const keep = JSON.stringify(save.data); const sum = () => Object.values(save.data.gacha.got).reduce((a, n) => a + n, 0), n0 = sum();
+    ok(gachaForClear({ from: 'survival' }, 0) === null && sum() === n0, '生き残り戦でやられても引けてしまう');
+    ok(gachaForClear({ from: 'survival' }, 6)?.results?.length === 6 && sum() === n0 + 6, '生き残り戦で切り上げた枚数だけ引けない');
+    ok(gachaForClear({ from: 'story' }, 6)?.results?.length === 1, '話のクリアで、2回以上引けてしまう');
+    save.data.gacha.mode = 'stock'; const t0 = save.data.gacha.tickets, s = gachaForClear({ from: 'survival' }, 10);
+    ok(s.add === 10 && s.tickets === t0 + 10 && !s.results && JSON.parse(mem.get('zanact.save.v1')).gacha.tickets === t0 + 10, '生き残り戦のチケットが、枚数どおりに貯まらない');
+    save.data = JSON.parse(keep); save.store(); }
   // 出し方の切り替えと、チケット
   ok(gachaMode().id === 'show' && nextGachaMode().id === 'stock', '出し方の順が違う');
   const st = gachaForClear({ from: 'story' });

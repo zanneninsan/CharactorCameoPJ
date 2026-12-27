@@ -1,7 +1,7 @@
 // ガチャの中身（引く・もらう・記録する）。2026-12-25 追加（ユーザー指定）。数字と名前はすべて仮。
 // 決まり：
 //   - 話（ものがたり）と、うでだめしの「クリアのある」ステージを1つ終えると、1回。くり返しクリアでも1回。
-//     自作ステージ・共有されたステージ・エディタの試し遊び・修行場・おけいこは、引けない。生き残り戦は、ゴールした回だけ1回（延長戦へ進んでも1回）。
+//     自作ステージ・共有されたステージ・エディタの試し遊び・修行場・おけいこは、引けない。生き残り戦は、5波ごとの確認で切り上げたときだけ、波に応じた枚数（src/survival.js の stepTickets）。
 //   - 出し方（save.data.gacha.mode）：show＝その場で引く（演出あり）、stock＝チケットを貯める、quick＝演出無しでその場で引く。
 //   - 何が出るかは、記録の中の種（save.data.gacha.seed）と、何回目か（got の合計）で決まる。引いたあとで記録を前へ戻しても（控え・クラウド）、
 //     同じ物が出る（2026-12-27 ユーザー指定）。種は、はじめて引くとき・はじめてチケットをもらうときに1度だけ決める。「記録をすべて消す」で、新しくなる。
@@ -73,23 +73,29 @@ function drawOne() {
   return { id: prize.id, isNew, dup, coins };
 }
 
-// クリアのごほうび。引けないステージなら null。params は play.js が受け取ったもの。goal：生き残り戦でゴールしたか
+// クリアのごほうび。引けないステージなら null。params は play.js が受け取ったもの。count：生き残り戦でもらえる枚数（ほかのステージは、いつも1回）
+// 返す物：貯める設定なら { mode, add：もらった枚数, tickets：いまの枚数 }、その場で引く設定なら { mode, results }
 const CLEAR_FROM = new Set(['story', 'challenge']);
-export function gachaForClear(params, goal = false) {
-  if (!CLEAR_FROM.has(params.from) && !(goal && params.from === 'survival')) return null;
+export function gachaForClear(params, count = 0) {
+  const n = CLEAR_FROM.has(params.from) ? 1 : (params.from === 'survival' ? count : 0);
+  if (!(n > 0)) return null;
   const mode = gachaMode().id;
   const out = { mode };
   ensureSeed();
-  if (mode === 'stock') { save.data.gacha.tickets += 1; out.tickets = save.data.gacha.tickets; } else out.results = [drawOne()];
-  if (mode === 'show') warmGachaVideo(prizeById(out.results[0].id).r);
+  if (mode === 'stock') { save.data.gacha.tickets += n; out.add = n; out.tickets = save.data.gacha.tickets; } else out.results = Array.from({ length: n }, drawOne);
+  if (mode === 'show') warmGachaVideo(Math.max(...out.results.slice(0, PAGE).map((r) => prizeById(r.id).r)), n > 1);
   save.store();
   return out;
 }
-// 結果の画面へ進む（ガチャを引いたときは、演出か、引いた物を見せる画面を先にはさむ）。
+// 結果の画面へ進む（ガチャを引いたときは、演出か、引いた物を見せる画面を先にはさむ。1画面に入るのは PAGE 個なので、多いときは続けて見せる）。
+const PAGE = 10;
 export function goResult(app, result) {
-  const next = () => app.go('result', result), ga = result.gacha;
-  if (ga && ga.results) app.go('gacha', { results: ga.results, fast: ga.mode === 'quick', next, clear: true, dbg: !!(result.rec && result.rec.debug) });
-  else next();
+  const ga = result.gacha, all = (ga && ga.results) || [];
+  const page = (at) => {
+    if (at >= all.length) { app.go('result', result); return; }
+    app.go('gacha', { results: all.slice(at, at + PAGE), fast: ga.mode === 'quick', next: () => page(at + PAGE), clear: true, dbg: !!(result.rec && result.rec.debug) });
+  };
+  page(0);
 }
 
 // チケットで n 回引く。足りなければ、何もせず null。

@@ -170,7 +170,8 @@ export function setupCombat(app, w, { footY }) {
     if (e.isBoss) { w.hitstop = 0.6; fx.flash('#fff', 0.9, 0.8); fx.shake(20, 1.5); app.audio.stopBgm(1.5); fx.kanji(640, 300, '滅', { screen: true, size: 300, life: 1.4 }); }
     else w.hitstop = Math.max(w.hitstop, 0.07);
   };
-  function gainExp(n, x, y) {
+  function gainExp(base, x, y) {
+    const n = w.expRate === 1 ? base : Math.max(1, Math.round(base * w.expRate)); // 生き残り戦は少なめ（survival.js の EXP_RATE）
     const ups = save.addExp(n);
     if (ups > 0) {
       const p = w.player;
