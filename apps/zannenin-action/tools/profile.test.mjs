@@ -92,9 +92,7 @@ test('記録：欄の無い古い記録でも空で読める。変な値は落�
   assert.deepEqual(cleanRecord({ profile: { name: 'あ', icon: 'face-non', hide: true } }).profile, { name: 'あ', icon: 'face-non', hide: true });
   save.data = cleanRecord({ coins: 5, profile: { name: 'あ', icon: 'face-non', hide: true } }); save.reset();
   assert.equal(save.data.coins, 0); assert.deepEqual(save.data.profile, { name: 'あ', icon: 'face-non', hide: true });
-  const text = save.exportText(); save.data.profile.hide = false; const open = save.exportText(); save.importText(text); assert.equal(save.data.profile.hide, true); save.importText(open); assert.equal(save.data.profile.hide, true, '読み込んだら、知らないうちに、また載った');
-  // 控えへ戻す道も、どれも同じ
-  save.data.profile.hide = false; save.data.coins = 1; save.importText(open); save.data.profile.hide = true; save.store(); assert.equal(save.restoreBackup(), true); assert.equal(save.data.coins, 1); assert.equal(save.data.profile.hide, true, '読み込む前の記録へ戻したら、また載った');
+  // 控えへ戻す道は、どれも同じ。別の端末の記録を受け取る道は tools/rank.test.mjs
   m.set('zanact.save.before-by', JSON.stringify({ lv: 2, coins: 7 })); assert.equal(save.restoreBefore(), true); assert.equal(save.data.lv, 2); assert.equal(save.data.profile.hide, true, '分ける前の記録へ戻したら、また載った');
   const { debug } = await import('../src/debug.js'); save.data.profile.hide = false; debug.saveBackup(); save.data.profile.hide = true; assert.equal(debug.restore(), true); assert.equal(save.data.profile.hide, true, 'デバッグ前へ戻したら、また載った');
   m.set([...m.keys()].find((k) => /debug/.test(k)) || 'zanact.debug.backup', JSON.stringify({ at: 1, data: { lv: 3 } })); if (debug.backup()) { debug.restore(); assert.deepEqual(save.data.profile, { name: '', icon: '', hide: true }, '前の版の控え'); }

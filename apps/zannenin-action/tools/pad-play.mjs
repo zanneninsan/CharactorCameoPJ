@@ -60,8 +60,8 @@ export default async function run(errors) {
   tick(Math.round(PAD_NOTICE.read * 60) + 10); assert.equal(told(), '1'); assert.ok(notice());
   tick(Math.round(PAD_NOTICE.life * 60)); assert.ok(!notice()); press(8, 30); assert.ok(!notice()); home(); press(8, 30); assert.ok(!notice()); ok('ホームの知らせは1回だけ');
 
-  // 4. 印は、記録にも、記録の引っこしにも入らない。おけいこの済みの印も動かさない
-  const text = save.exportText(); assert.ok(!Buffer.from(text.replace(/^ZANACT1:/, ''), 'base64').toString('utf8').includes('pad-told'));
+  // 4. 印は、記録には入らない。おけいこの済みの印も動かさない
+  assert.ok(!JSON.stringify(save.data).includes('pad-told'));
   save.reset(); assert.equal(told(), '1'); assert.equal(tutorialFlag.how, 'skip'); ok('印の置き場');
 
   // 5. つぎに開いたとき（作り直して読み直す）：見た人・割り当てを変えた人には、出さない。保存できないブラウザでも落ちない

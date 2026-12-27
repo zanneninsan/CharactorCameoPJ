@@ -13,8 +13,8 @@ for (const s of oldSaves()) test(`${s.v}（${s.date}）の記録：${s.about}`, 
   assert.deepEqual(saveGaps(save, s.expect), []);
   // いまの版で書いて、もう一度読んでも同じ
   save.store(); save.load(); assert.deepEqual(saveGaps(save, s.expect), [], '書き直したあと');
-  // 引っこしの文字にして、まっさらな所で読んでも同じ
-  const text = save.exportText(); store.clear(); save.load(); assert.equal(save.importText(text), true); assert.deepEqual(saveGaps(save, s.expect), [], '引っこしのあと');
+  // まっさらな端末で受け取っても同じ（クラウドの記録と同じ道）
+  const text = JSON.stringify(save.data); store.clear(); save.load(); assert.equal(save.replace(JSON.parse(text)), true); assert.deepEqual(saveGaps(save, s.expect), [], '受け取ったあと');
 });
 
 test('見分け方：違う値を、違うと言う', () => {

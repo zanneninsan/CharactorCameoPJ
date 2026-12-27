@@ -4,7 +4,7 @@
 //   目印の読み書き …… まっさらは「まだ」、立てると「済み」、読み直しても「済み」、こわれた値は「まだ」
 //   済ませ方 …… とばした（skip）あとで最後までやる（clear）と clear になり、clear は skip で戻らない
 //   保存が使えない環境 …… localStorage が例外を投げても落ちず、その回のうちは「済み」を覚えている
-//   記録とは別の置き場 …… 記録（save.js）を消しても・引っこしで入れかえても、目印は動かない
+//   記録とは別の置き場 …… 記録（save.js）を消しても・別の端末の記録を受け取っても、目印は動かない
 //   出し方（tutorialDue）…… 題名・ホームとキー・パッドの割り当て・更新履歴・アカウントは通す、ほかは回す、チュートリアルそのものは回さない、済みなら回さない
 // 目印の決まりや、出す場面を変えたあとに走らせる。画面での通し（tools/tutorial-run.js）の代わりにはならない。
 
@@ -87,11 +87,11 @@ save.load(); save.data.lv = 9; save.store();
 save.reset();
 flag._forget();
 ok('記録を消しても、目印は動かない', flag.done === true && flag.how === 'clear');
-const text = save.exportText ? save.exportText() : null;
-if (text && save.importText) {
-  save.importText(text); flag._forget();
-  ok('記録の引っこし（読み込み）でも、目印は動かない', flag.done === true && flag.how === 'clear');
-  ok('書き出した記録の文字に、目印は入っていない', !Buffer.from(text.replace(/^ZANACT1:/, ''), 'base64').toString('utf8').includes('tutorial'));
+{
+  const text = JSON.stringify(save.data);
+  save.replace(JSON.parse(text)); flag._forget();
+  ok('別の端末の記録を受け取っても、目印は動かない', flag.done === true && flag.how === 'clear');
+  ok('記録の文字に、目印は入っていない', !text.includes('tutorial'));
 }
 fresh(); save.load(); save.data.lv = 30; save.data.cleared = { s1: true, s2: true }; save.store();
 ok('遊びこんだ記録があっても、目印が無ければ「まだ」', flag.done === false && due('select', null) === true);

@@ -326,7 +326,7 @@ function loadHeavy() {
     .then((ok) => {
       heavy = null;
       if (ok) app.restOk = true; else app.heavyFailed = true;
-      if (save.data.char !== id) loadHeavy(); // 読んでいる間に、記録の引っこしなどで、選んでいるキャラが替わった
+      if (save.data.char !== id) loadHeavy(); // 読んでいる間に、クラウドの記録の受け取りなどで、選んでいるキャラが替わった
     });
 }
 // 欠けたまま進む（欠けた絵は、出ないか、かんたんな図形になる）
