@@ -381,7 +381,7 @@ function frame(now) {
   last = now;
   if (!app.scene) return;
   if (window.__freeze) return; // 動作確認用：__tick だけで進める
-  playtime.step(real, uiIdle.away, playing() ? charById(save.data.char).id : '');
+  uiIdle.pass(real); playtime.step(real, uiIdle.away, playing() ? charById(save.data.char).id : '');
   acc += debug.time(dt, playing(), STEP);
   let n = 0;
   debug.tic();
