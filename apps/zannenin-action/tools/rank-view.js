@@ -5,6 +5,7 @@ import '/tools/test-helper.js';
 import * as fake from '/tools/cloud-fake.js';
 import { cloud } from '/src/cloud.js';
 import { save, cleanRecord } from '/src/save.js';
+import { askCard } from '/src/dialog.js';
 import { tutorialFlag } from '/src/tutorial-flag.js';
 import { CHARACTERS } from '/src/characters.js';
 import { assets } from '/src/assets.js';
@@ -27,6 +28,7 @@ async function start(rec = REC, { n = 44, login = true } = {}) {
   for (const c of CHARACTERS) await assets.loadLazy(`icon/face-${c.id}`, `assets/icons/face-${c.id}.webp`);
   if (login) { await cloud.prepare(); await cloud.login(); await run(); await cloud.saveNow(); }
 }
+const ask = async () => { app.go('profile'); await run(4); window.__menu.index = 0; window.tapk('Enter'); await nap(150); tick(2); return askCard(); };
 const rank = async (board = 0) => { app.go('home'); await run(2); app.go('rank'); await run(20); for (let i = 0; i < 6 && app.scene.board !== ['lvAll', 'lv', 'coins', 'clears', 'feats', 'coll'][board]; i += 1) window.tapk('ArrowRight'); await run(20); };
 // ガチャの景品のアイコン（src/icons-gacha.js）。upa：第十九話を終えた人として、うーぱも持つ
 const PRIZE = ICONS.filter((i) => i.get === 'gacha'), got = (upa, all = false) => ({ ...REC, cleared: { s1: true, ...(upa && { s19: true }) }, gacha: { got: Object.fromEntries((all ? PRIZES.map((p) => p.id) : PRIZE.map((i) => `icon-${i.id}`)).map((id) => [id, 1])) } });
@@ -66,7 +68,12 @@ export const SHOTS = {
   profile: async () => { await start(); app.go('profile'); await run(12); },
   icons: async () => { await start(); app.go('profile'); await run(4); window.tapk('ArrowRight'); window.tapk('ArrowRight'); await run(8); },
   nameless: async () => { await start({ ...REC, profile: {} }, { login: false }); app.go('profile'); await run(12); },
-  longname: async () => { await start({ ...REC, profile: { name: '満足教信徒代表見習い', icon: 'face-nike' } }); app.go('profile'); await run(4); window.prompt = () => 'あいうえおかきくけこさ'; window.tapk('Enter'); await nap(150); await run(12); },
+  // 名前の札（src/dialog.js の askText）：開いたところ・だめな名前・名前が無い人
+  ask: async () => { await start(); await ask(); },
+  askbad: async () => { await start(); const c = await ask(); c.field.value = 'あいうえおかきくけこさ'; c.field.dispatchEvent(new Event('input')); c.decide(); },
+  askempty: async () => { await start({ ...REC, profile: {} }, { login: false }); await ask(); },
+  askshare: async () => { await start(); app.go('userlevels'); await run(4); window.__menu.index = window.__menu.items.findIndex((x) => x.label.startsWith('共有コード')); window.tapk('Enter'); await nap(150); },
+  longname: async () => { await start({ ...REC, profile: { name: '満足教信徒代表見習い', icon: 'face-nike' } }); app.go('profile'); await run(12); },
   account: async () => { await start(); app.go('account'); await run(20); },
   // 「載らない」にして、消せないままログアウトしたときの知らせ
   left: async () => { await start(); app.go('account'); await run(20); sh.server.down = 'unavailable'; cloud.rank.show(false); await run(10); window.__menu.index = window.__menu.items.findIndex((x) => x.label === 'ログアウト'); window.tapk('Enter'); await run(60); },

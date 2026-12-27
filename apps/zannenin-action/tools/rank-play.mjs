@@ -48,11 +48,12 @@ export default async function run(errors) {
 
   // 5. 下へ送りきると、メニューへ。プロフィールへ行って、名前とアイコンを決めて、戻る
   for (let i = 0; i < 40 && app.scene.focus === 'list'; i += 1) key('ArrowDown'); assert.equal(app.scene.focus, 'menu'); key('ArrowLeft'); assert.equal(app.scene.focus, 'list'); key('Enter'); assert.equal(app.scene.focus, 'menu');
-  pick('プロフィール'); assert.equal(app.sceneName, 'profile'); const real = window.prompt; let asked = '';
-  const name = async (v, wait) => { window.prompt = (q) => { asked = q; return v; }; window.__menu.index = 0; key('Enter'); await until(wait, `名前「${v}」`); };
-  await name('  たろう ', () => save.data.profile.name === 'たろう'); assert.match(asked, /本名は入れないで/); assert.match(asked, /公開/);
-  await name('あいうえおかきくけこさ', () => /10文字まで/.test(app.scene.msg)); assert.equal(save.data.profile.name, 'たろう'); await name(null, () => true); await new Promise((r) => setTimeout(r, 90)); assert.equal(save.data.profile.name, 'たろう');
-  window.prompt = real;
+  pick('プロフィール'); assert.equal(app.sceneName, 'profile'); const { askCard } = await import('/src/dialog.js');
+  const open = async () => { await new Promise((r) => setTimeout(r, 0)); window.__menu.index = 0; key('Enter'); await until(askCard, '名前の札が出ない'); return askCard(); };
+  const name = async (v) => { const c = await open(); c.field.value = v; c.decide(); await new Promise((r) => setTimeout(r, 0)); return c; };
+  await name('  たろう '); assert.equal(askCard(), null); assert.equal(save.data.profile.name, 'たろう'); assert.match(app.scene.msg, /「たろう」にした/);
+  for (const [v, why] of [['あいうえおかきくけこさ', /10文字まで/], ['運営', /使えない/]]) { const c = await name(v); assert.equal(askCard(), c, 'だめな名前で、札が閉じた'); assert.match(c.error, why); assert.equal(save.data.profile.name, 'たろう'); c.finish(null); }
+  await open(); assert.equal(app.scene.focus, 'menu'); key('ArrowRight'); key('KeyX'); assert.equal(app.scene.focus, 'menu', '打っている間に、後ろが動いた'); assert.ok(askCard()); app.go('home'); assert.equal(askCard(), null, '画面が変わったのに、札が残った'); await new Promise((r) => setTimeout(r, 0)); app.go('profile', { back: 'rank' }); tick(1); assert.equal(save.data.profile.name, 'たろう');
   key('ArrowRight'); assert.equal(app.scene.focus, 'icons'); assert.equal(app.scene.list[app.scene.sel].id, 'face-erise'); key('ArrowDown'); key('Enter'); const icon = save.data.profile.icon; assert.ok(icon && icon !== 'face-erise');
   key('Escape'); assert.equal(app.sceneName, 'profile'); assert.equal(app.scene.focus, 'menu'); key('Escape'); assert.equal(app.sceneName, 'rank'); await read(); assert.deepEqual([app.scene.data.mine.name, app.scene.data.mine.icon], ['たろう', icon]);
   await until(() => server.ranks[1].name === 'たろう' && server.ranks[1].icon === icon, 'ランキングの名前が替わらない'); ok('名前とアイコン');

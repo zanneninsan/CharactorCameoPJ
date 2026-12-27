@@ -557,7 +557,7 @@ export function createUserLevelsScene(app) {
       // 指を離す前に「戻る」でホームへ出たら、窓を開かない（exit では menu が変わらないので、live も見る）
       const here = () => live && menu === mine;
       asking = true;
-      const code = await askText('共有コード・共有URL・ステージのJSONのどれかを貼ってください', '', here).finally(() => { asking = false; });
+      const code = await askText('自作ステージをよみこむ', { notes: ['共有コード・共有URL・ステージのJSONの、どれかを貼る。'], check: (t) => (t.trim() ? '' : 'まだ何も入っていない'), still: here }).finally(() => { asking = false; });
       if (!code || !here()) return;
       try {
         const level = await decodeShare(code); // 共有コード・共有URL・ステージのJSON のどれでもよい
