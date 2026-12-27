@@ -413,8 +413,9 @@ function differs(d, was) {
   const less = (a, b) => isObj(a) && Object.keys(a).some((k) => num(b[k], 0, 0) < num(a[k], 0, 0));
   return less(was.total, d.total) || less(was.dex, d.dex) || times.some(([id, a, b]) => b.length < a.length || (!LONGER.includes(id) && a.some((t, i) => b[i] > t)));
 }
-// 記録 next が、was の続きではなく、「記録を消す」のあとの別の遊びか（was がまだ何も進めていなければ、続きと見る。src/cloud.js が使う）
-export const restarted = (next, was) => { const r = rootOf(was); return !!r && differs(next, r); };
+// src/cloud.js が使う。mark：遊びの見分け（まだ何も進めていなければ null）。restarted：記録 rec が、その遊びの続きではなく、「記録を消す」のあとの別の遊びか
+export const mark = (rec) => rootOf(rec);
+export const restarted = (rec, was) => isObj(was) && isObj(was.best) && differs(rec, was);
 // 時間を知らない版が書いた記録（time の欄が無い）が、時間を数えていた遊び（置き場の root）とは別の遊びか。印が残っていれば、同じ遊びの続き
 const lostTime = (src, at) => isObj(src) && src.time === undefined && isObj(at) && isObj(at.root) && !(isObj(src.prologue) && src.prologue[TIMED] === true) && differs(clean(src), at.root);
 // 0.23.2〜0.23.5 が書き戻した記録（金の印がキャラごとの形を、もう持っているとき）：新しく取った印だけを、そこで選んでいたキャラの物にする。

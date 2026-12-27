@@ -191,6 +191,22 @@ test('プレイ時間：まだ何も進めていない人は多いほうが残�
   play(() => {}); await pass(60); await sync(b); save.reset(); cloud.wiped(); play((d) => { d.total.kills = 1; d.time.all = 30; }); await pass(60); assert.equal(inCloud(s).time.all, 30);
   await sync(a); assert.equal(save.data.total.kills, 1); assert.equal(save.data.time.all, 30);
 });
+test('プレイ時間：消して遊びなおした記録と、前の遊びの記録とでは、どう合わせても時間を足し引きしない', async () => {
+  const wipeOld = () => save.reset(); // 古い版で消したとき：クラウドの「消した」印（wiped）は付かない
+  for (const [who, side] of [['b', 'cloud'], ['b', 'local'], ['a', 'cloud'], ['a', 'local'], ['same', 'cloud'], ['same', 'local']]) {
+    const s = createServer(), a = phoneOf(s, { total: { kills: 50 }, time: { all: 5000, by: { erise: 4000 } } }), b = phoneOf(s, {});
+    await a.use(); await login(); await pass(20); await b.use(); await login(); await pass(20); if (cloud.due() === 'take') cloud.take(); await pass(60);
+    if (who === 'b') { save.reset(); cloud.wiped(); } play((d) => { d.total.kills += 1; d.time.all += 30; }); await pass(60); // b が進む（who が b なら、消してから）
+    await a.use(); if (who === 'a') wipeOld(); play((d) => { d.total.kills += 2; d.time.all += 70; }); cloud.visit(); await pass(60);
+    assert.equal(cloud.due(), 'ask', who); assert.equal(cloud.pick(side), true);
+    const want = who === 'same' ? 5070 : (who === 'b') === (side === 'cloud') ? (who === 'b' ? 30 : 70) : (who === 'b' ? 5070 : 5030);
+    assert.equal(save.data.time.all, want, `${who}・${side}`); play(() => {}); await pass(60); assert.equal(inCloud(s).time.all, want, `${who}・${side}（クラウド）`);
+  }
+  // こちらだけ、古い版で消して遊びなおした（クラウドは前のまま）→ 聞かずに上げる。前の時間は戻らない
+  const s = createServer(), a = phoneOf(s, { total: { kills: 50 }, time: { all: 5000 } }), b = phoneOf(s, {});
+  await a.use(); await login(); await pass(20); await b.use(); await login(); await pass(20); if (cloud.due() === 'take') cloud.take(); play((d) => { d.diff = 'hard'; }); await pass(60);
+  await a.use(); wipeOld(); play((d) => { d.total.kills = 1; d.time.all = 30; }); cloud.visit(); await pass(60); assert.equal(cloud.due(), ''); assert.equal(save.data.time.all, 30); await pass(60); assert.equal(inCloud(s).time.all, 30);
+});
 test('大きすぎる記録は上げない', async () => {
   const s = createServer(), dex = {}; for (let i = 0; i < 20000; i += 1) dex[`x${i}`] = 1;
   await phoneOf(s, { ...NEAR, dex }).use(); await login(); await pass(30);
