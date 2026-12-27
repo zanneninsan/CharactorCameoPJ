@@ -87,10 +87,10 @@ export async function menuScenes({ app, scene, step, tap, who, rest, until, put,
   });
   await scene('画面の中：布教所', async () => {
     for (const id of ['', 'erise', 'niku']) {
-      await rec(id, { coins: 260 }); save.data.skills = {}; go('shop', { back: 'select' });
+      await rec(id, { coins: 1000 }); save.data.skills = {}; go('shop', { back: 'select' });
       for (let i = 0; i < menu().items.length; i += 1) { menu().index = i; step(2); }
       for (const at of [0, 0, 1, 2, 3, 4]) { menu().index = at; tap('Enter', 6); } save.data.skills = {}; save.data.coins = 1; go('shop', { back: 'select' }); for (const at of [0, 1, 2]) { menu().index = at; tap('Enter', 6); } // 買う・もう1つ・金貨が足りない
-      save.data.medals = {}; save.data.coins = 99999; for (let k = 0; k < 4; k += 1) { menu().index = 0; tap('Enter', 6); } pick(/全部授かる/); menu().index = 0; tap('Enter', 6); pick(/もどる/);
+      save.data.medals = {}; save.data.coins = 99999; for (let k = 0; k < 4; k += 1) { menu().index = 0; tap('Enter', 6); } menu().index = 0; tap('Enter', 6); pick(/もどる/);
     }
     // 記録を消す：やめる3通りと、消す
     go('shop'); for (const f of [() => tap('Enter', 8), () => tap('Escape', 8), () => pick(/やめる/)]) { pick(/さいしょから/); f(); }

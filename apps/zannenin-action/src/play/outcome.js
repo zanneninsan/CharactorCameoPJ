@@ -112,6 +112,7 @@ export function createOutcome(app, play, { syncMouse }) {
   };
   // 生き残り戦の終わり：やられた・確認で切り上げた・延長戦をやめた。ゴールのときに残した分（kept）は、二重に数えない。
   // prize：チケットをもらえるか（確認で切り上げたときだけ。枚数は波で決まる）。記録とガチャを、ここで1度に済ませる（done：2度は通らない）
+  // lost：切り上げればもらえた回（5波ごとの突破を1度でもした。told）で、やられた。結果の画面に、チケットは無いと1行出す
   function finishSurvival(prize = false) {
     if (play.world.done) return;
     play.world.done = true;
@@ -119,7 +120,7 @@ export function createOutcome(app, play, { syncMouse }) {
     const stats = fresh ? survivalStats() : kept.stats;
     const rec = fresh ? recordSurvival(stats, !w.dbg, kept) : kept.rec; // w.dbg：デバッグの、記録しない回
     if (w.dbg) rec.debug = true;
-    goResult(app, { stats, rec, gacha: prize ? gachaForClear(play.params, stepTickets(w.survival.wave), stepSure(w.survival.wave), SURE_TIER) : null, from: 'survival', onExit: play.params.onExit, retry: () => app.go('play', play.params) });
+    goResult(app, { stats, rec, gacha: prize ? gachaForClear(play.params, stepTickets(w.survival.wave), stepSure(w.survival.wave), SURE_TIER) : null, lost: !prize && w.player.dead && w.survival.told > 0, from: 'survival', onExit: play.params.onExit, retry: () => app.go('play', play.params) });
   }
 
   function finish() {

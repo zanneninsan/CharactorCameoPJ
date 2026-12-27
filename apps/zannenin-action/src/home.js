@@ -6,7 +6,7 @@
 import { W, H, THEMES } from './level.js';
 import { assets, drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking, outlined } from './fonts.js';
-import { save, skillsOf, whole } from './save.js';
+import { save, skillsOf, priceOf, whole } from './save.js';
 import { MEDALS, medalCount, DEX, dexCount, completion, nextGoal, sealCount } from './records.js';
 import { STAGES, stageLevel, dailySeed } from './levels.js';
 import { nextStory, currentChapter, doneIn } from './chapters.js';
@@ -69,7 +69,7 @@ export function createHomeScene(app) {
   function refresh() {
     const c = charById(save.data.char), next = nextStage(), ch = currentChapter(save.data), done = doneIn(ch, save.data), all = doneIn(ch, whole(save.data)), today = whole(save.data).best.daily;
     const name = next ? stageLevel(next.id).name : '', cut = name.indexOf('　');
-    const rest = skillsOf(c).filter((s) => save.skill(s.id) < s.max), can = rest.filter((s) => s.price <= save.data.coins).length;
+    const rest = skillsOf(c).filter((s) => save.skill(s.id) < s.max), can = rest.filter((s) => priceOf(s) <= save.data.coins).length;
     const buy = can ? `授かれる物 ${can}つ` : (rest.length ? '金貨を ためよう' : 'すべて 授かった');
     const daily = !!today && today.seed === dailySeed(); // だれか1人でも終えていれば「すんだ」
     info = {
