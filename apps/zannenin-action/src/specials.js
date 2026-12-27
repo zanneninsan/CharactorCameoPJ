@@ -26,7 +26,7 @@ export const BUFFS = {
   fly: { name: 'きらめき浮遊', color: '#e2d4ff' },        // 空を飛べる。飛んでいる間、足もとへ結晶が降る
   charge: { name: 'まじかるチャージ', color: '#ffb8e6' }, // 弾が3方向になり、大きく、強く、速く撃てる
   encore: { name: 'アンコール', color: '#ff9fd6' },       // 足と技が速い。打撃を当てると音符が追い撃ちする
-  concert: { name: 'エリセ・オン・ステージ！', color: '#ff86ce' },
+  concert: { name: 'オン・ステージ！', color: '#ff86ce' }, // 奥義のあとのライブ。左上の札（幅164）に収まる長さにする
   stage: { name: 'スターライト・ステージ', color: '#6ff0ea' }, // 置いた舞台。中の敵に当たり続ける
   bloom: { name: 'しだれ花火', color: '#ffb7d5' },        // 開いた花火。下へ火の粉が降りつづける
   backup: { name: 'バックアップ', color: '#ffc46b' },     // 体力が尽きても、1回だけ、その場で復元する
