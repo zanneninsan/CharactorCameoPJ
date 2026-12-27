@@ -8,29 +8,29 @@ import { TOUCH_CAPABLE } from './input.js';
 import { save } from './save.js';
 import { cloud } from './cloud.js';
 import { askText } from './dialog.js';
-import { checkName, showName, NAME_MAX } from './profile.js';
+import { checkName, showName, nameLength, NAME_MAX } from './profile.js';
 import { drawIcon, iconName, iconNote, iconOf, ownedIcons } from './icons.js';
 import { createScroll, inside } from './rank-scroll.js';
 
 const X = 64, LEFT = 452, COLS = 5, CH = 128, TOP = 160, BOTTOM = 672;
-const PALE = '#fff3c4', DIM = 'rgba(255,243,196,0.75)', RED = '#ff9d8a', GREEN = '#9dffb0';
-const ASK = `プレイヤー名（${NAME_MAX}文字まで）\n本名は入れないでください。ランキングで公開されます。\n空にすると、名前なし（ID の番号）になります。`;
+const PALE = '#fff3c4', DIM = 'rgba(255,243,196,0.75)', GREEN = '#9dffb0';
+const ASK = { notes: ['本名は入れないでください。ランキングで公開されます。'], hint: '空のまま決定すると、名前なし（ID の番号）になります。', max: NAME_MAX, count: nameLength };
 
 export function createProfileScene(app) {
-  let menu = null, focus = 'menu', sel = 0, list = [], from = '', msg = '', bad = false, visit = 0, live = false;
+  let menu = null, focus = 'menu', sel = 0, list = [], from = '', msg = '', visit = 0, live = false;
   const right = () => (TOUCH_CAPABLE && !app.portrait ? 1156 : W - 64);
   const box = () => ({ x: X + LEFT + 36, y: TOP, w: right() - X - LEFT - 36, h: BOTTOM - TOP });
   const cw = () => box().w / COLS, rows = () => Math.ceil(list.length / COLS);
   const at = (p) => { const b = box(), i = Math.floor((p.y - b.y + scroll.y) / CH) * COLS + Math.floor((p.x - b.x) / cw()); return i >= 0 && i < list.length && p.x < b.x + b.w ? i : -1; };
   const scroll = createScroll(app, { box, full: () => rows() * CH, tap: (p) => { const i = at(p); if (i >= 0) { sel = i; focus = 'icons'; menu.index = -1; choose(i); } } });
   const back = () => (from === 'rank' ? app.go('rank') : app.go('home', { at: 'profile' }));
-  const tell = (t, isBad = false) => { msg = t; bad = isBad; };
+  const tell = (t) => { msg = t; };
   function choose(i) { save.data.profile.icon = list[i].id; save.store(); tell(`アイコンを「${list[i].name}」にした`); app.audio.sfx('ui_ok'); }
   async function name() {
-    const mine = visit, now = save.data.profile.name, t = await askText(ASK, now, () => live && mine === visit);
-    if (t == null || !live || mine !== visit) return;
+    const mine = visit, now = save.data.profile.name, here = () => live && mine === visit;
+    const t = await askText('プレイヤー名', { ...ASK, value: now, still: here, check: (v) => { const { bad } = checkName(v); if (bad) app.audio.sfx('ui_cancel'); return bad; } });
+    if (t == null || !here()) return;
     const r = checkName(t);
-    if (r.bad) { tell(r.bad, true); app.audio.sfx('ui_cancel'); return; }
     if (r.name === now) return;
     save.data.profile.name = r.name; save.store(); build(); app.audio.sfx('ui_ok');
     tell(r.name ? `名前を「${r.name}」にした` : '名前を消した');
@@ -88,7 +88,7 @@ export function createProfileScene(app) {
       g.font = `700 20px ${BODY}`; g.fillStyle = PALE; g.fillText(cloud.id || 'ログインすると付く', X + 180, TOP + 154, LEFT - 200);
       let y = TOP + 200;
       const put = (t, color, size) => { g.font = `700 ${size}px ${BODY}`; g.fillStyle = color; for (const l of wrapText(g, t, LEFT - 44)) { g.fillText(l, X + 22, y); y += Math.round(size * 1.45); } y += 8; };
-      if (msg) put(msg, bad ? RED : GREEN, 18);
+      if (msg) put(msg, GREEN, 18);
       put('本名は入れないでください。', PALE, 17); y -= 8; put('ランキングで公開されます。', PALE, 17);
       if (!d.profile.name) put('名前を決めるまでは、ID の番号で出る', DIM, 15);
       // 右：アイコンの一覧

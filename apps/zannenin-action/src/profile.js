@@ -32,11 +32,15 @@ const NG = [
 ];
 const plain = (s) => s.normalize('NFKC').toLowerCase().replace(/[\u30A1-\u30F6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[^\p{L}\p{N}ー]/gu, '');
 
+// 前後の空白を落とし、間の空白を1つの半角にする。長さは、そのあとの見た目の文字の数
+const tidy = (v) => v.replace(/^[\s\p{Zs}]+|[\s\p{Zs}]+$/gu, '').replace(/\p{Zs}+/gu, ' ').normalize('NFC');
+export const nameLength = (v) => letters(tidy(v)).length;
+
 // 名前を確かめる。{ name, bad }：使えるなら bad は ''。使えなければ name は '' で、bad は画面に出すわけ。何も入れていなければ、どちらも ''
 export function checkName(v) {
   if (typeof v !== 'string') return { name: '', bad: '' };
   const no = (bad) => ({ name: '', bad });
-  const s = v.replace(/^[\s\p{Zs}]+|[\s\p{Zs}]+$/gu, '').replace(/\p{Zs}+/gu, ' ').normalize('NFC');
+  const s = tidy(v);
   if (!s) return no(v ? '空白だけの名前は使えない' : '');
   if (HIDDEN.test(s.replace(JOINED, '$1'))) return no('改行や、見えない文字は使えない');
   if (!SEEN.test(s) || /\p{M}{4,}/u.test(s)) return no('その文字の組み合わせは使えない');

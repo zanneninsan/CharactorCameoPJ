@@ -33,6 +33,7 @@ import { decodeShare } from './userlevels.js';
 import { loadFonts, FACES, DISP, BODY } from './fonts.js';
 import { initUpdate, bootCheck, gameStarted } from './update.js';
 import { uiIdle } from './idle.js';
+import { asking, dismissAsk } from './dialog.js'; // 文字を打つ札
 import { initZoom, viewSize } from './zoom.js'; // スマホで、画面が拡大されたままにならないように
 import { playtime } from './playtime.js';
 import { tutorialDue } from './tutorial-flag.js';
@@ -127,6 +128,7 @@ const app = {
     const next = this.scenes[name];
     if (!next) { console.warn('画面がありません:', name); return; }
     if (this.scene && this.scene.exit) { try { this.scene.exit(); } catch (e) { console.error(e); } }
+    dismissAsk(); // 前の画面が出した、文字を打つ札
     input.step(); input.step(); // 押しっぱなしのキーが次の画面で「押した瞬間」にならないようにする
     this.pointer.clicked = false;
     quick.reset();
@@ -206,7 +208,7 @@ function playing() {
 // タッチのスティックとボタンの消し方（場面が touchHide() で決める。無い場面は消さない）
 function touchHide() { const sc = app.scene; return sc && sc.touchHide ? sc.touchHide() || '' : ''; }
 function stepIdle(dt) {
-  const eligible = app.sceneName !== 'editor' && !playing();
+  const eligible = app.sceneName !== 'editor' && !playing() && !asking();
   // キーとタッチ・マウスは uiIdle が自分で見ている（スクリーンショットのキー操作を数えないため）。ここでは、ゲームパッドだけを見る。
   let active = false;
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
