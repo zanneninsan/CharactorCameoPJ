@@ -27,7 +27,7 @@ export const oto = {
   skillNames: { launcher: '潮吹き', dive: '急潜行', combo4: '波乗り４連とるか', pillar: '潮の柱', tea: 'ひと休み' },
   skillDescs: { combo4: '４段目とシャチの追撃を解放。\n空中攻撃が３回から４回に増える。' },
   extraSkills: [{
-    id: 'otoBus', name: '白クジラバス', price: 50, max: BUS_RATES.length - 1,
+    id: 'otoBus', name: '白クジラバス', prices: [130, 380, 1150, 3400], max: BUS_RATES.length - 1, // 段ごとの お代（攻撃力と同じ。BUS_RATES を足したら、ここも足す）
     desc: '奥義で海の仲間が来る確率アップ。\n' + BUS_RATES.join(' → ') + ' ％',
   }],
   cutin: {

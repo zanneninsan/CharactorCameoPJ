@@ -25,22 +25,27 @@ import { rivalsFromOld } from './dex-rivals.js';
 
 const KEY = 'zanact.save.v1';
 
-// 布教所で覚える技・強化。max は買える回数。名前と値段は仮。
+// 布教所で覚える技・強化。max は買える回数、prices は お代の金貨（1段ごと。max と同じ数だけ並べる）。名前と値段は仮。
+// 段で上がる強化は、1段ごとに約3倍（2026-12-28 ユーザー指定：「布教所のスキルの価格が安すぎる。特に、段階で上がるやつはあげるごとに滅茶苦茶高くしたい」）。
+// 値段を読むのは、下の priceOf だけ（prices をじかに読まない。tools/shop.test.mjs が見る）。二段跳びだけは、第一話で必ず授かる物なので、30枚のまま。
+const UP_DESC = '段が上がるほど、お代も上がる。';
 export const SKILLS = [
-  { id: 'doubleJump', name: '二段跳び', desc: '空中でもう一度跳べる', price: 30, max: 1, shared: true },
-  { id: 'launcher', name: '打ち上げ', desc: '↑＋攻撃。敵を上へ打ち上げる', price: 30, max: 1 },
-  { id: 'dive', name: '急降下蹴り', desc: '空中で ↓＋攻撃', price: 30, max: 1 },
-  { id: 'airDash', name: '空中ダッシュ', desc: '空中でもダッシュできる', price: 40, max: 1 },
-  { id: 'combo4', name: '掌底', desc: '攻撃の4段目。敵を吹き飛ばす', price: 50, max: 1 },
-  { id: 'tea', name: 'お茶の時間', desc: '↓＋必殺。ゲージ1本で体力を回復', price: 60, max: 1 },
-  { id: 'pillar', name: '昇天十字', desc: '↑＋必殺。まわりの敵をまとめて打ち上げる', price: 80, max: 1 },
-  { id: 'hpUp', name: '体力の上限＋20', desc: '', price: 40, max: 5 },
-  { id: 'atkUp', name: '攻撃力＋15%', desc: '', price: 50, max: 5 },
-  { id: 'gaugeUp', name: 'ゲージのたまり＋25%', desc: '', price: 45, max: 3 },
+  { id: 'doubleJump', name: '二段跳び', desc: '空中でもう一度跳べる', prices: [30], max: 1, shared: true },
+  { id: 'launcher', name: '打ち上げ', desc: '↑＋攻撃。敵を上へ打ち上げる', prices: [90], max: 1 },
+  { id: 'dive', name: '急降下蹴り', desc: '空中で ↓＋攻撃', prices: [90], max: 1 },
+  { id: 'airDash', name: '空中ダッシュ', desc: '空中でもダッシュできる', prices: [120], max: 1 },
+  { id: 'combo4', name: '掌底', desc: '攻撃の4段目。敵を吹き飛ばす', prices: [150], max: 1 },
+  { id: 'tea', name: 'お茶の時間', desc: '↓＋必殺。ゲージ1本で体力を回復', prices: [180], max: 1 },
+  { id: 'pillar', name: '昇天十字', desc: '↑＋必殺。まわりの敵をまとめて打ち上げる', prices: [240], max: 1 },
+  { id: 'hpUp', name: '体力の上限＋20', desc: UP_DESC, prices: [100, 300, 900, 2700, 8100], max: 5 },
+  { id: 'atkUp', name: '攻撃力＋15%', desc: UP_DESC, prices: [130, 380, 1150, 3400, 10100], max: 5 },
+  { id: 'gaugeUp', name: 'ゲージのたまり＋25%', desc: UP_DESC, prices: [110, 330, 990], max: 3 },
 ];
 
 // そのキャラが布教所で授かれる物：共通の技と、キャラだけの強化（定義の extraSkills。形は SKILLS と同じ）
 export const skillsOf = (c) => SKILLS.concat((c && c.extraSkills) || []);
+// つぎの1段の お代。have：いま持っている段の数（書かなければ、いま選んでいるキャラの数）。もう上がらなければ Infinity（いくらあっても買えない）
+export const priceOf = (sk, have = save.skill(sk.id)) => sk.prices[have] ?? Infinity;
 
 // 難しさ。数字はすべて仮。
 //   dmg：敵から受ける傷の倍率。

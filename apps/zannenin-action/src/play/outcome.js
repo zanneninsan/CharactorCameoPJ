@@ -1,15 +1,33 @@
-// 遊ぶ画面の、勝ち負けの出口：生き残り戦の波とゴール、ゲームオーバー、クリアの結果。記録とガチャは、ここで書く（書く順番と回数を変えない）。
+// 遊ぶ画面の、勝ち負けの出口：生き残り戦の波・5波ごとの確認・ゴール、ゲームオーバー、クリアの結果。記録とガチャは、ここで書く（書く順番と回数を変えない）。
 import { THEMES } from '../level.js';
 import { parTime, recordClear, recordSurvival } from '../records.js';
 import { gachaForClear, goResult } from '../gacha.js';
 import { say } from '../voice.js';
 import { startStory } from '../prologue.js';
-import { GOAL_WAVE, goalLeft, waveFoes, waveTough, waveHurt } from '../survival.js'; // 生き残り戦の決まり
-import { createGoalMenu } from '../survival-show.js';
+import { GOAL_WAVE, FOE_MAX, SURE_TIER, goalLeft, isStep, leftOk, stepSure, stepTickets, waveFoes, waveSec, waveSize, waveTough, waveHurt } from '../survival.js'; // 生き残り戦の決まり
+import { createStepMenu, PRAISE_SEC, BANNER_SEC, GOAL_BANNER_SEC } from '../survival-show.js';
 import { T } from './const.js';
+import { clear } from './items.js';
 
 // play：いま遊んでいる物の窓口（world・params を、読むたびに play.js から取り直す。やり直しで中身が入れ替わるため、控えて持たない）
 export function createOutcome(app, play, { syncMouse }) {
+  // 生き残り戦の1コマ：敵がいなくなるか、時間が切れたら、次の波。区切りの波は、倒し切るまで来ない。倒し切ったら確認へ。ゴールの波なら、クリアの演出へ
+  function stepWaves(dt) {
+    const w = play.world, sv = w.survival, n = w.enemies.length;
+    if (sv.banner > 0) sv.banner -= dt;
+    if (sv.praise) { sv.praise.t += dt; if (sv.praise.t > PRAISE_SEC) sv.praise = null; }
+    if (sv.ask > 0) { sv.ask -= dt; if (sv.ask <= 0) { sv.ask = 0; openStep(); } return; }
+    if (sv.clock != null) sv.clock = Math.max(0, sv.clock - dt);
+    if (n <= leftOk(sv.wave)) {
+      if (sv.wave === GOAL_WAVE && !sv.goal) { sv.goal = true; sv.told = sv.wave; clear(app, w); app.audio.sfx('cheer'); return; }
+      if (isStep(sv.wave) && sv.told !== sv.wave) { breakWave(); return; }
+      sv.wait -= dt;
+    }
+    if (sv.wait > 0 && !(sv.clock === 0 && n + waveSize(sv.wave + 1) <= FOE_MAX)) return;
+    sv.wave += 1; sv.wait = 2.0; sv.clock = waveSec(sv.wave) || null; sv.praise = null;
+    sv.banner = sv.wave === GOAL_WAVE ? GOAL_BANNER_SEC : BANNER_SEC;
+    spawnWave(sv.wave);
+  }
   // 生き残り戦の1波ぶんの敵を出す（並びと強さは survival.js）
   function spawnWave(n) {
     const w = play.world, p = w.player, level = w.level;
@@ -38,24 +56,31 @@ export function createOutcome(app, play, { syncMouse }) {
     const w = play.world, x = Math.max(4 * T, Math.min((w.level.w - 4) * T, w.player.x));
     w.spawnItem('ramen', x - 70, w.camY - 20); w.spawnItem('drink', x + 70, w.camY - 20);
   }
-  // 区切りの波を倒し切った：「第N波 突破！」と差し入れ。次の波まで、少し長く間をとる
+  // 区切りの波を倒し切った：「第N波 突破！」と差し入れ。字を見せてから、確認へ。敵の弾は消す（勝ったあとに、残った弾でやられないように）
   function breakWave() {
     const w = play.world, sv = w.survival, p = w.player, left = goalLeft(sv.wave);
-    sv.told = sv.wave; sv.wait = 3.0; sv.banner = 0; sv.praise = { big: `第 ${sv.wave} 波　突破！`, sub: sv.extra ? '差し入れ とどく' : `差し入れ とどく　ゴールまで あと ${left} 波`, t: 0 };
+    sv.told = sv.wave; sv.ask = PRAISE_SEC; sv.banner = 0; w.eshots.length = 0; sv.praise = { big: `第 ${sv.wave} 波　突破！`, sub: sv.extra ? '差し入れ とどく' : `差し入れ とどく　ゴールまで あと ${left} 波`, t: 0 };
     w.dopa?.hush();
     app.audio.sfx('levelup'); app.audio.sfx('cheer', { vol: 0.7 });
     w.fx.flash('#fff3c4', 0.35, 0.4); w.fx.ring(p.x, p.y - 90, { r1: 260, life: 0.5, width: 14 });
     w.say('clear', 4);
     treat();
   }
-  // ゴールの演出が済んだ：ここで記録とガチャを済ませてから、終えるか・延長戦かを選ぶ（選ぶ前や延長戦の途中で閉じても、失わない・二重にもらえない）
+  // 5波ごとの確認：「つづける／ここで 切り上げる（チケット N枚）」。選ぶまで、ゲームは止まる。チケットを渡すのは、切り上げたときだけ
+  function openStep() {
+    const w = play.world, sv = w.survival;
+    sv.praise = null;
+    sv.menu = createStepMenu(app, survivalStats(), { end: () => finishSurvival(true), more: sv.wave === GOAL_WAVE ? goExtra : goOn });
+    syncMouse();
+  }
+  function goOn() { const sv = play.world.survival; sv.menu = null; sv.wait = 1.5; syncMouse(); }
+  // ゴールの演出が済んだ：ゴールの記録は、ここで残す（選ぶ前や延長戦の途中で閉じても、失わない・二重に数えない）。チケットは、切り上げを選んだときに
   function openGoal() {
     const w = play.world, sv = w.survival, stats = survivalStats();
-    sv.kept = { stats, rec: recordSurvival(stats, !w.dbg), gacha: gachaForClear(play.params, true) };
+    sv.kept = { stats, rec: recordSurvival(stats, !w.dbg) };
     if (w.dbg) sv.kept.rec.debug = true;
     app.audio.bgm(app.audio.hasBgm('result') ? 'result' : 'title');
-    sv.menu = createGoalMenu(app, stats, { end: () => finishSurvival(), more: goExtra });
-    syncMouse();
+    openStep();
   }
   // 延長戦：同じ広場で、つぎの波から。果てが無く、やられた所で終わり
   function goExtra() {
@@ -85,13 +110,17 @@ export function createOutcome(app, play, { syncMouse }) {
       par: 0, bosses: [], diff: w.diff.id, wave: sv.wave, char: w.player.char.id, goal: sv.goal, extra: sv.extra,
     };
   };
-  // 生き残り戦の終わり：やられた・ゴールして終えた・延長戦をやめた。ゴールのときに残した分（kept）は、二重に数えない
-  function finishSurvival() {
+  // 生き残り戦の終わり：やられた・確認で切り上げた・延長戦をやめた。ゴールのときに残した分（kept）は、二重に数えない。
+  // prize：チケットをもらえるか（確認で切り上げたときだけ。枚数は波で決まる）。記録とガチャを、ここで1度に済ませる（done：2度は通らない）
+  // lost：切り上げればもらえた回（5波ごとの突破を1度でもした。told）で、やられた。結果の画面に、チケットは無いと1行出す
+  function finishSurvival(prize = false) {
+    if (play.world.done) return;
+    play.world.done = true;
     const w = play.world, kept = w.survival.kept, fresh = !kept || w.survival.extra;
     const stats = fresh ? survivalStats() : kept.stats;
     const rec = fresh ? recordSurvival(stats, !w.dbg, kept) : kept.rec; // w.dbg：デバッグの、記録しない回
     if (w.dbg) rec.debug = true;
-    goResult(app, { stats, rec, gacha: kept && kept.gacha, from: 'survival', onExit: play.params.onExit, retry: () => app.go('play', play.params) });
+    goResult(app, { stats, rec, gacha: prize ? gachaForClear(play.params, stepTickets(w.survival.wave), stepSure(w.survival.wave), SURE_TIER) : null, lost: !prize && w.player.dead && w.survival.told > 0, from: 'survival', onExit: play.params.onExit, retry: () => app.go('play', play.params) });
   }
 
   function finish() {
@@ -118,5 +147,5 @@ export function createOutcome(app, play, { syncMouse }) {
     } else goResult(app, result);
   }
 
-  return { spawnWave, breakWave, openGoal, again, gameOver, finishSurvival, finish };
+  return { stepWaves, openGoal, again, gameOver, finishSurvival, finish };
 }
