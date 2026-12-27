@@ -377,7 +377,7 @@ export function createGachaBoxScene(app) {
     drawMachine(g, cx, cy, ch - 16);
     g.fillStyle = 'rgba(15,9,13,0.88)'; g.fillRect(x, y + h - 42, w, 42);
     g.strokeStyle = '#d4a72c'; g.lineWidth = 3; g.strokeRect(x, y, w, h);
-    g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'center'; g.fillText(`${openPrizes().some((p) => typeOf(p).play) ? '絵・ムービー・曲' : '絵'}が出る。持っている物がもう一度出たら、金貨に替わる。`, cx, y + h - 15, w - 24);
+    g.font = `700 16px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'center'; g.fillText(`${openPrizes().some((p) => typeOf(p).play) ? '絵・アイコン・ムービー・曲' : '絵・アイコン'}が出る。持っている物がもう一度出たら、金貨に替わる。`, cx, y + h - 15, w - 24);
   }
   function drawOdds(g, x, y, w, h) {
     const hh = (h - 62) / 4, up = openPrizes().find((p) => p.w > 1);
@@ -391,12 +391,12 @@ export function createGachaBoxScene(app) {
       g.textAlign = 'left'; g.font = `800 24px ${DISP}`; g.fillStyle = rareColor(r, t); g.fillText(q.name, x + 150, yy + 39);
       g.textAlign = 'right'; g.font = `900 30px ${NUM}`; g.fillStyle = '#fff'; g.fillText(`${q.rate}%`, x + w - 24, yy + 40);
       g.textAlign = 'left'; g.font = `700 15px ${BODY}`; g.fillStyle = '#fff3c4';
-      g.fillText(ODDS_NOTE[r] + (r === 2 && all.some((p) => p.need === 's19') ? '・ラスボスとの場面' : '') + [...new Set(all.filter((p) => typeOf(p).play).map((p) => `・${typeOf(p).label}`))].join(''), x + 28, yy + 68, w - 300);
+      g.fillText(ODDS_NOTE[r] + (r === 2 && all.some((p) => p.need === 's19') ? '・ラスボスとの場面' : '') + [...new Set(all.filter((p) => p.type !== 'still').map((p) => `・${typeOf(p).label}`))].join(''), x + 28, yy + 68, w - 300);
       g.textAlign = 'right'; g.fillText(`${ownedPrizes(all)} / ${all.length}　かぶりは金貨 ${q.coins}`, x + w - 24, yy + 68);
     });
   }
 }
-const ODDS_NOTE = ['舞台の背景・力尽きて・ゲームオーバー', '必殺技・ステージクリア', 'これまでの更新の、告知の絵', '奥義・題名の絵'];
+const ODDS_NOTE = ['舞台の背景・力尽きて・ゲームオーバー', '必殺技・ステージクリア', '告知の絵', '奥義・題名の絵'];
 
 // ガチャチケの絵（もぎりの付いた、金の札）。k は大きさ
 function ticket(g, x, y, k, rot = 0) {

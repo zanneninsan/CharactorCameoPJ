@@ -8,6 +8,8 @@ import { save, cleanRecord } from '/src/save.js';
 import { tutorialFlag } from '/src/tutorial-flag.js';
 import { CHARACTERS } from '/src/characters.js';
 import { assets } from '/src/assets.js';
+import { ICONS } from '/src/icons.js';
+import { PRIZES } from '/src/gacha-prizes.js';
 
 Object.defineProperty(navigator, 'userActivation', { value: { isActive: true }, configurable: true }); // 小窓の口が断らないように、この道具の中だけ、押したことにする
 const app = window.__app, tick = window.__tick, nap = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -26,7 +28,28 @@ async function start(rec = REC, { n = 44, login = true } = {}) {
   if (login) { await cloud.prepare(); await cloud.login(); await run(); await cloud.saveNow(); }
 }
 const rank = async (board = 0) => { app.go('home'); await run(2); app.go('rank'); await run(20); for (let i = 0; i < 6 && app.scene.board !== ['lvAll', 'lv', 'coins', 'clears', 'feats', 'coll'][board]; i += 1) window.tapk('ArrowRight'); await run(20); };
+// ガチャの景品のアイコン（src/icons-gacha.js）。upa：第十九話を終えた人として、うーぱも持つ
+const PRIZE = ICONS.filter((i) => i.get === 'gacha'), got = (upa, all = false) => ({ ...REC, cleared: { s1: true, ...(upa && { s19: true }) }, gacha: { got: Object.fromEntries((all ? PRIZES.map((p) => p.id) : PRIZE.map((i) => `icon-${i.id}`)).map((id) => [id, 1])) } });
+const warm = async () => { for (const i of PRIZE) await assets.loadLazy(`icon/${i.id}`, i.img); };
+const face = (name, icon) => ({ ...got(true), profile: { name, icon } });
+const list = async (id) => { app.go('gachalist', {}); await run(4); const s = app.scene, i = s.order.findIndex((p) => p.id === id); s.show(i); await run(20); };
+const pull = async (...ids) => { app.go('gacha', { results: ids.map((id, i) => ({ id, isNew: i % 3 !== 2, dup: i % 3 === 2, coins: i % 3 === 2 ? 20 : 0 })), fast: true, next: () => {} }); await run(60); };
+const withIcons = async (upa) => { await start(got(upa)); await warm(); Object.values(sh.server.ranks).forEach((r, i) => { r.icon = PRIZE[(i * 7) % PRIZE.length].id; }); };
 export const SHOTS = {
+  // アイコンの景品：プロフィール（全部持っている・いちばん下）、ほかの人の板（うーぱを見せる前とあと）、コレクション、大きい表示、引いたとき、出るもの
+  owned: async () => { await start(got(true)); await warm(); app.go('profile'); await run(12); },
+  ownedend: async () => { await start(face('ためしの名前', 'nike-imo')); await warm(); app.go('profile'); await run(4); window.tapk('ArrowRight'); for (let i = 0; i < 15; i += 1) window.tapk('ArrowDown'); await run(20); },
+  board: async () => { await withIcons(false); await rank(0); },
+  boardupa: async () => { await withIcons(true); await rank(0); },
+  list: async () => { await start(got(true)); await warm(); app.go('gachalist', {}); await run(20); },
+  listsome: async () => { await start({ ...REC, gacha: { got: { 'icon-zan-calm': 1, 'icon-nike-imo': 2, 'icon-foe-slime': 1 } } }); await warm(); app.go('gachalist', {}); await run(20); },
+  big: async () => { await start(got(true)); await warm(); await list('icon-zan-calm'); },
+  bignike: async () => { await start(got(true)); await warm(); await list('icon-nike-imo'); },
+  get: async () => { await start(got(true)); await warm(); await pull('icon-nike-imo'); },
+  getdup: async () => { await start(got(true)); await warm(); app.go('gacha', { results: [{ id: 'icon-erise-grin', isNew: false, dup: true, coins: 40 }], fast: true, next: () => {} }); await run(60); },
+  ten: async () => { await start(got(true)); await warm(); await pull('icon-zan-calm', 'icon-upa-nap', 'bg-harbor', 'icon-nike-good', 'erise-cutin-tea', 'icon-foe-octo', 'icon-item-ramen', 'icon-oto-nui', 'icon-niku-smile', 'icon-mahou-mini-wand'); },
+  odds: async () => { await start({ ...got(true, true), met: { boss5: true }, entry: { mahou: true, vanilla: true } }); app.go('gachabox'); await run(4); window.__menu.index = window.__menu.items.findIndex((x) => x.label === '出るもの'); window.tapk('Enter'); await run(12); },
+  machine: async () => { await start(got(true, true)); app.go('gachabox'); await run(20); },
   home: async () => { await start(); save.data.told = ''; app.go('home', { at: 'rank' }); await run(20); },
   top: async () => { await start({ ...REC, coins: 1200000 }); await rank(2); },
   far: async () => { await start(); await rank(0); },

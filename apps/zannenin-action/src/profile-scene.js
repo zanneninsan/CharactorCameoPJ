@@ -92,7 +92,7 @@ export function createProfileScene(app) {
       put('本名は入れないでください。', PALE, 17); y -= 8; put('ランキングで公開されます。', PALE, 17);
       if (!d.profile.name) put('名前を決めるまでは、ID の番号で出る', DIM, 15);
       // 右：アイコンの一覧
-      g.font = `800 20px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText('アイコン', b.x, TOP - 14); g.font = `700 15px ${BODY}`; g.fillStyle = DIM; g.fillText(`${list.length}つ持っている`, b.x + 100, TOP - 15);
+      g.font = `800 20px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText('アイコン', b.x, TOP - 14); g.font = `700 15px ${BODY}`; g.fillStyle = DIM; g.fillText(`${list.length}${list.length < 10 ? 'つ' : '個'}持っている`, b.x + 100, TOP - 15);
       g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip();
       list.forEach((r, i) => {
         const x = b.x + ((i % COLS) + 0.5) * cw(), cy = b.y + Math.floor(i / COLS) * CH - scroll.y + 52, on = focus === 'icons' && i === sel, mine = r.id === cur;

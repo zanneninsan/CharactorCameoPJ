@@ -80,6 +80,8 @@ const { WEBP_SHEETS } = await load('src/webp-sheets.js');
 const { TALES, TURNS, STORY, panelsOf, turnVoice, VOICED = [] } = await load('src/prologue-lines.js');
 const { PRIZES, NEEDS = {} } = await load('src/gacha-prizes.js');
 const { typeOf: prizeType } = await load('src/gacha-types.js');
+const { GACHA_ICONS = [] } = await load('src/icons-gacha.js');
+const noIcon = (id) => { const l = GACHA_ICONS.filter((i) => i.of === id); return l.length ? need(l.map((i) => i.img)) : 'icons-gacha.js の表に無い'; };
 const { MEDALS } = await load('src/records.js');
 const { MODE_POWER } = await load('src/balance.js');
 const { HISTORY } = await load('src/version.js');
@@ -175,6 +177,7 @@ group('ガチャ', CHARACTERS);
     const l = arts.filter((n) => !ids.has(`${c.id}-${n}`));
     return l.length ? `景品の表に無い：${l.join('、')}` : need(PRIZES.filter((p) => p.id.startsWith(`${c.id}-`)).flatMap((p) => [p.data.url, `assets/gacha/th/${p.id}.jpg`]));
   });
+  row('gacha-icon', 'プレイヤーのアイコン（景品。1つ以上）', (c) => noIcon(c.id));
   // 登場のムービー（変身など）を持つキャラは、その全編を、景品のムービーにもする（条件 need は、キャラの id）
   row('gacha-entry', '登場のムービーの全編が、景品にある', (c) => (c.entry ? (PRIZES.some((p) => p.type === 'movie' && p.need === c.id) ? '' : 'gacha-prizes.js の media に無い') : null));
 
@@ -278,6 +281,7 @@ group('台詞と文', CHARACTERS);
   // 図鑑の「相手役」の段（文の長さ・段階・記録は check-dex.mjs が見る）
   if (creditOf) row('credit', '制作者クレジットの記録', (f) => noCredit('character', f.id, f.fanwork));
   if (RIVALS) row('foe-dex', '図鑑の相手役（表・絵）', (f) => { const r = RIVALS.find((x) => x.id === f.v); return r ? need([rivalArt(r).url]) : 'dex-rivals.js の RIVALS に無い'; });
+  row('foe-icon', 'プレイヤーのアイコン（景品。1つ以上）', (f) => noIcon(f.id));
   row('gacha-hidden', 'カットインが景品にある', (f) => (PRIZES.some((p) => p.data?.url?.startsWith(`assets/ui/${f.key}cutin`)) ? '' : '無い'));
 }
 

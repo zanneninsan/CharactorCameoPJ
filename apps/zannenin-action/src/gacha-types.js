@@ -18,6 +18,7 @@
 import { assets } from './assets.js';
 import { DISP, BODY } from './fonts.js';
 import { extMark } from './ui.js';
+import { drawIcon } from './icons.js';
 
 // 絵を、枠いっぱいに切り出して置く（比が違うぶんは、上寄りの中央を使う）
 export function coverImg(g, img, x, y, w, h) {
@@ -116,6 +117,32 @@ const playable = (label, genre, sign) => ({
     if (known) { if (canPlay(p)) mark(g, box, sign, Math.min(24, box.h * 0.22)); else away(g, box, Math.min(17, box.h * 0.16)); }
   },
 });
+// プレイヤーのアイコン。絵は1枚（assets/icons/<id>.webp）だけで、一覧用の小さい絵は作らない。持っていれば、プロフィールで選べる（src/icons.js の ownedIcons）
+const loadIcon = (p) => assets.loadLazy(`icon/${p.data.icon}`, p.data.img), iconReady = (p) => !!assets.img(`icon/${p.data.icon}`);
+function iconBack(g, { x, y, w, h }) {
+  const bg = g.createRadialGradient(x + w / 2, y + h * 0.44, h * 0.1, x + w / 2, y + h * 0.44, w * 0.62); bg.addColorStop(0, '#4a3a5c'); bg.addColorStop(1, '#17111f');
+  g.fillStyle = bg; g.fillRect(x, y, w, h);
+}
+TYPES.icon = {
+  label: 'アイコン',
+  genre: 'art', // 仮。札はユーザー指定の5つのままにして、イラストに入れる
+  load: loadIcon, ready: iconReady, loadThumb: loadIcon, thumbReady: iconReady,
+  size: () => ({ w: 3, h: 2 }),
+  draw(g, p, box) {
+    const { x, y, w, h } = box, cx = x + w / 2;
+    const R = h * 0.32;
+    iconBack(g, box); drawIcon(g, p.data.icon, cx, y + h * 0.43, R * 2, { ring: '' });
+    g.save(); g.strokeStyle = '#d4a72c'; g.lineWidth = Math.max(2, h * 0.011); g.beginPath(); g.arc(cx, y + h * 0.43, R, 0, Math.PI * 2); g.stroke(); // 大きい丸では、icons.js の輪（直径の4%）は太すぎる
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.font = `800 ${Math.round(h * 0.046)}px ${DISP}`; g.fillStyle = '#ffd84a'; g.fillText('ホームの「プロフィール」で、アイコンに選べる', cx, y + h * 0.87, w - 32);
+    if (p.data.note) { g.font = `700 ${Math.round(h * 0.034)}px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(p.data.note, cx, y + h * 0.94, w - 32); } // 公式の決まりで要る明記。消さない
+    g.restore();
+  },
+  thumb(g, p, box, known) {
+    if (!known) { blank(g, box, ''); return; }
+    iconBack(g, box); drawIcon(g, p.data.icon, box.x + box.w / 2, box.y + box.h / 2, box.h * 0.86);
+  },
+};
 TYPES.movie = playable('ムービー', 'movie', '▶');
 TYPES.song = playable('曲', 'music', '♪');
 const UNKNOWN = { label: '？', load: () => Promise.resolve(true), ready: () => true, size: () => ({ w: 3, h: 2 }), draw: (g, p, box) => blank(g, box, '？'), loadThumb: () => Promise.resolve(true), thumbReady: () => true, thumb: (g, p, box) => blank(g, box, '？') };

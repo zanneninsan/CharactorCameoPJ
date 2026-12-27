@@ -3,20 +3,23 @@
 // 1行：{ id, name, img, get, need?, note? }
 //   id   …… 英小文字・数字・ハイフンで、26字まで（景品の id が icon-<id> になり、記録には32字までしか入らないため）。いちど出したら変えない（選んだ人の記録に入る）
 //   name …… 画面に出す名前
-//   img  …… assets/icons/<id>.webp（256×256）。丸く切り抜いて出すので、大事な所は内側の円に。作るのは tools/make-icons.py
+//   img  …… assets/icons/<id>.webp（256×256）。丸く切り抜いて出すので、大事な所は内側の円に。はじめからの顔は tools/make-icons.py、ガチャの分は tools/icons/make-icon-art.py が作る
 //   get  …… 'base'＝はじめから全員が持つ、'gacha'＝ガチャの景品 icon-<id> を引いた人が持つ
 //   need …… 先に見せない条件（src/gacha-prizes.js の need と同じ書き方）。満たしていない人には、名前も絵も出さない（ほかの人が選んでいても「？」）
 //   note …… 公式の決まりで要る明記（キャラの定義の fanwork）。そのキャラの絵なら、必ず付ける。アイコンを出す画面の下に出る
-// 足すとき：tools/make-icons.py の表に1行 → ここに1行 → node --test tools/profile.test.mjs
+// 足すとき：ガチャの景品にするなら src/icons-gacha.js に1行（ここには書かない）。はじめから全員が持つ物は、tools/make-icons.py の表に1行 → ここに1行。どちらも、そのあと node --test tools/profile.test.mjs
 import { assets } from './assets.js';
 import { CHARACTERS, charById } from './characters.js';
 import { save, whole } from './save.js';
 import { DISP } from './fonts.js';
+import { GACHA_ICONS } from './icons-gacha.js';
 
 const face = (c) => ({ id: `face-${c.id}`, name: c.name, img: `assets/icons/face-${c.id}.webp`, get: 'base', ...(c.fanwork && { note: c.fanwork }) });
 export const ICONS = [
   // 自機の、ふだんの顔（はじめから全員）
   ...CHARACTERS.map(face),
+  // ガチャの景品
+  ...GACHA_ICONS,
 ];
 // プレイヤーの顔として使わせないアイコン。ここに id を書くだけで外れる（ICONS の行と絵は、そのままでよい）。例：['face-nike']
 // 外すと：選べない・持っていない扱い。もう選んでいた人・そのキャラで遊んでいて何も選んでいない人は、既定の顔（iconOf）。ほかの人の板でも既定の顔（DEFAULT）で出る。

@@ -2,7 +2,7 @@
 // 使い方: node apps/zannenin-action/tools/check-gacha.mjs
 // 見るもの：
 //   景品の表（src/gacha-prizes.js）…… id の重なりと長さ（記録は32字まで）、種類の受け持ちがあるか、レア度・出やすさの値、
-//                                    絵のファイルと一覧用の小さい絵があるか、ムービーと曲のファイルがあるか・公開用のフォルダへ写しているか、使っていない小さい絵が残っていないか、エンディングの絵が入っていないか
+//                                    絵のファイルと一覧用の小さい絵があるか（アイコンは、絵そのもの）、ムービーと曲のファイルがあるか・公開用のフォルダへ写しているか、使っていない小さい絵が残っていないか、エンディングの絵が入っていないか
 //   レア度 ………… 確率の合計が100か、どの段にも景品があるか、上の段ほど出にくく、かぶりの金貨が多いか
 //   引いた結果 …… 確率どおりに出るか（乱数を決めて数える）、条件（need）つきの景品が、満たす前に出ない・数に入らないか、かぶり→金貨、チケット、引けるステージ・引けないステージ、
 //                  くり返しもらう種類、知らない種類・知らない id でも落ちないか
@@ -67,6 +67,8 @@ for (const p of PRIZES) {
     ok(!/ending/.test(p.data.url), `${p.id}: エンディングの絵は、景品に入れない（先に見せない決まり）`);
   }
 }
+// プレイヤーのアイコン：絵があって、公開用のフォルダへ写しているか（表の食い違いと、組んだ物の中の数は tools/icons.test.mjs）
+for (const p of PRIZES.filter((x) => x.type === 'icon')) { ok(p.id === `icon-${p.data.icon}`, `${p.id}: id は icon-<アイコンの id>`); ok(here(p.data.img), `${p.id}: 絵が無い: ${p.data.img}（python tools/icons/make-icon-art.py --release）`); ok(inSite(p.data.img), `${p.id}: 公開用のフォルダへ写していない: ${p.data.img}`); }
 // YouTube にだけある物の書き方（作り物で見る。表には書いていない）
 {
   const y = 'https://youtu.be/kensa', of = (data) => awayBad({ type: 'movie', data }).length;
