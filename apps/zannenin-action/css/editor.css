@@ -31,7 +31,7 @@
   font-size: 14px;
   white-space: nowrap;
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 a.ze-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .ze-btn:hover { background: #2f2733; border-color: #d4a72c; }

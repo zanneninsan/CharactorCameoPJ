@@ -33,6 +33,7 @@ import { decodeShare } from './userlevels.js';
 import { loadFonts, FACES, DISP, BODY } from './fonts.js';
 import { initUpdate, bootCheck, gameStarted } from './update.js';
 import { uiIdle } from './idle.js';
+import { initZoom, viewSize } from './zoom.js'; // スマホで、画面が拡大されたままにならないように
 import { playtime } from './playtime.js';
 import { tutorialDue } from './tutorial-flag.js';
 import { tutorialParams } from './tutorial.js';
@@ -146,7 +147,7 @@ const padNotice = app.padNotice = createPadNotice(app);
 // タッチボタンの大きさ（縮小前）。css/game.css の .pad / .btns の幅・高さと合わせる。
 const PAD_W = 200, BTNS_W = 220, BTNS_H = 220;
 function resize() {
-  const vw = window.innerWidth, vh = window.innerHeight;
+  const { vw, vh } = viewSize();
   const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   const k = Math.min(vw / W, vh / H);
   const cw = Math.floor(W * k), ch = Math.floor(H * k);
@@ -182,6 +183,7 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
+initZoom();
 
 canvas.addEventListener('pointermove', (e) => { const p = app.toLogical(e); app.pointer.x = p.x; app.pointer.y = p.y; app.pointer.moved = true; });
 // 「押した」に数えるのは、主ボタン（左クリック・タッチ・ペン先）だけ。右クリックは、メニューでは「戻る」（src/input.js）なので、行を選ばせない

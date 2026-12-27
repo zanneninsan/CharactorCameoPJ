@@ -56,7 +56,13 @@ export default async function run(errors) {
     tick(3); window.tapk('Enter'); assert.ok(home.told, '出た直後の一押しで閉じた'); tick(60); press('shop'); assert.equal(app.sceneName, 'home', '札の下のボタンが押せた'); assert.ok(!home.told && !home.busy);
     app.go('title'); save.load(); app.go('home'); assert.ok(!home.told, '2度めも出た');
     assert.deepEqual([save.data.coins, home.info.done, home.info.all], [77, 2, 2]); save.data.char = 'hanabi'; app.go('home'); assert.deepEqual([save.data.coins, home.info.done, home.info.all], [77, 0, 2]);
-    save.data = JSON.parse(was); save.store(); app.go('home'); tick(60); ok('キャラごとになった知らせと、キャラを替えたときの数'); }
+    ok('キャラごとになった知らせと、キャラを替えたときの数');
+    // プレイ時間は、ホームに出さない（2026-12-27 ユーザー指定）。左下の権利の一言は、残す
+    save.data.char = 'nike'; app.go('home'); tick(60); said.length = 0;
+    home.draw(new Proxy(keep, { get: (o, k) => (k === 'fillText' ? (s) => said.push(String(s)) : k in o ? o[k] : k === 'measureText' ? (s) => ({ width: String(s).length * 12 }) : () => ({ addColorStop() {} })) }));
+    assert.ok(!said.some((s) => s.includes('プレイ時間')), 'ホームに、プレイ時間が出ている');
+    assert.ok(said.includes(CHARACTERS.find((c) => c.id === 'nike').fanwork), '左下の権利の一言が無い');
+    save.data = JSON.parse(was); save.store(); app.go('home'); tick(60); ok('ホームにプレイ時間を出さず、権利の一言は出す'); }
 
   // 2の2の2. 金貨が1つに戻った知らせ：0.23.2〜0.23.5 の形の記録で1度だけ。引きつぎの札と重なる人には1枚にまとめる
   { const was = JSON.stringify(save.data), lines = () => { const said = [], keep = {}; home.draw(new Proxy(keep, { get: (o, k) => (k === 'fillText' ? (s) => said.push(String(s)) : k in o ? o[k] : k === 'measureText' ? (s) => ({ width: String(s).length * 12 }) : () => ({ addColorStop() {} })) })); return said.join('／'); };

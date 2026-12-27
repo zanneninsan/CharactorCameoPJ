@@ -7,7 +7,6 @@ import { W, H, THEMES } from './level.js';
 import { assets, drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking, outlined } from './fonts.js';
 import { save, skillsOf, whole } from './save.js';
-import { fmtPlay } from './playtime.js';
 import { MEDALS, medalCount, DEX, dexCount, completion, nextGoal, storiesOf, storiesWhole, sealCount } from './records.js';
 import { STAGES, stageLevel, dailySeed } from './levels.js';
 import { CHARACTERS, charById, colorOf } from './characters.js';
@@ -456,10 +455,9 @@ export function createHomeScene(app) {
     g.font = `700 14px ${BODY}`; g.fillStyle = PALE; g.fillText(info.goal, x + 234, cy, 208);
     g.restore();
   }
-  // いちばん下：左に、権利の一言（いま選んでいるキャラの fanwork。ゲストの公式の決まり。消さない）。右に、プレイ時間（全員で1つ。src/playtime.js）
+  // いちばん下：左に、権利の一言（いま選んでいるキャラの fanwork。ゲストの公式の決まり。消さない）
   function drawFoot(g) {
     g.save(); g.textBaseline = 'alphabetic'; g.font = `700 16px ${BODY}`;
-    g.textAlign = 'right'; outlined(g, `プレイ時間　${fmtPlay(save.data.time.all)}`, 1260, 710, PALE, 4);
     if (info.c.fanwork) { g.textAlign = 'left'; outlined(g, info.c.fanwork, 20, 710, 'rgba(255,243,196,0.95)', 4); }
     g.restore();
   }

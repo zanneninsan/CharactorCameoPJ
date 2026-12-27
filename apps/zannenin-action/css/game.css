@@ -12,6 +12,9 @@ html, body {
   -webkit-user-select: none; user-select: none; touch-action: none;
 }
 #stage { position: fixed; left: 0; top: 0; }
+/* 中を送れる部品（overflow: auto・scroll）は、iOS の Safari では touch-action が「自動」に戻り、そこだけ指で拡大できてしまう。
+   送るしぐさだけを許す。送れる部品を足したら、ここへも足す（tools/zoom.test.mjs が見る） */
+#tut .tg-paper, .zui-list, .ze-palette, .ze-props, .ze-modal-body, textarea { touch-action: pan-x pan-y; }
 #game { position: absolute; left: 0; top: 0; display: block; background: #151217; image-rendering: auto; }
 #ui { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; pointer-events: none; overflow: hidden; }
 #ui > * { pointer-events: auto; }
