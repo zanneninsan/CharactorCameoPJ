@@ -41,8 +41,10 @@ export default async function run(errors) {
         // 道は、印の所をゴールにした写しで引く（endOk：その床に立ってから着く道だけ。下の床から跳んで、頭が触れただけの道は選ばない）。遊ぶのは、もとのまま
         // まず、印より右を24マスまでに切った面で探し（広い面では、ずっと速い）、見つからなければ全体で探す
         const cut = (width) => normalizeLevel({ ...structuredClone(raw), w: Math.min(raw.w, width), tiles: raw.tiles.map((r) => r.slice(0, width)), ents: [...raw.ents.filter((e) => e.t !== 'goal' && e.x < width), { t: 'goal', ...aim }] }), same = `${id}/${n}/${p.w}/${p.h}`;
+        const lost = (width) => raw.tiles.some((r) => r.indexOf('K', width) >= 0) || raw.ents.some((e) => e.x >= width && ['key', 'start'].includes(e.t)); // 扉・鍵・開始が切り口の外に出ると、状態の番号が本物とずれる
         const find = (width) => { const q = planStage(cut(width), { body: { w: p.w, h: p.h }, endOk: foot && ((l) => Math.abs(l.node.y - (foot.y + 1) * T) < 40) }); return q.ok && q.left.some((v) => v < Infinity) ? q : null; };
-        if (!plans.has(same)) plans.set(same, find(aim.x + 24) || (aim.x + 24 < raw.w && find(raw.w)) || { ok: false });
+        if (!plans.has(same)) for (const k of plans.keys()) if (!k.endsWith(`/${p.w}/${p.h}`) || !k.startsWith(`${id}/`)) plans.delete(k); // 体の大きさか話が変わったら捨てる（全部ためると、広い面でメモリがあふれる）
+        if (!plans.has(same)) plans.set(same, (!lost(aim.x + 24) && find(aim.x + 24)) || (aim.x + 24 < raw.w && find(raw.w)) || { ok: false });
         const plan = plans.get(same);
         if (!plan.ok || !plan.left.some((v) => v < Infinity)) { out.push(`${n + 1}：道が見つからない`); bad += 1; app.go('title'); continue; }
         for (let i = 0; i < 900 && (w.introT > 0 || w.entry || !p.onGround); i += 1) { w.entry?.skip?.(); tick(1); }

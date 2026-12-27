@@ -36,7 +36,7 @@ export default async function run(errors) {
   const [fz, fzN = 1] = String(opt('fuzz') || '').split(',').map(Number); if (opt('fuzz')) for (let k = fz; k < fz + fzN; k += 1) ids.push([`種${k}`, () => (opt('hill') ? hillStage : randomStage)(k)]);
   const chars = charList(opt('char'));
   let bad = 0, good = 0;
-  const plans = new Map(); // 道さがしは、体の大きさが同じなら同じ答えになるので、使い回す（動く床の多い面では、1回に1分かかる）
+  const plans = new Map(); // 道さがしは、体の大きさが同じなら同じ答えになるので、使い回す（動く床の多い面では、1回に1分かかる）。覚えておくのは、いまの1つだけ（全部ためると、広い面でメモリがあふれる）
   for (const [id, load] of ids) {
     const raw = await load();
     if (raw.ents.some((e) => e.t === 'goal')) raw.ents = raw.ents.filter((e) => !e.t.startsWith('boss')); // ゴールの門番は、ここでは居ないことにする（強さは見ない）
@@ -50,18 +50,18 @@ export default async function run(errors) {
       let w = go(); const t0 = Date.now();
       // 道は、そのキャラの体の大きさで引く
       const same = `${id}/${w.player.w}/${w.player.h}`;
-      if (!plans.has(same)) { if (opt('fuzz')) plans.clear(); plans.set(same, planStage(normalizeLevel(structuredClone(raw)), { double: !!opt('double'), body: { w: w.player.w, h: w.player.h } })); }
+      if (!plans.has(same)) { plans.clear(); plans.set(same, planStage(normalizeLevel(structuredClone(raw)), { double: !!opt('double'), body: { w: w.player.w, h: w.player.h } })); }
       const plan = plans.get(same), t1 = Date.now();
       if (!plan.ok && opt('fuzz')) { app.go('title'); continue; }
       if (!plan.ok) { console.log(`✖ ${id}　${ch.name}：検査が、ゴールまでの道を見つけられない`); bad += 1; continue; }
       // でたらめなステージでは、操作のしくじりで戻れない所へ落ちることがあるので、3回まで、はじめからやり直す（前に使った跳び方は後回し）
-      const used = new WeakMap(); let n = 0, fail = '', falls = 0;
+      const used = new WeakMap(); let n = 0, fail = '', falls = 0, edge = 0; // edge：さいごに立っていた列（--falls で、穴に落ちた所を出す）
       for (let k = opt('fuzz') ? 3 : 1; k > 0; k -= 1) {
       if (fail) w = go();
       for (let i = 0; i < 400 && (w.introT > 0 || !w.player.onGround); i += 1) tick(1);
       const bot = createStageBot(plan, () => w, { down: window.kd, up: window.ku }, { log: opt('trace') ? console.log : null, used });
       const it = bot.play(), max = Number(opt('sec') || 900) * 60; let prev = w.player.y; n = 0; fail = ''; falls = 0;
-      try { while (!w.cleared && n < max && app.sceneName === 'play') { ink(w); it.next(); tick(1); n += 1; if (prev > (w.level.h + 1) * T && w.player.y < w.level.h * T) falls += 1; prev = w.player.y; } } catch (e) { fail = e.message; }
+      try { while (!w.cleared && n < max && app.sceneName === 'play') { ink(w); it.next(); tick(1); n += 1; if (prev > (w.level.h + 1) * T && w.player.y < w.level.h * T) { falls += 1; if (opt('falls')) console.log(`　穴 x${edge.toFixed(0)}（${(n / 60).toFixed(0)}秒）`); } if (w.player.onGround || w.player.ride) edge = w.player.x / T; prev = w.player.y; } } catch (e) { fail = e.message; }
       bot.free();
       if (!w.cleared && !fail) fail = `時間切れ (${(w.player.x / T).toFixed(1)}, ${(w.player.y / T).toFixed(1)})`;
       if (!fail) break;
