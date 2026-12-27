@@ -82,3 +82,19 @@ test('マウスの連射の途中で離しても、ためた弾は必ず1回出�
   }
   assert.deepEqual(miss, []);
 });
+
+test('入力を止めている間（入力の札など）は、長押しの印が残らず、ため撃ちもたまらない', async () => {
+  const { input } = await import('../src/input.js'), { createEncore } = await import('../src/erise-encore.js');
+  const p = { x: 0, y: 0, hp: 100, maxHp: 100, dead: false, locked: () => false };
+  const e = createEncore(p, { fx: { text() {}, ring() {} }, app: { audio: { sfx() {} } } });
+  const step = () => { input.step(); e.update(1 / 60, input, false); };
+  input.setContext('play'); input._mouseOn = true; input._mouseHeld.add('shot');
+  step(); assert.equal(input.mouseShotHeld, true);
+  input.compactShotHeld = true; // タッチの省略操作で長押ししている形
+  input.hold(true);
+  let most = 0;
+  for (let i = 0; i < 90; i++) { step(); most = Math.max(most, e.ready); }
+  assert.deepEqual([input.mouseShotHeld, input.compactShotHeld, most], [false, false, 0]);
+  input.hold(false); step(); assert.equal(e.ready, 0, '止め終わっても、勝手に放たない');
+  input.clear(); input._mouseOn = false; input.step();
+});
