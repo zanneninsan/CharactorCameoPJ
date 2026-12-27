@@ -1075,6 +1075,7 @@ export function createChallengeScene(app) {
     if (pend && pend.sp === sp) return;
     if (assets.charReady(key)) { start(sp); return; }
     const mine = pend = { sp, state: '' };
+    if (menu.index !== at) { at = menu.index; held = 0; } // 行に触れずに いきなり選んだとき（クリック・タップ）。ここで合わせないと、読めなかった知らせが peek で消える
     loadNote = ''; ahead.stop();
     assets.loadChar(key).catch(() => false).then((ok) => { mine.state = ok ? 'ok' : 'bad'; });
   }

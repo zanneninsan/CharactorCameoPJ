@@ -50,7 +50,11 @@ export default async function run(errors) {
 
   // 5. 読めないとき：始めずに知らせて、もう一度えらべる（やり直しの待ちは、縮めて試す）
   forget(); const real = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => real(f, Math.min(ms, 3), ...a); window.__fail = /erise\/p-attack\.json/;
-  app.go('challenge'); to('erise'); tick(1); key('Enter'); await until(() => !sc.waiting, '読めないのに、待ちつづける'); assert.equal(app.sceneName, 'challenge'); assert.ok(words().some((s) => /絵を読み込めなかった/.test(s)), '読めなかったと知らせない');
+  // その行に触れずに、いきなり選んだとき（クリック・タップ。行が移るのと決まるのが、同じコマ）も、知らせは出たまま
+  for (const straight of [false, true]) {
+    forget(); app.go('challenge'); if (straight) tick(5); to('erise'); if (straight) window.__menu.items[window.__menu.index].onPick(); else { tick(1); key('Enter'); } await until(() => !sc.waiting, '読めないのに、待ちつづける'); assert.equal(app.sceneName, 'challenge');
+    assert.ok(words().some((s) => /絵を読み込めなかった/.test(s)), '読めなかったと知らせない'); tick(30); assert.ok(words().some((s) => /絵を読み込めなかった/.test(s)), '読めなかった知らせが、すぐ消える');
+  }
   errors.length = 0; window.__fail = null; key('Enter'); await until(() => app.sceneName !== 'challenge', '読めるようになっても、始まらない'); globalThis.setTimeout = real;
   ok('読めないときは、知らせて、選び直せる');
 
