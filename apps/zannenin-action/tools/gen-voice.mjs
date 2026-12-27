@@ -46,6 +46,7 @@ async function speak(text) {
 fs.mkdirSync(opt.out, { recursive: true });
 let made = 0, skipped = 0, failed = 0;
 for (const l of VOICE_LINES) {
+  if (l.supplied) continue; // 提供された音声は生成しない。
   if (ids.length && !ids.includes(l.id)) continue;
   for (let t = 1; t <= opt.takes; t += 1) {
     const out = path.join(opt.out, `${l.id}-t${t}.mp3`);

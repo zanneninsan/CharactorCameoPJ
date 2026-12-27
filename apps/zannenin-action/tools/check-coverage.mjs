@@ -23,6 +23,7 @@ const load = async (f) => (here(f) ? import(pathToFileURL(file(f)).href) : {});
 // ---- 無くてよい物。'項目:だれ' → 理由（根拠の場所）。もう要らなくなった行は、最後に知らせる ----
 const VOICE = 'ゲストの声は、こちらでは作らない。作者の側から届いたら入れる（README「人のキャラの声」、ガイド11章）';
 const INTENDED = {
+  'color:fio': '色ちがいは任意（ガイドの早見表）。通常衣装のみ',
   'color:zannenin': '色ちがいは任意（ガイドの早見表）',
   'color:mahou': '色ちがいは任意（ガイドの早見表）',
   'color:nike': '公式の色を変えることになるので、作らない（docs/guests/nikechan.md）',
@@ -48,12 +49,16 @@ const INTENDED = {
 };
 // ---- 決まっていない物。'項目:だれ' → 何を決めるか ----
 const ASK = {
+  'tales-voice:fio': '小話の相づちは未収録。VOICE_LATER で字幕表示',
+  'talk-voice:fio': 'うーぱの声は未収録。VOICE_LATER で字幕表示',
+  'live-voice:fio': '対バンのエリセの声は未収録。LIVE_VOICE_LATER で字幕表示',
   'home-voice:erise': '作者の側で9本を用意してもらえるか（こちらでは作らない）。届くまでは文だけ',
   'home-voice:oto': 'いるかの声を、誰の声にするか（作者と相談してから。docs/guests/oto.md）。それまでは文だけ',
   'home-voice:non': '声を付けるか（作る前に、ユーザーへ確かめる）。それまでは文だけ',
   'credit:zannenin': 'このゲームの作り手の活動名・リンクを、どこに、どう出すか（src/credits.js の owner）',
   'credit:mahou': '同上（src/credits.js の owner）',
   'credit:upa': '同上。「クレジット不要」と聞いているので、出さないなら、出さないと書き分ける（src/credits.js の owner）',
+  'credit:fio': '活動名・リンクを出すか、どこに出すかを、作者へ確かめている（docs/guests/fio.md）',
   'credit:vanilla': '活動名・リンクを出すか、どこに出すかを、作者へ確かめている（docs/guests/vanilla.md）',
   'credit:niku': '公式サイトへのリンクを、ゲームの画面にも出すか（いまは README だけ。docs/guests/niku.md）',
   'tales-voice:vanilla': 'うーぱと残念院さんの相づち（小話14行）の声を、いつ録るか。録ったら、prologue-lines.js の VOICE_LATER から消す',
@@ -90,7 +95,7 @@ const { HISTORY } = await load('src/version.js');
 const { SPECIAL } = await load('src/debug-menu.js');
 const { save } = await load('src/save.js');
 const { EXCHANGES, talkLines } = await load('src/upa-talk.js');
-const { dialogue } = await load('src/erise-live.js');
+const { dialogue, LIVE_VOICE_LATER = [] } = await load('src/erise-live.js');
 const { HOME_LINES = {}, homeVoices } = await load('src/home-lines.js');
 const { shareData, drawCard } = await load('src/share.js');
 const { RIVALS, rivalArt } = await load('src/dex-rivals.js');
@@ -228,6 +233,7 @@ group('台詞と文', CHARACTERS);
   });
   // 対バンの相手（エリセ）の行の声。前の版のフォルダ（エリセの声が無い）では、見ない
   if (dialogue && VOICED.includes('erise')) row('live-voice', '対バンの声（相手のエリセの行）', (c) => {
+    if (LIVE_VOICE_LATER.includes(c.id) && dialogue(c).flat().every((x) => !x[3])) return 'まだ1本も録っていない';
     const l = dialogue(c).flatMap((rows, n) => rows.map((x, k) => ({ at: `${n + 1}場面めの ${k + 1}行め`, who: x[1], voice: x[3] })))
       .filter((x) => x.who === 'エリセ' && !(MANIFEST.voice?.[x.voice] && here(MANIFEST.voice[x.voice]))).map((x) => `${x.at}（${x.voice || '声の名前が無い'}）`);
     return half(l.length ? `音声が無い：${l.join('、')}` : '');
