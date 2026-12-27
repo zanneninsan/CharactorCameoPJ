@@ -27,7 +27,7 @@ export function planStage(level, opt = {}) {
   }
   const at = new Map();
   for (const l of L) { if (!at.has(l.node.key)) at.set(l.node.key, []); at.get(l.node.key).push(l); }
-  return { r, left, at, ok: !!r.goal };
+  return { r, left, at, ok: !!r.goal, wide: level.w };
 }
 
 // w()：いまのプレイの世界。keys：{ down(code), up(code) }。plan：planStage の結果
@@ -47,7 +47,8 @@ export function createStageBot(plan, w, keys, { log = null, used = new WeakMap()
       s.b = Math.floor(g.beatT / BEAT) % 2; s.r = Math.round((BEAT - (g.beatT % BEAT)) * 60);
       COLOR_KEYS.forEach((c, i) => { s.t[i] = Math.max(0, Math.round(g.back[c] * 60)); s.t[3 + i] = Math.max(0, Math.round(g.held[c] * 60)); if (g.tog[c] !== s.t[i] > 0) s.P |= 1 << i; });
       g.got.slice(0, 26).forEach((v, i) => { if (v) s.kg |= 1 << i; });
-      for (const [cell, id] of r.doors.id) if (w().level.tiles[Math.floor(cell / w().level.w)][cell % w().level.w] !== 'K') s.dr |= 1 << id;
+      for (const [cell, id] of r.doors.id) if (w().level.tiles[Math.floor(cell / plan.wide)][cell % plan.wide] !== 'K') // 扉のマスの番号は、道を引いた面の幅で読む（右を切り落とした面で引くことがある。tools/seal-play.mjs）
+        s.dr |= 1 << id;
     }
     return s;
   }
