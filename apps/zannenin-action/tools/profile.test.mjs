@@ -64,13 +64,13 @@ test('選んだアイコン：持っていない・知らない物は、いま�
   assert.equal(ownedIcons(d).length, ICONS.filter((i) => i.get === 'base').length); assert.equal(iconName('nanika'), '？');
 });
 test('ゲストの顔を外す（OFF_ICONS）：選べない・選んでいた人は既定の顔・ほかの人の板でも既定の顔。キャラを選ぶ段の顔は残る', async () => {
-  const was = [...OFF_ICONS], five = ['nike', 'oto', 'niku', 'vanilla', 'non'].map((c) => `face-${c}`), drawn = [], { assets } = await import('../src/assets.js'), img = assets.img;
+  const was = [...OFF_ICONS], guests = ['nike', 'oto', 'niku', 'vanilla', 'non', 'fio'].map((c) => `face-${c}`), drawn = [], { assets } = await import('../src/assets.js'), img = assets.img;
   const g = new Proxy({}, { get: (o, k) => o[k] ?? (() => {}), set: (o, k, v) => { o[k] = v; return true; } }); assets.img = (k) => { drawn.push(k); return {}; };
-  OFF_ICONS.splice(0, OFF_ICONS.length, ...five);
+  OFF_ICONS.splice(0, OFF_ICONS.length, ...guests);
   try {
     const d = cleanRecord({ char: 'erise', profile: { icon: 'face-nike' } }); assert.equal(iconOf(d), 'face-erise', '選んでいた人'); assert.equal(iconOf(cleanRecord({ char: 'nike' })), 'face-zannenin', 'そのキャラで遊んでいて、選んでいない人');
-    assert.ok(!ownedIcons(d).some((r) => five.includes(r.id))); assert.equal(ownedIcons(d).length, ICONS.filter((i) => i.get === 'base' && !five.includes(i.id)).length);
-    for (const id of five) { assert.equal(validIcon(id), false); assert.equal(iconName(id), iconName('face-zannenin')); assert.equal(iconNote(id), ''); drawn.length = 0; drawIcon(g, id, 0, 0, 40); assert.deepEqual(drawn, ['icon/face-zannenin']); drawn.length = 0; drawFace(g, id.slice(5), 0, 0, 40); assert.deepEqual(drawn, [`icon/${id}`]); }
+    assert.ok(!ownedIcons(d).some((r) => guests.includes(r.id))); assert.equal(ownedIcons(d).length, ICONS.filter((i) => i.get === 'base' && !guests.includes(i.id)).length);
+    for (const id of guests) { assert.equal(validIcon(id), false); assert.equal(iconName(id), iconName('face-zannenin')); assert.equal(iconNote(id), ''); drawn.length = 0; drawIcon(g, id, 0, 0, 40); assert.deepEqual(drawn, ['icon/face-zannenin']); drawn.length = 0; drawFace(g, id.slice(5), 0, 0, 40); assert.deepEqual(drawn, [`icon/${id}`]); }
     assert.ok(faceNote('nike'), 'キャラの段に顔が出る間は、明記も残る'); assert.equal(d.profile.icon, 'face-nike', '選んだ記録は消さない（戻したら、元どおり）');
   } finally { OFF_ICONS.splice(0, OFF_ICONS.length, ...was); assets.img = img; }
   assert.equal(iconOf(cleanRecord({ char: 'erise', profile: { icon: 'face-nike' } })), was.includes('face-nike') ? 'face-erise' : 'face-nike');
