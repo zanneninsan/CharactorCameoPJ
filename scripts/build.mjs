@@ -330,7 +330,24 @@ async function copyStaticSite(character, characterDir, slug) {
     return;
   }
 
-  await cp(sourceDir, path.join(characterDir, slug), { recursive: true });
+  const outDir = path.join(characterDir, slug);
+  await cp(sourceDir, outDir, { recursive: true });
+  if (slug !== "grow" || siteUrl === defaultSiteUrl) return;
+
+  // Keep shared game links and localized card metadata on the same deployment.
+  const gamePath = character.id + "/" + slug + "/";
+  const sourceUrl = new URL(gamePath, defaultSiteUrl).href;
+  const publicUrl = absoluteUrl(gamePath);
+  const configFile = path.join(outDir, "social", "config.js");
+  const config = await readFile(configFile, "utf8");
+  await writeFile(configFile, config.replace(JSON.stringify(sourceUrl), () => JSON.stringify(publicUrl)), "utf8");
+  for (const page of await readdir(outDir)) {
+    if (!page.endsWith(".html")) continue;
+    const file = path.join(outDir, page);
+    const html = await readFile(file, "utf8");
+    const localized = html.replace(/<meta\b[^>]*>/g, (tag) => tag.replaceAll(sourceUrl, () => escapeHtml(publicUrl)));
+    if (html !== localized) await writeFile(file, localized, "utf8");
+  }
 }
 
 async function copySharedAssets() {
