@@ -8,6 +8,7 @@ import { save, DIFFS } from '../save.js';
 import { goalLeft } from '../survival.js';
 import { RANK_COLOR, RANK_FULL, COMBO_FULL } from '../records.js';
 import { STAGES } from '../levels.js';
+import { nextInChapter } from '../chapters.js';
 import { currentChar } from '../characters.js';
 import { say } from '../voice.js';
 import { drawGachaNote } from '../gacha-scene.js';
@@ -39,11 +40,10 @@ export function createResultScene(app) {
       say(currentChar(assets), 'result'); // 声：見出しの言葉
       const items = [];
       if (p.from === 'story') {
-        const i = STAGES.findIndex((s) => s.id === p.stageId);
-        const next = STAGES[i + 1];
+        const next = nextInChapter(p.stageId), last = p.stageId === STAGES[STAGES.length - 1].id;
         if (next && next.id === 's19') loadLastBoss();
-        // 最後の話を終えたら、先頭に「エンディングへ」（第一章のエンディング。src/ending.js）
-        if (!next && i >= 0) items.push({ label: 'エンディングへ', onPick: () => app.go('ending', { back: 'select', keep: !(p.rec && p.rec.debug) }) }); // デバッグの記録しない回なら、見た印を付けない
+        // 第一章の最後の話を終えたら、先頭に「エンディングへ」（第一章のエンディング。src/ending.js）
+        if (last) items.push({ label: 'エンディングへ', onPick: () => app.go('ending', { back: 'select', keep: !(p.rec && p.rec.debug) }) }); // デバッグの記録しない回なら、見た印を付けない
         if (next) items.push({ label: 'つぎの話へ', onPick: () => startStory(app, next.id, storyParams(app, next.id, p.back)) });
         items.push({ label: '布教所（強化）', onPick: () => app.go('shop', { back: p.back || 'select' }) });
       }

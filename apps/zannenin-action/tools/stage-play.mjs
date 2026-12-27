@@ -21,6 +21,11 @@ export const ink = (w) => { for (const q of w.props) if (q.t === 'inkpost' && !q
 // --char の書き方：キャラの id をコンマでつなぐ。all で全キャラ。省くと残念院さん
 export const charList = (v) => (v === 'all' ? CHARACTERS : String(v ?? '').split(',').map((id) => charById(id === 'zannenin' ? '' : id)));
 
+// ふみ板のそば（同じ高さで、左右6マスまで）の、地上の敵を外す。検査（src/stage-check.js）は、敵が板を踏むことを数えないので、居ると、引いた道と本物が食いちがう。
+// 敵が居るときの進み方は、話ごとに見る（tools/chapter-play.mjs の「乗ったのは だれ」）
+const WALKERS = ['slime', 'octo', 'snail', 'crab', 'eel', 'turret', 'urchin', 'bigslime', 'bigocto', 'bigsnail'];
+export const offPlates = (ents) => ents.filter((e) => !WALKERS.includes(e.t) || !ents.some((p) => p.t === 'plate' && p.y === e.y && Math.abs(p.x - e.x) <= 6));
+
 export default async function run(errors) {
   const app = window.__app, tick = window.__tick, T = 64;
   const { save, SKILLS } = await import('/src/save.js');
@@ -31,9 +36,11 @@ export default async function run(errors) {
   const [fz, fzN = 1] = String(opt('fuzz') || '').split(',').map(Number); if (opt('fuzz')) for (let k = fz; k < fz + fzN; k += 1) ids.push([`種${k}`, () => (opt('hill') ? hillStage : randomStage)(k)]);
   const chars = charList(opt('char'));
   let bad = 0, good = 0;
+  const plans = new Map(); // 道さがしは、体の大きさが同じなら同じ答えになるので、使い回す（動く床の多い面では、1回に1分かかる）
   for (const [id, load] of ids) {
     const raw = await load();
     if (raw.ents.some((e) => e.t === 'goal')) raw.ents = raw.ents.filter((e) => !e.t.startsWith('boss')); // ゴールの門番は、ここでは居ないことにする（強さは見ない）
+    if (!opt('fuzz')) raw.ents = offPlates(raw.ents);
     for (const ch of chars) {
       if (ch.key) await assets.loadChar(ch.key);
       save.data.char = ch.id === 'zannenin' ? '' : ch.id; save.data.lv = 1; save.data.exp = 0; save.data.skills = {};
@@ -42,7 +49,9 @@ export default async function run(errors) {
       const go = () => { app.go('play', { level: normalizeLevel(structuredClone(raw)), from: 'editor', onExit: () => app.go('title') }); return window.W(); };
       let w = go(); const t0 = Date.now();
       // 道は、そのキャラの体の大きさで引く
-      const plan = planStage(normalizeLevel(structuredClone(raw)), { double: !!opt('double'), body: { w: w.player.w, h: w.player.h } }), t1 = Date.now();
+      const same = `${id}/${w.player.w}/${w.player.h}`;
+      if (!plans.has(same)) { if (opt('fuzz')) plans.clear(); plans.set(same, planStage(normalizeLevel(structuredClone(raw)), { double: !!opt('double'), body: { w: w.player.w, h: w.player.h } })); }
+      const plan = plans.get(same), t1 = Date.now();
       if (!plan.ok && opt('fuzz')) { app.go('title'); continue; }
       if (!plan.ok) { console.log(`✖ ${id}　${ch.name}：検査が、ゴールまでの道を見つけられない`); bad += 1; continue; }
       // でたらめなステージでは、操作のしくじりで戻れない所へ落ちることがあるので、3回まで、はじめからやり直す（前に使った跳び方は後回し）

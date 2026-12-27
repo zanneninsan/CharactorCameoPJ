@@ -90,7 +90,8 @@ export function createStageBot(plan, w, keys, { log = null, used = new WeakMap()
   }
   // いちど使った跳び方は、次から少し後回しにする（体の力がちがうキャラで、同じ失敗をくり返さないように）
   const again = (e) => (used.get(e) || 0) * 45;
-  const bestOf = (l) => { if (!l) return null; let b = null, bc = Infinity; for (const e of l.ends || []) if (e.f + again(e) < bc) { bc = e.f + again(e); b = { edge: e, to: -1, f: e.f }; } for (const o of l.out || []) { if (o.edge.act === 'walk' && left[o.to] > left[l.i]) continue; const c = left[o.to] + o.f + (o.edge.act === 'fly' ? 6 : 0) + again(o.edge); if (c < bc) { bc = c; b = o; } } return b; };
+  // 歩いて行く先が、ゴールへ近づかないなら選ばない（同じ近さの2点の間を、行ったり来たりし続けるため）
+  const bestOf = (l) => { if (!l) return null; let b = null, bc = Infinity; for (const e of l.ends || []) if (e.f + again(e) < bc) { bc = e.f + again(e); b = { edge: e, to: -1, f: e.f }; } for (const o of l.out || []) { if (o.edge.act === 'walk' && left[o.to] >= left[l.i]) continue; const c = left[o.to] + o.f + (o.edge.act === 'fly' ? 6 : 0) + again(o.edge); if (c < bc) { bc = c; b = o; } } return b; };
 
   // ---- 間（ま）合わせ ----
   function liftIn(m, f) { // f コマあとの、動く床の位置
