@@ -23,6 +23,7 @@ const { CHARACTERS } = await import('../src/characters.js');
 const { normalizeLevel, tileAt, THEMES } = await import('../src/level.js');
 const { lintRaw, lintLevel } = await import('../src/stage-check.js');
 const { nextStage } = await import('../src/home.js');
+const { noteOf } = await import('../src/story-notes.js');
 
 const S = STAGES.map((s) => s.id), N = CHAPTER2.map((s) => s.id), src = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 const best = { time: 60, maxCombo: 30, rank: 'S', hard: true, luna: true };
@@ -80,6 +81,7 @@ test('面のデータ：番号・名前・強さ・置き方・立て札・鐘�
     assert.ok(raw.name.startsWith(`第二章 第${'一二三四五六七八九'[i]}話　`), raw.name); assert.ok(THEMES[raw.theme]);
     assert.ok(stagePar(c.id) > 0 && stageTough(c.id) >= 1); assert.ok(stagePower(c.id) >= before, `${c.id}：前の話より弱い`); before = stagePower(c.id);
     assert.ok(c.design.主題 && c.design.区間.length >= 4, `${c.id}：区間の表`);
+    assert.ok(noteOf(c).length >= 1 && noteOf(c).length <= 2 && noteOf(c).every((l) => l && [...l].length <= 22), `${c.id}：概要（1〜2行、1行22字まで）`); // 伏せている間は storyinfo-play が見ないので、ここで見る
     assert.equal(lv.ents.filter((e) => e.t === 'goal').length, 1); assert.ok(!lv.ents.some((e) => e.t.startsWith('boss')));
     for (const e of lv.ents.filter((q) => q.t === 'sign')) { const l = e.text.split('\n'); assert.ok(l.length <= 2 && l.every((x) => x.length <= 21), `${at(e)}：立て札が長い`); assert.ok(!/うーぱ|うぱ/.test(e.text)); }
     const seals = sealPlaces(c.id, lv); assert.equal(seals.length, 3);

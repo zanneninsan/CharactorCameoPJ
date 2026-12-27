@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { charList } from './stage-play.mjs';
 
 export default async function run(errors) {
-  const { save, cleanRecord } = await import('/src/save.js'), { STAGES, stageLevel } = await import('/src/levels.js'), { CHAPTER2 } = await import('/src/chapter2.js');
+  const { save, cleanRecord } = await import('/src/save.js'), { STAGES, stageLevel } = await import('/src/levels.js'), { CHAPTER2 } = await import('/src/chapter2.js'), { setChar } = await import('/src/characters.js');
   const C = await import('/src/chapters.js'), { outline } = await import('/src/cloud.js');
   const app = window.__app, tick = window.__tick, W = window.W, ok = (name) => console.log(`ok ${name}`);
   for (let i = 0; i < 400 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
@@ -71,7 +71,7 @@ export default async function run(errors) {
   const { warpTo } = await import('/src/debug.js'), { debug } = await import('/src/debug.js'), { assets } = await import('/src/assets.js'), { normalizeLevel } = await import('/src/level.js');
   for (const ch of charList('all')) {
     if (ch.key) await assets.loadChar(ch.key);
-    save.data.char = ch.id === 'zannenin' ? '' : ch.id; debug.show(true); debug.set('inv', true);
+    setChar(ch.id); debug.show(true); debug.set('inv', true);
     const ride = (x, y, slide, end, max) => {
       app.go('play', { level: normalizeLevel(structuredClone(stageLevel('c2s1'))), from: 'editor', onExit: () => app.go('title') }); const w = W(); until(() => w.introT <= 0 && w.player.onGround, 400); warpTo(w, x, y); until(() => w.player.onGround, 60);
       window.kd('ArrowRight'); let n = 0, set = 0; for (; n < max && !end(w); n += 1) { const s = slide && w.player.onGround && w.terrain.gradeAt(w.player) ? 1 : 0; if (s !== set) { (s ? window.kd : window.ku)('ArrowDown'); set = s; } tick(1); }
@@ -81,13 +81,13 @@ export default async function run(errors) {
     assert.equal(road(true), 32, `${ch.name}：すべっても、上の道へ届かない`); assert.equal(road(false), 40, `${ch.name}：歩いて、下の道へ行かない`);
     for (const slide of [true, false]) { const [w, n] = ride(138, 8, slide, (q) => q.cleared, 1500); assert.ok(w.cleared && !w.deaths, `${ch.name}：まとめの坂を${slide ? 'すべって' : '歩いて'}、ゴールへ着かない（${n}コマ・x${(w.player.x / 64).toFixed(1)}）`); }
   }
-  save.data.char = ''; debug.show(false); app.go('title');
+  setChar('zannenin'); debug.show(false); app.go('title');
   ok('すべり台日和：すべれば上の道、歩けば下の道。まとめの坂は、だれでもゴールへ着く');
 
   // 5. 乗ったのは だれ（c2s6）：敵が板に乗ったまま進む道。検査とボットは、敵が板を踏むことを数えない（敵を全部たおしたときの道だけを見る）ので、ここで見る
   const lit = (w, c) => { const g = w.gim.peek(); return g.tog[c] !== (g.held[c] > 0); };
   for (const ch of charList('all')) {
-    save.data.char = ch.id === 'zannenin' ? '' : ch.id; debug.show(true); debug.set('inv', true);
+    setChar(ch.id); debug.show(true); debug.set('inv', true);
     const at = (x, y) => { app.go('play', { level: normalizeLevel(structuredClone(stageLevel('c2s6'))), from: 'editor', onExit: () => app.go('title') }); const w = W(); until(() => w.introT <= 0 && w.player.onGround, 400); warpTo(w, x, y); until(() => w.player.onGround, 60); return w; };
     const X = (w) => w.player.x / 64, row = (w) => Math.round(w.player.y / 64);
     // 自分で踏む赤い板は、だれも踏んでいない（はじめの壁が消えていない）
@@ -105,7 +105,7 @@ export default async function run(errors) {
       window.ku('KeyZ'); window.ku('ArrowRight'); assert.ok(row(w) === 7 && X(w) > end, `${ch.name}：x${edge} の橋を渡れない（${X(w).toFixed(1)}, ${row(w)}）`); assert.ok(n < 60 * 20, `${ch.name}：x${edge} の橋を ${(n / 60).toFixed(0)} 秒 待つ`);
     }
   }
-  save.data.char = ''; debug.show(false); app.go('title');
+  setChar('zannenin'); debug.show(false); app.go('title');
   ok('乗ったのは だれ：敵が板に乗ったままでも、だれでも進める。たおしたら、玉で直せる');
   if (errors.length) { console.log('エラー', errors.slice(0, 3)); process.exitCode = 1; return; }
   console.log('すべて通った');
