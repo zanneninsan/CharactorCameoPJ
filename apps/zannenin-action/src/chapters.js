@@ -28,7 +28,6 @@ export function chapterOpen(c, d) {
   const all = whole(d);
   return !!all.cleared[STAGES[STAGES.length - 1].id] || c.stages.some((s) => all.cleared[s.id]);
 }
-export const LOCKED_NOTE = '第一章を終えると開く';
 // つぎに遊ぶ話（いま選んでいるキャラで、まだ終えていない、最初の話）。開いている章の話を全部終えていれば null
 export function nextStory(d) {
   for (const c of chapters()) {

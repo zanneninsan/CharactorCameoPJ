@@ -2,7 +2,7 @@
 // 単独なら：node tools/headless-duel.mjs --run tools/chapter-play.mjs
 // 1. 伏せている間：第一章を終えた人・はじめての人のどちらでも、どの画面にも第二章の字が出ない
 // 2. デバッグの行き先から遊んで終えても、第二章の番号が記録に残らない（この端末の保存・クラウドへ送る物の両方）
-// 3. 出したとき：話えらびの章の札（押す・←→）、開く前の1行、ホームのカード
+// 3. 出したとき：ホームのカード（話えらびの章の札は、出すときの PR で足す）
 import assert from 'node:assert/strict';
 
 import { charList } from './stage-play.mjs';
@@ -29,7 +29,6 @@ export default async function run(errors) {
       app.go(s); assert.equal(app.sceneName, s); tick(20);
       assert.deepEqual(leak([...text(), ...labels()]), [], `${s}（${n}話を終えた人）に、第二章が出る`);
     }
-    app.go('select'); tick(2); assert.equal(app.scene.tabs.length, 0); for (const k of ['ArrowRight', 'ArrowLeft']) { window.tapk(k); assert.equal(app.scene.chapter, 1); }
   }
   ok('どの画面にも、第二章の字が出ない');
 
@@ -53,16 +52,10 @@ export default async function run(errors) {
   // 3. 出したとき
   C.showChapter2(true);
   try {
-    give(3); app.go('select'); tick(2); assert.equal(app.scene.chapter, 1); assert.equal(app.scene.tabs.length, 2);
-    window.tapk('ArrowRight'); assert.equal(app.scene.chapter, 2); assert.deepEqual(window.__menu.items.map((r) => r.label), ['第二章', 'もどる']); assert.equal(window.__menu.items[0].sub, C.LOCKED_NOTE);
-    assert.equal(names.filter((x) => text().some((s) => s.includes(x))).length, 0, '開く前に、話の名前が見える'); window.tapk('ArrowDown'); window.tapk('Enter'); assert.equal(app.sceneName, 'home', 'もどるで戻れない');
+    give(3); app.go('home'); tick(20); assert.deepEqual(leak(text()), [], '第一章の途中なのに、第二章が出る');
     give(19); app.go('home'); tick(20); assert.ok(text().some((s) => s.includes('第二章 第一話'))); assert.ok(text().some((s) => s.startsWith(`0 / ${CHAPTER2.length} 話`)));
-    app.go('select'); tick(2); assert.equal(app.scene.chapter, 2); assert.equal(window.__menu.items[0].label, stageLevel('c2s1').name.replace('第二章 ', '')); assert.equal(window.__menu.index, 0); tick(2); text();
-    const b = app.scene.tabs[0]; Object.assign(app.pointer, { x: b.x + 9, y: b.y + 9, clicked: true, moved: true }); tick(1); assert.equal(app.scene.chapter, 1); assert.match(window.__menu.items[1].label, /^第一話/);
-    app.go('home'); app.go('select'); assert.equal(app.scene.chapter, 1, '選んだ章を忘れた'); window.tapk('ArrowRight');
-    window.__menu.index = 0; window.tapk('Enter'); assert.equal(app.sceneName, 'play'); assert.equal(W().level.name, stageLevel('c2s1').name); assert.ok(!W().dbg);
   } finally { C.showChapter2(false); app.go('home'); }
-  ok('出したとき：章の札・開く前の1行・ホームのカード');
+  ok('出したとき：ホームのカード');
 
   // 4. すべり台日和（c2s1）の見せ場。検査（src/stage-check.js）は、すべった勢いを数えないので、ここで見る
   //    すべって飛び出せば上の道、歩けば下の道。まとめの坂は、右を押すだけでもゴールへ着く
