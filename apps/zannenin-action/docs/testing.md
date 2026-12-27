@@ -143,6 +143,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `foe-play.mjs` | どこからも呼ばれない（手） |
 | `gallery-play.mjs` | `gallery.test.mjs` |
 | `home-play.mjs` | `home.test.mjs` |
+| `hover-play.mjs` | `hover.test.mjs` |
 | `items-play.mjs` | `items.test.mjs` |
 | `minimap-play.mjs` | `minimap.test.mjs` |
 | `pad-play.mjs` | `pad.test.mjs` |
