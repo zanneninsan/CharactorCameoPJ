@@ -1,7 +1,7 @@
 // バージョン番号まわりの点検（ブラウザなしで動く）。
 // 使い方: node apps/zannenin-action/tools/check-version.mjs
 // 見るもの：
-//   src/version.js …… 番号の形（大.中.小）、新しい順に並んでいるか、日付の形、告知の長さ
+//   src/version.js …… 番号の形（大.中.小）、新しい順に並んでいるか、日付の形、告知の長さ、更新の中身（notes）の文の調子（tools/notes-style.mjs）
 //   index.html ……… 絵のURL（og:image と twitter:image）が ?v=いまの番号 になっているか
 //   OGPの絵 ………… tools/make-ogp.py が残す控え（tools/ogp-built.json）が、いまの番号・告知と同じか
 //                     （version.js を書きかえたあと、絵を作り直し忘れていないか）
@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HISTORY, VERSION, VERSION_DATE, currentNews } from '../src/version.js';
 import { stampIndex } from './make-site.mjs';
+import { noteFaults } from './notes-style.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bad = [];
@@ -28,6 +29,7 @@ HISTORY.forEach((h, i) => {
   if (typeof h.v !== 'string' || !/^\d+\.\d+\.\d+$/.test(h.v)) { bad.push(`${at}: 番号の形が違う（大.中.小）: ${h.v}`); return; }
   if (typeof h.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(h.date)) bad.push(`${at}（${h.v}）: 日付の形が違う（年-月-日）: ${h.date}`);
   if (!Array.isArray(h.notes) || !h.notes.length) bad.push(`${at}（${h.v}）: notes が無い`);
+  else h.notes.forEach((n, k) => { for (const f of noteFaults(n)) bad.push(`${h.v} の notes ${k + 1}行目: ${f}: ${n}`); });
   if (h.headline != null && (typeof h.headline !== 'string' || !h.headline.trim())) bad.push(`${at}（${h.v}）: headline が空`);
   // 帯に入る長さのめやす（make-ogp.py は幅に合わせて字を小さくするが、長いと読みにくい）
   if (typeof h.headline === 'string' && [...h.headline].length > 12) bad.push(`${at}（${h.v}）: headline が長い（12字まで）: ${h.headline}`);
