@@ -42,7 +42,7 @@ export function createShopScene(app) {
     });
     items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: '全キャラのレベル・技・金貨・記録を消す。\n選ぶと、確認の画面が出る。' }, onPick: () => askReset(menu.index) });
     items.push({ label: 'もどる', onPick: () => app.go(back) });
-    menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: Math.min(45, Math.floor(585 / items.length)), onCancel: () => app.go(back) });
+    menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: Math.min(45, Math.floor(585 / items.length)), shortAll: true, onCancel: () => app.go(back) });
     if (keep != null) menu.index = keep;
   }
   // 記録を消す前の確認。ブラウザのダイアログ（window.confirm）は使わない：全画面が解け、スマホでは、押している途中で
