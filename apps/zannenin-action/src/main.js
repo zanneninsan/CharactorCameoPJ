@@ -26,6 +26,7 @@ import { createHomeScene, homeSheets, homeBg } from './home.js';
 import { createCharsScene } from './menus.js';
 import { createTitleScene } from './scenes/title.js';
 import { createSelectScene } from './scenes/select.js';
+import { createStoryInfoScene } from './scenes/storyinfo.js';
 import { createMedalsScene } from './scenes/medals.js';
 import { createShopScene } from './scenes/shop.js';
 import { createUserLevelsScene } from './scenes/userlevels.js';
@@ -60,7 +61,7 @@ const g = canvas.getContext('2d');
 
 // 絵が全部そろう前でも開ける画面（題名とホームと、そこから開く設定の画面。ホームの絵は、先に読む：下の loadHome）。
 // ここに無い画面は、絵がそろうまで待ちの画面（scenes.wait）をはさむ。絵を使わない画面を足したら、ここへ足してよい。
-const LIGHT = new Set(['title', 'home', 'keys', 'pad', 'history', 'credits', 'account', 'profile', 'rank']);
+const LIGHT = new Set(['title', 'home', 'keys', 'pad', 'history', 'credits', 'account', 'profile', 'rank', 'storyinfo']);
 
 // 横持ちのタッチ端末では、移動スティックがゲーム画面の左下に重なる。その範囲を、ゲーム画面の座標の円で測る。
 // r：見えている部分の半径。PAD_VIS は、スティックの箱（200×200）の中で見えている半径（css/game.css の .stick・.dp・.arms と合わせる）。
@@ -271,6 +272,7 @@ for (const c of [...CHARACTERS, ...HIDDEN_CHARS]) { assets.charExtra[c.key] = c.
 app.scenes.title = createTitleScene(app);
 app.scenes.home = createHomeScene(app);
 app.scenes.select = createSelectScene(app);
+app.scenes.storyinfo = createStoryInfoScene(app);
 app.scenes.chars = createCharsScene(app);
 app.scenes.history = createHistoryScene(app);
 app.scenes.credits = createCreditsScene(app);
