@@ -1,26 +1,22 @@
-// 布教所（強化）、キャラクター、自作ステージ一覧、結果、図鑑、うでだめしの各画面。題名・話えらび・称号は src/scenes/。文言はすべて仮。
-import { W, H, THEMES, normalizeLevel } from './level.js';
-import { lintRaw, lintLevel } from './stage-check.js';
+// キャラクター、結果、図鑑、うでだめしの各画面。ほかの画面は src/scenes/。文言はすべて仮。
+import { W, H } from './level.js';
 import { assets, drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking, outlined, drawWord, wordSize } from './fonts.js';
 import { createMenu, padEdge, padFit, btnEdge, HEAD_DODGE, extMark, EXT_NOTE } from './ui.js';
 import { nextDiff, DIFF_NOTE } from './quickmenu.js';
-import { save, skillsOf, whole, DIFFS } from './save.js';
+import { save, whole, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
 import { GOAL_WAVE, goalLeft, survivalNote } from './survival.js';
-import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealCount, SEAL_TOTAL, charCompletion, storiesOf, bestNote, shortNote } from './records.js';
+import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, DEX, DEX_NOTE, dexCount, dexStagesOf, sealCount, SEAL_TOTAL, charCompletion, storiesOf, bestNote, shortNote } from './records.js';
 import { STAGES, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
-import { listUserLevels, loadUserLevel, decodeShare, userStages, STAGE_MAX } from './userlevels.js';
 import { playerScale, idleFrame, lookReady, loadLook, menuFit } from './player-look.js';
-import { CHARACTERS, currentChar, setChar, skillName, skillDesc, charById, colorsOf, colorOpen, colorOf, setColor } from './characters.js';
+import { CHARACTERS, currentChar, setChar, charById, colorsOf, colorOpen, colorOf, setColor } from './characters.js';
 import { featCount } from './feats.js';
 import { BOARD, CLOSE_HIT, drawFeatsRow, drawFeatsBoard } from './feats-board.js';
 import { watchDevice, menuButton } from './ctltext.js';
 import { TOUCH_CAPABLE } from './input.js';
 import { createCharQueue, createAhead } from './char-queue.js';
 import { say, warmVoice } from './voice.js';
-import { askText } from './dialog.js';
-import { cloud } from './cloud.js';
 import { drawGachaNote } from './gacha-scene.js';
 import { startStory } from './prologue.js';
 import { TRICKS } from './trick-levels.js';
@@ -32,82 +28,6 @@ import { creditOf } from './credits.js';
 import { cover, backdrop, heading, wrapText } from './ui/screen.js';
 import { storyParams, loadLastBoss } from './story-params.js';
 import { fmtTime } from './playtime.js';
-
-export function createShopScene(app) {
-  let menu = null, back = 'home', note = '', asking = false;
-  // 買いものや強化で取れた称号を、ひとことで知らせる
-  function medalNote() {
-    const got = checkMedals();
-    if (got.length) { save.store(); note += `　称号「${got.map((m) => m.name).join('」「')}」`; app.audio.sfx('medal'); }
-  }
-  function build(keep) {
-    const skills = skillsOf(currentChar(assets));
-    const items = skills.map((sk) => {
-      const have = save.skill(sk.id);
-      const full = have >= sk.max;
-      return {
-        label: skillName(currentChar(assets), sk) + (sk.max > 1 ? `　${have}/${sk.max}` : ''),
-        sub: full ? '習得済み' : `金貨 ${sk.price}`,
-        sk,
-        disabled: false,
-        onPick: () => {
-          if (full) { note = 'もう覚えている。'; app.audio.sfx('ui_cancel'); return; }
-          if (save.data.coins < sk.price) { note = '金貨が足りない。'; app.audio.sfx('ui_cancel'); return; }
-          save.data.coins -= sk.price; save.learn(sk.id, have + 1); save.store();
-          app.audio.sfx('levelup'); say(currentChar(assets), 'buy'); note = `「${skillName(currentChar(assets), sk)}」を授かった。`;
-          medalNote();
-          build(menu.index);
-        },
-      };
-    });
-    items.push({ label: '全部授かる（開発中のお試し）', sub: '無料', sk: { name: 'お試し', desc: 'いまのキャラが、技と強化を\nすべて覚えた状態にする。確認用。' }, onPick: () => {
-      for (const sk of skills) save.learn(sk.id, sk.max);
-      save.store(); app.audio.sfx('levelup'); note = 'すべて授かった。'; medalNote(); build(menu.index);
-    } });
-    items.push({ label: 'さいしょからやり直す（記録を消す）', sk: { name: '記録を消す', desc: '全キャラのレベル・技・金貨・記録を消す。\n選ぶと、確認の画面が出る。' }, onPick: () => askReset(menu.index) });
-    items.push({ label: 'もどる', onPick: () => app.go(back) });
-    menu = createMenu(app, items, { x: 90, y: 118, w: 640, lineH: Math.min(45, Math.floor(585 / items.length)), onCancel: () => app.go(back) });
-    if (keep != null) menu.index = keep;
-  }
-  // 記録を消す前の確認。ブラウザのダイアログ（window.confirm）は使わない：全画面が解け、スマホでは、押している途中で
-  // 開くために「離した」が届かず、そのあと どこを触っても同じ確認が出つづけた（2026-12-23 の報告。src/dialog.js の頭の説明）。
-  // 「やめる」を先頭に置く：同じ場所をもう一度押しても（決定の二度押し・同じ行の二度タップ）、記録は消えない。
-  function askReset(at) {
-    const done = (msg) => { asking = false; note = msg; build(at); };
-    asking = true; note = '記録を消すと、元には戻せない。';
-    menu = createMenu(app, [
-      { label: 'やめる', sub: '記録を残す', sk: { name: '記録を消しますか？', desc: 'いまの記録を、このまま残す。' }, onPick: () => done('やめた。記録はそのまま。') },
-      { label: '記録をすべて消す', sub: '元に戻せない', sk: { name: '記録を消しますか？', desc: `全キャラのレベル・技・金貨・記録を消す。\n使うキャラと難しさは残る。${cloud.on ? '\nログイン中なので、クラウドの記録も消える。' : ''}` }, onPick: () => { save.reset(); cloud.wiped(); done('記録を消した。'); } },
-    ], { x: 90, y: 118, w: 640, lineH: 45, onCancel: () => done('やめた。記録はそのまま。') });
-  }
-  return {
-    // サブメニュー（確認の途中は出さない）。キャラクターの画面から戻るとき、戻り先（back）を持ったまま入り直す
-    quick: () => (asking ? null : { params: { back } }),
-    enter(p) { back = (p && p.back) || 'home'; asking = false; note = '技と力はキャラごと。金貨は全員で1つ。'; build(); app.audio.bgm('shop'); },
-    exit() {},
-    update() { menu.update(app.input); },
-    draw(g) {
-      backdrop(g);
-      // いまのキャラの名前は、見出しの帯の札（サブメニュー）に出る。確認の途中は札が出ないので、ここに書く
-      heading(g, asking ? '布教所　記録を消す' : '布教所', `${asking ? `${currentChar(assets).name}　` : ''}レベル ${save.data.lv}　金貨 ${save.data.coins}`);
-      menu.draw(g);
-      const it = menu.items[menu.index];
-      g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(770, 130, 450, 200);
-      g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.strokeRect(770, 130, 450, 200);
-      g.fillStyle = '#ffd84a'; g.font = `800 28px ${DISP}`; g.textAlign = 'left'; tracking(g, 3);
-      g.fillText(it && it.sk ? skillName(currentChar(assets), it.sk) : '', 794, 176); tracking(g, 0);
-      g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`;
-      // 技の説明（キャラごとに中身が違う技は、そのキャラの説明。\n で2行）
-      (it && it.sk ? skillDesc(currentChar(assets), it.sk) : '').split('\n').forEach((ln, i) => g.fillText(ln, 794, 214 + i * 27));
-      g.fillStyle = asking ? '#ff9d8a' : '#9dffb0'; g.fillText(note, 794, 300);
-      // 立ち絵。頭が説明の札（下のへりは y=330）にかかるキャラは、かからない大きさまで詰める（札の下の行に、知らせの文が出るため）
-      const C = currentChar(assets), sh = assets.sheet(`${C.skey}p-special`), bb = sh && sh.bbox && sh.bbox[6];
-      let sc = playerScale('p-special', C, 6) * 1.9 * menuFit(C);
-      if (bb && sh.ay - bb.y > 0) sc = Math.min(sc, (690 - 338) / (sh.ay - bb.y));
-      drawFrame(g, `${C.skey}p-special`, 6, 1000, 690, sc);
-    },
-  };
-}
 
 // キャラクターを選ぶ画面。左で名前を選ぶと、右に立ち姿と紹介が出る。決めるとホームへ戻る
 // （サブメニューから来たときは、来た画面へ戻る。p.back = { scene, params }）。
@@ -360,66 +280,6 @@ export function createCharsScene(app) {
       const nw = k > 0 ? BOARD.x - 104 : W - 180; // 板が開いている間は、下の字を板に掛けない
       g.fillStyle = '#9dffb0'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText((k && wait) || note, 90, 708, nw);
       g.fillStyle = 'rgba(255,243,196,0.7)'; g.font = `700 15px ${BODY}`; g.fillText('レベル・技・強化と、話・ランク・金の印は、キャラごと。金貨と二段跳びは、全員で共通。', 90, 682, nw);
-    },
-  };
-}
-
-export function createUserLevelsScene(app) {
-  let menu = null, note = '', live = false, stamp = 0, held = 0, asking = false;   // live：この場面が出ている間だけ true。stamp：一覧を作ったときの番号。asking：貼り付けの窓を開いている
-  const toHome = () => app.go('home', { at: 'user' });
-  function build() {
-    const list = listUserLevels();
-    stamp = userStages.stamp; held = list.filter((lv) => lv.mine).length;
-    const items = list.map((lv) => ({
-      label: lv.name,
-      sub: `${THEMES[lv.theme] ? THEMES[lv.theme].name : ''}　${lv.w}×${lv.h}${lv.away ? '　クラウドにはまだ無い' : ''}`,
-      onPick: () => {
-        const level = loadUserLevel(lv.id);
-        if (level) app.go('play', { level, from: 'user', onExit: () => app.go('userlevels') });
-      },
-    }));
-    items.push({ label: '共有コードを貼ってあそぶ', onPick: async () => {
-      const mine = menu;
-      // 指を離す前に「戻る」でホームへ出たら、窓を開かない（exit では menu が変わらないので、live も見る）
-      const here = () => live && menu === mine;
-      asking = true;
-      const code = await askText('自作ステージをよみこむ', { notes: ['共有コード・共有URL・ステージのJSONの、どれかを貼る。'], check: (t) => (t.trim() ? '' : 'まだ何も入っていない'), still: here }).finally(() => { asking = false; });
-      if (!code || !here()) return;
-      try {
-        const level = await decodeShare(code); // 共有コード・共有URL・ステージのJSON のどれでもよい
-        if (!here()) return;
-        // 形や置き方に だめな所があれば、始める前に知らせる（直すのは、ステージ工房の「共有」と「検査」で）
-        const start = () => app.go('play', { level, from: 'share', onExit: () => app.go('userlevels') });
-        const errs = [...lintRaw(level), ...lintLevel(normalizeLevel(level))].filter((x) => x.lv === 'error');
-        if (!errs.length) { start(); return; }
-        note = `だめな所が ${errs.length}つ（${errs[0].text.slice(0, 22)}）。ステージ工房で読み込むと、くわしく見られる。`; app.audio.sfx('ui_cancel');
-        menu.items = [{ label: 'このまま あそぶ', sub: `だめな所 ${errs.length}つ`, onPick: start }, ...menu.items.filter((x) => x.label !== 'このまま あそぶ')]; menu.index = 0; menu.scroll = 0;
-      } catch (e) { note = `読めませんでした：${String(e?.message || '形がちがいます').slice(0, 60)}`; app.audio.sfx('ui_cancel'); }
-    } });
-    items.push({ label: 'ステージをつくる', onPick: () => app.go('editor') });
-    items.push({ label: 'もどる', onPick: toHome });
-    // 8行までは、そのまま並べる。入りきらないときは、ものがたりの一覧と同じ、大きな送りの ▲▼ を置く（下の知らせの文に掛からないよう、行は7つ）
-    menu = createMenu(app, items, { x: 90, w: 760, onCancel: toHome, ...(items.length > 8 ? { y: 176, lineH: 56, maxRows: 7, nav: 'bands' } : { y: 150, lineH: 58 }) });
-    if (!list.length) note = 'まだ保存したステージがありません。「ステージをつくる」から作れます。';
-  }
-  return {
-    quick: true,
-    enter() { live = true; note = ''; build(); cloud.visit(); app.audio.bgm('title'); },
-    exit() { live = false; },
-    update() {
-      // クラウドのステージが届いた：選んでいた行のまま、一覧を作り直す（貼り付けの窓が開いている間は、待つ）
-      if (stamp !== userStages.stamp && !asking) {
-        const { label } = menu.items[menu.index], { scroll } = menu;
-        note = ''; build();
-        menu.index = Math.max(0, menu.items.findIndex((r) => r.label === label)); menu.scroll = Math.max(0, Math.min(scroll, menu.items.length - menu.maxRows));
-      }
-      menu.update(app.input);
-    },
-    draw(g) {
-      backdrop(g);
-      heading(g, '自作ステージ', `${held} / ${STAGE_MAX}本`);
-      menu.draw(g);
-      g.fillStyle = '#fff3c4'; g.font = `700 18px ${BODY}`; g.textAlign = 'left'; g.fillText(note, 90, 680);
     },
   };
 }

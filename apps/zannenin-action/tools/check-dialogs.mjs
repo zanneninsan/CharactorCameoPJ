@@ -75,7 +75,7 @@ for (const rel of Object.keys(ALLOW)) if (!fs.existsSync(path.join(root, rel))) 
 if (bad.length) {
   console.error('ブラウザのダイアログの点検：NG');
   for (const b of bad) console.error(`  - ${b}`);
-  console.error('  はい／いいえの確認は、ゲームの中のメニューで作る（src/menus.js の askReset が手本）。文字を打たせる所は src/dialog.js の askText（ゲームの中の札）を通す。');
+  console.error('  はい／いいえの確認は、ゲームの中のメニューで作る（src/scenes/shop.js の askReset が手本）。文字を打たせる所は src/dialog.js の askText（ゲームの中の札）を通す。');
   process.exit(1);
 }
 console.log(`ブラウザのダイアログの点検：OK（${files} ファイル。許している呼び出し ${allowed} か所＝editor.js の confirm 2。prompt は0）`);
