@@ -63,7 +63,7 @@ function element() {
     getContext: () => ctx(),
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720, right: 1280, bottom: 720 }),
     addEventListener() {}, removeEventListener() {}, appendChild() {}, removeChild() {}, remove() {}, setAttribute() {}, removeAttribute() {},
-    querySelector: () => null, querySelectorAll: () => [], focus() {}, blur() {}, play() { return Promise.resolve(); }, pause() {}, load() {},
+    querySelector: () => null, querySelectorAll: () => [], focus() {}, blur() {}, select() {}, setSelectionRange() {}, play() { return Promise.resolve(); }, pause() {}, load() {},
     setPointerCapture() {}, releasePointerCapture() {}, requestFullscreen() { return Promise.resolve(); },
   };
   return el;

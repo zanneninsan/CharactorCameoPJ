@@ -248,7 +248,7 @@ export function createMenu(app, items, opt = {}) {
       };
       if (input.pressed('down')) move(1);
       if (input.pressed('up')) move(-1);
-      if (this.index < this.scroll) this.scroll = this.index;
+      if (this.index >= 0 && this.index < this.scroll) this.scroll = this.index; // 番号が -1（カーソルがメニューの外）のとき、送りの位置まで -1 にしない（無い行を描いて、メニューごと消える）
       // キーで動かしたとき：すぐ上が見出しなら、見出しも見せる（毎回やると、▲▼ で送った分を引き戻してしまう）
       if ((input.pressed('up') || input.pressed('down')) && this.index === this.scroll && this.index > 0 && this.items[this.index - 1].head) this.scroll -= 1;
       if (this.index >= this.scroll + this.maxRows) this.scroll = this.index - this.maxRows + 1;

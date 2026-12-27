@@ -117,6 +117,8 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `webp.test.mjs` | 軽い絵（WebP。自機・敵・舞台）の写しが古くないか、色を読む絵が劣化なしか、読む順番と先読み | 0.4 | 要らない | 動く | 公開後 |
 | `win.test.mjs` | クリアの姿勢の間、自機が点滅で消えないか（全キャラ）。ふつうの無敵の点滅は残っているか | 1.5 | 要らない | 動く | 公開後 |
 | `zoom.test.mjs` | スマホで画面が拡大されたままにならないか（しぐさを止める・見えている範囲へ合わせる・送れる部品の書きもれ。ブラウザは代用品） | 0.2 | 要らない | 動く | 公開後 |
+| `hover.test.mjs` | マウスをメニューに乗せても、行が消えないか・押せるか（ランキング・プロフィール・コレクション・図鑑） | 3 | 要らない | 動く | 公開後 |
+| `ask.test.mjs` | 文字を打つ札（プレイヤー名・共有コード）：直させる・変換の途中・押しっぱなし・後ろが動かない・全画面のまま・スマホで切れない。ブラウザが無ければ飛ばす | 29 | Chrome か Edge | 動く見込み | 公開後 |
 
 ### 公開先を開く検査
 
@@ -141,6 +143,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `foe-play.mjs` | どこからも呼ばれない（手） |
 | `gallery-play.mjs` | `gallery.test.mjs` |
 | `home-play.mjs` | `home.test.mjs` |
+| `hover-play.mjs` | `hover.test.mjs` |
 | `items-play.mjs` | `items.test.mjs` |
 | `minimap-play.mjs` | `minimap.test.mjs` |
 | `pad-play.mjs` | `pad.test.mjs` |
