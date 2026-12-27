@@ -18,10 +18,10 @@
    "gacha.got.mv-mahou": 1,
    "met.erise": true,
    "entry.non": true,
-   "seals.s2": 3,
    "total.clears": 12,
    "grow.zannenin.skills.pillar": 1,
-   "told": "non"
+   "told": "non",
+   "by.non.seals.s2": 3
   },
   "skill": {
    "doubleJump": 1,
@@ -30,7 +30,7 @@
   },
   "run": {
    "non": [
-    640,
+    2,
     5
    ],
    "zannenin": [

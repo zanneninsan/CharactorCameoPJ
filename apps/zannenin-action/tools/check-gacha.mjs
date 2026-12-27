@@ -16,7 +16,7 @@ globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), se
 const { PRIZES, RARITY, NEEDS, needMet, needFill, prizeById, youtubeOf } = await import('../src/gacha-prizes.js');
 const { TYPES, GENRES, typeOf, canPlay } = await import('../src/gacha-types.js');
 const { MODES, gachaMode, nextGachaMode, setGachaRng, rollPrize, gachaForClear, goResult, useTickets, openPrizes, ownedPrizes, genrePrizes, genreCount } = await import('../src/gacha.js');
-const { save } = await import('../src/save.js');
+const { save, cleanRecord } = await import('../src/save.js');
 const { STAGES } = await import('../src/levels.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -128,6 +128,36 @@ save.reset(); save.data.best.special1 = { time: 100 }; ok(needMet('taiban', save
 save.reset(); save.data.feats.mahou = { st: {}, kills: 1, combo: 0, boss: 0 }; ok(needMet('mahou', save.data), '魔法少女で終えた記録があるのに、変身のムービーが出ない');
 for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data), `知らない条件「${k}」が満たされている`);
 
+// 引き直し：記録を前へ戻しても、同じ物が同じ順に出る（種は save.data.gacha.seed）
+{
+  setGachaRng(null); const ids = (n) => useTickets(n).map((r) => r.id).join();
+  save.reset(); ok(save.data.gacha.seed === 0, 'まっさらな記録に、もう種がある');
+  save.data.gacha.mode = 'stock'; gachaForClear({ from: 'story' }); const seed = save.data.gacha.seed; ok(seed > 0, 'チケットをもらったのに、種が決まっていない（引く前の記録で引き直せる）');
+  save.data.gacha.tickets = 30; save.store(); const text = save.exportText(), a = ids(12);
+  for (let i = 0; i < 3; i += 1) { ok(save.importText(text) && save.data.gacha.seed === seed, '引っこしで、種が変わった'); ok(ids(12) === a, '引っこしで戻すと、違う物が出る'); }
+  save.importText(text); ok([1, 1, 5, 5].map(ids).join() === a, '1回ずつとまとめてで、出る順が違う');
+  save.importText(text); ok(save.restoreBackup() && save.restoreBackup() && ids(12) === a, '控えを入れかえると、違う物が出る');
+  // 種の無い古い記録：同じ控えなら、何度読み込んでも同じ種。中身が違えば、違う種。何も終えていなければ、まだ決めない
+  const old = (o) => cleanRecord({ lv: 1, ...o }).gacha.seed, was = { cleared: { s1: true }, coins: 5, gacha: { tickets: 3, got: {} } };
+  ok(old(was) > 0 && old(was) === old(JSON.parse(JSON.stringify(was))), '古い記録の種が、読むたびに変わる'); ok(old(was) !== old({ ...was, coins: 6 }), '中身の違う古い記録が、同じ種になる'); ok(old({}) === 0, '何も終えていない記録に、種がある');
+  for (const bad of ['x', -1, 1.5, 2 ** 32, null, [], {}]) { const s = old({ ...was, gacha: { ...was.gacha, seed: bad } }); ok(s === old(was), `おかしな種（${JSON.stringify(bad)}）を、そのまま使った`); }
+  // キャラごとに分けたあとの記録（0.23.2）でも、選んでいるキャラを替えただけでは変わらない。分ける前の控えとも、同じ種になる
+  const split = (char) => { const o = JSON.parse(JSON.stringify(cleanRecord({ lv: 1, char: 'zannenin', ...was }))); delete o.gacha.seed; return cleanRecord({ ...o, char }).gacha.seed; };
+  ok(split('zannenin') === old(was) && split('erise') === old(was), '種の無い記録の種が、選んでいるキャラや、キャラごとに分けたかで変わる');
+  { // 0.23.3 で済の印を起こす前の控えと、起こしたあとの控え（合わせたときの、終えた話の順だけが違う）
+    const run = (...ids) => ({ coins: 0, cleared: Object.fromEntries(ids.map((i) => [i, true])), best: {}, ending: false });
+    const a = cleanRecord({ lv: 1, grow: {}, char: 'zannenin', by: { zannenin: run('s2'), hanabi: run('s1', 's2', 's3') }, feats: { zannenin: { st: { s2: true, s3: true } } } }), b = JSON.parse(JSON.stringify(a)); delete b.gacha.seed;
+    ok(b.by.zannenin.cleared.s3 === true && a.gacha.seed > 0 && cleanRecord(b).gacha.seed === a.gacha.seed, '済の印を起こす前と後の控えで、種が変わる'); }
+  save.reset(); ok(save.data.gacha.seed === 0, '記録をすべて消しても、種が残る');
+  // 種から作った列でも、段の出やすさは表のとおり（種を変えながら・同じ種で続けて）
+  for (const [name, each] of [['人ごとの1回目', 1], ['1人で100回', 100]]) {
+    const hit = RARITY.map(() => 0), N = 40000;
+    for (let i = 0; i < N / each; i += 1) { save.data.gacha = { tickets: each, got: {}, mode: 'show', fast: false, seed: i * 7919 + 1 }; save.hold = true; for (const r of useTickets(each)) hit[prizeById(r.id).r] += 1; }
+    save.hold = false; hit.forEach((n, r) => ok(Math.abs((n / N) * 100 - RARITY[r].rate) < 1.2, `${name}：「${RARITY[r].name}」の出方が、確率と違う: ${((n / N) * 100).toFixed(2)}%`));
+  }
+  save.reset();
+}
+
 // クリアのごほうび
 {
   save.reset(); setGachaRng(() => 0);
@@ -137,7 +167,9 @@ for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data)
   const again = gachaForClear({ from: 'challenge' });
   ok(again.results[0].dup && again.results[0].coins === RARITY[q.r].coins && save.data.coins === RARITY[q.r].coins && save.data.total.coins === 0, 'かぶりが、金貨に替わらない（ひろった金貨の合計には入れない）');
   for (const from of ['user', 'share', 'editor', 'training', 'tutorial', 'survival', undefined]) ok(gachaForClear({ from }) === null, `from=${from} で引けてしまう`);
+  ok(gachaForClear({ from: 'user' }, true) === null, '自作ステージで引けてしまう');
   ok(save.data.gacha.got[q.id] === 2, '引けないステージで、回数が動いた');
+  { const keep = JSON.stringify(save.data); ok(gachaForClear({ from: 'survival' }, true)?.results?.length === 1, '生き残り戦でゴールしても引けない'); save.data = JSON.parse(keep); }
   // 出し方の切り替えと、チケット
   ok(gachaMode().id === 'show' && nextGachaMode().id === 'stock', '出し方の順が違う');
   const st = gachaForClear({ from: 'story' });

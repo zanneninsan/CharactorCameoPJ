@@ -10,6 +10,14 @@ export default [
   {
     id: 'erise',
     key: 'erise/',
+    voice: {
+      atk: ['erise_atk1', 'erise_atk2', 'erise_atk3'], heavy: 'erise_heavy',
+      beam: 'erise_beam', pillar: 'erise_pillar', tea: 'erise_tea', ultimate: 'erise_ultimate',
+      combo5: 'erise_combo5', combo10: 'erise_combo10', combo20: 'erise_combo20', combo30: 'erise_combo30', combo50: 'erise_combo50',
+      hurt: ['erise_hurt1', 'erise_hurt2', 'erise_hurt3'], pinch: 'erise_pinch', down: 'erise_down', over: 'erise_over', retry: 'erise_retry',
+      start: ['erise_start1', 'erise_start2'], boss: 'erise_boss', bossKill: 'erise_bosskill', clear: 'erise_clear', result: 'erise_result',
+      ramen: 'erise_ramen', icetea: 'erise_icetea', tarako: 'erise_tarako', levelup: 'erise_levelup', select: 'erise_select', buy: 'erise_buy',
+    },
     sheets: ['p-idle'],
     stills: ['cutin-defeat', 'title-kv', 'result-over'],
     lateStills: ['ending'],

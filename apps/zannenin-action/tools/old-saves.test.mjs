@@ -20,6 +20,6 @@ for (const s of oldSaves()) test(`${s.v}（${s.date}）の記録：${s.about}`, 
 test('見分け方：違う値を、違うと言う', () => {
   const [s] = oldSaves(); store.clear(); store.set(SAVE_KEY, s.save); save.load(); save.data.exp += 1;
   assert.equal(saveGaps(save, s.expect).length, 1);
-  save.data.exp -= 1; save.data.by.erise = { coins: 345, cleared: {}, best: {}, ending: false }; // 選んでいないキャラにも渡してしまった
+  save.data.exp -= 1; save.data.by.erise = { cleared: {}, best: {}, ending: false, seals: { s1: 3 } }; // 選んでいないキャラにも渡してしまった
   assert.equal(saveGaps(save, s.expect).length, 1);
 });

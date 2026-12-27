@@ -4,7 +4,7 @@ import { drawFrame, assets } from './assets.js';
 import { save } from './save.js';
 import { TILE } from './level.js';
 import { BODY } from './fonts.js';
-import { currentChar, charStats, BASE_STAND_H } from './characters.js';
+import { currentChar, charById, charStats, BASE_STAND_H } from './characters.js';
 import { say } from './voice.js';
 import { createSpecials } from './specials.js';
 import { debug } from './debug.js';
@@ -30,7 +30,7 @@ export function runFrame(c, dist) {
 // 背丈と比率はキャラごとに src/characters.js で持つ。1枚のシートの中で大きさがずれたコマは、frameRel（シート → コマ番号 → 倍率。任意）で直す。
 // 見た目だけの倍率で、当たり・速さ・技の届く所は変わらない。足もとを中心に伸び縮みする。
 export function playerScale(sheet, c = currentChar(assets), frame = 0) {
-  const base = assets.sheet(`${c.skey}p-move`);
+  const base = assets.cut(`${c.skey}p-move`); // 要るのは大きさだけなので、絵が無くても、切り出しの表があれば決まる
   const s0 = base && base.bbox && base.bbox[0] ? c.standH / base.bbox[0].h : 0.45;
   return s0 * sheetScale(sheet, c, frame);
 }
@@ -55,6 +55,12 @@ export function animFrame(c, a, t) {
 export function idleFrame(c, t) {
   return animFrame(c, c.anim && c.anim.idle, t) || { sheet: 'p-move', frame: Math.floor(t * 1.6) % 2 };
 }
+
+// 立ち姿を「見せるだけ」に要る物：待機の絵1枚と、背丈の倍率を決める p-move の切り出しの表。選ぶ前のキャラ（キャラクターの画面・実績の板・クレジット）は、
+// これだけを読む。遊べるか（assets.charReady）とは別の状態。key：色ちがいを見せるときは、その接頭辞
+const lookSheet = (c) => (c.anim && c.anim.idle && c.anim.idle.sheet) || 'p-move';
+export const lookReady = (c, key = c.key) => !!assets.sheet(key + lookSheet(c)) && !!assets.cut(`${c.key}p-move`);
+export const loadLook = (c, key = c.key) => Promise.all([assets.loadSheet(key + lookSheet(c)), assets.loadCut(`${c.key}p-move`)]).then((r) => r.every(Boolean));
 
 // 動きのつなぎのコマ（キャラの anim.trans。2026-12-24 追加）。立ち・走り・跳び・しゃがみの絵の間に、1コマだけはさむ。
 // コマの並びは全キャラ共通（tools/build-prompts-trans.mjs）：走りだし・ブレーキ・立ち直り・振り向き（正面）・踏み切り・頂点・二段跳び・立ち上がり（中腰）。
@@ -172,6 +178,7 @@ export function buildMoves(C, S) {
 export function createPlayer(world, x, y) {
   // 使うキャラは、作った時点で決める（途中で選び直しても、このステージの間は変わらない）
   const C = currentChar(assets);
+  if (C.id !== charById(save.data.char).id) console.error(`選んでいるキャラの絵が無いまま、遊びが始まった：${save.data.char} → ${C.id}`); // 検査が見つけるため（characters.js の currentChar）
   const K = C.standH / BASE_STAND_H;
   // 性能と技表は、キャラごと（characters.js の stats・moves）
   const S = charStats(C);
@@ -764,8 +771,8 @@ export function createPlayer(world, x, y) {
   };
 
   p.draw = (g) => {
-    // 無敵の間の点滅（消えているコマ）
-    const blink = p.inv > 0 && p.state !== 'special' && p.state !== 'tea' && p.state !== 'dash' && Math.floor(p.inv * 24) % 2 === 0 && !p.dead;
+    // 無敵の間の点滅（消えているコマ）。クリアの姿勢の間は点滅させない（無敵が99秒続き、メニューで止まると消えたまま見える）
+    const blink = p.inv > 0 && p.state !== 'win' && p.state !== 'special' && p.state !== 'tea' && p.state !== 'dash' && Math.floor(p.inv * 24) % 2 === 0 && !p.dead;
     // 光らせる濃さ：ゲージが1本たまった瞬間（glowT）と、満タンの間のゆっくりした明滅（奥義が出せる合図）
     const glow = p.glowT > 0 ? Math.min(0.85, (p.glowT / (p.glowMax || 0.5)) * 0.9) : p.gauge >= GAUGE_MAX && !p.dead ? 0.16 + 0.14 * Math.sin(world.time * 7) : 0;
     // 坂をすべっている間は、足もとを中心に、体を坂へ少し傾ける
@@ -806,6 +813,8 @@ export function createPlayer(world, x, y) {
   p.clearEffects = () => { sp.clear(); partner?.clear(); };
 
   p.setWin = () => { p.move = null; p.moveId = ''; p.spec = null; p.flying = false; p.clearEffects(); setState('win'); p.inv = 99; };
+  // 勝ちの姿勢から、また戦う（生き残り戦の延長戦）
+  p.resume = () => { p.inv = 2; setState(p.onGround ? 'idle' : 'fall'); };
   p.respawn = (x, y) => {
     partner?.clear();
     p.x = x; p.y = y; p.vx = 0; p.vy = 0; p.slid = 0; p.sliding = false; p.tilt = 0; p.hp = p.maxHp; p.dead = false; p.inv = 2; p.move = null; p.moveId = ''; p.spec = null; p.ride = null; p.flying = false; sp.clear();

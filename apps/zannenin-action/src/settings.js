@@ -1,10 +1,10 @@
 // 設定（音量・難しさ・演出・操作・記録の引っこし・アカウント・更新履歴・クレジット）。ホーム（src/home.js）の上に重ねて出す。
 // 2026-12-26 に、題名の画面（src/menus.js）から分けた。行の中身は、題名にあったときと同じ。
 //   createSettings(app, { close, changed })　close：「もどる」で閉じる。changed：記録が入れかわった（呼ぶ側が、数を数え直す）
-//   開き方：buildSettings(行の名前)・buildControls(行の名前)。閉じる（close を呼ぶ側が、shut を呼ぶ）と、待っている入力の窓は開かない。
+//   開き方：buildSettings(行の名前)・buildControls(行の名前)・buildHeir(戻り先)。閉じる（close を呼ぶ側が、shut を呼ぶ）と、待っている入力の窓は開かない。
 import { W, H } from './level.js';
 import { assets } from './assets.js';
-import { DISP, NUM, tracking, outlined } from './fonts.js';
+import { DISP, BODY, NUM, tracking, outlined } from './fonts.js';
 import { danmakuOpt } from './danmaku.js';
 import { ambientOpt } from './ambient.js';
 import { minimapItem } from './minimap.js';
@@ -13,7 +13,9 @@ import { nextDiff, DIFF_NOTE } from './quickmenu.js';
 import { save } from './save.js';
 import { VERSION } from './version.js';
 import { TOUCH_CAPABLE } from './input.js';
-import { charById, colorOf } from './characters.js';
+import { CHARACTERS, charById, colorOf } from './characters.js';
+import { storiesOf, sealCount } from './records.js';
+import { STAGES } from './levels.js';
 import { say } from './voice.js';
 import { tutorialParams } from './tutorial.js';
 import { dopaOpt, dopaRows, DOPA_MENU } from './dopa.js';
@@ -27,10 +29,13 @@ const BOX = { x: 196, y: 20, w: 888, h: 680 };   // 札。左右を空けて、�
 const MENU = { x: 320, y: 98, w: 640 };          // 行の置き場所（送りの ▲▼ は、この右の x 970〜1058）
 const ROOM = 588;                                // 行に使える高さ。行の数で割って、行の高さを決める（12行で 49、14行で 42）
 
+const HEIR_ROW = '引きつぎ先を えらぶ';
+
 export function createSettings(app, { close, changed }) {
   let menu = null, root = null;
+  let talk = []; // 行の上に出す文（引きつぎ先を選ぶ画面だけ）
   const diffLabel = () => `難しさ：${save.diff().name}`;
-  const open = (items, onCancel, opt) => { menu = createMenu(app, items, { ...MENU, lineH: Math.min(60, Math.floor(ROOM / items.length)), onCancel, ...opt }); };
+  const open = (items, onCancel, opt) => { talk = []; menu = createMenu(app, items, { ...MENU, lineH: Math.min(60, Math.floor(ROOM / items.length)), onCancel, ...opt }); };
   const at = (label) => { menu.index = Math.max(0, menu.items.findIndex((i) => i.label === label)); };
   // いちばん上の段（音量・難しさ・演出・操作）。段を替えるときは、メニューの中身だけを入れ替える。
   function buildSettings(cur) {
@@ -55,7 +60,7 @@ export function createSettings(app, { close, changed }) {
       { label: '操作の設定', sub: TOUCH_CAPABLE ? 'ボタン・キー' : 'キー・マウス', onPick: () => buildControls() },
       { label: '記録の引っこし', sub: '書き出す・読み込む', onPick: () => buildPort() },
       // アカウント（src/account-scene.js）。クラウド保存の設定（src/cloud-config.js）が空のあいだは、行を出さない
-      ...(cloud.enabled ? [{ label: 'アカウント', sub: cloud.on ? 'ログイン中' : '記録をクラウドに保存', onPick: () => app.go('account') }] : []),
+      ...(cloud.enabled ? [{ label: 'アカウント', sub: cloud.on ? (cloud.id ? `ID ${cloud.id}` : 'ログイン中') : '記録をクラウドに保存', onPick: () => app.go('account') }] : []),
       // 更新履歴（src/historyscene.js。中身は src/version.js の HISTORY）
       { label: '更新履歴', sub: `いまの版 ${VERSION}`, onPick: () => app.go('history', { back: { open: 'settings', at: '更新履歴' } }) },
       // 制作者クレジット（src/credits-scene.js。中身は src/credits.js）
@@ -117,7 +122,7 @@ export function createSettings(app, { close, changed }) {
       if (assets.charReady(key) && (!col || assets.charReady(col.key))) { buildPort(m, label); return; }
       open([{ label: 'キャラクターの絵を読み込んでいる…', disabled: true }]);
       const wait = menu;
-      // 読めなかったとき（回線が切れたなど）は、起動のときと同じく残念院さんで遊べる。キャラクターの画面を開くと、もう一度読みにいく。
+      // 読めなかったとき（回線が切れたなど）は、ホームより先へ進むときに、待ちの画面がもう一度読む。それでもだめなら、かえて進むかを聞く（main.js）。
       Promise.all([assets.loadChar(key), col ? assets.loadSkin(col.key, key) : true]).then(([ok]) => { if (menu === wait) buildPort(ok ? m : '絵は読めず', label); });
     };
     const items = [
@@ -132,11 +137,13 @@ export function createSettings(app, { close, changed }) {
         const text = await ask('書き出した文字を貼り付ける。\nいまの記録は、読み込んだ記録に置きかわる（1回ぶんは、この画面から戻せる）。', '', mine);
         if (menu !== mine) return;
         if (text == null || !text.trim()) { it.sub = 'やめた'; return; }
-        if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = '読み込めなかった'; app.audio.sfx('ui_cancel'); }
+        if (save.importText(text)) { app.audio.sfx('ui_ok'); swapped('読み込んだ', '記録を読み込む'); } else { it.sub = save.full ? '保存できないので、やめた' : '読み込めなかった'; app.audio.sfx('ui_cancel'); }
       } },
-      ...(save.hasBackup() ? [{ label: '読み込む前の記録へ戻す', onPick: () => {
-        if (save.restoreBackup()) { app.audio.sfx('ui_ok'); swapped('戻した', '読み込む前の記録へ戻す'); } else app.audio.sfx('ui_cancel');
+      ...(save.hasBackup() ? [{ label: '読み込む前の記録へ戻す', onPick: (it) => {
+        if (save.restoreBackup()) { app.audio.sfx('ui_ok'); swapped('戻した', '読み込む前の記録へ戻す'); } else { it.sub = '戻せなかった'; app.audio.sfx('ui_cancel'); }
       } }] : []),
+      // 分ける前の記録を引きついだ人だけ（過渡期の行。README の「引きつぎ先を選びなおす」）
+      ...(save.heir() ? [{ label: HEIR_ROW, sub: `いまは ${charById(save.heir()).name}`, onPick: () => buildHeir(() => buildPort('', HEIR_ROW)) }] : []),
       { label: 'もどる', onPick: back },
     ];
     const cur = typeof sel === 'string' ? items.find((i) => i.label === sel) : null;
@@ -144,9 +151,30 @@ export function createSettings(app, { close, changed }) {
     open(items, back);
     if (cur) menu.index = items.indexOf(cur);
   }
+  // 引きつぎ先を選びなおす：キャラごとに分ける前の、クリアの記録と金の印を、だれの物にするか（src/save.js の swapHeir）。
+  // 一覧 → 確かめ → 一覧へ戻って、済んだ知らせを1行。back：「もどる」の先（ホームの札から来たときは、設定を閉じる）
+  function buildHeir(back, note = 'クリアの記録と金の印を引きつぐキャラを、えらんでください。', done = false) {
+    const now = save.heir();
+    const items = CHARACTERS.map((c) => {
+      const st = storiesOf(c.id), seals = sealCount(save.runOf(c.id)), mine = c.id === now;
+      return { label: c.name, sub: `${mine ? 'いまの引きつぎ先　' : ''}話 ${st}/${STAGES.length}　金の印 ${seals}`, subShort: `話 ${st}　印 ${seals}`, onPick: () => (mine ? back() : confirmHeir(c, back)) };
+    });
+    items.push({ label: 'もどる', onPick: back });
+    open(items, back, { y: 146, lineH: 53 });
+    talk = [[note, done ? '#ffd84a' : '#fff3c4', 22]];
+    menu.index = done ? items.length - 1 : Math.max(0, CHARACTERS.findIndex((c) => c.id === now));
+  }
+  function confirmHeir(c, back) {
+    const list = () => buildHeir(back), was = charById(save.heir());
+    open([
+      { label: 'やめる', onPick: list },
+      { label: '入れかえる', onPick: () => { const ok = save.swapHeir(c.id); changed(); buildHeir(back, ok ? `「${c.name}」が、クリアの記録と金の印を引きつぎました。` : '入れかえられませんでした。', true); } },
+    ], list, { y: 330, lineH: 72 });
+    talk = [[`「${was.name}」と「${c.name}」の、`, '#ffd84a', 26], ['クリアの記録と金の印を入れかえます。', '#fff', 26], ['レベル・技・実績と、全員で1つの金貨・称号などは、そのままです。', '#fff3c4', 20]];
+  }
   return {
     get active() { return !!menu; },
-    open: buildSettings, controls: buildControls,
+    open: buildSettings, controls: buildControls, heir: buildHeir, get talk() { return talk.map(([s]) => s); },
     shut() { menu = null; root = null; },
     update() {
       if (menu === root && secretStep(app)) buildSettings('デバッグ');
@@ -163,6 +191,8 @@ export function createSettings(app, { close, changed }) {
       // 右上：版の番号（続けて7回押すと、デバッグの行が出る。src/debug.js の secretStep）
       g.textAlign = 'right'; g.font = `900 15px ${NUM}`; tracking(g, 1);
       outlined(g, `VER ${VERSION}`, BOX.x + BOX.w - 26, 66, 'rgba(255,243,196,0.9)', 4); tracking(g, 0);
+      g.textAlign = 'center';
+      talk.forEach(([s, color, size], i) => { g.font = `700 ${size}px ${BODY}`; g.fillStyle = color; g.fillText(s, BOX.x + BOX.w / 2, (talk.length > 1 ? 176 : 122) + i * 46, BOX.w - 60); });
       g.restore();
       menu.draw(g);
     },

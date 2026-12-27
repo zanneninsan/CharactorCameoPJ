@@ -20,7 +20,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 const load = async (f) => (here(f) ? import(pathToFileURL(file(f)).href) : {});
 
 // ---- 無くてよい物。'項目:だれ' → 理由（根拠の場所）。もう要らなくなった行は、最後に知らせる ----
-const VOICE = 'ゲストの声は、作者の了承が要るので持たない（ガイド11章）';
+const VOICE = 'ゲストの声は、こちらでは作らない。作者の側から届いたら入れる（README「人のキャラの声」、ガイド11章）';
 const INTENDED = {
   'color:zannenin': '色ちがいは任意（ガイドの早見表）',
   'color:mahou': '色ちがいは任意（ガイドの早見表）',
@@ -28,21 +28,28 @@ const INTENDED = {
   'color:oto': 'ぬいと相棒は基本色のみ（README「静見おと（ぬい＆いるか）の遊び方」）',
   'color:niku': '実在のご本人の姿なので、服や髪の色を変えた版は作らない（docs/guests/niku.md）',
   'voice:oto': 'ぬいは、しゃべらない。いるかの声は、誰の声にするかを作者と相談してから（docs/guests/oto.md）',
-  'voice:erise': VOICE,
   'voice:hanabi': VOICE,
   'voice:niku': VOICE,
   'voice:vanilla': VOICE,
   'voice:non': VOICE,
   'voice:nike': '公式の決まりで、声を使わない（docs/guests/nikechan.md）',
+  'home-voice:nike': '公式の決まりで、声を使わない（docs/guests/nikechan.md）',
+  'home-voice:hanabi': VOICE,
+  'home-voice:niku': VOICE,
+  'home-voice:vanilla': VOICE,
   'danmaku:zannenin': '共通の文が、残念院さんのための文',
   'debug-save:diff': '「行き先」の「難しさ」で替える',
   'debug-save:total': '称号の元の数。称号そのものを「記録と解放」で付け外しできる',
   'debug-save:prologue': 'いまは使っていない欄（古い記録を読むためだけに残してある）',
+  'debug-save:profile': 'プレイヤー名・アイコン・ランキングに載るかは、プロフィールとアカウントの画面で、いつでも変えられる',
   'ending-theme:waterway': '道に並べる敵は、はじめて出る話の舞台に立つ。水路が初登場の敵はいない（出てきたら、この行を消す）',
   'part-reach:geyser': '傷を受けるだけで、通れる道は変わらない。検査は、敵と傷を見ない（stage-check.js の REACH_NOTES.unseen）',
 };
 // ---- 決まっていない物。'項目:だれ' → 何を決めるか ----
 const ASK = {
+  'home-voice:erise': '作者の側で9本を用意してもらえるか（こちらでは作らない）。届くまでは文だけ',
+  'home-voice:oto': 'いるかの声を、誰の声にするか（作者と相談してから。docs/guests/oto.md）。それまでは文だけ',
+  'home-voice:non': '声を付けるか（作る前に、ユーザーへ確かめる）。それまでは文だけ',
   'credit:zannenin': 'このゲームの作り手の活動名・リンクを、どこに、どう出すか（src/credits.js の owner）',
   'credit:mahou': '同上（src/credits.js の owner）',
   'credit:upa': '同上。「クレジット不要」と聞いているので、出さないなら、出さないと書き分ける（src/credits.js の owner）',
@@ -59,6 +66,7 @@ const ASK = {
 };
 // 教祖ご本人（共通の弾幕の「教祖さま」「満足」などが、そのまま合うキャラ）
 const GURU = ['zannenin', 'mahou'];
+const speaks = (id) => GURU.includes(id) || VOICED.includes(id); // 小話・掛け合いの行に、声が要る人（prologue-lines.js の VOICED）
 const GURU_WORDS = /教祖|入信|満足|昇天|十字|滅|銀髪|ツインテ|おでこ|ティータイム|お茶|浄化|成仏/;
 
 // ---- 読む ----
@@ -69,7 +77,7 @@ const { PART_TILES = [], PART_ENTS = {} } = await load('src/stage-parts.js');
 const { TRICKS = [] } = await load('src/trick-levels.js');
 const { ENEMY_DEFS } = await load('src/enemies.js');
 const { WEBP_SHEETS } = await load('src/webp-sheets.js');
-const { TALES, TURNS, STORY, panelsOf, turnVoice } = await load('src/prologue-lines.js');
+const { TALES, TURNS, STORY, panelsOf, turnVoice, VOICED = [] } = await load('src/prologue-lines.js');
 const { PRIZES, NEEDS = {} } = await load('src/gacha-prizes.js');
 const { typeOf: prizeType } = await load('src/gacha-types.js');
 const { MEDALS } = await load('src/records.js');
@@ -79,7 +87,7 @@ const { SPECIAL } = await load('src/debug-menu.js');
 const { save } = await load('src/save.js');
 const { EXCHANGES, talkLines } = await load('src/upa-talk.js');
 const { dialogue } = await load('src/erise-live.js');
-const { HOME_LINES = {} } = await load('src/home-lines.js');
+const { HOME_LINES = {}, homeVoices } = await load('src/home-lines.js');
 const { shareData, drawCard } = await load('src/share.js');
 const { RIVALS, rivalArt } = await load('src/dex-rivals.js');
 const { MAKERS = [], PLACES = {}, creditOf } = await load('src/credits.js');
@@ -188,16 +196,16 @@ group('台詞と文', CHARACTERS);
   const own = (kind, all) => (c) => { const l = all.filter((s) => !STORY[c.id]?.[kind]?.[s]?.length); return l.length ? `無い（共通の文になる）：${l.join('、')}` : ''; };
   row('tales', `小話 ${Object.keys(TALES).length}本`, own('tales', Object.keys(TALES)));
   row('turns', `話のはじめのひとこと ${TURNS.length}本`, own('turns', TURNS));
-  // 小話の掛け合い（0.16.3）：うーぱは全キャラの小話に、残念院さんはゲストの小話に、1話に1コマ以上。声は、その2人の行だけ（文と台詞の一致は check-prologue.mjs が見る）
+  // 小話の掛け合い（0.16.3）：うーぱは全キャラの小話に、残念院さんはゲストの小話に、1話に1コマ以上。声は、声のある人（VOICED）の行だけ（文と台詞の一致は check-prologue.mjs が見る）
   if (turnVoice) {
     const ids = Object.keys(TALES), chat = (by) => (c) => { const l = ids.filter((s) => !panelsOf(c.id, s).some((p) => p.by === by)); return l.length ? `行が無い：${l.join('、')}` : ''; };
     row('tales-upa', '小話に、うーぱの行', chat('upa'));
     row('tales-guru', '小話に、残念院さんの行（ゲストだけ）', (c) => (GURU.includes(c.id) ? null : chat('zannenin')(c)));
-    row('tales-voice', '小話の声（うーぱ・残念院さんの行）', (c) => {
+    row('tales-voice', '小話の声（声のある人の行）', (c) => {
       // 声の付く行なのに名前が無い／一覧（manifest.json）かファイルが無い
       const lines = ids.flatMap((s) => panelsOf(c.id, s).map((p, i) => ({ at: `${s} の ${i + 1}コマめ`, who: p.by || p.as || c.id, voice: p.voice })));
       for (const s of TURNS) lines.push({ at: `${s} のひとこと`, who: c.id, voice: turnVoice(c.id, s) });
-      const need = lines.filter((x) => x.who === 'upa' || GURU.includes(x.who));
+      const need = lines.filter((x) => speaks(x.who));
       if (need.length && need.every((x) => !x.voice)) return 'まだ1本も録っていない'; // まるごと無い（VOICE_LATER）
       const l = need.filter((x) => !(MANIFEST.voice?.[x.voice] && here(MANIFEST.voice[x.voice]))).map((x) => `${x.at}（${x.voice || '声の名前が無い'}）`);
       return half(l.length ? `音声が無い：${l.join('、')}` : '');
@@ -206,12 +214,18 @@ group('台詞と文', CHARACTERS);
   row('live', '対バンの掛け合い（erise-live.js）', (c) => (LIVE_TALK[c.id] ? '' : '無い（共通の文になる）'));
   if (EXCHANGES) row('upa-talk', 'うーぱとの掛け合い（upa-talk.js）', (c) => (EXCHANGES[c.id] ? '' : '無い（共通の文になる）'));
   // 掛け合いの声。前の版のフォルダ（声の名前が無い）では、見ない
-  if (EXCHANGES && dialogue && talkLines('zannenin', 'before')[0].length > 4) row('talk-voice', '掛け合い・対バンの声（うーぱ・残念院さんの行）', (c) => {
-    const lines = ['before', 'after'].flatMap((s) => talkLines(c.id, s).map((l, i) => ({ at: `うーぱ戦の${s === 'before' ? '前' : 'あと'} ${i + 1}行め`, need: l[1] === 'upa' || GURU.includes(c.id), voice: l[4] })));
-    dialogue(c).forEach((rows, n) => rows.forEach((l, k) => lines.push({ at: `対バン ${n + 1}場面めの ${k + 1}行め`, need: GURU.includes(c.id) && l[1] === c.name, voice: l[3] })));
+  if (EXCHANGES && dialogue && talkLines('zannenin', 'before')[0].length > 4) row('talk-voice', '掛け合い・対バンの声（うーぱと自機の行）', (c) => {
+    const lines = ['before', 'after'].flatMap((s) => talkLines(c.id, s).map((l, i) => ({ at: `うーぱ戦の${s === 'before' ? '前' : 'あと'} ${i + 1}行め`, need: l[1] === 'upa' || speaks(c.id), voice: l[4] })));
+    dialogue(c).forEach((rows, n) => rows.forEach((l, k) => lines.push({ at: `対バン ${n + 1}場面めの ${k + 1}行め`, need: speaks(c.id) && (l[1] === c.name || l[1] === 'エリセ（あなた）'), voice: l[3] })));
     const l = lines.filter((x) => x.need && !(MANIFEST.voice?.[x.voice] && here(MANIFEST.voice[x.voice]))).map((x) => `${x.at}（${x.voice || '声の名前が無い'}）`);
     // 要る行に、声の名前が1つも無い ＝ まだ1本も録っていない（まるごと無い）
     return l.length && lines.every((x) => !x.need || !x.voice) ? 'まだ1本も録っていない' : half(l.length ? `音声が無い：${l.join('、')}` : '');
+  });
+  // 対バンの相手（エリセ）の行の声。前の版のフォルダ（エリセの声が無い）では、見ない
+  if (dialogue && VOICED.includes('erise')) row('live-voice', '対バンの声（相手のエリセの行）', (c) => {
+    const l = dialogue(c).flatMap((rows, n) => rows.map((x, k) => ({ at: `${n + 1}場面めの ${k + 1}行め`, who: x[1], voice: x[3] })))
+      .filter((x) => x.who === 'エリセ' && !(MANIFEST.voice?.[x.voice] && here(MANIFEST.voice[x.voice]))).map((x) => `${x.at}（${x.voice || '声の名前が無い'}）`);
+    return half(l.length ? `音声が無い：${l.join('、')}` : '');
   });
   if (creditOf) row('credit', '制作者クレジットの記録', (c) => noCredit('character', c.id, c.fanwork));
   row('danmaku', '弾幕コメントの差し替え', (c) => (c.danmaku ? '' : '無い'));
@@ -227,6 +241,8 @@ group('台詞と文', CHARACTERS);
   });
   // ホームで大きく立つキャラの吹き出し（src/home-lines.js。文の長さは home.test.mjs が見る）
   row('home-lines', 'ホームのひとこと（ふだん5つ以上と、はじめ・チケット・全話のあと）', (c) => { const h = HOME_LINES[c.id]; return h ? [(h.lines || []).length < 5 && `lines が ${(h.lines || []).length}つ`, ...['start', 'ticket', 'done'].map((k) => !h[k] && `${k} が無い`)].filter(Boolean).join('、') : 'home-lines.js に無い'; });
+  // その声（任意。名前は文の置き場所から決まる。1本も無ければ「無い」、一部だけなら欠け）
+  if (homeVoices) row('home-voice', 'ホームのひとことの声（9本）', (c) => { const l = homeVoices(c.id), no = l.filter(([n]) => !(MANIFEST.voice?.[n] && here(MANIFEST.voice[n]))).map(([n]) => n); return no.length && no.length === l.length ? '1本も無い' : half(no.length ? `音声が無い：${no.join('、')}` : ''); });
   // 結果の画面の見出しは、すぐ右にガチャの札が出る（gacha-scene.js の drawGachaNote）。8字目から、札の下に入る
   row('result-word', '結果の見出しが、ガチャの札に隠れない（7字まで）', (c) => { const w = c.fx?.resultWord || ''; return [...w].length > 7 ? `「${w}」が ${[...w].length}字` : ''; });
   row('entry', '登場のムービー（持つキャラだけ）', (c) => { const l = c.entry ? [c.entry.long, c.entry.short].filter((f) => f && !here(f) && !here(`assets/entry/${f}`)) : []; return c.entry ? (l.length ? `動画が無い：${l.join('、')}` : '') : null; });
@@ -240,7 +256,7 @@ group('台詞と文', CHARACTERS);
       const d = shareData({ from: 'story', stageId: 's1', stats: { name: '点検', time: 1, kills: 1, maxCombo: 1, diff: 'normal' }, rec: { rank: 'S', score: 1 } }, c.name, undefined, c.fanwork);
       const drawn = []; // カードを描かせて、出た字を集める（measureText・グラデーションのほかは、何もしない）
       drawCard(new Proxy({}, { get: (_, k) => (k === 'fillText' ? (t) => drawn.push(String(t)) : k === 'measureText' ? () => ({ width: 1 }) : () => ({ addColorStop() {} })), set: () => true }), d, null, null);
-      return [!drawn.includes(c.fanwork) && 'カードに出ない', !d.text.includes(c.fanwork) && '投稿の文に入らない', !/shareData\([^\n]*\.fanwork\)/.test(text('src/share.js')) && '結果の画面が、渡していない'].filter(Boolean).join('、');
+      return [!drawn.includes(c.fanwork) && 'カードに出ない', !d.text.includes(c.fanwork) && '投稿の文に入らない', !/shareData\([^\n]*\.fanwork[,)]/.test(text('src/share.js')) && '結果の画面が、渡していない'].filter(Boolean).join('、');
     }));
     row('notice-page', 'ことわり書き：題名とホームの画面、公開ページ（fanwork）', marked((c) => (!c.fanwork ? 'fanwork が無い'
       : [!/\.filter\(\(c\) => c\.fanwork\)/.test(text('src/menus.js')) && '題名の画面（menus.js）に出ない', !/fillText\([^\n]*\.fanwork|outlined\([^\n]*\.fanwork/.test(text('src/home.js')) && 'ホームの画面（home.js）に出ない', !text('index.html').includes(c.fanwork) && 'index.html に無い'].filter(Boolean).join('、'))));
@@ -408,7 +424,7 @@ NAME.all = '全体';
   const WANT = [
     [/^待機/, (c) => !!c.anim?.idle], [/つなぎ/, (c) => !!c.anim?.trans], [/result-clear/, (c) => ex(c, 'result-clear')], [/result-over/, (c) => ex(c, 'result-over')],
     [/cutin-defeat/, (c) => ex(c, 'cutin-defeat')], [/title-kv/, (c) => ex(c, 'title-kv')], [/`ending`/, (c) => ex(c, 'ending')],
-    [/^色ちがい/, (c) => colorsOf(c).length > 0], [/^声/, (c) => !!c.voice], [/^弾幕/, (c) => !!c.danmaku], [/^ボスとして/, (c) => foes.has(c.id)],
+    [/^色ちがい/, (c) => colorsOf(c).length > 0], [/^声/, (c) => !!c.voice], [/^ホームのひとことの声/, (c) => !!homeVoices && homeVoices(c.id).every(([n]) => MANIFEST.voice?.[n])], [/^弾幕/, (c) => !!c.danmaku], [/^ボスとして/, (c) => foes.has(c.id)],
     [/^技の動きを増やす/, (c) => extras(c).some((n) => n !== 'p-idle' && n !== 'p-glide')],
     ...(CHARACTERS.some((c) => c.entry) ? [[/^登場のムービー/, (c) => !!c.entry]] : []),
   ];

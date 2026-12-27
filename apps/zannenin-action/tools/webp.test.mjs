@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { WEBP_SHEETS } from '../src/webp-sheets.js';
-import { createCharQueue } from '../src/char-queue.js';
+import { createCharQueue, createAhead } from '../src/char-queue.js';
 
 const file = (p) => new URL(`../${p}`, import.meta.url);
 const png = (p) => { const b = fs.readFileSync(file(p)); return { b, w: b.readUInt32BE(16), h: b.readUInt32BE(20) }; };
@@ -26,6 +26,13 @@ test('一覧の絵は、もとの PNG と写しの両方があり、大きさが
     assert.ok(how === 'lossless' || (q >= 90 && q <= 100), `${key}${n} の品質 ${how}`);
     assert.ok(c.b.length < a.b.length, `${key}${n}：写しのほうが重い`);
   }
+});
+
+// ゲームが画素の色を読んで形を決めている絵は、色が少し動くだけで形が変わる。読む所（getImageData）を足したら、ここと make-webp.py の COLOR_READ も見直す
+test('画素の色を読む絵は、劣化なしの写しにする', () => {
+  const at = fs.readdirSync(file('src/'), { recursive: true }).map(String).filter((f) => f.endsWith('.js')).flatMap((f) => (fs.readFileSync(file(`src/${f.replaceAll('\\', '/')}`), 'utf8').match(/getImageData|readPixels/g) || []).map(() => f));
+  assert.deepEqual(at, ['level.js'], '色を読む所が変わった。読んでいる絵を確かめ、劣化なしにする');
+  assert.equal(WEBP_SHEETS['']?.gimmicks?.[0], 'lossless', 'gimmicks は、紫のぬるぬるを色で抜き出す（src/level.js の paintGimmickTile）');
 });
 
 test('assets/sprites の WebP は、全部が一覧に載っている', () => {
@@ -67,6 +74,27 @@ test('とどまったキャラは順番を待たない。通りすぎたキャ�
   for (let i = 0; i < 30; i += 1) q.look(null, 1 / 60);
   f.open.d.ok(); f.open.a.ok(); await tick(); f.open.b.ok(); await tick(); f.open.c.ok(); await tick();
   assert.deepEqual(f.log, ['a', 'd', 'b', 'c']);
+});
+
+test('画面を離れたら（stop）、まだ読みはじめていない分は読まない。開き直すと、また全員を読む', async () => {
+  const f = fake(), q = createCharQueue(f.load);
+  q.start(['a', 'b', 'c'], 'a'); q.stop();
+  f.open.a.ok(); await tick(); await tick();
+  assert.deepEqual([f.log, q.left], [['a'], 0]);
+  for (let i = 0; i < 30; i += 1) q.look('b', 1 / 60);
+  assert.deepEqual(f.log, ['a']);
+  q.start(['a', 'b', 'c'], 'b'); f.open.b.ok(); await tick(); assert.deepEqual(f.log, ['a', 'b', 'a']);
+});
+
+test('決める前の先読み：とどまったキャラだけ、2つずつ。移ったら、始めていない分は捨てる', async () => {
+  const f = fake(), h = createAhead(), jobs = (c) => () => [1, 2, 3, 4].map((n) => () => f.load(c + n));
+  const stay = (c, sec) => { for (let i = 0; i < sec * 60; i += 1) h.look(c, 1 / 60, jobs(c)); };
+  stay('a', 0.5); stay('b', 0.5); await tick(); assert.deepEqual(f.log, [], '通りすぎただけで、読みはじめる');
+  stay('b', 1); await tick(); assert.deepEqual(f.log, ['b1', 'b2']);
+  f.open.b1.ok(); await tick(); await tick(); assert.deepEqual(f.log, ['b1', 'b2', 'b3']);
+  h.look('c', 1 / 60, jobs('c')); f.open.b2.no(new Error('回線')); f.open.b3.ok(); await tick(); await tick();
+  assert.deepEqual([f.log, h.left], [['b1', 'b2', 'b3'], 0], '移ったのに、前のキャラを読みつづける');
+  stay('c', 1); await tick(); assert.deepEqual(f.log.slice(3), ['c1', 'c2']); h.stop(); f.open.c1.ok(); await tick(); await tick(); assert.equal(f.log.length, 5);
 });
 
 test('画面を開き直したら、前の順番は止まり、新しい順番で全員を読む', async () => {

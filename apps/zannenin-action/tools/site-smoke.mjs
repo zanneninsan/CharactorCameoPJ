@@ -50,7 +50,7 @@ async function toHome(p, store) {
 // ホームより先の絵がそろうまで待つ。ゲームがやり直しをあきらめたら（heavyFailed）、そこで落とす
 async function heavy(p) { await p.until('window.__app.heavyReady || window.__app.heavyFailed', 120000, 'ホームより先の絵がそろわない'); if (!(await p.ev('window.__app.heavyReady'))) throw new Error('ホームより先の絵がそろわない（ゲームがやり直しをあきらめた）'); }
 async function press(p, key) { const at = await p.ev(`S.item('${key}')`); if (!at) throw new Error(`ホームに「${key}」が無い`); await p.click(...at); }
-// 分ける前の記録を引きついだ人へ、ホームで1度だけ出る札（src/home.js の told）。出ている間は、行き先を押せない。
+// 分ける前の記録を引きついだ人と、金貨がキャラごとだった版（0.23.2〜0.23.5）の記録を読んだ人へ、ホームで1度だけ出る札（src/home.js の told）。出ている間は、行き先を押せない。
 // id：受けとったキャラ（出ないはずなら ''）。出た直後の一押し（0.5秒）は受けないので、間を置いて押す
 async function told(p, id) {
   const now = "(window.__app.scenes.home.told || { id: '' }).id", got = await p.ev(now);
@@ -83,7 +83,7 @@ for (const s of oldSaves()) step(`昔の記録：${s.v} の記録を読んで、
   const gaps = await p.ev(`S.mod('save.js').then(({ save }) => (${saveGaps})(save, ${JSON.stringify(s.expect)}))`);
   if (gaps.length) throw new Error(`記録が変わった：${gaps.join('／')}`);
   await heavy(p); await painted(p, 'ホーム');
-  await told(p, s.expect.data.told);
+  await told(p, s.expect.data.told || s.expect.data.moved || '');
   const id = await p.ev("Promise.all([S.mod('characters.js'), S.mod('assets.js')]).then(([c, a]) => c.currentChar(a.assets).id)");
   if (id !== (s.expect.data.char || 'zannenin')) throw new Error(`選んでいたキャラでなく「${id}」になった`);
 });

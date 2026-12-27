@@ -4,7 +4,7 @@
  "about": "クリアの記録と金貨が、キャラごとの版。二人で別々に進めた人（知らせの札は、もう閉じた）",
  "expect": {
   "data": {
-   "coins": 55,
+   "coins": 355,
    "char": "hanabi",
    "told": "",
    "best.s1.rank": "C",
@@ -12,18 +12,19 @@
    "by.zannenin.best.s1.rank": "S",
    "by.zannenin.ending": true,
    "doctor": true,
-   "gacha.tickets": 4
+   "gacha.tickets": 4,
+   "moved": "hanabi"
   },
   "skill": {
    "doubleJump": 1
   },
   "run": {
    "hanabi": [
-    55,
+    0,
     2
    ],
    "zannenin": [
-    300,
+    0,
     19
    ],
    "erise": [

@@ -11,7 +11,7 @@ import { assets } from './assets.js';
 import {
   listUserLevels, loadUserLevel, saveUserLevel, deleteUserLevel,
   saveDraft, loadDraft, loadDraftMeta,
-  encodeShare, decodeShare, shareUrl, downloadLevelFile, readLevelFile, storageAvailable,
+  encodeShare, decodeShare, shareUrl, downloadLevelFile, readLevelFile, storageAvailable, userStages, STAGE_MAX,
 } from './userlevels.js';
 import { openCheck } from './editor-check.js';
 
@@ -26,6 +26,7 @@ const entW = (e) => (e.t === 'mover' ? e.wid : ENT_DEFS[e.t].w); // 置いた物
 // 坂のペン：横へなぞると、坂がのびる。run：1つぶんのマス（ゆるい坂は2マスで1組）、up：右へ1つ進むと、何マス上がるか
 const SLOPE_RUN = { J: { run: 'J', up: 1 }, L: { run: 'L', up: -1 }, 1: { run: '12', up: 1 }, 2: { run: '12', up: 1 }, 3: { run: '34', up: -1 }, 4: { run: '34', up: -1 } };
 const TILE_GROUPS = [['タイル', undefined], ['坂（横へなぞると、のびる）', 'slope'], ['からくりの床', 'trick']];
+const FULL = `ステージは${STAGE_MAX}本まで。「開く」の一覧で、どれかを消すと保存できます`;
 const DRAFT_DELAY = 300;
 const PAN_SPEED = 900; // 矢印キーでの移動（画面上の px/秒）
 
@@ -581,6 +582,7 @@ export function createEditorScene(app) {
   // ---------------------------------------------------------------- 上の帯の操作
   function save() {
     const id = saveUserLevel(serializeLevel(L()), session.savedId);
+    if (!id) { sfx('ui_cancel'); toast(FULL, 3200, true); return; } // 編集中の内容は、下書きに残っている
     session.savedId = id;
     session.dirty = false;
     flushDraft();
@@ -903,9 +905,10 @@ export function createEditorScene(app) {
 
   function openOpenDialog() {
     sfx('ui_ok');
-    const list = el('div', { class: 'ze-list' });
+    const list = el('div', { class: 'ze-list' }), count = el('p', { class: 'ze-note' });
     const render = () => {
       const items = listUserLevels();
+      count.textContent = `${items.filter((it) => it.mine).length} / ${STAGE_MAX}本`;
       if (!items.length) { list.replaceChildren(el('p', { class: 'ze-empty', text: 'まだ保存したステージはありません。' })); return; }
       list.replaceChildren(...items.map((it) => {
         const date = new Date(it.updatedAt);
@@ -914,7 +917,7 @@ export function createEditorScene(app) {
         return el('div', { class: `ze-list-row${isCur ? ' ze-cur' : ''}` }, [
           el('div', { class: 'ze-list-main' }, [
             el('b', { text: it.name + (isCur ? '（編集中）' : '') }),
-            el('span', { text: `${(THEMES[it.theme] || {}).name || it.theme}　${it.w}×${it.h}　${when}` }),
+            el('span', { text: `${(THEMES[it.theme] || {}).name || it.theme}　${it.w}×${it.h}　${when}${it.away ? '　クラウドにはまだ無い' : ''}` }),
           ]),
           btn('開く', 'このステージを開く', () => {
             if (!confirmDiscard('保存していない変更があります。破棄して開きますか？')) return;
@@ -929,7 +932,7 @@ export function createEditorScene(app) {
             const lv = loadUserLevel(it.id);
             if (!lv) return;
             lv.name = `${String(lv.name || '').slice(0, 34)}のコピー`;
-            saveUserLevel(lv);
+            if (!saveUserLevel(lv)) { sfx('ui_cancel'); toast(FULL, 3200, true); return; }
             sfx('ui_ok');
             render();
           }),
@@ -945,7 +948,7 @@ export function createEditorScene(app) {
     };
     render();
     const note = storageAvailable() ? null : el('p', { class: 'ze-note', text: 'この端末では保存先（localStorage）が使えません。保存はページを閉じるまでの間だけ残ります。' });
-    openModal('保存したステージ', el('div', { class: 'ze-modal-body' }, [note, list]));
+    openModal('保存したステージ', el('div', { class: 'ze-modal-body' }, [note, count, list]));
   }
 
   function openShareDialog() {
@@ -1238,6 +1241,12 @@ export function createEditorScene(app) {
         } else session = newSession(normalizeLevel(blankLevel()), null, false);
         resetCam();
       }
+      // 保存したままの物を開くとき、別の端末で直されていたら新しいほうを、消されていたら「まだ保存していない」物として出す
+      if (session.savedId && !session.dirty) {
+        const now = loadUserLevel(session.savedId), text = (l) => JSON.stringify(serializeLevel(l));
+        if (!now) { session.savedId = null; session.dirty = true; } else { const lv = normalizeLevel(now); if (text(lv) !== text(L())) { session = newSession(lv, session.savedId, false); resetCam(); } }
+      }
+      userStages.open = true; flushDraft();
       selected = null; drag = null; pinch = null; hover = null; tryFromMode = false;
       pointers = new Map(); keys = new Set(); spaceDown = false;
       assetsWereReady = !!assets.ready;
@@ -1263,7 +1272,7 @@ export function createEditorScene(app) {
     },
 
     exit() {
-      flushDraft();
+      flushDraft(); userStages.open = false;
       clearTimeout(toastTimer); clearTimeout(testTimer); testTimer = 0;
       for (const [t, type, fn, opts] of listeners) t.removeEventListener(type, fn, opts);
       listeners = [];

@@ -12,22 +12,28 @@ import { createKeysScene, createPadScene } from './keyconfig.js';
 import { createHistoryScene } from './historyscene.js';
 import { createCreditsScene } from './credits-scene.js';
 import { createAccountScene } from './account-scene.js';
+import { createProfileScene } from './profile-scene.js';
+import { createRankScene } from './rank-scene.js';
+import { setIconNeed } from './icons.js';
+import { needMet } from './gacha-prizes.js';
 import { cloud } from './cloud.js'; // クラウド保存。設定（cloud-config.js）が空なら、何もしない
 import { createEndingScene } from './ending.js';
 import { createPrologueScene } from './prologue.js';
-import { VOICE_HEAD } from './prologue-lines.js';
-import { TALK_HEAD } from './talk.js';
+import { lateVoice } from './talk.js';
 import { createEntryScene } from './entry.js';
 import { createDoctorScene } from './dopa-doctor.js';
 import { createHomeScene, homeSheets, homeBg } from './home.js';
 import { createTitleScene, createSelectScene, createCharsScene, createShopScene, createUserLevelsScene, createResultScene, createMedalsScene, createChallengeScene, createDexScene } from './menus.js';
-import { charById, CHARACTERS, HIDDEN_CHARS, colorOf } from './characters.js';
+import { charById, CHARACTERS, HIDDEN_CHARS, colorOf, setChar } from './characters.js';
+import { warmVoice } from './voice.js';
+import { voiceGain } from './voice-gain.js';
 import { createEditorScene } from './editor.js';
 import { createGameOverScene } from './gameover.js';
 import { decodeShare } from './userlevels.js';
 import { loadFonts, FACES, DISP, BODY } from './fonts.js';
 import { initUpdate, bootCheck, gameStarted } from './update.js';
 import { uiIdle } from './idle.js';
+import { playtime } from './playtime.js';
 import { tutorialDue } from './tutorial-flag.js';
 import { tutorialParams } from './tutorial.js';
 import { createQuickMenu } from './quickmenu.js';
@@ -44,7 +50,7 @@ const g = canvas.getContext('2d');
 
 // 絵が全部そろう前でも開ける画面（題名とホームと、そこから開く設定の画面。ホームの絵は、先に読む：下の loadHome）。
 // ここに無い画面は、絵がそろうまで待ちの画面（scenes.wait）をはさむ。絵を使わない画面を足したら、ここへ足してよい。
-const LIGHT = new Set(['title', 'home', 'keys', 'pad', 'history', 'credits', 'account']);
+const LIGHT = new Set(['title', 'home', 'keys', 'pad', 'history', 'credits', 'account', 'profile', 'rank']);
 
 // 横持ちのタッチ端末では、移動スティックがゲーム画面の左下に重なる。その範囲を、ゲーム画面の座標の円で測る。
 // r：見えている部分の半径。PAD_VIS は、スティックの箱（200×200）の中で見えている半径（css/game.css の .stick・.dp・.arms と合わせる）。
@@ -92,9 +98,10 @@ const app = {
   },
   get padZone() { this._zones(); return this._padZone; },
   get btnZone() { this._zones(); return this._btnZone; },
-  // heavyReady：ホームより先の画面に要る絵（残りの読み込みと、前に選んだキャラ・色ちがいの絵）がそろったか
+  // heavyReady：ホームより先の画面へ進んでよいか。残りの絵がそろい（restOk。「このまま 進む」を選んだときも）、いま選んでいるキャラの、遊ぶのに要る絵もある
   // heavyFailed：やり直しても、そろわなかった（待ちの画面が、もう一度読むかを聞く）
-  heavyReady: false, heavyFailed: false,
+  restOk: false, heavyFailed: false,
+  get heavyReady() { return this.restOk && charArt(); },
   // portrait：タッチ端末の縦持ち（ボタンが、ゲーム画面の下に並ぶ。resize が決める）
   canvas, ui, input, audio, renderScale: 1, portrait: false,
   // down：主ボタン（左クリック・指・ペン先）を押している間 true（スライダーをなぞるのに使う）
@@ -107,7 +114,8 @@ const app = {
   go(name, params = {}) {
     // 絵がまだ全部そろっていない間は、題名・ホームと設定の画面（LIGHT）より先へ進む前に、待ちの画面をはさむ。
     // そろったら、行こうとしていた先へ進む（チュートリアルへ回すかどうかは、そのときに下で決まる）。
-    if (!this.heavyReady && !LIGHT.has(name) && name !== 'wait') { params = { name, params }; name = 'wait'; }
+    // キャラクターの画面だけは、選んでいるキャラの絵が無くても開く（ほかのキャラを選べるように）
+    if (!this.heavyReady && !LIGHT.has(name) && name !== 'wait' && !(this.restOk && name === 'chars' && !tutorialDue(name, params))) { params = { name, params }; name = 'wait'; }
     // チュートリアル（操作のおけいこ）をまだ済ませていない人は、ホームから先へ進む前に、そちらへ回す。
     // 終わる（か、とばす）と済みの目印が立ち、進もうとしていた先へ行く。入口をここ1か所にして、抜け道を作らない。
     if (name !== 'wait' && this.scenes.play && tutorialDue(name, params)) {
@@ -191,7 +199,7 @@ uiIdle.init();
 // 遊んでいる最中か（ポーズ中は、メニューの扱い）
 function playing() {
   const w = app.sceneName === 'play' && app.scene ? app.scene.world : null;
-  return !!(w && !w.paused && !w.stallUI); // 出張布教所の画面（play.js）も、メニューの扱い
+  return !!(w && !w.paused && !w.stallUI && !w.survival?.menu); // 出張布教所の画面と、生き残り戦のゴールのあとのメニュー（play.js）も、メニューの扱い
 }
 // タッチのスティックとボタンの消し方（場面が touchHide() で決める。無い場面は消さない）
 function touchHide() { const sc = app.scene; return sc && sc.touchHide ? sc.touchHide() || '' : ''; }
@@ -241,6 +249,7 @@ function stepIdle(dt) {
 save.load();
 debug.fromUrl(location.search);
 debug.init(canvas, input);
+setIconNeed(needMet); // アイコンの「先に見せない条件」は、ガチャの景品と同じ見かた
 cloud.init();
 app.update = initUpdate(app);
 // キャラごとの「持っていれば読む絵」を、絵の読み込みへ知らせる
@@ -253,6 +262,8 @@ app.scenes.chars = createCharsScene(app);
 app.scenes.history = createHistoryScene(app);
 app.scenes.credits = createCreditsScene(app);
 app.scenes.account = createAccountScene(app);
+app.scenes.profile = createProfileScene(app);
+app.scenes.rank = createRankScene(app);
 app.scenes.ending = createEndingScene(app);
 app.scenes.prologue = createPrologueScene(app);
 app.scenes.entry = createEntryScene(app);
@@ -283,9 +294,11 @@ async function loadAudioFiles() {
 function registerAudio(m) {
   try {
     for (const kind of ['sfx', 'bgm', 'voice']) for (const [name, url] of Object.entries(m[kind] || {})) {
-      // まだ選べないキャラ（うーぱ）の声は、出てくる話に入ってから読む（boss-upa.js の loadVoices）。小話・掛け合い・博士・おけいこの声も、その場面に入ってから（prologue.js・talk.js）
-      audio.registerFile(kind, name, url, { lazy: kind === 'voice' && (name.startsWith(VOICE_HEAD) || name.startsWith(TALK_HEAD) || HIDDEN_CHARS.some((c) => name.startsWith(`${c.id}_`))) });
+      // キャラ専用の声は、選んでいる人の分だけを読む（ほかは、選ぶとき・遊ぶとき。voice.js の warmVoice。うーぱは、戦う話に入ってから。boss-upa.js）。
+      // 小話・掛け合い・博士・おけいこの声も、その場面に入ってから（prologue.js・talk.js）
+      audio.registerFile(kind, name, url, kind === 'voice' ? { lazy: lateVoice(name), gain: voiceGain(name) } : {});
     }
+    warmVoice(charById(save.data.char));
   } catch (e) { console.warn('音の一覧を読めません:', e); }
 }
 
@@ -298,31 +311,40 @@ const loaded = () => { loadN += 1; if (load) load.set(load.HEAD + (1 - load.HEAD
 // 題名のあとの待ちの画面のひとこと（1回に1つ。最初の画面のひとことは、index.html に線の絵で入っている）
 const WAIT_LINES = ['待てるあなたは、もう立派ですわ。', '急がないところも、すてきですわ。', 'その落ちつき、見習いたいですわ。'];
 
-// ホームより先の画面に要る絵（残りの絵と、前に選んだキャラ・色ちがいの絵）を読む。もう一度呼ぶと、読めていない物だけを読みにいく
+// いま選んでいるキャラの、遊ぶのに要る絵（動きの絵）がそろっているか
+function charArt() { return assets.charReady(charById(save.data.char).key); }
+// ホームより先の画面に要る絵（残りの絵と、いま選んでいるキャラ・色ちがいの絵）を読む。もう一度呼ぶと、読めていない物だけを読みにいく
 let heavy = null;
 function loadHeavy() {
   if (heavy || app.heavyReady) return;
   app.heavyFailed = false;
-  heavy = Promise.all([assets.loadRest(), assets.loadChar(charById(save.data.char).key), loadSkinNow()])
+  const id = save.data.char;
+  heavy = Promise.all([app.restOk || assets.loadRest(), assets.loadChar(charById(id).key), loadSkinNow()])
     .then((r) => r.every(Boolean), (e) => { console.error(e); return false; })
-    .then((ok) => { heavy = null; if (ok) app.heavyReady = true; else app.heavyFailed = true; });
+    .then((ok) => {
+      heavy = null;
+      if (ok) app.restOk = true; else app.heavyFailed = true;
+      if (save.data.char !== id) loadHeavy(); // 読んでいる間に、記録の引っこしなどで、選んでいるキャラが替わった
+    });
 }
+// 欠けたまま進む（欠けた絵は、出ないか、かんたんな図形になる）
+function goOn() { app.audio.sfx('ui_ok'); assets.ready = true; app.restOk = true; }
 
 // 待ちの画面：絵がそろう前に、ホームより先へ進もうとしたときだけ出る（app.go がはさむ）。そろったら、行こうとしていた先へ進む
 // （run を渡されたら、それを呼ぶ）。戻る（キャンセル）でホームへ戻れる。棒は、残りの読み込みの進み具合。
 // やり直しても読めない絵があるときは、もう一度読むか、欠けたまま進むかを聞く（README「読み込みの失敗」）。
 app.scenes.wait = {
-  // 前に失敗していたら、聞く前に、まずもう一度読む
-  enter(p) { this.dest = p; this.menu = null; this.say = WAIT_LINES[Math.floor(Math.random() * WAIT_LINES.length)]; if (app.heavyFailed) loadHeavy(); },
+  // 前に失敗していたら、聞く前に、まずもう一度読む。残りの絵はそろっていて、あとから替わったキャラの絵だけが無いときも、ここで読む
+  enter(p) { this.dest = p; this.menu = null; this.say = WAIT_LINES[Math.floor(Math.random() * WAIT_LINES.length)]; if (app.heavyFailed || app.restOk) loadHeavy(); },
   touchHide: () => 'pad', // 待つだけの画面：スティックは使わない（「戻る」は残す）
   update() {
     if (app.heavyReady) { const d = this.dest; this.dest = null; if (d.run) d.run(); else app.go(d.name, d.params); return; }
     if (app.heavyFailed) {
       this.menu ||= createMenu(app, [
         { label: 'もう一度 読みこむ', onPick: () => { this.menu = null; app.audio.sfx('ui_ok'); loadHeavy(); } },
-        // 欠けた絵は出ないか、かんたんな図形になる。選んでいたキャラの絵が無ければ、残念院さんで始まる
-        { label: 'このまま 進む', onPick: () => { app.audio.sfx('ui_ok'); assets.ready = true; app.heavyReady = true; } },
-      ], { x: W / 2 - 180, y: 400, w: 360, lineH: 62, onCancel: () => app.go('home') });
+        // 選んでいるキャラの絵が無いままでは遊べない。だまって残念院さんで始めず、選んでいるキャラを本当に替えてから進む（記録も、その人に付く。文は仮）
+        charArt() ? { label: 'このまま 進む', onPick: goOn } : { label: '残念院さんに かえて 進む', onPick: () => { setChar(CHARACTERS[0].id); goOn(); } },
+      ], { x: W / 2 - 220, y: 400, w: 440, lineH: 62, onCancel: () => app.go('home') });
       this.menu.update(input);
       return;
     }
@@ -337,7 +359,11 @@ app.scenes.wait = {
     g.fillText('通信の調子が悪いか、配信が 混み合っているようです。', W / 2, 296);
     g.fillText('少し待ってから、もう一度 読みこんでください。', W / 2, 330);
     g.font = `700 18px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.75)';
-    g.fillText('「このまま 進む」を選ぶと、足りない絵が 欠けたまま 遊べます。', W / 2, 566);
+    if (charArt()) g.fillText('「このまま 進む」を選ぶと、足りない絵が 欠けたまま 遊べます。', W / 2, 566);
+    else {
+      g.fillText(`いま選んでいる「${charById(save.data.char).name}」の絵が 足りません。かえて進むと、記録も 残念院さんに つきます。`, W / 2, 566);
+      g.fillText('あとで、キャラクターの画面から 戻せます。', W / 2, 594);
+    }
     g.restore();
     this.menu.draw(g);
   },
@@ -350,14 +376,19 @@ function shade() {
   else load.off(app.sceneName === 'title' && !!assets.img('logo-title'));
 }
 
+// 画面が隠れる・閉じるときに、プレイ時間を書いておく（src/playtime.js）
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') playtime.keep(); });
+window.addEventListener('pagehide', () => playtime.keep());
+
 const STEP = 1 / 60;
 let last = 0, acc = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000 || 0);
+  const real = (now - last) / 1000 || 0, dt = Math.min(0.1, real);
   last = now;
   if (!app.scene) return;
   if (window.__freeze) return; // 動作確認用：__tick だけで進める
+  uiIdle.pass(real); playtime.step(real, uiIdle.away, playing() ? charById(save.data.char).id : '');
   acc += debug.time(dt, playing(), STEP);
   let n = 0;
   debug.tic();

@@ -8,7 +8,7 @@ export default async function run(errors) {
   const { tutorialFlag } = await import('/src/tutorial-flag.js');
   const { itemAt } = await import('/src/home-layout.js');
   const { news } = await import('/src/news.js');
-  const { HOME_LINES } = await import('/src/home-lines.js');
+  const { HOME_LINES, homeVoices, voiceOfLine } = await import('/src/home-lines.js');
   const { CHARACTERS, colorsOf } = await import('/src/characters.js');
   const { assets } = await import('/src/assets.js');
   const app = window.__app, tick = window.__tick, home = app.scenes.home;
@@ -33,7 +33,7 @@ export default async function run(errors) {
   for (let i = 0; i < 400 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
 
   // 2. 全部の行き先へ、キーで行って戻る／じかに押して行って戻る。戻ると、カーソルは同じ所
-  const DEST = { credits: 'credits', news: 'history', pick: 'select', challenge: 'challenge', shop: 'shop', chars: 'chars', gacha: 'gachabox', list: 'gachalist', dex: 'dex', medals: 'medals', prologue: 'prologue', user: 'userlevels', editor: 'editor' };
+  const DEST = { credits: 'credits', profile: 'profile', rank: 'rank', news: 'history', pick: 'select', challenge: 'challenge', shop: 'shop', chars: 'chars', gacha: 'gachabox', list: 'gachalist', dex: 'dex', medals: 'medals', prologue: 'prologue', user: 'userlevels', editor: 'editor' };
   app.scenes.editor = { enter() {}, exit() {}, update() {}, draw() {} }; // 工房は、画面の部品（DOM）が要るので、ここでは入る所まで（中はブラウザで見る）
   for (const how of ['キー', '指']) for (const [key, scene] of Object.entries(DEST)) {
     if (how === 'キー') { walk(key); window.tapk('Enter'); } else press(key);
@@ -44,18 +44,45 @@ export default async function run(errors) {
   }
   ok('全部の行き先へ行って戻る');
 
-  // 2の2. 成績と金貨がキャラごとになった知らせ：1度だけ出る。出ている間は、下のボタンを押せない。キャラを替えると、数が替わる
+  // 2の2. 成績と金の印がキャラごとになった知らせ：1度だけ出る。出ている間は、下のボタンを押せない。キャラを替えると、話の数が替わる（金貨は共通）
   { const was = JSON.stringify(save.data);
-    save.data = JSON.parse(JSON.stringify({ lv: 5, coins: 77, cleared: { s1: true, s2: true }, best: {}, char: 'erise' })); save.store();
+    save.data = JSON.parse(JSON.stringify({ lv: 5, coins: 77, cleared: { s1: true, s2: true }, best: {}, seals: { s1: 3 }, char: 'erise' })); save.store();
     app.go('title'); tick(5); assert.ok(!home.told); app.go('home'); assert.equal(home.told.id, 'erise'); assert.ok(home.busy && !home.quick());
     // 札の文：達成率は、全体の物とキャラごとの物がある（0.23.2）。「全員で1つ」と書くのは、全体のほうだけ
     const said = [], keep = {}; home.draw(new Proxy(keep, { get: (o, k) => (k === 'fillText' ? (s) => said.push(String(s)) : k in o ? o[k] : k === 'measureText' ? (s) => ({ width: String(s).length * 12 }) : () => ({ addColorStop() {} })) }));
     const one = said.filter((s) => s.includes('全員で1つ')); assert.equal(one.length, 1, '札に、共通のままの物の行が無い'); assert.match(one[0], /全体の達成率/, `札の「${one[0]}」が、キャラごとの達成率と合わない`);
-    assert.ok(said.some((s) => /^ほかのキャラは、終えた話の印だけ残り/.test(s)), '札に、ほかのキャラに残る物の行が無い');
+    assert.ok(said.some((s) => /^ほかのキャラは、終えた話の「済」だけ残り/.test(s)), '札に、ほかのキャラに残る物の行が無い');
+    assert.deepEqual(window.__menu.items.map((i) => i.label), ['このままでよい', '引きつぎ先を えらぶ']); assert.equal(window.__menu.index, 0);
     tick(3); window.tapk('Enter'); assert.ok(home.told, '出た直後の一押しで閉じた'); tick(60); press('shop'); assert.equal(app.sceneName, 'home', '札の下のボタンが押せた'); assert.ok(!home.told && !home.busy);
     app.go('title'); save.load(); app.go('home'); assert.ok(!home.told, '2度めも出た');
-    assert.deepEqual([save.data.coins, home.info.done, home.info.all], [77, 2, 2]); save.data.char = 'hanabi'; app.go('home'); assert.deepEqual([save.data.coins, home.info.done, home.info.all], [0, 0, 2]);
+    assert.deepEqual([save.data.coins, home.info.done, home.info.all], [77, 2, 2]); save.data.char = 'hanabi'; app.go('home'); assert.deepEqual([save.data.coins, home.info.done, home.info.all], [77, 0, 2]);
     save.data = JSON.parse(was); save.store(); app.go('home'); tick(60); ok('キャラごとになった知らせと、キャラを替えたときの数'); }
+
+  // 2の2の2. 金貨が1つに戻った知らせ：0.23.2〜0.23.5 の形の記録で1度だけ。引きつぎの札と重なる人には1枚にまとめる
+  { const was = JSON.stringify(save.data), lines = () => { const said = [], keep = {}; home.draw(new Proxy(keep, { get: (o, k) => (k === 'fillText' ? (s) => said.push(String(s)) : k in o ? o[k] : k === 'measureText' ? (s) => ({ width: String(s).length * 12 }) : () => ({ addColorStop() {} })) })); return said.join('／'); };
+    const old = (o = {}) => { save.data = { lv: 5, exp: 0, char: 'hanabi', grow: { hanabi: { lv: 5, exp: 0, skills: {} } }, seals: { s1: 3 }, told: '', prologue: { 'by:hanabi': true, 'raised:st': true }, by: { hanabi: { coins: 30, cleared: { s1: true }, best: {}, ending: false }, erise: { coins: 47, cleared: { s2: true }, best: {}, ending: false } }, ...o }; save.store(); app.go('title'); app.go('home'); tick(60); };
+    old(); assert.equal(save.data.coins, 77); assert.equal(home.told.id, 'hanabi'); assert.ok(home.busy && !home.quick()); assert.deepEqual(window.__menu.items.map((i) => i.label), ['わかった']);
+    let s = lines(); assert.match(s, /金貨は、全員で1つに戻りました/); assert.match(s, /布教所で使う金貨は、全員の分を合わせて 77枚です/); assert.match(s, /話ごとに3つある 金の印が、キャラごとになりました/); assert.match(s, /いまの金の印は、「夜桜はなび」が持っています/); assert.ok(!s.includes('記録の引っこし'), '引きつぎ先が無い人に、行の場所を書いた');
+    window.tapk('Enter'); assert.ok(!home.told && !home.busy); app.go('title'); save.load(); app.go('home'); assert.ok(!home.told, '2度めも出た');
+    old({ seals: {} }); s = lines(); assert.ok(!s.includes('いまの金の印は'), '印が無い人に、持ち主を書いた'); window.tapk('Escape'); assert.equal(save.data.moved, '');
+    old({ prologue: { 'by:hanabi': true, 'raised:st': true, 'heir:erise#1': true } }); assert.equal(home.told.id, 'erise'); s = lines(); assert.match(s, /「エリセ・ヴーガ」が持っています/); assert.match(s, /記録の引っこし/); window.tapk('Enter');
+    old({ told: 'erise', prologue: { 'by:hanabi': true, 'raised:st': true, 'heir:erise#0': true } }); s = lines(); assert.match(s, /クリアの記録と金の印が、キャラごとになりました/); assert.match(s, /布教所で使う金貨は、全員の分を合わせて、1つに戻りました（77枚）/); assert.match(s, /話ごとに3つある 金の印も、「エリセ・ヴーガ」が持っています/); assert.equal(window.__menu.items.length, 2); window.tapk('Enter'); app.go('title'); app.go('home'); assert.ok(!home.told, '1枚にまとまっていない');
+    save.data = JSON.parse(was); save.store(); app.go('home'); tick(60); ok('金貨が1つに戻った知らせ'); }
+
+  // 2の3. 引きつぎ先を選びなおす：札から／設定の「記録の引っこし」から。一覧 → 確かめ（「やめる」が先頭）→ 済んだ知らせ。やめる・もどる・自分を選ぶでは、何も変わらない
+  { const was = JSON.stringify(save.data), M = () => window.__menu, on = (label) => { const m = M(); m.index = m.items.findIndex((i) => i.label === label); assert.ok(m.index >= 0, label); window.tapk('Enter'); };
+    const now = () => ['erise', 'hanabi', 'niku'].map((id) => `${save.runOf(id).seals.s1 || 0}/${Object.keys(save.runOf(id).cleared).length}`).join(' '), talk = () => home.settings.talk.join('');
+    save.data = JSON.parse(JSON.stringify({ lv: 5, coins: 77, cleared: { s1: true, s2: true }, best: {}, seals: { s1: 3 }, char: 'erise' })); save.store();
+    app.go('title'); app.go('home'); tick(60); window.tapk('ArrowDown'); assert.equal(M().index, 1); window.tapk('Enter'); assert.ok(!home.told && home.busy && !home.quick(), '札から、一覧が開かない'); assert.equal(save.data.told, '');
+    assert.deepEqual(M().items.map((i) => i.label), [...CHARACTERS.map((c) => c.name), 'もどる']); assert.equal(M().items[M().index].label, 'エリセ・ヴーガ'); assert.match(M().items[M().index].sub, /^いまの引きつぎ先.*話 2\/19　金の印 2$/); assert.ok(M().items.slice(0, -1).every((i) => i.subShort));
+    on('夜桜はなび'); assert.deepEqual([M().index, ...M().items.map((i) => i.label)], [0, 'やめる', '入れかえる']); assert.equal(talk(), '「エリセ・ヴーガ」と「夜桜はなび」の、クリアの記録と金の印を入れかえます。レベル・技・実績と、全員で1つの金貨・称号などは、そのままです。');
+    window.tapk('Enter'); assert.equal(M().items.length, CHARACTERS.length + 1); assert.equal(now(), '3/2 0/0 0/0', '「やめる」で変わった'); on('夜桜はなび'); window.tapk('Escape'); assert.equal(now(), '3/2 0/0 0/0');
+    on('夜桜はなび'); on('入れかえる'); assert.equal(now(), '0/0 3/2 0/0'); assert.equal(talk(), '「夜桜はなび」が、クリアの記録と金の印を引きつぎました。'); assert.equal(M().items[M().index].label, 'もどる'); assert.equal(home.info.done, 0, 'ホームの数が、数え直されていない');
+    window.tapk('Enter'); assert.ok(!home.busy && app.sceneName === 'home', '札から来たときは、「もどる」でホームへ'); app.go('title'); save.load(); app.go('home'); assert.ok(!home.told); assert.equal(now(), '0/0 3/2 0/0');
+    app.go('home', { open: 'settings', at: '記録の引っこし' }); on('記録の引っこし'); assert.equal(M().items.find((i) => i.label === '引きつぎ先を えらぶ').sub, 'いまは 夜桜はなび'); on('引きつぎ先を えらぶ'); on('夜桜はなび'); assert.equal(M().items[M().index].label, '引きつぎ先を えらぶ', '自分を選んだら、前の段へ戻る'); assert.equal(now(), '0/0 3/2 0/0');
+    on('引きつぎ先を えらぶ'); on('大鹿ニク'); on('入れかえる'); assert.equal(now(), '0/0 0/0 3/2'); window.tapk('Escape'); assert.equal(M().items[M().index].label, '引きつぎ先を えらぶ'); assert.equal(talk(), '', '一覧の文が、ほかの段に残った');
+    save.reset(); app.go('home', { open: 'settings', at: '記録の引っこし' }); on('記録の引っこし'); assert.ok(!M().items.some((i) => i.label === '引きつぎ先を えらぶ'), '引きついだ物が無い人にも、行が出た');
+    save.data = JSON.parse(was); save.store(); app.go('home'); tick(60); ok('引きつぎ先を選びなおす'); }
 
   // 3. 設定：開く → もどる。中から開いた画面は、設定の同じ行へ戻る
   const pick = (label) => { const m = window.__menu; m.index = m.items.findIndex((i) => i.label === label); assert.ok(m.index >= 0, label); window.tapk('Enter'); };
@@ -95,6 +122,23 @@ export default async function run(errors) {
     assert.ok(HOME_LINES[c.id].lines.every((l) => said.has(l)), `${c.id}：出ない文がある`);
   }
   save.data.char = ''; ok('ひとこと');
+
+  // 5の2. ひとことの声：人が押したときだけ鳴る。つぎの1本だけを先に読む。続けて押すと、前の声を止める。声の無いキャラ・音量0では鳴らない。出るときに、止めて手放す
+  { const a = app.audio, names = ['voice', 'voiceReady', 'voiceLeft', 'stopVoice', 'warmVoices', 'dropVoices'], real = names.map((n) => a[n]), vol = a.getVolume('voice');
+    let log = [], warm = [], drop = [], left = -9; const has = (n) => /^(zannenin|mahou)_home_/.test(n);
+    Object.assign(a, { voice(n) { log.push(n); left = 4; return true; }, voiceReady: has, voiceLeft: () => left, stopVoice() { if (left > 0) log.push('止'); left = -9; }, warmVoices(l) { warm.push(...l); }, dropVoices(l) { drop.push(...l); } });
+    a.setVolume('voice', 0.8);
+    const into = (id) => { app.go('title'); save.data.char = id; log = []; warm = []; drop = []; left = -9; app.go('home'); tick(60); };
+    for (const id of ['zannenin', 'mahou']) {
+      into(id); assert.deepEqual(log, [], `${id}：入っただけで声が鳴った`); assert.equal(warm.length, 1, `${id}：先に読むのは1本だけ（${warm}）`);
+      const first = warm[0]; press('char'); tick(5); assert.deepEqual(log, [first], '先に読んだ声と、鳴った声がちがう'); assert.equal(first, voiceOfLine(id, home.line)); assert.ok(first.startsWith(`${id}_home_`));
+      press('char'); tick(5); assert.deepEqual(log, [first, '止', voiceOfLine(id, home.line)], '続けて押しても、前の声が止まらない');
+      app.go('select'); assert.equal(log.at(-1), '止', 'ホームを出ても、声が止まらない'); assert.deepEqual(drop, homeVoices(id).map(([v]) => v));
+    }
+    into('zannenin'); left = 3; app.go('select'); assert.deepEqual(log, [], '押していないのに、ほかの声を止めた');
+    into('nike'); press('char'); tick(200); assert.deepEqual(log, []); assert.ok(home.line);
+    a.setVolume('voice', 0); into('zannenin'); press('char'); tick(200); assert.deepEqual([log, warm], [[], []], 'ボイスの音量が 0 なのに、鳴らした・読んだ'); assert.ok(home.line);
+    a.setVolume('voice', vol); names.forEach((n, i) => { a[n] = real[i]; }); save.data.char = ''; app.go('home'); tick(5); ok('ひとことの声'); }
 
   // キャラの大きさ：全キャラが、ゲームの中（playerScale）の同じ倍（HOME_ZOOM）で立つ。差は2%まで。コマの間の比は、コマごとの倍率（frameRel）を足しても同じ
   const { homeScale, homeSheets, bubbleAt, HOME_ZOOM, BUBBLE, FEET } = await import('/src/home.js'), { playerScale } = await import('/src/player.js');

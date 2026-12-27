@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""自機の動きの絵（assets/sprites/<キャラ>/*.png）から、公開用の軽い写し（同じ名前の .webp）を作る。
+"""自機の動きの絵（assets/sprites/<キャラ>/p-*.png）と、敵・ボス・足場・アイテム・からくりの絵（assets/sprites/ の直下）から、公開用の軽い写し（同じ名前の .webp）を作る。
 
 もとの PNG が正で、WebP は写し。PNG を描き直したら、この道具で作り直す（PNG は消さない・変えない）。
 絵の形式を変えるだけで、大きさ・色・切り抜きには手を入れない。コマの位置の .json は、そのまま使える。
@@ -8,6 +8,8 @@
   python tools/make-webp.py niku                       作る（品質95）。src/webp-sheets.js の一覧も書き直す
   python tools/make-webp.py niku --lossless p-idle     その絵だけ、劣化なしで作る（いくつでも並べられる）
   python tools/make-webp.py nike --sharp               全部を、色のにじみを抑えた作り方で作る（--sharp p-idle のように、絵を選んでもよい）
+  python tools/make-webp.py stage --sharp --jobs 1     敵・ボス・足場・アイテム・からくり（stage という組の名前で、全部）
+  python tools/make-webp.py stage --only e-octo --sharp  その絵だけ作り直す（ほかの絵の写しと一覧は、そのまま）
   python tools/make-webp.py niku --compare             作ってから、PNG と並べた比べ絵を imagegen/webp-compare/ に出す
   python tools/make-webp.py --estimate mahou erise     何も書かずに、替えたときの重さの見込みだけを出す（zannenin＝接頭辞なし）
 
@@ -33,18 +35,33 @@ SPRITES = ROOT / 'assets' / 'sprites'
 LIST = ROOT / 'src' / 'webp-sheets.js'
 OUT = ROOT / 'imagegen' / 'webp-compare'
 MARK = 'export const WEBP_SHEETS = '
-HEAD = """// WebP で読む動きの絵の一覧。tools/make-webp.py が書く（手で直さない）。ここに無い絵は PNG で読む。
+HEAD = """// WebP で読む絵の一覧（自機の動きの絵と、敵・ボス・足場・アイテム・からくり）。tools/make-webp.py が書く（手で直さない）。ここに無い絵は PNG で読む。
 // 絵の接頭辞（characters.js の key・色ちがいの key）→ 絵の名前 → [作り方（品質の数字・'sharp95'＝色のにじみを抑えた品質95・'lossless'）, もとの PNG の要約]
 """
 
 
+STAGE = 'stage'  # 敵・ボス・足場・アイテム・からくり。残念院さんと同じフォルダ（接頭辞なし）にあり、名前が p- で始まらない絵
+# ゲームが画素の色を読んで、形を決めている絵。色が少し動くだけで形が変わるので、いつも劣化なしで作る（tools/webp.test.mjs も見る）
+COLOR_READ = {'gimmicks'}  # src/level.js の paintGimmickTile：紫のぬるぬるを、色で抜き出す
+
+
 def folder(char):
-    return SPRITES if char == 'zannenin' else SPRITES / char
+    return SPRITES if char in ('zannenin', STAGE) else SPRITES / char
+
+
+def key(char):
+    """一覧（src/webp-sheets.js）での接頭辞。"""
+    return '' if char in ('zannenin', STAGE) else f'{char}/'
+
+
+def mine(char, name):
+    """その組の絵か（残念院さんと stage は、同じ接頭辞を分け合う）。"""
+    return name.startswith('p-') != (char == STAGE)
 
 
 def sheets(char):
-    """そのキャラの動きの絵（p-*.png）。"""
-    return sorted(folder(char).glob('p-*.png'))
+    """そのキャラの動きの絵（p-*.png）。stage なら、直下の p- で始まらない絵。"""
+    return sorted(f for f in folder(char).glob('*.png') if mine(char, f.stem))
 
 
 # 色のにじみを抑える作り方（sharp YUV）。ふつうの作り方は、色を2×2画素ごとにまとめるので、暗い面の上の小さな明るい色（AIニケちゃんの
@@ -149,6 +166,7 @@ def main():
     ap.add_argument('--quality', type=int, default=95)
     ap.add_argument('--lossless', nargs='*', default=[], metavar='絵の名前')
     ap.add_argument('--sharp', nargs='*', metavar='絵の名前', help='色のにじみを抑えて作る（名前を省くと全部）')
+    ap.add_argument('--only', nargs='+', metavar='絵の名前', help='この絵だけを作り、ほかの絵の写しと一覧は変えない')
     ap.add_argument('--compare', action='store_true')
     ap.add_argument('--estimate', action='store_true')
     ap.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) // 2), help='並べて作る数（省くと、CPU の数の半分）')
@@ -159,11 +177,15 @@ def main():
         for char in a.chars:
             names = [f.stem for f in sheets(char)]
             if not names:
-                sys.exit(f'{char}：動きの絵（p-*.png）が無い')
+                sys.exit(f'{char}：絵（PNG）が無い')
+            if a.only:
+                if set(a.only) - set(names):
+                    sys.exit(f'{char}：--only の名前が無い：{", ".join(sorted(set(a.only) - set(names)))}')
+                names = [n for n in names if n in a.only]
             sharp = names if a.sharp == [] else a.sharp or []
             if set(a.lossless + sharp) - set(names):
                 sys.exit(f'{char}：--lossless・--sharp の名前が無い：{", ".join(sorted(set(a.lossless + sharp) - set(names)))}')
-            how = {n: 'lossless' if n in a.lossless else f'sharp{a.quality}' if n in sharp else a.quality for n in names}
+            how = {n: 'lossless' if n in a.lossless or (char == STAGE and n in COLOR_READ) else f'sharp{a.quality}' if n in sharp else a.quality for n in names}
             done = []
             for r in pool.map(work, [(char, n, how[n], a.estimate, a.compare) for n in names]):
                 print(r['line'], flush=True)
@@ -177,7 +199,8 @@ def main():
                 sys.exit(f'{char}：切り抜き（アルファ）か大きさが、もとの PNG とちがう。{char} は何も書かずに止める：{", ".join(bad)}')
             for r in done:
                 (folder(char) / f"{r['name']}.webp").write_bytes(r['out'])
-            data['' if char == 'zannenin' else f'{char}/'] = {r['name']: r['row'] for r in done}
+            keep = {n: row for n, row in data.get(key(char), {}).items() if not mine(char, n) or (a.only and n not in names)}
+            data[key(char)] = dict(sorted({**keep, **{r['name']: r['row'] for r in done}}.items()))
             write_list(data)
 
 

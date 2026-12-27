@@ -1160,16 +1160,17 @@ export const audio = {
 
   // 音声ファイルの登録。kind: 'sfx' | 'bgm' | 'voice'
   // opts.lazy：はじめには読まない（loadVoices か、はじめて鳴らそうとしたときに読む）
+  // opts.gain：その声だけに掛ける倍率（声の大きさの直し。src/voice-gain.js）
   registerFile(kind, name, url, opts) {
     if (kind !== 'sfx' && kind !== 'bgm' && kind !== 'voice') return;
     if (typeof name !== 'string' || typeof url !== 'string') return;
-    const entry = { url, buffer: null, loading: null, lazy: !!(opts && opts.lazy) };
+    const entry = { url, buffer: null, loading: null, lazy: !!(opts && opts.lazy), gain: clamp(finite(opts && opts.gain, 1), 0, 2) };
     st.files[kind].set(name, entry);
     if (st.ctx && kind !== 'bgm' && !entry.lazy) loadFile(entry);
   },
-  // あとまわしにした声（lazy）を、名前の頭で選んで読みはじめる（ボスとして出るキャラの声）
-  loadVoices(prefix) {
-    for (const [name, e] of st.files.voice) if (e.lazy && name.startsWith(prefix)) { e.lazy = false; if (st.ctx) loadFile(e); }
+  // あとまわしにした声（lazy）を、名前の頭で選んで読みはじめる（キャラ専用の声・ボスとして出るキャラの声）。but：名前にこの字がある声は、読まない
+  loadVoices(prefix, but = '') {
+    for (const [name, e] of st.files.voice) if (e.lazy && name.startsWith(prefix) && !(but && name.includes(but))) { e.lazy = false; if (st.ctx) loadFile(e); }
   },
 
   // 名前を選んで読みはじめる／手放す（小話の声。長い声が何本もあるので、その話の分だけを持つ。prologue.js・play.js）
@@ -1186,7 +1187,7 @@ export const audio = {
       const file = st.files.voice.get(name);
       if (!file) return false;
       const pri = finite(opts && opts.pri, 1);
-      const vol = clamp(finite(opts && opts.vol, 1), 0, 2);
+      const vol = clamp(finite(opts && opts.vol, 1), 0, 2) * file.gain;
       const delay = clamp(finite(opts && opts.delay, 0), 0, 5);
       if (vol <= 0) return false;
       const dur = file.buffer ? file.buffer.duration : VOICE_DUR;
