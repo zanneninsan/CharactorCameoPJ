@@ -1,6 +1,6 @@
 // 本物のゲームを決まった操作で動かし、1コマごとの「乱数・音・描く命令・世界の値」を、順番どおりに要約して書き出す（画面は出さない）。
 // 前の版と並べて比べるのは tools/frame-same.mjs（ふつうはそちらを使う）。単独なら：
-//   node tools/headless-duel.mjs --run tools/frame-trace.mjs [--src 別の src] [--only 場面の名前] [--out 結果.json] [--dump コマの番号]
+//   node tools/headless-duel.mjs --run tools/frame-trace.mjs [--src 別の src] [--only 場面の名前] [--out 結果.json] [--dump コマの番号 か '{"場面の名前":コマの番号}']
 //   --touch を付けると、タッチ端末のふりで、タッチの場面だけを動かす
 // 要約は「そのコマまでに起きた事の全部」から作るので、一度ちがうと、その組は最後までちがう。はじめてちがったコマが、原因の場所。
 // 場面を足すとき：下の scene(名前, 中身) を1つ。操作と待ちは step・mash・tap で書く。Math.random は使わない（ゲームの乱数の並びに混ざるため）。
@@ -33,7 +33,7 @@ export default async function run(errors) {
   for (let i = 0; i < 800 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
 
   // ---- 書きとめる所 ----
-  const sum = {}, count = {}, dump = Number(arg('dump') || -1);
+  const sum = {}, count = {}, marks = JSON.parse(arg('dump') || '-1'); let dump = -1;
   let n = 0, seed = 1, drawing = false, frames = null, log = null;
   const put = (k, s) => { let h = sum[k]; s = String(s); for (let i = 0; i < s.length; i += 1) h = Math.imul(h ^ s.charCodeAt(i), 16777619); sum[k] = Math.imul(h ^ 31, 16777619); count[k] += 1; if (log && n === dump) log.push([k, s]); };
   let clock = 5e6;
@@ -95,7 +95,7 @@ export default async function run(errors) {
   const scene = async (name, f, onTouch = false) => {
     if (onTouch !== touch || (only && !name.includes(only))) return;
     for (const k of KINDS) { sum[k] = 0x811c9dc5; count[k] = 0; }
-    seed = 12345; n = 0; clock = 5e6; frames = []; log = dump >= 0 ? [] : null;
+    seed = 12345; n = 0; clock = 5e6; frames = []; dump = typeof marks === 'number' ? marks : marks[name] ?? -1; log = dump >= 0 ? [] : null;
     const t0 = process.hrtime.bigint();
     await f();
     results[name] = { frames, count: { ...count }, sec: Number(process.hrtime.bigint() - t0) / 1e9, ...(log ? { log } : {}) };

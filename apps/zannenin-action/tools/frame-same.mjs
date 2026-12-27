@@ -30,10 +30,10 @@ function checkout(ref, dir) {
   return sha.slice(0, 8);
 }
 
-// 台本を1回動かして、結果を返す。src：src/ のフォルダ
-export function trace(src, { only = '', touch = false, dump = -1 } = {}) {
+// 台本を1回動かして、結果を返す。src：src/ のフォルダ。dump：そのコマの中身も書きとめる（{ 場面の名前: コマの番号 }）
+export function trace(src, { only = '', touch = false, dump = null } = {}) {
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'za-frame-')), 'out.json');
-  const args = ['tools/headless-duel.mjs', ...(touch ? ['--touch'] : []), '--run', 'tools/frame-trace.mjs', '--src', src, '--out', out, ...(only ? ['--only', only] : []), ...(dump >= 0 ? ['--dump', String(dump)] : [])];
+  const args = ['tools/headless-duel.mjs', ...(touch ? ['--touch'] : []), '--run', 'tools/frame-trace.mjs', '--src', src, '--out', out, ...(only ? ['--only', only] : []), ...(dump ? ['--dump', JSON.stringify(dump)] : [])];
   return new Promise((ok, ng) => {
     const p = spawn(process.execPath, args, { cwd: ROOT, windowsHide: true }); let log = '';
     p.stdout.on('data', (d) => { log += d; }); p.stderr.on('data', (d) => { log += d; });
@@ -87,12 +87,14 @@ async function main() {
   for (const touch of [false, true]) {
     const a = await trace(before.dir, { only, touch }), b = await trace(after.dir, { only, touch }), diff = compare(a, b);
     for (const r of Object.values(a)) { scenes += 1; frames += r.frames.length; for (const k of KINDS) total[k] = (total[k] || 0) + r.count[k]; }
+    // 原因を探しやすいように、ちがったコマの中身を書き出し直す。前の場面の跡（読みこんだ絵・記録など）が残るので、その場面だけにせず、同じ場面を同じ順にもう1度動かす
+    const both = diff.filter((d) => a[d.name] && b[d.name]), dump = Object.fromEntries(both.map((d) => [d.name, d.frame]));
+    const p = both.length && await trace(before.dir, { only, touch, dump }), q = both.length && await trace(after.dir, { only, touch, dump });
     for (const d of diff) {
       bad += 1; console.log(`× ${d.name}　${d.frame + 1}コマ目から（${d.kinds.join('・')}）`);
-      if (bad <= 5 && a[d.name] && b[d.name]) { // 原因を探しやすいように、そのコマだけを書き出し直す
-        const [p, q] = [await trace(before.dir, { only: d.name, touch, dump: d.frame }), await trace(after.dir, { only: d.name, touch, dump: d.frame })];
-        console.log(`  ${firstDiff(p[d.name].log, q[d.name].log)}`);
-      }
+      if (!(d.name in dump)) continue;
+      const again = [[a, p], [b, q]].every(([x, y]) => x[d.name].frames[d.frame] === y[d.name].frames[d.frame]);
+      console.log(`  ${again ? firstDiff(p[d.name].log, q[d.name].log) : '（動かし直すと、同じ結果にならない。時刻など、毎回変わる物を読んでいないか見る）'}`);
     }
   }
   if (!scenes) { console.log(`× 当てはまる場面が無い：${only}`); process.exit(1); }
