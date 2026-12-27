@@ -1,5 +1,5 @@
 import * as T from './assets/three.js'
-import {loadFace} from './face.js'
+import {loadFace} from './face.js?v=2'
 import {hairRig} from './hair.js'
 import {performer,portrait} from './acting.js'
 import {room} from './room.js'
@@ -13,6 +13,8 @@ import {tearTracks} from './tears.js'
 const slope=Math.atan(2.85/11)
 const sin=Math.sin,cos=Math.cos
 export async function createStage(canvas,background){
+ // The name and photo form is already interactive while the model arrives.
+ room(background)
  const gl=new T.WebGLRenderer({canvas,alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'})
  const scene=new T.Scene(),camera=new T.OrthographicCamera(-3,3,2,-2,.1,40)
  const model=await loadFace(gl.capabilities.maxTextureSize,true)

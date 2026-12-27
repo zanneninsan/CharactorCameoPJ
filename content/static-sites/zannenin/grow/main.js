@@ -1,5 +1,5 @@
 import {icon} from './icons.js'
-import {createStage} from './scene.js'
+import {createStage} from './scene.js?v=2'
 import {LIMIT,hairPercent,scalp,clean,species,start,move,reaction,report,clamp,haunted,allFled,escapeTail} from './grow.js'
 import {badge,photoHue} from './flowers.js'
 import {certificate} from './poster.js'
@@ -45,7 +45,7 @@ root.innerHTML=`
  </div>
 </section>
 <div id="toast" hidden role="status"></div>
-<div id="boot" role="status">鉢を運んでいます…（初回 約21MB）</div>`
+<div id="boot" role="status">${bloom} 鉢を運んでいます…</div>`
 let mode='intro',stage,photo,hue,spec,img,game,point,controller=null,stamp,timer,paused,context,sound=false,loading=false,lastClock=0
 let resumeText='',currentFile,session=0
 let closing=null
@@ -319,5 +319,7 @@ try{
  $('boot').remove();$('begin').disabled=loading;requestAnimationFrame(frame)
 }catch(err){
  console.error(err)
+ stage=null
+ $('boot').classList.add('error')
  $('boot').textContent='3Dを読み込めませんでした。通信環境を確認し、WebGL 2 に対応した最新のブラウザで再読み込みしてください。'
 }

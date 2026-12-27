@@ -88,19 +88,36 @@ function material(p,tex,wet,planter){
  })
 }
 
+// Format 2 stores 16-bit deltas in two byte planes, one channel at a time.
+// Accumulate modulo 65536. Only UVs can exceed the signed range. Triangle
+// corners have separate channels to preserve the original index order.
+function unpack(buffer,offset,count,channels,scale,unsigned=false){
+ const length=count*channels
+ const bytes=new Uint8Array(buffer,offset,2*length)
+ const out=scale===1?new Uint16Array(length):new Float32Array(length)
+ for(let c=0,i=0;c<channels;c++){
+   let value=0
+   for(let j=c;j<length;j+=channels,i++){
+     value=(value+bytes[i]+(bytes[i+length]<<8))&65535
+     out[j]=(unsigned?value:(value<<16)>>16)/scale
+   }
+ }
+ return out
+}
+
 // Relative morph targets are evaluated in head coordinates. The CPU geometry
 // is also the raycast surface used by water, tears and the moving mouth.
 export function partGeometry(p,buffer){
  const geometry=new T.BufferGeometry()
- const vec=(offset,k=3)=>new Float32Array(buffer,offset,p.count*k)
- const base=vec(p.position)
- const targets=Object.entries(p.targets).map(([key,offset])=>({key,delta:vec(offset),last:0}))
+ const base=unpack(buffer,p.position,p.count,3,p.hair?16:32)
+ const targets=Object.entries(p.targets).map(([key,offset])=>({key,delta:unpack(buffer,offset,p.count,3,32),last:0}))
  const position=new T.BufferAttribute(targets.length?base.slice():base,3)
  if(targets.length)position.setUsage(T.DynamicDrawUsage)
  geometry.setAttribute('position',position)
- geometry.setAttribute('normal',new T.BufferAttribute(vec(p.normal),3))
- geometry.setAttribute('uv',new T.BufferAttribute(vec(p.uv,2),2))
- geometry.setIndex(new T.BufferAttribute(new Uint32Array(buffer,p.index,p.indices),1))
+ // Only the lit materials read vertex normals.
+ if(p.normal!=null)geometry.setAttribute('normal',new T.BufferAttribute(unpack(buffer,p.normal,p.count,3,511),3))
+ geometry.setAttribute('uv',new T.BufferAttribute(unpack(buffer,p.uv,p.count,2,32768,true),2))
+ geometry.setIndex(new T.BufferAttribute(unpack(buffer,p.index,p.indices/3,3,1,true),1))
  function update(weights){
    if(!targets.some(t=>t.last!==(weights[t.key]||0)))return
    const out=position.array
@@ -116,21 +133,25 @@ export function partGeometry(p,buffer){
  return {geometry,position,update}
 }
 async function get(name){
- const r=await fetch('./assets/'+name)
+ const r=await fetch('./assets/'+name+(name.endsWith('.json')?'?v=2':''))
  if(!r.ok)throw Error('Missing '+name)
  if(name.endsWith('.json'))return r.json()
  // A static host may serve the .gz as a file or decode it via Content-Encoding.
- const data=await r.blob()
- const header=new Uint8Array(await data.slice(0,2).arrayBuffer())
- if(header[0]!==0x1f||header[1]!==0x8b)return data.arrayBuffer()
- return new Response(data.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+ // Read preloaded responses directly. Chromium may reject blob() while
+ // a large preload is still in flight on a slow connection.
+ const data=await r.arrayBuffer()
+ const header=new Uint8Array(data)
+ if(header[0]!==0x1f||header[1]!==0x8b)return data
+ return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 export async function loadFace(limit=Infinity,planter=false){
- const meta=await get('model.json'),buffer=await get(meta.file)
+ const meta=await get('model.json')
+ if(meta.format!==2)throw Error('Unsupported face data format')
+ const buffer=await get(meta.file)
  if(meta.size!==buffer.byteLength)throw Error('Face data size mismatch')
  const textures={}
  await Promise.all(Object.entries(meta.pictures).map(async ([id,p])=>{
-   const blob=new Blob([new Uint8Array(buffer,p.offset,p.size)],{type:'image/png'})
+   const blob=new Blob([new Uint8Array(buffer,p.offset,p.size)],{type:p.mime||'image/png'})
    const options={colorSpaceConversion:'none',premultiplyAlpha:'none'}
    if(p.width&&Math.max(p.width,p.height)>limit){
      const s=limit/Math.max(p.width,p.height)
@@ -157,7 +178,7 @@ export async function loadFace(limit=Infinity,planter=false){
      mesh.userData.hair=p.hair
      mesh.renderOrder=p.alpha?72:1
      if(p.follow!=null){
-       geom.geometry.setAttribute('headWeight',new T.BufferAttribute(new Float32Array(buffer,p.follow,p.count),1))
+       geom.geometry.setAttribute('headWeight',new T.BufferAttribute(unpack(buffer,p.follow,p.count,1,1024),1))
        mesh.material.uniforms.toChest=toChest
      }
    }

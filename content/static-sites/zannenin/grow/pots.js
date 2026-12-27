@@ -1,5 +1,4 @@
 import * as T from './assets/three.js'
-import {loadFace} from './face.js'
 import {room} from './room.js'
 
 const pi=Math.PI,sin=Math.sin,cos=Math.cos

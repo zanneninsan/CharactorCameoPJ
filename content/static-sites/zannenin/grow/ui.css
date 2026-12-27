@@ -9,10 +9,14 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #08a5
 svg{width:1.35em;height:1.35em;flex-shrink:0}
 [hidden]{display:none!important}
 #app{width:100%;height:100vh;height:100dvh;position:relative;overflow:hidden}
-#field,#back,#world,#intro,#play,#end,#boot{position:absolute;inset:0;width:100%;height:100%}
+#field,#back,#world,#intro,#play,#end{position:absolute;inset:0;width:100%;height:100%}
 #field{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #field:after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 100px #53231d44;pointer-events:none}
-#boot{display:grid;place-items:center;background:var(--ink);color:white;z-index:6}
+#boot{position:absolute;left:28%;top:43%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:.6em;padding:.9em 1.3em;border-radius:2em;background:var(--ink);color:white;pointer-events:none;white-space:nowrap}
+#boot.error{width:min(42%,28em);white-space:normal;border-radius:1em}
+#begin:disabled{cursor:wait;filter:grayscale(.65);opacity:.7}
+@media(prefers-reduced-motion:no-preference){#boot svg{animation:carry 3s linear infinite}}
+@keyframes carry{to{transform:rotate(1turn)}}
 #intro,#play{user-select:none;pointer-events:none}
 #form,#controls,button,a{pointer-events:auto}
 .paper{background:var(--paper);border:3px solid var(--ink);border-radius:28px;box-shadow:var(--shadow);padding:1.85em 2.1em}
@@ -91,6 +95,8 @@ h2{font-size:1.76em;margin:0;overflow-wrap:anywhere;line-height:1.34}
  [data-mode=play] #field{top:5%;height:82%}
  [data-mode=play] #back{top:-7%;height:124%}
  .greeting{display:none}
+ #boot{left:50%;top:22%}
+ #boot.error{width:88%}
  #form{width:min(93%,488px);left:50%;top:auto;bottom:max(3.2%,env(safe-area-inset-bottom));transform:translateX(-50%);font-size:clamp(13px,min(3.8vw,1.94vh),17px);padding:1.24em 1.5em;border-radius:22px}
  h1{font-size:clamp(24px,min(7.55vw,4.25vh),40px);margin:.51em 0}h1 br{display:none}
  .user{padding-top:.83em}
