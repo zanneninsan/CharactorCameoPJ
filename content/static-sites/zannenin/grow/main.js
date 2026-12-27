@@ -1,3 +1,4 @@
+import {setupShare} from './social/share.js'
 import {icon} from './icons.js'
 import {createStage} from './scene.js?v=2'
 import {LIMIT,hairPercent,scalp,clean,species,start,move,reaction,report,clamp,haunted,allFled,escapeTail} from './grow.js'
@@ -47,7 +48,7 @@ root.innerHTML=`
 <div id="toast" hidden role="status"></div>
 <div id="boot" role="status">${bloom} 鉢を運んでいます…</div>`
 let mode='intro',stage,photo,hue,spec,img,game,point,controller=null,stamp,timer,paused,context,sound=false,loading=false,lastClock=0
-let resumeText='',currentFile,session=0
+let resumeText='',session=0
 let closing=null
 function flash(message){
  clearTimeout(timer);$('toast').hidden=false;$('toast').textContent=message
@@ -97,7 +98,7 @@ function begin(){
  if(loading||!stage)return
  clearGesture()
  if(mode==='end')setAngle(0)
- session++;currentFile=null
+ session++
  view('play');controller=null;paused=false;game=start(spec);point={x:0,y:2.79}
  stage.change('play',spec,img);stamp=performance.now();lastClock=0
  hint(matchMedia('(pointer:coarse)').matches)
@@ -111,7 +112,7 @@ $('form').onsubmit=e=>{e.preventDefault();update();begin()}
 $('again').onclick=begin
 $('change').onclick=()=>{
  clearGesture();setAngle(0)
- session++;game=null;currentFile=null;resumeText='';controller=null;view('intro')
+ session++;game=null;resumeText='';controller=null;view('intro')
  stage.change('intro');stage.draw(0,null,{x:0,y:0},false)
 }
 function finish(){
@@ -133,10 +134,8 @@ function finish(){
  view('end')
  $('endKind').textContent=out.discovery||out.faceName||(out.percent?'育毛記録':out.angry?'教祖ご立腹':out.perfect?'お世話完了':'収穫完了')
  $('headline').textContent=out.headline
- $('post').href='https://twitter.com/intent/tweet?text='+encodeURIComponent(out.text)
- $('share').innerHTML=navigator.share?icon('share')+' シェア':icon('copy')+' 文をコピー'
- const s=session
- $('card').toBlob(blob=>{if(s===session&&blob)currentFile=new File([blob],'満足園芸部_'+spec.number+'.png',{type:'image/png'})})
+ const current=session
+ setupShare(out,game,icon,()=>current===session)
  resumeText=out.percent?'今度は、どこまで伸ばします？':out.discovery?'今度はどんな子かしら。':out.faceName?'……今度はお口にお願いしますわ。':out.angry?'今度は目を避けてくださる？':out.perfect?'もう一口、いただいても？':game.warning?'あの豪雨、覚えてますわよ。':('さっきの'+out.n+'人、ちゃんと連れて帰りました？')
  plop(2)
 }
@@ -144,17 +143,6 @@ $('finish').onclick=finish
 $('save').onclick=()=>{
  const a=document.createElement('a');a.download='満足園芸部_'+spec.number+'_'+(game.sprout?.name||report(game).faceName||game.seeds.length+'人')+'.png'
  a.href=$('card').toDataURL('image/png');a.click()
-}
-$('share').onclick=async()=>{
- const {text}=report(game)
- if(navigator.share){
-  try{
-    const data={text}
-    if(currentFile&&navigator.canShare?.({files:[currentFile]}))data.files=[currentFile]
-    await navigator.share(data);return
-  }catch(e){if(e.name==='AbortError')return}
- }
- try{await navigator.clipboard.writeText(text);flash('結果をコピーしました。')}catch{flash(text)}
 }
 function countFlowers(time){
  const single=game.sprout&&!game.seeds.length

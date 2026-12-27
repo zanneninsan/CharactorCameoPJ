@@ -1,0 +1,1 @@
+export const site="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/grow/",locales=["ja"],results=["perfect","angry","bloom","hair","sprout","lily","curse","deputy","tickle","giggle","shy","tears","chill","suspicion","sneeze"]
