@@ -9,7 +9,7 @@ import { W } from './level.js';
 import { DISP, BODY, NUM, tracking } from './fonts.js';
 import { assets } from './assets.js';
 import { createMenu, btnTop } from './ui.js';
-import { backdrop, heading, wrapText } from './menus.js';
+import { backdrop, heading, wrapText } from './ui/screen.js';
 import { STAGES } from './levels.js';
 import { save } from './save.js';
 import { charById, colorOf } from './characters.js';

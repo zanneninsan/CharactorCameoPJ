@@ -6,7 +6,7 @@ import { W } from './level.js';
 import { drawFrame } from './assets.js';
 import { BODY } from './fonts.js';
 import { createMenu, padEdge, btnEdge } from './ui.js';
-import { backdrop, heading } from './menus.js';
+import { backdrop, heading } from './ui/screen.js';
 import { openPage } from './share.js';
 import { creditSections } from './credits-list.js';
 import { CHARACTERS, HIDDEN_CHARS, BASE_STAND_H } from './characters.js';

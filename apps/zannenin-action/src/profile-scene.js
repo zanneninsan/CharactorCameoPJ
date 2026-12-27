@@ -3,7 +3,7 @@
 import { W } from './level.js';
 import { DISP, BODY, tracking } from './fonts.js';
 import { createMenu } from './ui.js';
-import { backdrop, heading, wrapText } from './menus.js';
+import { backdrop, heading, wrapText } from './ui/screen.js';
 import { TOUCH_CAPABLE } from './input.js';
 import { save } from './save.js';
 import { cloud } from './cloud.js';

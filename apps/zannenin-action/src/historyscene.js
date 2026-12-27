@@ -5,7 +5,7 @@
 import { H } from './level.js';
 import { DISP, BODY, NUM, tracking } from './fonts.js';
 import { createMenu, padFit, HEAD_DODGE } from './ui.js';
-import { backdrop, heading, wrapText } from './menus.js';
+import { backdrop, heading, wrapText } from './ui/screen.js';
 import { news } from './news.js';
 import { VERSION, VERSION_DATE, HISTORY } from './version.js';
 
