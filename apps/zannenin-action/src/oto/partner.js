@@ -37,7 +37,7 @@ function moveShot(q) {
   }
   return [q.ox + q.dir * dx, q.oy + dy];
 }
-// 壁と坂を抜けるのは、ななめの技だけ。ほかの技の二人は、壁・坂・閉じた扉の手前で止まる（弾と同じ見かた。play.js の shotBlocked）
+// 壁と坂を抜けるのは、ななめの技だけ。ほかの技の二人は、壁・坂・閉じた扉の手前で止まる（弾と同じ見かた。play/ground.js の shotBlocked）
 const PIERCE = new Set(['dup', 'adup', 'through', 'airThrough']);
 
 export function createPartner(p, world, save) {

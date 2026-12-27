@@ -124,7 +124,7 @@ export function createBound(level, { seeds, st, door, maxLocks, double = false, 
     rides.push(r);
     for (const [x, y] of r.at) zone(x - r.hw, x + r.hw, y - 24, y + 24, () => { if (r.on) return; r.on = true; for (const [ax, ay] of r.at) { for (let a = -r.hw; a <= r.hw + S; a += S) for (let b = -16; b <= 16; b += SY) seed(ax + a, ay + b, -JUMP, 1); if ([-24, 0, 24].some((b) => shaky(ax, ay + b) || lid(ax, ay + b))) safe(ax); } });
   }
-  // 穴に落ちると、最後に立っていた所へ戻される。ただし、そこの足もとの真ん中が固くないとき（床の端に立っていた・その床が消えた）と、体の所に固いマスが現れているときは、近い列から順に、上から探した地面へ移される（play.js の safeSpot）。
+  // 穴に落ちると、最後に立っていた所へ戻される。ただし、そこの足もとの真ん中が固くないとき（床の端に立っていた・その床が消えた）と、体の所に固いマスが現れているときは、近い列から順に、上から探した地面へ移される（play/ground.js の safeSpot）。
   // 選ばれるのは、体の所に何も無く、あとから現れる物も無い地面。それがどこにも無いときだけ、ほかの地面。だから、まちがいなく選ばれる地面（sure）に当たるまでの、全部の地面を数える
   // 体の所：足もとの上3マスぶん（どのキャラの背も、これより低い。stage-check.test.mjs が見る）
   const safeDone = new Set(), chAt = (x, y) => tileAt(level, x, y);

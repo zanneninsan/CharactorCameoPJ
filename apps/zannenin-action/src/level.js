@@ -20,7 +20,7 @@ export const TILE_DEFS = [
   { ch: '=', id: 'oneway', name: 'すり抜け床', oneway: true },
   { ch: '^', id: 'spike', name: 'トゲ', hazard: true },
   { ch: 'B', id: 'breakable', name: '壊せるブロック', solid: true, breakable: true },
-  // しかけの床（名前と動きは仮）。固さの判定は play.js（崩れる床と門は、状態で変わる）。
+  // しかけの床（名前と動きは仮）。固さの判定は play/ground.js（崩れる床と門は、状態で変わる）。
   { ch: '~', id: 'slip', name: 'ぬるぬる床（すべる）', solid: true },
   { ch: 'C', id: 'crumble', name: '崩れる床', solid: true },
   { ch: 'G', id: 'gate', name: '門（スイッチで開く）', solid: true },

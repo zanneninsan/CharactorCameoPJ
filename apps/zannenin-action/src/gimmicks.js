@@ -71,7 +71,7 @@ export function createGimmicks(w, env) {
     if (m === 'swing') { const c = (l.u * 2) % 2; return c <= 1 ? c : 2 - c; }
     return l.u % 1;
   }
-  // play.js の stepGimmicks が、動く床ごとに毎コマ呼ぶ
+  // play/ground.js の stepGimmicks が、動く床ごとに毎コマ呼ぶ
   function moverPath(l, dt) {
     const o = l.part;
     if (linked(o.link)) {
