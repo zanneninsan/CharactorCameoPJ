@@ -3,7 +3,7 @@ import { createEriseLive } from './erise-live.js';
 import { readPress } from './talk.js';
 import { createEntry } from './entry.js'; // 登場のムービー（変身）。持たないキャラでは null で、呼び出し口（w.entry?.…）は何もしない
 import { createUpaTalk } from './upa-talk.js';
-import { W, H, ZOOM, TILE, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawSlopeAt, drawBackground } from './level.js';
+import { W, H, ZOOM, THEMES, ENT_DEFS, normalizeLevel, tileAt, setTile, drawTile, drawSlopeAt, drawBackground } from './level.js';
 import { UNSTEADY, COMEBACK, SLOPES } from './stage-parts.js';
 import { hasSlopes, createTerrain } from './slopes.js';
 import { createGimmicks } from './gimmicks.js';
@@ -44,29 +44,20 @@ import { createMinimap, minimapItem } from './minimap.js'; // 広域マップ。
 import { startStory } from './prologue.js';
 import { GOAL_WAVE, goalLeft, isStep, leftOk, waveFoes, waveTough, waveHurt } from './survival.js'; // 生き残り戦の決まり
 import { drawSurvivalHud, createGoalMenu, PRAISE_SEC, BANNER_SEC, GOAL_BANNER_SEC } from './survival-show.js';
+import { T, Z, VW, VH, ITEM_FRAME, GEYSER_H, SWITCH_H, TURN_AT, TURN_LEN, SONIC_H } from './play/const.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
 const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
 
-const T = TILE;
-// 世界は ZOOM 倍に拡大して映す。一度に見える範囲（世界の座標）は VW × VH。
-const Z = ZOOM, VW = W / Z, VH = H / Z;
 // クリアのごほうびで金貨を吸い寄せる範囲と速さ（数字は仮）。margin：画面の外へ、画面の幅・高さの何割まで拾うか。
 // wait：クリアしてから飛びはじめるまでの秒。v0・acc：飛ぶ速さ（世界の画素／秒）と、その増え方。画面の端からでも1秒ほどで届く。
 const CLEAR_SUCK = { margin: 0.25, wait: 0.3, v0: 520, acc: 2600 };
-const ITEM_FRAME = { ramen: 0, drink: 1, tea: 2, tarako: 3, coin: 4, kiku: 5 };
 // 画面の外のアイテムは描かない。絵のいちばん外側は、置いた点から上へ51（揺れを含む）なので、画面の端から、この余白より外だけを飛ばす。描くのを省くだけで、動き・当たり・吸い寄せは変えない
 const ITEM_PAD = 64;
-// 墨の噴き出し口が噴く高さ（口の上から）
-const GEYSER_H = T * 3;
 // ルナティックの撃ち返し：倒した敵がこの距離より近ければ、撃ち返さない
 const REVENGE_NEAR = 220;
 // ゲームオーバーの演出の長さ（秒）
 const OVER_DUR = 2.9;
-// スイッチの高さ（当たりの上端）。立ったまま撃った弾（足もとから124の高さ）が当たるよう、胸の高さまである。
-const SWITCH_H = 120;
-// 話のはじめのひとこと（ボスが待つ話。prologue-lines.js の turns）：話が始まってから出すまでの秒（題の帯が消えるころ）と、出しておく秒
-const TURN_AT = 2.2, TURN_LEN = 4.4;
 // 墨の関所（第一話）：墨の高さ（足もとから。立ち姿の弾と打撃が届く、胸の高さ）、撃ちはじめる距離、開いたときに出す金貨
 const INKPOST_H = 132;
 const INKPOST_RANGE = T * 11;
@@ -77,8 +68,6 @@ const STALL_PRICE = (SKILLS.find((s) => s.id === 'doubleJump') || { price: 30 })
 // 当たりの表示（調整用）。URL に ?box を付けるか、コンソールで window.__boxes = true。
 // 青＝地形との当たり、緑＝攻撃を受ける範囲、赤＝自機の攻撃と弾、黄＝敵が攻撃を受ける範囲。
 const SHOW_BOXES = typeof location !== 'undefined' && /[?&]box\b/.test(location.search);
-// 声の波（ライバルの必殺技）の高さ。ひと跳び（およそ160）で越えられる低さにしてある。
-const SONIC_H = 110;
 
 function drawBoxes(g, w) {
   const p = w.player;
