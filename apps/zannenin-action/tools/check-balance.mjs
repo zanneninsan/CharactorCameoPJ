@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { STAGES, stageLevel, stagePower, stageTough } = await import('../src/levels.js');
+const { CHAPTER2 } = await import('../src/chapter2.js'); // 第一章のつづきから、同じ育ち方で見る
 const { DIFFS } = await import('../src/save.js');
 const { hitDamage, foeHp, STD_HIT } = await import('../src/balance.js');
 
@@ -33,7 +34,7 @@ const bad = [];
 const rows = [];
 const foeRows = [];
 let lv = 1, exp = 0;
-STAGES.forEach((s, i) => {
+[...STAGES, ...CHAPTER2].forEach((s, i) => {
   const level = stageLevel(s.id);
   const tough = stageTough(s.id), power = stagePower(s.id);
   const lvIn = lv; // この話に入るときのレベル

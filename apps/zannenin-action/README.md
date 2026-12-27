@@ -849,6 +849,34 @@ node tools/credits-export.mjs --stage t1                  # ステージ。小�
 - 高さが20マスを超えるステージでは、立て札の吹き出しを、画面の中・体力の表示の右へ寄せる（`src/play/draw-props.js` の `signBubble`）
 - **1本足す手順**：`TRICKS` に1件 → 称号（`src/records.js`）・敵の強さ（`src/balance.js`）・デバッグの行き先と「記録と解放」（`src/debug-menu.js`）に1行ずつ → `node tools/stage-check.mjs --id t4` → `node tools/headless-duel.mjs --run tools/stage-play.mjs --stage t4 --char zannenin,mahou,erise,hanabi,nike,niku,oto,vanilla` → `node tools/make-stage-guide.mjs` → `node tools/check-coverage.mjs`（足し忘れの点検）
 
+### ものがたりの第二章（2026-12-28 から作成中。まだ伏せてある。名前・立て札の文・強さの数字は仮）
+
+からくりを1話に1つずつ主役にした9話。**9話がそろうまで伏せる**。いま入っているのは第一〜三話。小話・掛け合い・声・章のボスは、後回し。
+
+| 番号 | 名前（仮） | 主役 | 舞台 | 広さ |
+| --- | --- | --- | --- | --- |
+| `c2s1` | すべり台日和 | 坂のすべり。すべって飛び出せば上の道、歩けば下の道（下に金の印） | 下北沢 | 214×50 |
+| `c2s2` | おもてとうらの床 | 1.8秒ごとに入れかわる床。待つと床が消えて、下への道になる | ライブハウス | 214×24 |
+| `c2s3` | 風まかせ | 風。上がるだけでなく、↓で沈んで壁をくぐる。追い風で遠くへ跳ぶ | 朝の港 | 214×44 |
+
+- **伏せている間の決まり**：入口は、デバッグの「行き先」だけ。話えらび・ホーム・URL・称号・ガチャの条件・ランキング・クラウドには出さず、達成率と称号の元の数も動かさない。デバッグの回なので、記録にも残らない。`node --test tools/chapters.test.mjs` が見る。**出すのは `src/chapters.js` の `SHOW` を true にするだけ**だが、その前に下の「出すときにすること」を済ませる
+- **章の置き場所は `src/chapters.js` の1か所**：章の並び（`CHAPTERS`）、数に入れる話（`counted()`）、つぎの話（`nextStory`）、開く条件（`chapterOpen`）。話の数や金の印の合計が要るときは、`STAGES.length` を数えず、`records.js` の `storyTotal()`・`sealTotal()` を使う。`STAGES`（`src/levels.js`）は、第一章の19話のまま
+- **開く条件**：だれかが第十九話を終えていれば開く。第二章の記録が1つでもあれば、閉じない。開く前に見せるのは「第二章　第一章を終えると開く」の1行だけ
+- 称号の「すべての話」「印の守り人」などは、第一章の19話・57個で数えるまま（出したあとも、取った人の称号は消えない）
+- 番号（`c2s1`〜`c2s9`）は、記録の名前になるので、公開したら変えない
+- **面のデータ**は `src/chapter2.js`（塗る指示。`src/stage-sheet.js` の `sheet` で書く）。どの話も、教える → 試す → ひねる → 組み合わせる → まとめ の順。二段跳び・ダッシュ・坂の勢いなしで、どのキャラでも最後まで行ける。勢いで届く所には、近道と金貨だけを置く
+- **金の印**は、第一章とちがい、手で置く（`seals: [[x, y] …]`。床の行の4つ上なら、立ったままでは届かず、跳ぶと届く）。本当に取れるかは `tools/seal-play.mjs` で見る
+- **1話足す・直す手順**：`src/chapter2.js` の `DATA` に1件 → `src/credits.js` の `run('c2s', 数)` を増やす → 下の4つ → `node --test tools/chapters.test.mjs`・`node tools/check-coverage.mjs`
+
+```bash
+node tools/stage-check.mjs --id c2s1
+node tools/headless-duel.mjs --run tools/stage-play.mjs --stage c2s1 --char all
+node tools/headless-duel.mjs --run tools/seal-play.mjs --stage c2s1 --char all
+node tools/stage-look.mjs c2s1 --at "14,9;84,20"
+```
+
+- **出すときにすること**（まだ）：結果の画面の「つぎの話へ」（`src/scenes/result.js` が、第二章のあとに第一話を出す）、キャラクターの画面の話の数、クラウドの要約の話の数（`s1`〜 だけを数えている）、第二章の称号、敵の強さを測って決めること、告知と OGP
+
 ### 広域マップ（2026-12-25 追加、0.17.4。大きさ・置き場所・色・印の形・しきい値はすべて仮）
 
 ユーザー：「上下に広いマップだったら、どこかに小さく簡易で広域マップ（簡略表現）つけたほうがいいかな？」→「小さい版＋ポーズの大きい版」で決定。中身は `src/minimap.js`、数字はその頭の `MINIMAP` の1か所。
@@ -2276,6 +2304,7 @@ python ../../tools/art-cleanup/tests/test_art_cleanup.py   # 仕上げの本体�
 | `src/stage-parts.js` / `src/slopes.js` / `src/gimmicks.js` / `src/parts-draw.js` | 坂とからくり。定義の一覧／坂の高さと動き／からくりの動き／絵 |
 | `src/editor.js` / `src/userlevels.js` | エディタ、自作ステージの保存と共有 |
 | `src/trick-levels.js` / `src/trick-scene.js` | からくりステージ3本／その一覧 |
+| `src/chapters.js` / `src/chapter2.js` / `src/stage-sheet.js` | ものがたりの章の並びと、伏せる印／第二章の面／面を書く道具（からくりステージと共用） |
 | `src/minimap.js` | 広域マップ（上下に広いステージだけ。小さい版とポーズの大きい版） |
 | `src/stage-check.js` / `src/editor-check.js` / `src/stage-draw.js` | ステージの検査／工房の検査の窓／塗る指示を `tiles` へ直す |
 | `src/home.js` / `src/home-layout.js` / `src/home-lines.js` | ホーム（ロビー）の画面／押せる物の置き場所とカーソルの動き／キャラごとのひとこと |
@@ -2809,6 +2838,8 @@ node --test tools/stage-check.test.mjs
 - **`stage-play.mjs`**：検査が見つけた道を、本物のゲームで、スタートからゴールまで自動で通す（敵からの傷は受け流す。`--foes` で受ける）。検査と本物の動きの食いちがいも、ここで見つかる
 - **「行ける」の言いすぎを見つける**：`node tools/headless-duel.mjs --run tools/stage-play.mjs --fuzz 1,300 --sec 40`（種1から300面）。でたらめなステージのうち、検査が「行ける」と言う物だけを、本物で3回まで通してみる。通せなかった面は、`--fuzz <種>,1 --trace` で手順を見て、検査が甘いのか（直す）、自動操作のしくじりか（間合わせが厳しい・戻れない所へ落ちた）を分ける。`src/stage-check.js` の探索を直したら、これと `--stage t1,t2,t3` の全キャラを回す。2026-12-25 の時点で、種1〜900 のうち「行ける」が316面、通せたのは304面。残り12面（40・70・87・110・129・265・291・306・428・805・845・857）は、手順を見て、操作のしくじりと判断した（間合わせが厳しい、端ぎりぎりに立つ、頭の上の箱をこわせない、など）静見おと（ぬい）でも、種1〜300 を通した（2026-12-25、0.17.2。120面のうち113面。残りの7面は、上の6面と、回る床へ跳び乗る間合わせで落ちる105）。種414 は、おとの背丈だけ「行ける」と言いすぎていた（坂を登る途中で、頭が天井の角につかえる）ので、検査を直した（`src/stage-check.js` の climbs）。
 - 自機の走り・跳び・風・ばねの数字（`src/player.js`・`src/gimmicks.js`）を変えたら、`src/stage-check.js` の `MOVE`・`BODY` も直す（テストが、ずれを見つける）
+- **`seal-play.mjs`**：金の印を、1つずつ、本物のゲームで取りに行く。印の下の床まで道を引いて歩き、真上へ跳ぶ。第一章と、からくりステージ（印を置いたとしたら、の場所）にも使える
+- **`stage-look.mjs`**：全体図と、`--at` で選んだ所の画面（PC とスマホの大きさ）を `_demo/stage-look` へ写す。`--menu` は、章を出したときの話えらびとホーム
 - `tools/jump-table.mjs` は安全に跳べる幅の表、`tools/stage-map.js` はステージ全体を1枚の絵にする（ブラウザのコンソール用）
 - 画面なしの検査で、タッチ端末のふりをするときは `node tools/headless-duel.mjs --run <台本> --touch`（操作の形やポーズの行を直したとき）
 

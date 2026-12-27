@@ -222,10 +222,11 @@ export function createStageBot(plan, w, keys, { log = null, used = new WeakMap()
         yield; continue;
       }
       if (n.kind === 'a') {
+        // 跳び出すのは、上向きの勢いが付いてから。頭が壁の下の面に付いていると勢いが付かないので、進まない間（stale）が続いたら、そのまま出る
         // 風の下の端で、出たり入ったりして進まないとき：下を押し続けて、まっすぐ下へ抜ける
         const sink = stale > 90 && (l.out || []).filter((c) => c.edge.prof?.down && c.edge.to?.kind !== 'a').sort((x, y) => left[x.to] - left[y.to])[0];
         if (sink) { stale = 0; yield* fly(l, sink.edge); continue; }
-        if (e.act === 'fly') { const p = P(); if (Math.abs(p.x - n.x) < 14 && Math.abs(p.y - n.y) < 26 && (e.prof?.down || p.vy < -380) && timed(e, pathOf(l, e))) { yield* fly(l, e); continue; } }
+        if (e.act === 'fly') { const p = P(); if (Math.abs(p.x - n.x) < 14 && Math.abs(p.y - n.y) < 26 && (e.prof?.down || p.vy < -380 || stale > 45) && timed(e, pathOf(l, e))) { yield* fly(l, e); continue; } }
         let q = l, ex = o; for (let i = 0; i < 4 && ex && ex.to >= 0 && ex.edge.act === 'float'; i += 1) { q = r.labels[ex.to]; ex = bestOf(q); }
         const p = P(), dx = q.node.x - p.x;
         ax(Math.abs(dx) < 8 ? (Math.abs(p.vx) > 60 ? -Math.sign(p.vx) : 0) : Math.sign(dx - p.vx * 0.08));
@@ -258,8 +259,8 @@ export function createStageBot(plan, w, keys, { log = null, used = new WeakMap()
         let pick = null, waitedAt = 0;
         const goal0 = o.to < 0 ? 0 : left[o.to], cs = f === e ? [o, ...(l.out || []).filter((c) => c !== o && c.edge.act === 'fly' && c.edge.to && c.edge.to.kind === 'm' && left[c.to] < left[l.i])] : [{ edge: f, to: o.to }];
         for (let i = 0; i < 720 && !pick; i += 1) {
-          waitedAt = i;
-          for (const c of cs) if ((c.to < 0 ? 0 : left[c.to]) <= goal0 + 10 + i * 0.2 && timed(c.edge, pathOf(l, c.edge), i < 600 ? c.to : -1)) { pick = c; break; }
+          waitedAt = i; const late = i >= 600 || (/[tT]/.test(cell(P().x, P().y + 4)) && state().r <= 6); // 足もとの時間の床が、もう消える：予定ほど長く残っていなくても跳ぶ
+          for (const c of cs) if ((c.to < 0 ? 0 : left[c.to]) <= goal0 + 10 + i * 0.2 && timed(c.edge, pathOf(l, c.edge), late ? -1 : c.to)) { pick = c; break; }
           if (!pick) { if (blown(P())) ax(Math.abs(P().x - n.x) < 4 ? 0 : Math.sign(n.x - P().x)); yield; if (!P().onGround || sig(state()) !== sig(s)) break; }
         }
         if (!pick) { if (waitedAt > 700) used.set(f, (used.get(f) || 0) + 1); continue; } // 待っても間（ま）が合わなければ、ほかの手を先に
