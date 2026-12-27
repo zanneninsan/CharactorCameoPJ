@@ -1067,7 +1067,7 @@ python tools/slice-sheet.py <生成した画像> p-trans --cols 4 --rows 2 --out
 
 自機の絵は、そのままボスにも使える（エリセ・ヴーガの「対バン！」、夜桜はなびの「対戦！」）。新しい絵は要らない。
 
-- 相手の動きは、キャラクターごとに1ファイル（`src/rival.js`・`src/rival-hanabi.js`）。舞台は `src/levels.js`、入口は `src/menus.js` の `SPECIALS` に1行（相手・行・記録名・ステージ）。
+- 相手の動きは、キャラクターごとに1ファイル（`src/rival.js`・`src/rival-hanabi.js`）。舞台は `src/levels.js`、入口は `src/scenes/challenge.js` の `SPECIALS` に1行（相手・行・記録名・ステージ）。
 - 先にボスとして出し、あとで自機にするときは、定義を `src/characters-hidden.js` に置く（選ぶ画面に出ない。見本は「うーぱ」）。自機にするときは、その1件を `src/characters-guest.js` へ移す。まだ無い一枚絵は `lacks` に書いておくと、読みにいかない。
 - 図鑑の「相手役」の段にも1件足す：`src/dex-rivals.js` の `RIVALS`（名前・文・勝ちの印）と、`tools/make-dex-art.py` の切り出し1行（`cutin-special` などの採用済みの絵でよい。新しい絵は要らない）。`python tools/make-dex-art.py` → `python tools/build-fonts.py` → `node tools/check-dex.mjs`。会うまでは人影と「？？？」だけが出る。キャラクターページのリンクは、`src/credits.js` で、出してよい場所に `dex` がある物だけが出る。
 - 強さの数字は `node tools/headless-duel.mjs --which <番号> --runs <回数>` で測る（ブラウザなしで動く）。

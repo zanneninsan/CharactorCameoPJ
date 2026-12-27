@@ -303,7 +303,7 @@ group('台詞と文', CHARACTERS);
   const special = [...new Set([...menus, ...Object.keys(SPECIAL || {}).map((k) => `special${k}`)])];
   if (SPECIAL) {
     group('スペシャル', special.map((id) => ({ id })));
-    row('sp-menu', 'うでだめしの行', (s) => (menus.includes(s.id) ? '' : 'menus.js の SPECIALS に無い'));
+    row('sp-menu', 'うでだめしの行', (s) => (menus.includes(s.id) ? '' : 'scenes/challenge.js の SPECIALS に無い'));
     row('sp-debug', 'デバッグの行き先', (s) => { const p = SPECIAL[s.id.slice(7)]; return p && p.params(() => {}).stageId === s.id ? '' : 'debug-menu.js の SPECIAL に無い'; });
     row('sp-power', '敵の強さ（balance.js）', (s) => (MODE_POWER[s.id] ? '' : 'MODE_POWER に無い'));
     row('sp-medal', '称号', (s) => (MEDALS.some((m) => m.id === s.id) ? '' : 'MEDALS に無い'));

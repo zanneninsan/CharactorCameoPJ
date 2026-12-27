@@ -1,4 +1,4 @@
-// うでだめしの画面（src/menus.js の createChallengeScene）が、対戦相手の絵を読む時機の点検。ブラウザなしで動く。中身は tools/challenge-play.mjs
+// うでだめしの画面（src/scenes/challenge.js）が、対戦相手の絵を読む時機の点検。ブラウザなしで動く。中身は tools/challenge-play.mjs
 // 使い方：node --test tools/challenge.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
