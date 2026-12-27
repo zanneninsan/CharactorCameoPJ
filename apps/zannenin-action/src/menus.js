@@ -9,6 +9,7 @@ import { save, skillsOf, whole, DIFFS } from './save.js';
 import { MODE_POWER } from './balance.js';
 import { VERSION } from './version.js';
 import { talkName } from './talk.js';
+import { fmtPlay } from './playtime.js';
 import { MEDALS, RANK_COLOR, RANK_FULL, COMBO_FULL, medalCount, checkMedals, DEX, DEX_NOTE, dexCount, dexStagesOf, sealsOf, sealCount, SEAL_TOTAL, completion, charCompletion, storiesOf, storiesWhole, bestNote, shortNote } from './records.js';
 import { drawSealPip } from './seals.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
@@ -776,6 +777,7 @@ export function createMedalsScene(app) {
   const back = () => app.go('home', { at: 'medals' });
   return {
     enter() {
+      if (checkMedals().length) save.store(); // プレイ時間の称号は、メニューにいる間にも届く
       menu = createMenu(app, [{ label: '図鑑を見る', sub: `${dexCount()}/${DEX.length}`, onPick: () => app.go('dex') }, { label: 'もどる', onPick: back }], { x: 960, y: 634, w: 260, lineH: 42, onCancel: back, fit: () => padFit(app, 100, 60), dodge: HEAD_DODGE });
       app.audio.bgm('title');
     },
@@ -795,11 +797,14 @@ export function createMedalsScene(app) {
         else { g.strokeStyle = 'rgba(255,243,196,0.35)'; g.lineWidth = 2; g.strokeRect(x + 14, y + rh / 2 - 12, 18, 18); }
         g.textAlign = 'left'; g.textBaseline = 'alphabetic';
         g.font = `800 21px ${DISP}`; g.fillStyle = have ? '#ffd84a' : 'rgba(255,243,196,0.55)'; g.fillText(m.name, x + 48, y + rh / 2 + 4);
-        g.font = `700 15px ${BODY}`; g.fillStyle = have ? '#fff3c4' : 'rgba(255,243,196,0.5)'; g.fillText(m.desc, x + 214, y + rh / 2 + 3);
+        g.font = `700 15px ${BODY}`; g.fillStyle = have ? '#fff3c4' : 'rgba(255,243,196,0.5)'; g.fillText(m.desc, x + 214, y + rh / 2 + 3, colW - 238);
       });
       const tt = save.data.total;
-      g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4'; g.textAlign = 'left';
-      g.fillText(`達成率 全体 ${completion().pct}%・${talkName(charById(save.data.char))} ${charCompletion(charById(save.data.char).id).pct}%　　倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}　　金の印（全員で） ${sealCount(whole(save.data))}/${SEAL_TOTAL}`, 64, 672, 880);
+      g.textAlign = 'left'; g.font = `800 20px ${DISP}`; g.fillStyle = '#fff3c4'; g.fillText('プレイ時間', 64, 650);
+      g.font = `900 26px ${DISP}`; g.fillStyle = '#ffd84a'; g.fillText(fmtPlay(save.data.time.all), 178, 651);
+      g.font = `700 17px ${BODY}`; g.fillStyle = '#fff3c4';
+      g.fillText(`倒した敵の合計 ${tt.kills}　　ひろった金貨の合計 ${tt.coins}　　話を終えた回数 ${tt.clears}`, 64, 680, 880);
+      g.fillText(`達成率 全体 ${completion().pct}%・${talkName(charById(save.data.char))} ${charCompletion(charById(save.data.char).id).pct}%　　金の印（全員で） ${sealCount(whole(save.data))}/${SEAL_TOTAL}`, 400, 650, 544);
       menu.draw(g);
       g.restore();
     },

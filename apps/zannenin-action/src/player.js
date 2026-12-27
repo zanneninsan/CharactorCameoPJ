@@ -4,7 +4,7 @@ import { drawFrame, assets } from './assets.js';
 import { save } from './save.js';
 import { TILE } from './level.js';
 import { BODY } from './fonts.js';
-import { currentChar, charStats, BASE_STAND_H } from './characters.js';
+import { currentChar, charById, charStats, BASE_STAND_H } from './characters.js';
 import { say } from './voice.js';
 import { createSpecials } from './specials.js';
 import { debug } from './debug.js';
@@ -178,6 +178,7 @@ export function buildMoves(C, S) {
 export function createPlayer(world, x, y) {
   // 使うキャラは、作った時点で決める（途中で選び直しても、このステージの間は変わらない）
   const C = currentChar(assets);
+  if (C.id !== charById(save.data.char).id) console.error(`選んでいるキャラの絵が無いまま、遊びが始まった：${save.data.char} → ${C.id}`); // 検査が見つけるため（characters.js の currentChar）
   const K = C.standH / BASE_STAND_H;
   // 性能と技表は、キャラごと（characters.js の stats・moves）
   const S = charStats(C);

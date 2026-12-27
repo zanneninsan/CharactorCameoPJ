@@ -1,5 +1,5 @@
 // 記録（localStorage の zanact.save.v1）の見本。記録の形を変えるときの点検に使う（人の記録ではなく、作り物）。
-// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）、swapped は 0.23.4 の形（引きつぎ先を選びなおしたあと）、dealt は 0.23.2〜0.23.5 の形で金貨を3人が別々に持つ記録、kept は 0.23.6 の形（金貨は共通、金の印がキャラごと）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
+// SAMPLES は 0.23.1 までの形（キャラごとに分ける前）、split は 0.23.2 の形（分けたあと）、swapped は 0.23.4 の形（引きつぎ先を選びなおしたあと）、dealt は 0.23.2〜0.23.5 の形で金貨を3人が別々に持つ記録、kept は 0.23.6 の形（金貨は共通、金の印がキャラごと）、timed は 0.23.8 の形（プレイ時間が付いた）。どれも JSON にできる、ただの入れ物を返す（呼ぶたびに、新しい入れ物）。
 import { STAGES } from '../src/levels.js';
 
 const flags = (ids) => Object.fromEntries(ids.map((id) => [id, true]));
@@ -61,3 +61,5 @@ export const kept = () => {
   s.by.hanabi.seals = { s1: 7, s2: 1 }; s.by.erise.seals = { s2: 1, s5: 6 };
   return s;
 };
+// 0.23.8 の形：プレイ時間（all はゲームを開いていた時間、by はそのキャラでステージの中にいた時間）と、prologue の印 time:1 が付いた。中身は kept と同じ人
+export const timed = () => { const s = kept(); s.prologue['time:1'] = true; s.time = { all: 7300, by: { hanabi: 4000, erise: 900 } }; return s; };
