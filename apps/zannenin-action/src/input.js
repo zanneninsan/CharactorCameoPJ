@@ -499,7 +499,7 @@ export const input = {
   pressed(a) { return (!!this.now[a] && !this.prev[a]) || !!(this.carry && this.carry[a]); },
   released(a) { return !this.now[a] && !!this.prev[a]; },
   axisX() { return (this.now.right ? 1 : 0) - (this.now.left ? 1 : 0); },
-  clear() { this._keys.clear(); this._touch.clear(); this._latch.clear(); this._touchLatch.clear(); this._mouseHeld.clear(); this._mouseLatch.clear(); this._menuLatch.clear(); this._cAtk = 0; this._cSp = 0; },
+  clear() { this.mouseShotHeld = this.compactShotHeld = false; this._keys.clear(); this._touch.clear(); this._latch.clear(); this._touchLatch.clear(); this._mouseHeld.clear(); this._mouseLatch.clear(); this._menuLatch.clear(); this._cAtk = 0; this._cSp = 0; },
 };
 
 function isTyping(e) {
