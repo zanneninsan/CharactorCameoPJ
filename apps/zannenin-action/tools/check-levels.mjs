@@ -6,11 +6,13 @@
 //   日替わり・気まぐれの道 …… 種を300個ためして、どれもゴールまでつながるか
 //   ルナティックの増援 …… ものがたりの全話・ボス連戦で、足した敵が壁・トゲ・ほかの配置物に重ならず、スタートの近くにも無いか。
 //                         足したあとも、敵を4割倒せば S に届くか（2026-12-22）
+//   第二章（src/chapter2.js）…… ランクと増援だけ。ゴールまでと金の印は、からくりが要るので tools/stage-check.mjs・stage-play.mjs・seal-play.mjs が見る
 //   図鑑 …… 載せる敵すべてに説明があるか、ものがたりに出ない敵はどれか
 //   ランク …… ものがたりの全話・ボス連戦・きょうの日替わりの道で、連撃が0でも「傷なし・やられなし・めやすの時間内・置かれた敵をすべて倒す」なら S になるか
 //              （連撃だけで決めていたころ、敵の並びと育ち方によって S に届かない話があった。2026-12-21）
 // 「つながる」は src/seals.js の reachable（跳べる高さ・幅のめやす）での計算。実際に遊んでの確認の代わりにはならない。
 import { STAGES, stageLevel, randomLevel, dailyLevel, rushLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR, stagePar } from '../src/levels.js';
+import { CHAPTER2 } from '../src/chapter2.js';
 import { reachable, sealSpots, SEALS_PER_STAGE } from '../src/seals.js';
 import { DEX, DEX_NOTE, dexStagesOf, rankOf, parTime, foeCount } from '../src/records.js';
 import { normalizeLevel, ENT_DEFS, tileAt } from '../src/level.js';
@@ -79,7 +81,7 @@ function rankReach(id, lv, par = 0) {
   if (some.rank !== 'S') bad.push(`${id}: 敵を4割倒しても S にならない（${some.score} 点）`);
   if (foes > 0 && rankOf({ ...base, foeKills: 0 }, 100).rank === 'S') bad.push(`${id}: 敵を1体も倒さず、連撃も無いのに S になる`);
 }
-for (const s of STAGES) rankReach(s.id, stageLevel(s.id), stagePar(s.id));
+for (const s of [...STAGES, ...CHAPTER2]) rankReach(s.id, stageLevel(s.id), stagePar(s.id));
 rankReach('rush', rushLevel());
 rankReach('daily', dailyLevel());
 
@@ -103,7 +105,7 @@ function lunaCheck(id, raw) {
   if (small >= 6 && n < Math.floor(small / 4)) bad.push(`${id}: 増援が ${n} 体しか足せない（小さい敵は ${small} 体）`);
   rankReach(`${id}（ルナティック）`, lv);
 }
-for (const s of STAGES) lunaCheck(s.id, stageLevel(s.id));
+for (const s of [...STAGES, ...CHAPTER2]) lunaCheck(s.id, stageLevel(s.id));
 lunaCheck('rush', rushLevel());
 lunaCheck('daily', dailyLevel());
 
@@ -155,7 +157,7 @@ const noNote = DEX.filter((e) => !DEX_NOTE[e.id]).map((e) => e.id);
 if (noNote.length) bad.push(`図鑑の説明が無い: ${noNote.join(', ')}`);
 const noStage = DEX.filter((e) => !dexStagesOf(e.id).length).map((e) => e.id);
 
-console.log(`ものがたり ${STAGES.length} 話、気まぐれの道 ${N} 個（横幅の平均 ${Math.round(widths / N)} 列）、図鑑 ${DEX.length} 種を見た。ルナティックの増援は、合わせて ${lunaAdded} 体。`);
+console.log(`ものがたり ${STAGES.length} 話と、第二章 ${CHAPTER2.length} 話、気まぐれの道 ${N} 個（横幅の平均 ${Math.round(widths / N)} 列）、図鑑 ${DEX.length} 種を見た。ルナティックの増援は、合わせて ${lunaAdded} 体。`);
 if (noStage.length) console.log(`ものがたりに出ない敵: ${noStage.join(', ')}`);
 if (bad.length) { console.log(`だめな所 ${bad.length} 件:`); for (const b of bad) console.log(`  ${b}`); process.exit(1); }
 console.log('だめな所は無い。');

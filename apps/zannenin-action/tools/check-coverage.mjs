@@ -73,6 +73,7 @@ const GURU_WORDS = /教祖|入信|満足|昇天|十字|滅|銀髪|ツインテ|�
 // ---- 読む ----
 const { CHARACTERS, HIDDEN_CHARS = [], colorsOf } = await load('src/characters.js');
 const { STAGES, stageLevel } = await load('src/levels.js');
+const CHAPTER2 = here('src/chapter2.js') ? (await load('src/chapter2.js')).CHAPTER2 : [];
 const { THEMES, ENT_DEFS, TILE_DEFS } = await load('src/level.js');
 const { PART_TILES = [], PART_ENTS = {} } = await load('src/stage-parts.js');
 const { TRICKS = [] } = await load('src/trick-levels.js');
@@ -253,7 +254,7 @@ group('台詞と文', CHARACTERS);
   // 公式の決まりで「非公式ファンメイド」などの明記が要るキャラ：キャラ選びの札（notice）、シェアのカードと投稿の文・題名とホームの画面・公開ページ（fanwork）
   const marked = (f) => (c) => (c.notice || c.fanwork ? half(f(c)) : null);
   if (CHARACTERS.some((c) => c.notice || c.fanwork)) {
-    row('notice-select', 'ことわり書き：キャラ選びの札（notice）', marked((c) => (!c.notice ? 'notice が無い' : /fillText\(c\.notice/.test(menuSrc(root)) ? '' : 'menus.js が、描いていない')));
+    row('notice-select', 'ことわり書き：キャラ選びの札（notice）', marked((c) => (!c.notice ? 'notice が無い' : /fillText\(c\.notice/.test(menuSrc(root)) ? '' : 'scenes/chars.js が、描いていない')));
     row('notice-share', 'ことわり書き：シェアのカードと投稿の文（fanwork）', marked((c) => {
       if (!c.fanwork) return 'fanwork が無い';
       if (!shareData) return 'share.js が、まだ無い';
@@ -359,6 +360,15 @@ if (TRICKS.length) {
   // 作り手（owner）のステージは、記録があればよい。提供された物は、出すかどうかまで決まっていること
   if (creditOf) row('tk-credit', '制作者クレジットの記録', (c) => (makersOf('stage', c.id).some((m) => m.id === 'owner') ? '' : noCredit('stage', c.id)));
   row('tk-readme', 'README の説明', (c) => (rd.includes(of(c).name) ? '' : '名前が出てこない'));
+}
+
+// ---- ものがたりの第二章（src/chapter2.js）。ゴールまでと金の印は、tools/stage-check.mjs・stage-play.mjs・seal-play.mjs が見る ----
+if (CHAPTER2.length) {
+  const of = (c) => CHAPTER2.find((s) => s.id === c.id);
+  group('ものがたりの第二章', CHAPTER2.map((s) => ({ id: s.id, name: `${s.id}　${stageLevel(s.id).name}` })));
+  row('c2-debug', 'デバッグの行き先（章ごと）', () => (/\bCHAPTERS\.flatMap/.test(text('src/debug-menu.js')) ? '' : 'debug-menu.js に無い'));
+  row('c2-words', 'めやすの時間・強さ・主題・区間の表・金の印3つ', (c) => { const s = of(c), l = [!(s.par > 0) && 'par', !(s.power > 0) && 'power', !s.design?.主題 && 'design.主題', !s.design?.区間?.length && 'design.区間', s.seals?.length !== 3 && 'seals'].filter(Boolean); return l.length ? `無い：${l.join('、')}` : ''; });
+  if (creditOf) row('c2-credit', '制作者クレジットの記録', (c) => (makersOf('stage', c.id).some((m) => m.id === 'owner') ? '' : noCredit('stage', c.id)));
 }
 
 // ---- 6. ほかの道具・公開・書類 ----

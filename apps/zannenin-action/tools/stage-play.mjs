@@ -1,6 +1,6 @@
 // ステージを、本物のゲームで、スタートからゴールまで自動で通す（画面は出さない）。
 // 使い方（apps/zannenin-action で）:
-//   node tools/headless-duel.mjs --run tools/stage-play.mjs --stage t1[,t2] [--char erise] [--double] [--foes] [--sec 900] [--trace]
+//   node tools/headless-duel.mjs --run tools/stage-play.mjs --stage t1[,t2] [--char erise|all] [--double] [--foes] [--sec 900] [--trace]
 //   node tools/headless-duel.mjs --run tools/stage-play.mjs --file <ステージ.json>
 //   node tools/headless-duel.mjs --run tools/stage-play.mjs --fuzz <種のはじめ>,<本数>　でたらめなステージのうち、検査が「行ける」と言う物を、本物でも通せるか（言いすぎが無いか）。--hill を足すと、坂だらけの面で
 // 道は src/stage-check.js が見つけた物を使う。技は無し（--double なら二段跳びだけ）。
@@ -8,6 +8,7 @@
 // --foes：無敵にしない。--trace：1手ごとに書き出す。
 import fs from 'node:fs';
 import { normalizeLevel } from '../src/level.js';
+import { CHARACTERS, charById } from '../src/characters.js';
 import { decodeShare } from '../src/userlevels.js';
 import { findStage } from './stage-list.mjs';
 import { randomStage, hillStage } from './stage-fuzz.mjs';
@@ -16,24 +17,24 @@ import { planStage, createStageBot } from './stage-bot.js';
 const opt = (k) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? undefined : (process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true); };
 
 // 墨の関所（第一話）：飛んで来る墨を3つ消す所は、手前まで来たら消したことにする（自動操作は、弾をねらって消せない）
-const ink = (w) => { for (const q of w.props) if (q.t === 'inkpost' && !q.done && w.player.onGround && w.player.x > q.x - 420 && w.player.x < q.x) for (let i = 0; i < q.need; i += 1) w.inkCleared(q); };
+export const ink = (w) => { for (const q of w.props) if (q.t === 'inkpost' && !q.done && w.player.onGround && w.player.x > q.x - 420 && w.player.x < q.x) for (let i = 0; i < q.need; i += 1) w.inkCleared(q); };
+// --char の書き方：キャラの id をコンマでつなぐ。all で全キャラ。省くと残念院さん
+export const charList = (v) => (v === 'all' ? CHARACTERS : String(v ?? '').split(',').map((id) => charById(id === 'zannenin' ? '' : id)));
 
 export default async function run(errors) {
   const app = window.__app, tick = window.__tick, T = 64;
   const { save, SKILLS } = await import('/src/save.js');
   const { debug } = await import('/src/debug.js');
   const { assets } = await import('/src/assets.js');
-  const { charById } = await import('/src/characters.js');
   for (let i = 0; i < 600 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
   const ids = [...String(opt('stage') || '').split(',').filter(Boolean).map((id) => [id, () => findStage(id)]), ...(opt('file') ? [[opt('file'), () => decodeShare(fs.readFileSync(opt('file'), 'utf8'))]] : [])];
   const [fz, fzN = 1] = String(opt('fuzz') || '').split(',').map(Number); if (opt('fuzz')) for (let k = fz; k < fz + fzN; k += 1) ids.push([`種${k}`, () => (opt('hill') ? hillStage : randomStage)(k)]);
-  const chars = String(opt('char') ?? '').split(',');
+  const chars = charList(opt('char'));
   let bad = 0, good = 0;
   for (const [id, load] of ids) {
     const raw = await load();
     if (raw.ents.some((e) => e.t === 'goal')) raw.ents = raw.ents.filter((e) => !e.t.startsWith('boss')); // ゴールの門番は、ここでは居ないことにする（強さは見ない）
-    for (const cid of chars) {
-      const ch = charById(cid === 'zannenin' ? '' : cid);
+    for (const ch of chars) {
       if (ch.key) await assets.loadChar(ch.key);
       save.data.char = ch.id === 'zannenin' ? '' : ch.id; save.data.lv = 1; save.data.exp = 0; save.data.skills = {};
       for (const s of SKILLS) save.data.skills[s.id] = opt('double') && s.id === 'doubleJump' ? 1 : 0;

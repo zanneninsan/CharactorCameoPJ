@@ -61,6 +61,9 @@ export function reachable(level) {
   return seen;
 }
 
+// マスの番号 [x, y] で書いた置き場所を、世界の座標（マスのまん中）にする。第二章の話は、手で決めた所に置く（levels.js の sealPlaces）
+export const cellSpot = ([x, y]) => ({ x: (x + 0.5) * T, y: (y + 0.5) * T });
+
 // 金の印の置き場所（世界の座標）を返す。ステージを前・中・後ろの3つに分け、それぞれで、行ける足場のうちいちばん高い所の上に置く。
 // 置けない形のステージでは、3つより少なく返すこともある。
 export function sealSpots(level) {

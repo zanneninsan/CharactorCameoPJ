@@ -4,7 +4,7 @@ import { UNSTEADY, COMEBACK, SLOPES } from '../stage-parts.js';
 import { hasSlopes, createTerrain } from '../slopes.js';
 import { assets } from '../assets.js';
 import { save } from '../save.js';
-import { sealSpots } from '../seals.js';
+import { sealPlaces } from '../levels.js';
 import { currentChar, charText } from '../characters.js';
 import { MOUSE_CAPABLE } from '../input.js';
 import { T, VW, ITEM_FRAME, GEYSER_H } from './const.js';
@@ -156,7 +156,7 @@ export function placeEnts(app, w, p, { isSolidAt, isSlope, footY, spawnFromEnt }
   // かくし収集物「金の印」：ものがたりの話にだけ置く。もう取ってある印は、うすく出すだけ。
   if (p.from === 'story' && p.stageId) {
     const have = save.data.seals[p.stageId] || 0;
-    sealSpots(level).forEach((s, i) => { const had = !!(have & (1 << i)); w.seals.push({ i, x: s.x, y: s.y, got: had, t: i * 1.3 }); });
+    sealPlaces(p.stageId, level).forEach((s, i) => { const had = !!(have & (1 << i)); w.seals.push({ i, x: s.x, y: s.y, got: had, t: i * 1.3 }); });
   }
   if (p.startAt) { const sx = (p.startAt.x + 0.5) * T; start = { x: sx, y: footY(p.startAt, sx) }; }
   // 落ちた・やられたあとに戻る場所。(x, y) の足もとが固く、いま体の入る所なら、そのまま返す。だめなら、近い列から（列の中では上から）地面を探す：
