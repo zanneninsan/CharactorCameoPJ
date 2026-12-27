@@ -62,6 +62,8 @@ export const SHOTS = {
   few: async () => { await start(REC, { n: 2 }); await rank(3); },
   none: async () => { await start({ profile: { ...REC.profile, hide: true } }, { n: 0 }); await rank(3); },
   out: async () => { await start(REC, { login: false }); await rank(0); },
+  outlv: async () => { await start(REC, { login: false }); await rank(1); },
+  outold: async () => { await start(REC, { login: false }); sh.server.open = false; await rank(0); }, // ルールが前のまま
   hide: async () => { await start({ ...REC, profile: { ...REC.profile, hide: true } }); await rank(0); },
   fail: async () => { await start(); sh.server.down = 'unavailable'; await rank(0); },
   loading: async () => { await start(); app.go('home'); await run(2); sh.server.delay = 1e6; app.go('rank'); await run(6); },
