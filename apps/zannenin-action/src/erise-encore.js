@@ -4,12 +4,14 @@ const pink = '#ff80c9', mint = '#65fff2';
 export const finale = p => p.hp > 0 && p.hp <= p.maxHp * 0.3;
 export function createEncore(p, world) {
   let held = 0, pending = 0, wait = 0, mouse = false, low = false;
-  const reset = () => { held = pending = wait = 0; mouse = low = false; };
+  const drop = () => { held = pending = wait = 0; mouse = false; }; // ためだけを消す
+  const reset = () => { drop(); low = false; };
   const level = () => held >= 1 ? 2 : held >= 0.45 ? 1 : 0;
   return {
     reset,
     update(dt, input, fast) {
-      if (p.locked() || p.dead) { reset(); return; }
+      if (p.dead) { reset(); return; }
+      if (p.locked()) { drop(); return; } // low は残す：ひるむ・必殺技のたびに「LAST LIVE!」を出し直さない
       if (finale(p) && !low) world.fx.text(p.x, p.y - 260, 'LAST LIVE!', { color: pink, size: 26, life: 1 });
       low = finale(p);
       if (input.down('shot') || input.compactShotHeld) {

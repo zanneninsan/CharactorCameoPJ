@@ -408,15 +408,16 @@ export function createSpecials(p, world, C, S, K) {
     begin() { tap = null; cs.ph = 0; cs.n = 0; cs.tick = 0; },
     // 走る速さの倍率
     runMul: () => (has('encore') ? 1.3 : 1) * (has('concert') ? 1.35 : inStage() ? 1.15 : 1) * (has('fly') && !p.onGround ? 1.1 : 1),
-    // 技が速いか（アンコール中、または自分の舞台の中）
+    // 跳ぶ高さの倍率（奥義のライブ中）
     jumpMul: () => has('concert') ? 1.15 : 1,
+    // 技が速いか（ライブ中・アンコール中、または自分の舞台の中）
     fast: () => has('concert') || has('encore') || inStage(),
     // 空中で攻撃できる回数に、限りが無いか
     freeAir: () => has('encore') || has('fly'),
     // 弾の強化（無ければ null）
     shotBoost: () => (has('charge') ? { dmg: 1.5, r: 1.3, pierce: 2 } : null),
     shotCdMul: () => (has('charge') ? 0.6 : 1),
-    // 攻撃の倍率（学習）。world.hitEnemies が、敵へ当てるときに掛ける
+    // 攻撃の倍率（学習。エリセは、ライブ中と、体力の減りぶん）。world.hitEnemies が、敵へ当てるときに掛ける
     atkMul: () => C.id === 'erise'
       ? (has('concert') ? 1.4 : 1) * (1 + 0.8 * Math.min(1, Math.max(0, (1 - p.hp / p.maxHp) / 0.7)))
       : 1 + learned * ((cfg.learn && cfg.learn.step) || 0),

@@ -27,3 +27,17 @@ test('Erise concert adds one air jump and extends only blade attacks in either d
   assert.ok(Math.abs(reach[1]/reach[0]-(['a1','a2'].includes(id)?1:1.5))<.001,id+reach)
   }
 })
+
+test('LAST LIVE! は、体力が3割を切ったときに1回だけ出る（ひるみ・必殺技で出し直さない）', async () => {
+  const { createEncore } = await import('../src/erise-encore.js');
+  let shown = 0, locked = false;
+  const p = { x: 0, y: 0, hp: 100, maxHp: 100, dead: false, locked: () => locked };
+  const e = createEncore(p, { fx: { text: () => { shown++; }, ring() {} }, app: { audio: { sfx() {} } } });
+  const input = { down: () => false, byMouse: () => false };
+  const step = (o = {}) => { Object.assign(p, o); e.update(1 / 60, input, false); };
+  step(); assert.equal(shown, 0);
+  step({ hp: 30 }); assert.equal(shown, 1);
+  locked = true; step(); locked = false; step(); assert.equal(shown, 1, 'ひるんでも、出し直さない');
+  step({ hp: 80 }); step({ hp: 20 }); assert.equal(shown, 2, '回復してから、また切ったら出る');
+  step({ hp: 0, dead: true }); step({ hp: 20, dead: false }); assert.equal(shown, 3, 'やられたら、はじめから');
+});

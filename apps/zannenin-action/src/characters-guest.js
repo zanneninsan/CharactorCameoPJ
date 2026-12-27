@@ -9,7 +9,7 @@ import { oto } from './oto/character.js';
 export default [
   {
     id: 'erise',
-    entry: { short: 'erise-short.mp4' }, // ほかのキャラから選び替えた時だけ
+    entry: { short: 'erise-short.mp4', vol: 1.9 }, // ほかのキャラから選び替えた時だけ。vol：ほかの短い版と、聞こえる大きさをそろえる
     key: 'erise/',
     voice: {
       atk: ['erise_atk1', 'erise_atk2', 'erise_atk3'], heavy: 'erise_heavy',
