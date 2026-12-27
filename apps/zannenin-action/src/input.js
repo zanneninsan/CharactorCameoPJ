@@ -244,6 +244,16 @@ export const input = {
     this.ultReady = v;
     if (this._touchEl) this._touchEl.classList.toggle('ult', v);
   },
+  // 文字を打つ札（src/dialog.js）が出ている間：キー・パッド・タッチ・マウスのどれも、動作にしない。
+  // 出すときとしまうときに、押している物を忘れる。keys：いま押しているキー（札が受けていて、こちらへは届いていない物も）
+  _hold: false,
+  hold(on, keys = []) {
+    this.forget();
+    for (const c of keys) this._stale.add(c);
+    this._hold = !!on;
+    // 見えなくするだけで、場所は残す（場面ごとの消し方 setTouchHide は、そのまま。よけて並ぶメニューが、後ろで動かないように）
+    if (this._touchEl) this._touchEl.classList.toggle('held', this._hold);
+  },
   // キーの割り当ての画面用：次に押されたキーを cb(code, key) へ渡す。null で取りやめ。
   captureKey(cb) { this._capture = cb || null; },
   get capturing() { return !!this._capture; },
@@ -402,6 +412,13 @@ export const input = {
     for (const a of ACTIONS) this.prev[a] = this.now[a];
     const n = {};
     for (const a of ACTIONS) n[a] = false;
+    if (this._hold) {
+      this.clear(); this._padPrev = new Set();
+      // 押しているパッドのボタンは覚えておく（しまうときに、離すまで効かないようにするため）
+      for (const p of (navigator.getGamepads ? navigator.getGamepads() : [])) if (p) p.buttons.forEach((b, i) => { if (b && b.pressed) this._padPrev.add(i); });
+      this.now = n; this.confirm = false; this._cfPrev = false; this.anyPressed = false; this._any = false;
+      return;
+    }
     // 1フレームより短い押下も拾う
     const codes = new Set([...this._keys, ...this._latch]);
     this._latch.clear();

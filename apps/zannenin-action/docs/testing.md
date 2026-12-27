@@ -58,6 +58,21 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 
 `.github/workflows/zannenin-action-save.yml`。`src/`・`tools/` を変えた PR で動く。中身は `tools/run-checks.mjs` の `SAVE_GROUP`。合わせて1分以内に保つ。
 
+## コードを動かすだけの直しをしたとき
+
+ファイルを分ける・関数を移すなど、遊ぶ人から見て何も変わらないはずの直しでは、PR の前に次の3つを回して、結果を PR の本文に書く。
+
+```bash
+node tools/frame-same.mjs           # 直す前（origin/main から枝分かれした所）と、いまの src を、1コマずつ比べる
+node tools/check-names.mjs --unused # 読みこみ忘れ（落ちる）と、消し忘れ（知らせるだけ）
+node tools/run-checks.mjs           # 画面なしの検査を全部
+```
+
+- `frame-same.mjs` は、決まった操作で本物のゲームを動かし（場面は `tools/frame-trace.mjs`）、乱数を引いた順と値・音を鳴らした順・描く命令の順・世界の値を並べて比べる。ちがえば、場面・コマ・はじめてちがった1件が出る。1コマでもちがったら「動かすだけ」になっていない
+- 前の結果をリポジトリに残さず、毎回その場で両方を動かす（残すと、ほかの人が動きを変えるたびに落ちるため）
+- 見えない物：画素（描く所を移したら、仕上げに `load-measure.mjs same --with 前=フォルダ`）と、台本が通らない行。`src/play.js` の行は、99%を1度は通る（2026-12-27 に測った）。残りは、絵が読めなかったときの代わりの絵など
+- `src/play.js` の書き方を文字で読む道具（`make-stage-guide.mjs`・`check-coverage.mjs`・`stage-check.test.mjs`）は、`tools/play-src.mjs` で `src/play/*.js` もつないで読む
+
 ## 検査の表
 
 時間は、この作業をした PC で1本ずつ測った値（2026-12-27）。GitHub の列は、ubuntu の機械で動くか。「いつ」の「PR」は PR の時点と公開のあとの両方、「公開後」は公開のあとの見回り、「手」は手で回す物。
@@ -89,6 +104,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `check-coverage.mjs` | キャラ・話を足したときの、ほかの所の足し忘れ | 0.9 | 要らない | 動く | 公開後 |
 | `check-dialogs.mjs` | ブラウザのダイアログ（confirm など）を呼んでいないか | 0.3 | 要らない | 動く | 公開後 |
 | `check-levels.mjs` | 全話と日替わりの足場・金の印・坂・増援 | 0.4 | 要らない | 動く | 公開後 |
+| `check-names.mjs` | `src/` の中に、宣言も読みこみも無い名前が使われていないか（ファイルを分けたときの、読みこみ忘れ） | 1.5 | 要らない | 動く | 公開後 |
 | `check-prologue.mjs` | 話の前の小話の文・絵・声 | 0.2 | 要らない | 動く | 公開後 |
 | `check-talk-voice.mjs` | 掛け合いとホームのひとことの、文と声が合っているか。送り方、キャラ専用の声が はじめの読み込みに入らないか | 0.1 | 要らない | 動く | 公開後 |
 | `check-upa-talk.mjs` | うーぱの掛け合いの文・語尾・全キャラぶんあるか | 0.1 | 要らない | 動く | 公開後 |
@@ -116,8 +132,11 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `survival.test.mjs` | 生き残り戦：ゴールの波で終わる・延長戦へ進める・ゴール前にやられたら今までどおり・ガチャと合計は1回だけ・前の記録が減らない・デバッグの回は残らない | 9 | 要らない | 動く | 公開後 |
 | `tutorial.test.mjs` | おけいこの的を、全キャラ・全部の色ちがいで割れるか（横持ちで的が下がるときも） | 6.9 | 要らない | 動く | 公開後 |
 | `webp.test.mjs` | 軽い絵（WebP。自機・敵・舞台）の写しが古くないか、色を読む絵が劣化なしか、読む順番と先読み | 0.4 | 要らない | 動く | 公開後 |
+| `frame-same.test.mjs` | 前後の比べ（`frame-same.mjs`）が本当に気づくか。音の順・乱数・描く順・世界の値を、わざと1か所ずつ変えた写しで見る | 16 | 要らない | 動く | 公開後 |
 | `win.test.mjs` | クリアの姿勢の間、自機が点滅で消えないか（全キャラ）。ふつうの無敵の点滅は残っているか | 1.5 | 要らない | 動く | 公開後 |
 | `zoom.test.mjs` | スマホで画面が拡大されたままにならないか（しぐさを止める・見えている範囲へ合わせる・送れる部品の書きもれ。ブラウザは代用品） | 0.2 | 要らない | 動く | 公開後 |
+| `hover.test.mjs` | マウスをメニューに乗せても、行が消えないか・押せるか（ランキング・プロフィール・コレクション・図鑑） | 3 | 要らない | 動く | 公開後 |
+| `ask.test.mjs` | 文字を打つ札（プレイヤー名・共有コード）：直させる・変換の途中・押しっぱなし・後ろが動かない・全画面のまま・スマホで切れない。ブラウザが無ければ飛ばす | 29 | Chrome か Edge | 動く見込み | 公開後 |
 
 ### 公開先を開く検査
 
@@ -142,6 +161,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 | `foe-play.mjs` | どこからも呼ばれない（手） |
 | `gallery-play.mjs` | `gallery.test.mjs` |
 | `home-play.mjs` | `home.test.mjs` |
+| `hover-play.mjs` | `hover.test.mjs` |
 | `items-play.mjs` | `items.test.mjs` |
 | `minimap-play.mjs` | `minimap.test.mjs` |
 | `pad-play.mjs` | `pad.test.mjs` |
@@ -157,6 +177,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
 
 | 検査 | 守っている物 | 秒 | 見回りに入れない理由 |
 | --- | --- | --- | --- |
+| `frame-same.mjs` | コードを動かすだけの直しで、ゲームの動きが変わっていないか（上の「コードを動かすだけの直しをしたとき」） | 約200 | 前の版と比べる物なので、動きを変える直しでは、ちがって当たり前 |
 | `headless-duel.mjs`（`--which 1〜3`） | 対バン・対戦・第十九話を自動操作で最後まで | 1回 約2.5 | 乱数で勝ち負けと時間が揺れる。止まらない・エラーが出ない事だけなら、毎晩の候補 |
 | `stage-play.mjs --stage 話 --char 全員` | 話をスタートからゴールまで | 1話1人 約3 | 全キャラ×全話で長い。毎晩の候補 |
 | `foe-play.mjs` | 敵が坂や地面に埋まらないか（全話） | 22 | どの検査からも呼ばれていないだけ。埋まる・壁に入るは失敗になり、「穴へ落ちた」は数えるだけ（課題-023）。毎晩の、いちばん先の候補 |

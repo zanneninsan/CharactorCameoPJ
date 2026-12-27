@@ -7,8 +7,8 @@
 // 見るもの：src/ の js（下のフォルダも）の、コメントでない行にある呼び出し
 //   window.confirm( / globalThis.alert( / self.prompt( のような、頭つきの呼び出し
 //   頭なしの confirm( / alert( / prompt(（そのファイルが同じ名前の関数・変数を自分で持っているときは数えない）
+// prompt は1つも無い（文字を打たせる所は、ゲームの中の札＝src/dialog.js の askText。2026-12-27、0.25.4）。
 // 許しているもの（ALLOW。数が増えたら落ちる。増やすなら、ここを直して理由を README に書く）：
-//   src/dialog.js …… prompt 1か所（文字の貼り付け。指が離れてから開く askText）
 //   src/editor.js …… confirm 2か所（ステージエディタ。画面のボタンの click＝指を離したあとに開く。全画面は解ける）
 // 見ないもの：文字列を組み立てて呼ぶ形（window['con' + 'firm']）、index.html・tools/ の中、実際の端末での動き。
 import fs from 'node:fs';
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NAMES = ['confirm', 'alert', 'prompt'];
-const ALLOW = { 'src/dialog.js': { prompt: 1 }, 'src/editor.js': { confirm: 2 } };
+const ALLOW = { 'src/editor.js': { confirm: 2 } };
 
 // 1つのファイルの中身から、呼び出しを拾う。返り値：[{ line, name, text }]
 export function findDialogs(src) {
@@ -75,7 +75,7 @@ for (const rel of Object.keys(ALLOW)) if (!fs.existsSync(path.join(root, rel))) 
 if (bad.length) {
   console.error('ブラウザのダイアログの点検：NG');
   for (const b of bad) console.error(`  - ${b}`);
-  console.error('  はい／いいえの確認は、ゲームの中のメニューで作る（src/menus.js の askReset が手本）。文字の貼り付けは src/dialog.js の askText を通す。');
+  console.error('  はい／いいえの確認は、ゲームの中のメニューで作る（src/menus.js の askReset が手本）。文字を打たせる所は src/dialog.js の askText（ゲームの中の札）を通す。');
   process.exit(1);
 }
-console.log(`ブラウザのダイアログの点検：OK（${files} ファイル。許している呼び出し ${allowed} か所＝dialog.js の prompt 1、editor.js の confirm 2）`);
+console.log(`ブラウザのダイアログの点検：OK（${files} ファイル。許している呼び出し ${allowed} か所＝editor.js の confirm 2。prompt は0）`);
