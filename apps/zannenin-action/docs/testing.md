@@ -111,6 +111,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `check-version.mjs` | 版の番号・告知・OGP・`index.html` のそろい | 0.1 | 要らない | 動く | 公開後 |
 | `controls.test.mjs` | 操作の形の切り替え（PC・タッチのふり） | 1.0 | 要らない | 動く | 公開後 |
 | `credits.test.mjs` | 制作者クレジットの出す・出さないと、了承の印 | 5.5 | 要らない | 動く | 公開後 |
+| `ending.test.mjs` | エンディングで立ち止まった自機が、一枚絵へ替わりきるまで立ち姿のままか（全キャラ・全部の色ちがい） | 3.2 | 要らない | 動く | 公開後 |
 | `defeat.test.mjs` | やられたときの絵のかぶせ方 | 0.4 | 要らない | 動く | 公開後 |
 | `dopa.test.mjs` | ドパモードの光・音の上限と文、博士の場面 | 0.3 | 要らない | 動く | 公開後 |
 | `entry.test.mjs` | 登場のムービーを出す・出さない、動画の形 | 0.4 | 要らない | 動く | 公開後 |
@@ -157,6 +158,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `chars-play.mjs` | `chars.test.mjs` |
 | `controls-play.mjs` | `controls.test.mjs` |
 | `credits-play.mjs` | `credits.test.mjs` |
+| `ending-play.mjs` | `ending.test.mjs` |
 | `debug-play.mjs` | `debug.test.mjs` |
 | `foe-play.mjs` | どこからも呼ばれない（手） |
 | `gacha-share-play.mjs` | `share.test.mjs` |

@@ -273,7 +273,7 @@ export function createEndingScene(app) {
       px += v * d;
       // 自機の絵：走り → ブレーキ → 立ち直り → 待機（つなぎの絵が無いキャラは、走りからそのまま待機）
       let f = runFrame(C, px);
-      if (phase === 'home') {
+      if (phase !== 'run') { // 一枚絵へ替わるコマ（'still' になった所）も、ここで選ぶ。溶けかわる間、この姿のまま残る
         if (homeT > STOP_T * 0.5 && homeT <= STOP_T) f = transFrame(C, 'skid') || f;
         else if (homeT > STOP_T && homeT <= STOP_T + 0.16) f = transFrame(C, 'recover') || idleFrame(C, 0);
         else if (homeT > STOP_T) { idleT += dt; f = idleFrame(C, idleT); }
