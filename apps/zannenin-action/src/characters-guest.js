@@ -9,6 +9,7 @@ import { oto } from './oto/character.js';
 export default [
   {
     id: 'erise',
+    entry: { short: 'erise-short.mp4' }, // ほかのキャラから選び替えた時だけ
     key: 'erise/',
     voice: {
       atk: ['erise_atk1', 'erise_atk2', 'erise_atk3'], heavy: 'erise_heavy',
@@ -43,27 +44,28 @@ export default [
     //                          中の敵は動きが鈍り、自分は中にいる間、足と技が速い。
     //   ブレイクタイム：少し回復して、sec 秒のあいだ「アンコール」（足と技が速い、打撃を当てると音符が追い撃ち、空中攻撃の回数に限りなし）。
     special: {
-      beam: { type: 'sonic', pulses: 3, r: 640, dmg: [22, 14] },
-      pillar: { type: 'stage', sec: 12, w: 300, burst: 20, dmg: 4 },
+      beam: { type: 'sonic', pulses: 4, r: 740, dmg: [30, 20] },
+      pillar: { type: 'stage', sec: 12, w: 380, burst: 45, dmg: 7, finish: 80 },
       tea: { heal: 0.25, buff: 'encore', sec: 16 },
     },
     skillDescs: {
       tea: '↓＋必殺。ゲージ1本で体力を少し回復。\nそのあと16秒、足と技が速い',
-      pillar: '↑＋必殺。その場に、12秒のこる舞台を置く。\n中の敵に、光が当たり続ける',
+      beam: '輪が重なる瞬間に攻撃！ 全4拍。\nぴったりならその一撃の威力が2倍',
+      pillar: '↑＋必殺。12秒間、4拍ごとに敵を集めて弾消し。\n最後は光の柱で打ち上げる！',
     },
     // 自機の弾は 0.05 秒で発射。手を伸ばす3コマ目をその瞬間に合わせる。
     moves: {
       shot: { sheet: 'p-note', seq: [[0, 0], [0.025, 1], [0.05, 2], [0.15, 3]] },
       tshot: { sheet: 'p-note', seq: [[0, 4], [0.025, 5], [0.05, 6], [0.15, 7]] },
     },
-    traits: ['長身で、遠くまで届く（当たりやすい）', '手数が多く、足が速い（一発は軽い）', '必殺技で、声の輪を広げる／舞台を置く', 'ひと休みのあとは、足と技がさらに速い'],
-    rel: { 'p-move': 1, 'p-idle': 1, 'p-run': 0.865, 'p-attack': 1.055, 'p-attack2': 1.012, 'p-attack3': 1.042, 'p-special': 0.995, 'p-trans': 1.045, 'p-note': 0.917 },
-    // 立ち姿に対して大きいしゃがみ、ダッシュ、初段だけを補正。判定は従来どおり。
-    frameRel: { 'p-move': { 4: 0.93, 5: 0.94 }, 'p-attack': { 1: 0.94 } },
+    traits: ['音符を長押し→離して3方向／1秒で5方向', '体力が減るほど攻撃力アップ（最大1.8倍）', '奥義で20秒間、移動・跳躍・攻撃・溜めを強化', '奥義中は光刃のリーチ1.5倍・空中ジャンプ＋1'],
+    rel: { 'p-move': 1, 'p-idle': 0.798, 'p-run': 0.865, 'p-attack': 1.055, 'p-attack2': 1.012, 'p-attack3': 1.042, 'p-special': 0.995, 'p-trans': 1.045, 'p-note': 0.917 },
+    // しゃがみ、ダッシュ、連撃と斜め上の攻撃の見た目を補正。判定は従来どおり。
+    frameRel: { 'p-move': { 4: 0.93, 5: 0.94 }, 'p-attack': { 1: 0.94 }, 'p-attack2': { 5: 1.012 }, 'p-attack3': { 1: 1.035, 2: 1.035 } },
     // 動きのつなぎの絵（2026-12-24。設定画と、受け取った動きの絵を見本に、画像生成で作った。2Pカラーの絵は assets/sprites/erise-2p/p-trans.png）
     // 音符・和音の絵 p-note は、通常色とシルバー共通。追加の絵が読み込めなければ従来の絵で動く。
     optSheets: ['p-trans', 'p-note'],
-    anim: { idle: { sheet: 'p-idle', fps: 7 }, trans: { sheet: 'p-trans' } },
+    anim: { idle: { sheet: 'p-idle', fps: 10 }, trans: { sheet: 'p-trans' } },
     color: '#6ff0ea',
     rgb: '111,240,234',
     core: '255,255,255',

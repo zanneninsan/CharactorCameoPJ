@@ -1,5 +1,6 @@
 // 自機。技は「技表」のデータで動く（あとで格闘ゲームへ広げるときも同じ表を使える形）。
 // 技名・数値はすべて仮。
+import { createEncore, concertBlade, bladeRects, drawConcertBlade } from './erise-encore.js';
 import { drawFrame, assets } from './assets.js';
 import { save } from './save.js';
 import { TILE } from './level.js';
@@ -219,6 +220,8 @@ export function createPlayer(world, x, y) {
 
   // キャラごとの必殺技の中身と、しばらく続く効果（specials.js）
   const sp = createSpecials(p, world, C, S, K);
+  const encore = C.id === 'erise' ? createEncore(p, world) : null;
+  let noteBoost = null, blade = null;
   p.sp = sp;
   const partner = p.partner = C.createPartner?.(p, world, save);
 
@@ -348,7 +351,7 @@ export function createPlayer(world, x, y) {
     say(C, kind); // 声：技名
   }
 
-  function updateSpecial(dt) {
+  function updateSpecial(dt, input) {
     const fx = world.fx, a = world.app.audio;
     p.specT += dt;
     const t = p.specT;
@@ -367,7 +370,7 @@ export function createPlayer(world, x, y) {
     // キャラごとの技（specials.js）。書いていない枠は、下のもとの技（光線・光の柱）。
     const ty = p.spec === 'ultimate' ? '' : sp.type(p.spec);
     if (ty && ty !== p.spec && sp.cast[ty]) {
-      if (sp.cast[ty](dt, t)) { p.spec = null; p.inv = 0.3; setState(p.onGround ? 'idle' : 'fall'); }
+      if (sp.cast[ty](dt, t, input)) { p.spec = null; p.inv = 0.3; setState(p.onGround ? 'idle' : 'fall'); }
       return;
     }
     if (p.spec === 'beam') {
@@ -427,6 +430,7 @@ export function createPlayer(world, x, y) {
       p.frame = 3;
       if (p.specPhase === 1) {
         p.specPhase = 2; a.sfx('explode'); a.sfx('special_hit');
+        sp.startConcert();
         fx.flash('#ffffff', 1, 0.6); fx.shake(22, 1.0);
         const cx = world.camX + world.viewW / 2, cy = world.camY + world.viewH * 0.46;
         fx.word(640, 330, C.fx.ultimateWord, { h: 250, life: 1.5, color: C.color });
@@ -449,6 +453,7 @@ export function createPlayer(world, x, y) {
     p.flipInv = false;
     const facing0 = p.facing;
     p.atkRects.length = 0;
+    blade = null;
     if (p.inv > 0) p.inv -= dt;
     if (p.dashCd > 0) p.dashCd -= dt;
     if (p.shotCd > 0) p.shotCd -= dt;
@@ -460,6 +465,7 @@ export function createPlayer(world, x, y) {
     p.squash += (1 - p.squash) * Math.min(1, dt * 14);
     // しばらく続く効果・必殺技の弾（やられ・必殺技の最中も進む）
     if (p.dead) p.clearEffects(); else sp.update(dt, !!p.flying && !p.locked());
+    encore?.update(dt, input, sp.fast());
     const wasCrouch = p.crouch;
     p.sliding = false;
     if (p.dead || p.state === 'special' || p.state === 'tea' || p.state === 'win' || p.state === 'hurt' || p.state === 'down' || p.state === 'dash') p.tilt = 0;
@@ -467,7 +473,7 @@ export function createPlayer(world, x, y) {
 
     // --- 操作できない状態 ---
     if (p.state === 'special' || p.state === 'tea') {
-      updateSpecial(dt);
+      updateSpecial(dt, input);
       if (p.state === 'tea') { p.vy = Math.min(MAXFALL, p.vy + GRAV * dt); world.moveBody(p, dt); }
       return;
     }
@@ -557,14 +563,16 @@ export function createPlayer(world, x, y) {
       }
     }
     // --- 飛び道具 ---
-    if (input.pressed('shot') && p.shotCd <= 0 && (!p.move || p.moveT >= p.move.cancel)) {
+    if ((encore?.ready || input.pressed('shot')) && p.shotCd <= 0 && (!p.move || p.moveT >= p.move.cancel)) {
       // マウスで撃った弾は、カーソルの向きへ飛ぶ（8方向）。地上でカーソルが腰より下なら、低い弾（背の低い敵に当たる）。
-      const mShot = !keyV && input.byMouse('shot') ? input.mouseAim : null;
+      const mShot = !keyV && (encore?.ready ? encore.mouse : input.byMouse('shot')) ? input.mouseAim : null;
       const shotX = mShot ? mShot.x : ax;
       if (shotX) p.facing = shotX;
       // 地上で下だけを入れていれば、しゃがみ撃ち
       const low = p.onGround && (mShot ? mShot.low : downOnly);
-      startMove(low ? (p.ammo > 0 ? 'ctshot' : 'cshot') : (p.ammo > 0 ? 'tshot' : 'shot'));
+      noteBoost = encore?.ready ? encore.take() : null;
+      const chord = p.ammo > 0 && !noteBoost;
+      startMove(low ? (chord ? 'ctshot' : 'cshot') : (chord ? 'tshot' : 'shot'));
       // 上下を入れながら撃つと、その向きへ飛ぶ（左右も入っていればななめ、上下だけなら真上・真下）。
       // 地上での「下」は床に当たるだけなので、ねらいには使わない。
       const aimY = mShot ? (mShot.y < 0 ? -1 : (mShot.y > 0 && !p.onGround ? 1 : 0)) : (input.down('up') ? -1 : (input.down('down') && !p.onGround ? 1 : 0));
@@ -604,11 +612,11 @@ export function createPlayer(world, x, y) {
     if (p.bufJump > 0 && canCancel && !(p.move && p.move.fixed)) {
       if (input.down('down') && p.onGround && world.onOneWay(p)) { p.dropT = 0.22; p.bufJump = 0; p.onGround = false; }
       else if (p.onGround || p.coyote > 0) {
-        p.vy = -JUMP_C; p.onGround = false; p.coyote = 0; p.bufJump = 0; p.squash = 1.18; p.jumpT = 0;
+        p.vy = -JUMP_C * sp.jumpMul(); p.onGround = false; p.coyote = 0; p.bufJump = 0; p.squash = 1.18; p.jumpT = 0;
         if (p.move) { p.move = null; p.moveId = ''; }
         setState('jump'); audio.sfx('jump');
-      } else if (save.skill('doubleJump') && p.jumps < 1) {
-        p.jumps += 1; p.vy = -DJUMP_C; p.bufJump = 0; p.squash = 1.15; p.djT = 0;
+      } else if (p.jumps < (save.skill('doubleJump') ? 1 : 0) + (sp.has('concert') ? 1 : 0)) {
+        p.jumps += 1; p.vy = -DJUMP_C * sp.jumpMul(); p.bufJump = 0; p.squash = 1.15; p.djT = 0;
         if (p.move) { p.move = null; p.moveId = ''; }
         setState('jump'); audio.sfx('doublejump'); fx.ring(p.x, p.y, tint(p, { r1: 70, life: 0.25, width: 6 }));
       }
@@ -672,7 +680,7 @@ export function createPlayer(world, x, y) {
         const sh = C.shotH || {};
         const hT = (mv.crouch ? sh.crouch || 50 : sh.tarako || 104) * K, hN = (mv.crouch ? sh.crouch || 54 : sh.nen || 124) * K;
         if (mv.fire === 'tarako') { if (Math.random() < 0.25 && C.fx.shot2 === 'tarako') world.say('tarako', 1); p.ammo -= 1; world.firePlayerShot('tarako', p.x + p.facing * 60 * sx, p.y - hT + sy, p.facing, p.shotAim, sp.shotBoost()); audio.sfx('tarako'); }
-        else { world.firePlayerShot('nen', p.x + p.facing * 70 * sx, p.y - hN + sy, p.facing, p.shotAim, sp.shotBoost()); audio.sfx('shot'); }
+        else { world.firePlayerShot('nen', p.x + p.facing * 70 * sx, p.y - hN + sy, p.facing, p.shotAim, noteBoost || sp.shotBoost()); noteBoost = null; audio.sfx('shot'); }
       }
       if (mv.hits) {
         mv.hits.forEach((h, i) => {
@@ -682,7 +690,17 @@ export function createPlayer(world, x, y) {
           const bx = p.facing > 0 ? p.x + b0 : p.x - b0 - b2;
           const rect = { x: bx, y: p.y + b1, w: b2, h: b3 };
           p.atkRects.push(rect);
-          const n = world.hitEnemies(rect, { ...h, dir: p.facing }, p.hitSets[i]);
+          let n = world.hitEnemies(rect, { ...h, dir: p.facing }, p.hitSets[i]);
+          if (sp.has('concert')) {
+            blade = concertBlade(p, rect);
+            if (blade) {
+              for (const part of bladeRects(p, blade)) {
+                p.atkRects.push(part);
+                n += world.hitEnemies(part, { ...h, dir: p.facing, enemiesOnly: true }, p.hitSets[i]);
+                world.hitShots(part);
+              }
+            }
+          }
           world.hitShots(rect);
           world.breakTiles(rect);
           if (n > 0) {
@@ -808,16 +826,20 @@ export function createPlayer(world, x, y) {
 
   // 続く効果と必殺技の弾（自機の後ろ・手前。play.js が呼ぶ）
   p.drawBack = (g) => { sp.drawBack(g); partner?.effects.back(g); };
-  p.drawFront = (g) => sp.drawFront(g);
+  p.drawFront = (g) => {
+    sp.drawFront(g);
+    if (blade && p.move && sp.has('concert')) drawConcertBlade(g, p, blade);
+    encore?.draw(g);
+  };
   // 続く効果をすべて消す（おけいこの段が替わるとき）
-  p.clearEffects = () => { sp.clear(); partner?.clear(); };
+  p.clearEffects = () => { sp.clear(); encore?.reset(); partner?.clear(); };
 
   p.setWin = () => { p.move = null; p.moveId = ''; p.spec = null; p.flying = false; p.clearEffects(); setState('win'); p.inv = 99; };
   // 勝ちの姿勢から、また戦う（生き残り戦の延長戦）
   p.resume = () => { p.inv = 2; setState(p.onGround ? 'idle' : 'fall'); };
   p.respawn = (x, y) => {
     partner?.clear();
-    p.x = x; p.y = y; p.vx = 0; p.vy = 0; p.slid = 0; p.sliding = false; p.tilt = 0; p.hp = p.maxHp; p.dead = false; p.inv = 2; p.move = null; p.moveId = ''; p.spec = null; p.ride = null; p.flying = false; sp.clear();
+    p.x = x; p.y = y; p.vx = 0; p.vy = 0; p.slid = 0; p.sliding = false; p.tilt = 0; p.hp = p.maxHp; p.dead = false; p.inv = 2; p.move = null; p.moveId = ''; p.spec = null; p.ride = null; p.flying = false; sp.clear(); encore?.reset();
     p.pinchSaid = false;
     setState('idle');
     say(C, 'retry');

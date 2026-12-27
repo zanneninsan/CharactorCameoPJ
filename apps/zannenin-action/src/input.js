@@ -424,6 +424,7 @@ export const input = {
     this._menuLatch.clear();
     const touches = new Set([...this._touch, ...this._touchLatch, ...this._stick]);
     if (touchOpt.few && !menu) this._compactStep(touches);
+    this.compactShotHeld = touchOpt.few && !menu && this._cAtk > HOLD_SHOT;
     this._touchLatch.clear();
     for (const a of touches) n[a] = true;
     // マウス
