@@ -789,12 +789,12 @@ export function createMedalsScene(app) {
       backdrop(g);
       heading(g, '称号', `${medalCount()} / ${MEDALS.length}`);
       g.save(); padFit(app, 100, 60).apply(g);
-      const rows = Math.ceil(MEDALS.length / 2), rh = Math.min(50, 500 / rows), colW = 580;
+      const rows = Math.ceil(MEDALS.length / 2), rh = Math.min(50, 500 / rows), colW = 580, ck = Math.min(1, (rh - 4) / 28); // ck：印の大きさ。称号が増えて行が細くなっても、上下の印がつながらないように
       MEDALS.forEach((m, i) => {
         const x = 60 + Math.floor(i / rows) * colW, y = 124 + (i % rows) * rh, have = !!save.data.medals[m.id];
         g.fillStyle = have ? 'rgba(212,167,44,0.16)' : 'rgba(21,18,23,0.6)'; g.fillRect(x, y, colW - 20, rh - 6);
         // 印：取れたら金の十字、まだなら枠だけ
-        if (have) { g.fillStyle = '#ffd84a'; g.fillRect(x + 21, y + rh / 2 - 17, 5, 28); g.fillRect(x + 12, y + rh / 2 - 9, 23, 5); }
+        if (have) { g.fillStyle = '#ffd84a'; g.fillRect(x + 21, y + rh / 2 - 3 - 14 * ck, 5, 28 * ck); g.fillRect(x + 23.5 - 11.5 * ck, y + rh / 2 - 3 - 6 * ck, 23 * ck, 5 * ck); }
         else { g.strokeStyle = 'rgba(255,243,196,0.35)'; g.lineWidth = 2; g.strokeRect(x + 14, y + rh / 2 - 12, 18, 18); }
         g.textAlign = 'left'; g.textBaseline = 'alphabetic';
         g.font = `800 21px ${DISP}`; g.fillStyle = have ? '#ffd84a' : 'rgba(255,243,196,0.55)'; g.fillText(m.name, x + 48, y + rh / 2 + 4);
