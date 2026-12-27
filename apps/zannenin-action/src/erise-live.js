@@ -4,6 +4,10 @@ import { POP, BODY } from './fonts.js';
 import { VOICED } from './prologue-lines.js';
 import { TALK_HEAD, TALK_HINT, QUIET, createTalk, skipBox, drawTalkFoot, talkName, talkFace } from './talk.js';
 
+// 対バンの相手エリセの返事を、まだ録っていないキャラの id。掛け合い全体を文だけで出す。
+// 声を録ったら消す（tools/check-talk-voice.mjs が知らせる）。
+export const LIVE_VOICE_LATER = ['fio'];
+
 const songs = ['FRAME011', '薄明Refrain', 'ワガママナアンコール'];
 const tint = ['#6bfff2', '#d6afff', '#ffb5d4'];
 const files = ['frame', 'refrain', 'encore'];
@@ -153,6 +157,22 @@ const exchanges = {
      '聴こえてたよ！　次は、そっちの歌も聴かせて？',
      '……一曲だけなら。'],
   ],
+  fio: [
+    ['そのゴーグル、客席の色まで分かるの？',
+     'はい。青い光が、多く観測されています。',
+     'じゃあ、もっと青くしちゃおう！'],
+    ['今の声、波形がきれいです。',
+     '波形まで見てるの？　ちょっと照れるな。',
+     '記録します。次の曲も、お願いします。'],
+    ['アンコール！　データにも残してくれる？',
+     '記録中です。うにも、よく聴いています。',
+     'うにまで！？　じゃあ、特別に一曲！',
+     '客席の反応が、上昇しています。'],
+    ['負けちゃった。でも、反応はどうだった？',
+     'とても良好です。もう一度、観測したいです。',
+     'ふふっ。じゃあ、次のライブも来てね！',
+     'はい。うにと予定を空けておきます。'],
+  ],
   niku: [
     ['わっ、ひとりだけ実写！？　合成じゃないよね？',
      '本物だぜ。まわりが、ちょっとアニメなだけだ。',
@@ -202,7 +222,7 @@ export function dialogue(player) {
   const route = has(player.id) ? player.id : 'common';
   const voiced = route !== 'common' && VOICED.includes(player.id);
   return scenes.map((rows, n) => rows.map((r, k) => {
-    const speak = r[1] === 'エリセ' || (voiced && r[1] === me);
+    const speak = !LIVE_VOICE_LATER.includes(player.id) && (r[1] === 'エリセ' || (voiced && r[1] === me));
     return [...r, speak ? `${TALK_HEAD}live_${route}_${n + 1}_${k + 1}` : ''];
   }));
 }
