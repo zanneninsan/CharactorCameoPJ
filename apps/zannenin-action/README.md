@@ -278,7 +278,7 @@ node apps/zannenin-action/tools/serve.mjs
 - **きっかけ**（2026-12-23 の報告）：スマホで、布教所の「さいしょからやり直す（記録を消す）」を押すと全画面が解け、そのあと画面のどこを触っても同じ確認が出つづけた。この行だけが `window.confirm` を使っていた
 - **分かっていること**：ブラウザのダイアログが出ると、ブラウザが全画面を解く。メニューは「押した次のコマ」で動くので、指が画面に付いている間にダイアログが開いていた
 - **見立て（実機では確かめていない）**：押している途中でダイアログが開くと「離した」がページへ届かず、そのあとのタッチが、押していた「決定」ボタンへ届きつづける。PCのブラウザでは再現しない
-- **はい／いいえの確認**は、ゲームの中のメニューで作る。手本は布教所の `askReset`（`src/menus.js`）：「やめる」を先頭に置き（同じ場所の二度押しで進まない）、戻るでもやめる。2回押しで足りる所は、キーの割り当ての「はじめの割り当てに戻す」（`src/keyconfig.js` の `armed`）の形でもよい
+- **はい／いいえの確認**は、ゲームの中のメニューで作る。手本は布教所の `askReset`（`src/scenes/shop.js`）：「やめる」を先頭に置き（同じ場所の二度押しで進まない）、戻るでもやめる。2回押しで足りる所は、キーの割り当ての「はじめの割り当てに戻す」（`src/keyconfig.js` の `armed`）の形でもよい
 - **文字を打たせる所**（プレイヤー名、共有コード）は、ゲームの中の札（`src/dialog.js` の `askText`）を通す。下の「文字を打つ札」
 - **残っている所**：ステージエディタ（`src/editor.js`）の `window.confirm` 2か所（保存していない変更を捨てる確認4つが通る `confirmDiscard` と、自作ステージの削除）。画面のボタンの click（指を離したあと）で開くので、押している途中にはならないが、全画面は解ける
 - 点検は、下の「ブラウザのダイアログを点検する」
@@ -2280,8 +2280,8 @@ python ../../tools/art-cleanup/tests/test_art_cleanup.py   # 仕上げの本体�
 | `src/stage-check.js` / `src/editor-check.js` / `src/stage-draw.js` | ステージの検査／工房の検査の窓／塗る指示を `tiles` へ直す |
 | `src/home.js` / `src/home-layout.js` / `src/home-lines.js` | ホーム（ロビー）の画面／押せる物の置き場所とカーソルの動き／キャラごとのひとこと |
 | `src/settings.js` / `src/news.js` | 設定の札（ホームの上に重ねる）／ホームの「更新履歴」の印（いまの版まで見たか） |
-| `src/save.js` / `src/menus.js` / `src/ui.js` / `src/ui/screen.js` | 記録と成長、難しさの倍率、メニュー画面（布教所・キャラクター・自作ステージ・結果・図鑑・うでだめし）、行の並ぶメニューの部品、画面で共通の背景・見出し・文の折り返し（`screen.js` から個別の画面は読まない） |
-| `src/scenes/title.js`・`select.js`・`medals.js` / `src/story-params.js` | 題名・話えらび・称号の画面（`menus.js` から分けた）／話を始めるときに渡す物と、うーぱ戦の絵の先読み（始める口は `src/prologue.js` の `startStory`）。`story-params.js`・`player-look.js`・`playtime.js` から `src/scenes/` は読まない（互いに読みこむ輪になる） |
+| `src/save.js` / `src/menus.js` / `src/ui.js` / `src/ui/screen.js` | 記録と成長、難しさの倍率、メニュー画面（キャラクター・結果・図鑑・うでだめし）、行の並ぶメニューの部品、画面で共通の背景・見出し・文の折り返し（`screen.js` から個別の画面は読まない） |
+| `src/scenes/title.js`・`select.js`・`medals.js`・`shop.js`・`userlevels.js` / `src/story-params.js` | 題名・話えらび・称号・布教所・自作ステージの画面（`menus.js` から分けた）／話を始めるときに渡す物と、うーぱ戦の絵の先読み（始める口は `src/prologue.js` の `startStory`）。`story-params.js`・`player-look.js`・`playtime.js` から `src/scenes/` は読まない（互いに読みこむ輪になる） |
 | `src/balance.js` | 受ける傷と敵の体力の決め方（難しさ・話の進み・自機の育ち方から） |
 | `src/lunatic.js` | ルナティックの増援（ステージへ敵を足す） |
 | `src/rival.js` | スペシャルステージ「対バン！」のライバル、エリセ・ヴーガ（自機と同じ体と技表で動く相手）。次の手の選び方、守り、覚醒、奥義 |
