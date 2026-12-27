@@ -29,6 +29,9 @@ export const STORY_NOTES = {
   s19: ['水の音をたどって、ぬるぬるの元へ。', 'いちばん奥に、だれかがいる。'],
 };
 
+// その話の概要。話の並びに note: ['1行目', '2行目'] があれば、それ（第二章は chapter2.js に書く）。無ければ、上の表
+export const noteOf = (s) => s.note || STORY_NOTES[s.id] || [];
+
 // その話を終えた人：'mine'＝選んでいるキャラが終えた、'other'＝ほかのキャラだけが終えた、''＝だれも終えていない
 export const storyState = (id, d = save.data) => (d.cleared[id] ? 'mine' : (whole(d).cleared[id] ? 'other' : ''));
 export const STATE_NOTE = { other: '他キャラでクリア済', '': '未クリア' };

@@ -8,6 +8,7 @@ import { save, whole } from '../save.js';
 import { sealsOf, parTime, RANK_COLOR } from '../records.js';
 import { drawSealPip } from '../seals.js';
 import { STAGES, stagePar } from '../levels.js';
+import { counted } from '../chapters.js';
 import { charById } from '../characters.js';
 import { drawFace, faceNote } from '../icons.js';
 import { DIFF_NOTE, DIFF_COLOR } from '../quickmenu.js';
@@ -15,7 +16,7 @@ import { hasTale } from '../prologue-lines.js';
 import { TOUCH_CAPABLE } from '../input.js';
 import { startStory } from '../prologue.js';
 import { storyParams } from '../story-params.js';
-import { STORY_NOTES, storyState, othersDone, bossesOf, bossName } from '../story-notes.js';
+import { noteOf, storyState, othersDone, bossesOf, bossName } from '../story-notes.js';
 import { fmtTime } from '../playtime.js';
 import { backdrop, heading } from '../ui/screen.js';
 
@@ -30,7 +31,7 @@ export function createStoryInfoScene(app) {
   // その話の、記録で変わらない物
   function read(s) {
     const lv = s.make(), bosses = bossesOf(lv);
-    return { name: lv.name, theme: THEMES[lv.theme].name, bosses, par: stagePar(s.id) || parTime(lv, bosses.length), tale: hasTale(s.id), tough: s.tough > 1, note: STORY_NOTES[s.id] || [] };
+    return { name: lv.name, theme: THEMES[lv.theme].name, bosses, par: stagePar(s.id) || parTime(lv, bosses.length), tale: hasTale(s.id), tough: s.tough > 1, note: noteOf(s) };
   }
   const text = (g, s, x, y, size, color = PALE, { font = BODY, w = 700, align = 'left', max } = {}) => {
     g.font = `${w} ${size}px ${font}`; g.textAlign = align; g.fillStyle = color; if (max) g.fillText(s, x, y, max); else g.fillText(s, x, y);
@@ -51,7 +52,7 @@ export function createStoryInfoScene(app) {
     touchHide: () => 'pad', // 行は2つだけで、じかに押せる。「決定」「戻る」は残す
     // id：話のID。scroll：話えらびの送りの位置（戻ったときに、元の見え方へ戻す）
     enter(p = {}) {
-      st = STAGES.find((s) => s.id === p.id) || STAGES[0]; scroll = p.scroll; info = read(st); wait = INFO_WAIT;
+      st = counted().find((s) => s.id === p.id) || STAGES[0]; scroll = p.scroll; info = read(st); wait = INFO_WAIT;
       menu = createMenu(app, [
         { label: 'はじめる', onPick: () => startStory(app, st.id, storyParams(app, st.id)) },
         { label: 'もどる', onPick: back },

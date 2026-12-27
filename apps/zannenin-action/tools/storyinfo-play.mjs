@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 
 export default async function run(errors) {
   const app = window.__app, tick = window.__tick, key = window.tapk;
-  const { save, cleanRecord } = await import('/src/save.js'), { setChar } = await import('/src/characters.js'), { STAGES } = await import('/src/levels.js');
-  const { STORY_NOTES, bossesOf } = await import('/src/story-notes.js'), { startStory } = await import('/src/prologue.js'), { storyParams } = await import('/src/story-params.js'), { TALES } = await import('/src/prologue-lines.js');
+  const { save, cleanRecord } = await import('/src/save.js'), { setChar } = await import('/src/characters.js'), { STAGES } = await import('/src/levels.js'), { counted } = await import('/src/chapters.js');
+  const { STORY_NOTES, noteOf, bossesOf } = await import('/src/story-notes.js'), { startStory } = await import('/src/prologue.js'), { storyParams } = await import('/src/story-params.js'), { TALES } = await import('/src/prologue-lines.js');
   const ok = (name) => { assert.deepEqual(errors.splice(0), [], name); console.log(`ok ${name}`); };
   for (let i = 0; i < 400 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
   assert.ok(app.heavyReady, '絵がそろわない');
   const M = () => window.__menu, GUARD = 18; // 0.25秒より少し長いコマ数
-  const words = () => { const out = [], keep = {}; app.scene.draw(new Proxy(keep, { get: (o, k) => (k === 'fillText' ? (s) => out.push(String(s)) : k in o ? o[k] : k === 'measureText' ? (s) => ({ width: String(s).length * 12 }) : () => ({ addColorStop() {} })), set: (o, k, v) => { o[k] = v; return true; } })); return out; };
+  const words = (wide = () => 12) => { const out = [], keep = {}; app.scene.draw(new Proxy(keep, { get: (o, k) => (k === 'fillText' ? (s) => out.push(String(s)) : k in o ? o[k] : k === 'measureText' ? (s) => ({ width: String(s).length * wide(o) }) : () => ({ addColorStop() {} })), set: (o, k, v) => { o[k] = v; return true; } })); return out; };
   const line = (id) => M().items.find((i) => i.id === id), at = () => [M().items[M().index].id, M().scroll];
   const tap = (i) => { const r = M().place().rect(i - M().scroll); Object.assign(app.pointer, { x: r.x + r.w / 2, y: r.y + r.h / 2, moved: true, clicked: true }); tick(1); };
   // by：{ キャラのID: { cleared, best, seals } }
@@ -23,7 +23,8 @@ export default async function run(errors) {
 
   // 1. 概要の文
   assert.deepEqual(Object.keys(STORY_NOTES).filter((id) => !STAGES.some((s) => s.id === id)), [], '無い話の概要');
-  for (const s of STAGES) { const n = STORY_NOTES[s.id]; assert.ok(n && n.length >= 1 && n.length <= 2, `${s.id}：概要が無いか、3行以上`); for (const l of n) { assert.ok([...l].length <= 22, `${s.id}：22字を超えた（${l}）`); assert.ok(!/うーぱ|うぱ/.test(l), `${s.id}：第十九話の相手を書いた`); } }
+  // 出してある章の話ぜんぶ（第二章は、出したときから要る）
+  for (const s of counted()) { const n = noteOf(s); assert.ok(n.length >= 1 && n.length <= 2, `${s.id}：概要が無いか、3行以上`); for (const l of n) { assert.ok([...l].length <= 22, `${s.id}：22字を超えた（${l}）`); assert.ok(!/うーぱ|うぱ/.test(l), `${s.id}：第十九話の相手を書いた`); } }
   ok('概要の文');
 
   // 2. 右の字：選んでいるキャラで済／他キャラだけ済／だれもまだ。キャラを替えると、替わる
@@ -36,6 +37,16 @@ export default async function run(errors) {
   await be('erise'); app.go('select'); tick(2);
   assert.deepEqual(subs(), ['済', '他キャラでクリア済', '他キャラでクリア済', '他キャラでクリア済', 'ランクC　1:39', '未クリア', '未クリア']);
   rec(); app.go('select'); tick(2); assert.ok(STAGES.every((s) => line(s.id).sub === '未クリア')); ok('話えらびの右の字');
+
+  // 2'. せまい画面では、短い字にする行が1つでもあれば、全部の行を短い字に（まざると、別の意味に見える）。どこまで送っても同じ
+  rec({ zannenin: { cleared: { s1: true, s2: true }, best }, erise: { cleared: Object.fromEntries(STAGES.map((s) => [s.id, true])) } }); app.go('select'); tick(2);
+  const px = (o) => Number((/(\d+)px/.exec(o.font) || [0, 12])[1]), zone = Object.getOwnPropertyDescriptor(app, 'padZone'); // 字の幅を、字の大きさから
+  for (const narrow of [false, true]) {
+    Object.defineProperty(app, 'padZone', { configurable: true, enumerable: true, get: () => (narrow ? { x: 150, y: 560, r: 110, hit: 130 } : null) }); // スティックが重なると、行が狭くなる
+    for (let k = 0; k + M().maxRows <= M().items.length; k += 1) { M().scroll = k; M().index = k; const w = words(px); assert.deepEqual([w.includes('他キャラ済'), w.includes('他キャラでクリア済')], narrow ? [true, false] : [false, true], `送り ${k}：長い字と短い字`); if (k < 2) assert.ok(w.includes(narrow ? '苦行S' : '苦行　ランクS　1:10')); }
+  }
+  Object.defineProperty(app, 'padZone', zone);
+  ok('短い字をそろえる');
 
   // 3. 行を選ぶと、くわしい画面。「はじめる」で、前と同じ話が、同じ物を渡して始まる
   for (const id of ['s1', 's2', 's19']) {

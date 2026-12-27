@@ -47,7 +47,7 @@ export function createSelectScene(app) {
       items.push({ label: 'もどる', onPick: () => app.go('home') });
       // 話数が増えたので、画面に入る行数だけ見せて送る。開いたときは、まだ済んでいない最初の話に合わせる。
       // 上下に、指で押しやすい大きさの、送りの ▲▼ を置く（2026-12-25 ユーザー指定：1話減らして、押せる幅と矢印を大きく）
-      menu = createMenu(app, items, { x: 90, y: 176, w: 720, lineH: 56, maxRows: 8, nav: 'bands', onCancel: () => app.go('home') });
+      menu = createMenu(app, items, { x: 90, y: 176, w: 720, lineH: 56, maxRows: 8, nav: 'bands', shortAll: true, onCancel: () => app.go('home') });
       const firstOpen = STAGES.findIndex((s) => !save.data.cleared[s.id]);
       if (nearLast(firstOpen)) loadLastBoss();
       // （先頭に「操作のおけいこ」が1行あるので、話の行は1つ下。まだ済んでいない話が無ければ、第一話に合わせる）

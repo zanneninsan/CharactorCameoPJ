@@ -99,6 +99,7 @@ export function extMark(g, x, y, { url = '', align = 'left', size = 14, color = 
 //           toggle：決定で「消す／戻す」（0 と、消す前の値を行き来する。消す前の値が無ければ on。音量の行はこちら）。
 // opt: { x, y, w, lineH=58, onCancel, cancelTo, font, slide, fit, dodge, maxRows, nav, navMove }
 //   maxRows：いちどに見せる行の数。入りきらないときは、送りの ▲▼ が出る（押すと1行ずつ）。
+//   shortAll：せまい画面で、短い字（subShort）に替える行が1つでもあれば、全部の行を短い字にする。
 //   nav：送りの ▲▼ の形。'bands'＝行の上と下に、行と同じ幅の大きな帯（上下に NAV+6 ずつ空けて置く）。'side'＝行の右に、縦に2つ（幅 NAV+10 を空けて置く）。
 //        どちらも、押せる範囲は NAV 以上（スマホの横持ち 640×360 で、実寸 44px 以上）。書かなければ、行のすぐ上下の小さな印（隙間の無い画面用）。
 //   navMove：▲▼ を、送る代わりに、選んでいる行を1つ動かす物にする（上下のキーと同じ。端では止まる）。スティックを消す画面で、指だけで選べるように。
@@ -288,6 +289,12 @@ export function createMenu(app, items, opt = {}) {
       const n = this.items.length;
       const pl = this.place(), dx = pl.dx;
       if (pl.alt && opt.fit) opt.fit().undo(g);
+      // opt.shortAll：右の小さい字を短い字（subShort）に替える行が1つでもあれば、全部の行を短い字にそろえる（画面の外の行も見るので、送っても替わらない）
+      const short = opt.shortAll && (dx > 0 || pl.alt) && this.items.some((it) => {
+        if (!it.sub || !it.subShort) return false;
+        g.font = opt.font || `800 ${Math.round(pl.lineH * 0.46)}px ${DISP}`; tracking(g, 1.5); const lw = g.measureText(it.label).width;
+        g.font = `700 15px ${BODY}`; tracking(g, 0); return pl.rect(0).w - 40 - 18 - g.measureText(it.sub).width - 16 < lw * 0.8; // 40：選んでいる行の、字の始まり
+      });
       for (let i = this.scroll; i < Math.min(n, this.scroll + this.maxRows); i += 1) {
         const it = this.items[i];
         const { x: mx, y, w: mw, h } = pl.rect(i - this.scroll);
@@ -326,7 +333,7 @@ export function createMenu(app, items, opt = {}) {
           if (sub) {
             const lf = g.font; g.font = `700 15px ${BODY}`; tracking(g, 0);
             room = full - g.measureText(sub).width - 16;
-            if (room < lw * 0.8 && it.subShort) { sub = it.subShort; room = full - g.measureText(sub).width - 16; }
+            if ((short || room < lw * 0.8) && it.subShort) { sub = it.subShort; room = full - g.measureText(sub).width - 16; }
             g.font = lf; tracking(g, 1.5);
             if (room < lw * 0.8) { sub = ''; room = full; }
           }
