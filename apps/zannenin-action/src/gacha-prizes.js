@@ -9,6 +9,7 @@
 //   name / who …… 見出しと、その下の小さい字
 //   need …… 話のID（その話を終えた記録がある人にだけ出る）か、下の NEEDS の名前。省くと、だれにでも出る。満たすまでは、抽選に入らず、一覧・数・「出るもの」にも出さない。
 //             先に見せたくない絵に使う。画面に出す表は、PRIZES でなく openPrizes()（src/gacha.js）を使う
+//   hush …… true なら、シェアのカード・投稿の文で伏せる（need つきは、書かなくても伏せる。下の shareSecret）
 //   data …… 種類ごとの中身。icon：{ icon: アイコンの id, note: 明記 }（行は src/icons-gacha.js から、自動で入る）。still：{ img: assets の名前, url }。movie・song：それに { video, audio, gain, frame }（src/gallery-movie.js）。
 //             url は一覧と結果に出す絵。frame（秒）を書くと、動画のその時刻から、tools/make-gacha-art.py が作る
 //             youtube（どの種類でも、書かなくてよい）…… YouTube の URL。作者からもらった物だけを書く（下の youtubeOf）。形は2つ：
@@ -30,7 +31,8 @@ export const RARITY = [
   { name: '極満足', rate: 10, coins: 80, color: '#ff9fe0', rainbow: true },
 ];
 
-const still = (id, r, name, who, img, url) => ({ id, type: 'still', r, name, who, data: { img, url } });
+// note：公式の決まりで要る明記（キャラの定義の fanwork）。シェアのカードと投稿の文に入る（src/share.js）。消さない
+const still = (id, r, name, who, img, url, note = '') => ({ id, type: 'still', r, name, who, data: { img, url, ...(note && { note }) } });
 
 // キャラごとの絵（assets/ui/<key>*.jpg）。キャラを足すと、自動でここに入る（絵がそろっているかは tools/check-gacha.mjs が見る）。
 // エンディングの一枚絵（ending）は、先に見せない決まりなので入れない。
@@ -44,7 +46,7 @@ const CHAR_ART = [
   ['result-over', 0, () => 'ゲームオーバー'],
   ['cutin-defeat', 0, () => '力尽きて'],
 ];
-const chars = CHARACTERS.flatMap((c) => CHAR_ART.map(([n, r, name]) => still(`${c.id}-${n}`, r, name(c), c.name, `${c.key}${n}`, `assets/ui/${c.key}${n}.jpg`)));
+const chars = CHARACTERS.flatMap((c) => CHAR_ART.map(([n, r, name]) => still(`${c.id}-${n}`, r, name(c), c.name, `${c.key}${n}`, `assets/ui/${c.key}${n}.jpg`, c.fanwork)));
 
 const places = ['shimokita', 'neosaitama', 'cathedral', 'harbor', 'aquarium', 'livehouse', 'waterway']
   .map((t) => still(`bg-${t}`, 0, THEMES[t].name, '舞台の背景', `bg-${t}`, `assets/bg/bg-${t}.jpg`));
@@ -65,8 +67,15 @@ const secret = [
 // 版ごとの告知の絵（共有したときに出る絵＝OGP）。HISTORY の headline つきの版が、古い順に、自動で入る。
 // 絵は assets/gacha/ogp-<番号>.jpg。tools/make-ogp.py が、OGP を作るときに一緒に置く（README「バージョンとOGPの更新」）。
 const FIRST_OGP = '0.2.0'; // このころの告知の絵は、題名だけ（告知の題字が入ったのは 0.4.0 から）
+// 告知の絵に描いてある、うーぱと、明記の要るゲスト（版の番号 → キャラの id）。告知の文に名前があれば、書かなくても見分ける。絵にだけ描いたときは、ここに書く。
+//   うーぱ …… ゲームの中ではだれにでも出るが、シェアのカードと文では伏せる（hush）。明記の要るゲスト …… 明記（note）が付く
+const OGP_DRAWN = { '0.15.0': ['upa'], '0.16.0': ['nike'] };
+const drawnIn = (h, c) => (OGP_DRAWN[h.v] || []).includes(c.id) || `${h.headline}${h.sub || ''}`.includes(c.name);
 const news = HISTORY.filter((h) => h.headline).reverse()
-  .map((h) => still(`ogp-${h.v}`, 2, h.v === FIRST_OGP ? 'はじめての告知' : h.headline, `Ver.${h.v} の告知`, `gacha/ogp-${h.v}`, `assets/gacha/ogp-${h.v}.jpg`));
+  .map((h) => ({
+    ...still(`ogp-${h.v}`, 2, h.v === FIRST_OGP ? 'はじめての告知' : h.headline, `Ver.${h.v} の告知`, `gacha/ogp-${h.v}`, `assets/gacha/ogp-${h.v}.jpg`, CHARACTERS.filter((c) => c.fanwork && drawnIn(h, c)).map((c) => c.fanwork).join('・')),
+    ...(drawnIn(h, upa) && { hush: true }),
+  }));
 
 // ムービーと曲（2026-12-25 追加、ユーザー指定）。コレクションから、全画面で流せる（src/gallery-movie.js）。名前・段・出やすさ・条件は仮。
 // 対バンの3曲のうち、MV があるのは3曲め（ワガママナアンコール）だけ。1・2曲めは、エリセの絵と曲。曲と MV のファイルは、対バンの物をそのまま使う（二重に置かない）。
@@ -106,6 +115,9 @@ const TUBE = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.
 export function youtubeOf(p) {
   try { const u = new URL(p.data.youtube); return u.protocol === 'https:' && TUBE.has(u.host) && !u.username && !u.password ? u.href : ''; } catch { return ''; }
 }
+
+// シェアのカード・投稿の文で、絵も名前も伏せる景品か（条件つきの物と、うーぱを描いた告知の絵）。外へ出すと、まだの人に先に知れるため
+export const shareSecret = (p) => !!(p.need || p.hush);
 
 export const PRIZES = [...chars, ...secret, ...places, ...news, ...media, ...icons];
 const BY_ID = new Map(PRIZES.map((p) => [p.id, p]));

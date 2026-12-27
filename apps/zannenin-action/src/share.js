@@ -1,7 +1,9 @@
 // 結果の画面の「シェア」。結果のカード（画像）を作り、共有シートか、X の投稿画面へ渡す。2026-12-25 追加
 // （ユーザー指定：「スクショ付きでSNSポストさせる方法ってあるんだっけ？ クリア画面とかをSNSポストさせたい」。カードの中身・文・タグは仮）。
 //
-// 流れ：結果が出そろったら prepare（カードを先に作っておく） → 行を押したら start
+// ガチャの結果のシェア（2026-12-27 追加。ユーザー指定：「ガチャ結果画面に、SNSでシェアをつけて」）も、同じ仕組み。中身を作る所（gachaShareData・drawGachaCard）と、入口（prepareGacha）だけが別。
+//
+// 流れ：結果が出そろったら prepare（カードを先に作っておく。ガチャは prepareGacha） → 行・ボタンを押したら start
 //   指で使う端末で、画像を渡せる共有シートがあれば、すぐ開く。それ以外は、ゲームの中の小さなメニュー（画像をコピーして X を開く・画像を保存 ほか）。
 // 決まり（README「結果をシェアする」）：
 //   ・共有シート・コピー・別タブは、ブラウザが「人が押した直後」にしか許さない。1回開くと、その一押しは使い切られる。だから、1つの押しで1つだけ開く
@@ -17,6 +19,9 @@ import { currentChar } from './characters.js';
 import { createMenu, btnEdge } from './ui.js';
 import { whenReleased } from './dialog.js';
 import { cloud } from './cloud.js';
+import { RARITY, shareSecret } from './gacha-prizes.js';
+import { typeOf } from './gacha-types.js';
+import { GACHA_NAME, rareColor, rareFrame, stars, starsW } from './gacha-mark.js';
 
 export const SHARE_URL = 'https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/';
 export const SHARE_TAG = '#残念院さんACT'; // ユーザー決定（2026-12-27）。ACT は半角の大文字
@@ -54,6 +59,17 @@ export function shareData(p, charName, version = VERSION, fanwork = '', id = '')
     file: `zannenin-action-${String(p.stageId || (wave ? 'survival' : 'stage')).replace(/[^\w-]/g, '')}${rank ? `-${rank}` : ''}.png`,
   };
 }
+// ガチャのカードと投稿の文に使う物。list：引いた物（[{ prize, isNew }]。引いた順）
+// 条件つきの景品と、うーぱを描いた告知の絵は、絵も名前も入れない（SECRET。景品そのものを渡さないので、カードを描く側も出せない。段だけは出す）
+// 先頭（top）は、いちばん上の段の1点。同じ段なら、伏せない物・はじめての物が先。残り（rest）は、小さく並べる
+export const SECRET = 'ひみつの景品';
+export function gachaShareData(list, version = VERSION, id = '') {
+  const all = list.map(({ prize: p, isNew }) => (shareSecret(p) ? { p: null, r: p.r, name: SECRET, who: '', isNew: !!isNew } : { p, r: p.r, name: p.name, who: p.who, isNew: !!isNew }))
+    .sort((a, b) => b.r - a.r || !!b.p - !!a.p || b.isNew - a.isNew);
+  const [top, ...rest] = all, fanwork = [...new Set(all.map((x) => (x.p && x.p.data.note) || '').filter(Boolean))].join('・');
+  const text = `「${GACHA_NAME}」${all.length > 1 ? `を ${all.length}回引いて、` : 'で '}${RARITY[top.r].name}「${top.name}」${top.who ? `（${top.who}）` : ''}が出た！${fanwork ? `（${fanwork}）` : ''} ${SHARE_TAG}`;
+  return { heading: 'ガチャの結果をシェア', top, rest, n: all.length, fresh: all.filter((x) => x.isNew).length, text, version, fanwork, id, file: `zannenin-action-gacha${all.length > 1 ? `-${all.length}` : ''}.png` }; // ファイルの名前にも、景品の名前は入れない
+}
 // X の投稿画面。公式の資料にある形（https://docs.x.com/x-for-websites/post-button/guides/web-intent）。画像を渡す項目は無い
 export const intentUrl = (d) => `https://x.com/intent/tweet?text=${encodeURIComponent(d.text)}&url=${encodeURIComponent(SHARE_URL)}`;
 
@@ -76,6 +92,22 @@ export function wrap(measure, text, width, max, keep = '') {
   return line ? [...out, line] : out;
 }
 
+// どのカードにも入る物：左上の題名ロゴと、下の帯
+function cardLogo(g, logo, w) {
+  if (logo) g.drawImage(logo, 40, 24, w, (w * logo.height) / logo.width);
+  else { g.font = `800 34px ${DISP}`; outlined(g, '残念院さんアクション', 48, 100, '#ffd84a', 6); }
+}
+function cardFoot(g, d) {
+  // 下の帯：公開先と、版の番号（と、明記の要るゲストの権利の一言）
+  g.fillStyle = 'rgba(21,18,23,0.88)'; g.fillRect(0, 627, CARD.w, 48);
+  g.fillStyle = '#d4a72c'; g.fillRect(0, 627, CARD.w, 2);
+  g.font = `700 23px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(SHARE_URL.replace(/^https:\/\//, ''), 48, 659);
+  g.textAlign = 'right'; g.font = `700 15px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.7)'; g.fillText(`v${d.version}`, CARD.w - 28, 658);
+  // 権利の一言（版の番号の左。公開先の字に届かない幅におさめる）
+  if (d.fanwork) { g.font = `700 19px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(d.fanwork, CARD.w - 92, 658, 380); }
+  g.textAlign = 'left';
+}
+
 // カードを描く（1200×675）。pic：そのキャラの結果の一枚絵（どれも左4割が空いている）。top：上をそろえて切る
 export function drawCard(g, d, pic, logo, top = true) {
   const cw = CARD.w, ch = CARD.h;
@@ -85,8 +117,7 @@ export function drawCard(g, d, pic, logo, top = true) {
   grad.addColorStop(0, 'rgba(21,18,23,0.9)'); grad.addColorStop(0.65, 'rgba(21,18,23,0.62)'); grad.addColorStop(1, 'rgba(21,18,23,0)');
   g.fillStyle = grad; g.fillRect(0, 0, cw, ch);
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-  if (logo) g.drawImage(logo, 40, 24, 300, (300 * logo.height) / logo.width);
-  else { g.font = `800 34px ${DISP}`; outlined(g, '残念院さんアクション', 48, 100, '#ffd84a', 6); }
+  cardLogo(g, logo, 300);
   // 話の名前
   let y = 214;
   if (d.head) { g.font = `800 28px ${DISP}`; tracking(g, 3); outlined(g, d.head, 48, y, '#d4a72c', 5); tracking(g, 0); y += 50; } else y += 24;
@@ -120,14 +151,65 @@ export function drawCard(g, d, pic, logo, top = true) {
   }
   // アカウントID（ログイン中だけ。下の帯に置くと、権利の一言と重なる）
   if (d.id) { g.font = `700 24px ${BODY}`; outlined(g, `ID ${d.id}`, nx, 605, '#ffd84a', 5); }
-  // 下の帯：公開先と、版の番号（と、明記の要るゲストの権利の一言）
-  g.fillStyle = 'rgba(21,18,23,0.88)'; g.fillRect(0, 627, cw, 48);
-  g.fillStyle = '#d4a72c'; g.fillRect(0, 627, cw, 2);
-  g.font = `700 23px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(SHARE_URL.replace(/^https:\/\//, ''), 48, 659);
-  g.textAlign = 'right'; g.font = `700 15px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.7)'; g.fillText(`v${d.version}`, cw - 28, 658);
-  // 権利の一言（版の番号の左。公開先の字に届かない幅におさめる）
-  if (d.fanwork) { g.font = `700 19px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(d.fanwork, cw - 92, 658, 380); }
-  g.textAlign = 'left';
+  cardFoot(g, d);
+}
+
+// ガチャのカードを描く（1200×675）。1点なら、左に字・右に大きな絵。何点もあるときは、左に大きな1点・右に残り（3×3 まで。入らない分は数）
+const HUE = 3.4; // 虹の枠と字の色（動かないので、桃色から始まる所で止める）
+function gachaArt(g, it, b, lw) {
+  const p = it.p, ty = p && typeOf(p);
+  g.save();
+  g.shadowColor = rareColor(it.r, HUE); g.shadowBlur = 10 + it.r * 6; g.fillStyle = '#151217'; g.fillRect(b.x, b.y, b.w, b.h); g.shadowBlur = 0;
+  if (p && lw > 5 && (ty.card || ty.ready(p))) (ty.card || ty.draw)(g, p, b, 0);
+  else if (p && ty.thumbReady(p)) ty.thumb(g, p, b, true);
+  else { // 伏せた景品と、絵が届かなかったとき：札だけ（名前は、横か下に出る）
+    const bg = g.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h); bg.addColorStop(0, '#4a1a2c'); bg.addColorStop(1, '#170b12'); g.fillStyle = bg; g.fillRect(b.x, b.y, b.w, b.h);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${Math.round(b.h * 0.5)}px ${DISP}`; g.fillStyle = 'rgba(255,216,74,0.85)'; g.fillText('？', b.x + b.w / 2, b.y + b.h / 2);
+  }
+  g.restore();
+  g.save(); rareFrame(g, b.x, b.y, b.w, b.h, it.r, HUE, lw); g.restore();
+}
+export function drawGachaCard(g, d, logo) {
+  const cw = CARD.w, ch = CARD.h, it = d.top, color = rareColor(it.r, HUE), m = (t) => g.measureText(t).width;
+  const bg = g.createRadialGradient(cw * 0.62, 330, 40, cw * 0.62, 330, 800);
+  bg.addColorStop(0, ['#3a3350', '#1c4263', '#6b4a12', '#5a2a63'][it.r]); bg.addColorStop(0.55, '#26101c'); bg.addColorStop(1, '#0d070b');
+  g.fillStyle = bg; g.fillRect(0, 0, cw, ch);
+  g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  cardLogo(g, logo, d.n > 1 ? 150 : 250);
+  // 上の段：ガチャの名前と、引いた数。右端に、アカウントID（ログイン中だけ）
+  const hx = d.n > 1 ? 214 : 452;
+  g.font = `800 36px ${DISP}`; tracking(g, 2); outlined(g, GACHA_NAME, hx, 78, '#ffd84a', 6); const hw = m(GACHA_NAME); tracking(g, 0);
+  if (d.n > 1) { g.font = `800 30px ${DISP}`; outlined(g, `${d.n}回${d.fresh ? `　はじめて ${d.fresh}` : ''}`, hx + hw + 24, 77, '#fff3c4', 5); }
+  if (d.id) { g.textAlign = 'right'; g.font = `700 24px ${BODY}`; outlined(g, `ID ${d.id}`, 1160, 76, '#ffd84a', 5); g.textAlign = 'left'; }
+  const fit = (t, w, big, small) => { g.font = `800 ${big}px ${DISP}`; const px = Math.max(small, Math.min(big, Math.floor((big * w) / Math.max(1, m(t))))); g.font = `800 ${px}px ${DISP}`; return px; }; // 幅に入る字の大きさ（書体も、その大きさにする）
+  const size = it.p ? typeOf(it.p).size(it.p) : { w: 3, h: 2 };
+  const tier = (x, y, s, px) => { stars(g, x + s, y - s * 0.8, s, it.r, HUE); g.font = `800 ${px}px ${DISP}`; outlined(g, RARITY[it.r].name, x + starsW(s, it.r) + 12, y, color, 6); };
+  const fresh = (x, y) => { g.save(); g.translate(x, y); g.rotate(-0.06); g.font = `800 25px ${DISP}`; const w = m('はじめて！') + 28; g.fillStyle = '#ff5a7a'; g.beginPath(); g.roundRect(0, 0, w, 40, 8); g.fill(); g.fillStyle = '#fff'; g.fillText('はじめて！', 14, 29); g.restore(); };
+  if (d.n === 1) {
+    const k = Math.min(708 / size.w, 480 / size.h), w = size.w * k, h = size.h * k, b = { x: 806 - w / 2, y: 354 - h / 2, w, h };
+    gachaArt(g, it, b, 8);
+    if (it.isNew) fresh(b.x - 16, b.y - 16);
+    tier(48, 262, 15, 32);
+    // 名前：1行に入る大きさまで縮める。36 でも入らなければ、折る（言葉の途中で折れるのを、なるべく避ける）
+    const px = fit(it.name, 372, 50, 36), lines = wrap(m, it.name, 372, 3);
+    let y = 342; for (const l of lines) { outlined(g, l, 48, y, '#fff3c4', 8); y += px + 12; }
+    if (it.who) { g.font = `700 25px ${BODY}`; for (const l of wrap(m, it.who, 372, 2)) { outlined(g, l, 48, y, '#d4a72c', 5); y += 34; } }
+  } else {
+    const k = Math.min(536 / size.w, 357 / size.h), w = size.w * k, h = size.h * k, b = { x: 316 - w / 2, y: 298 - h / 2, w, h };
+    gachaArt(g, it, b, 7);
+    tier(48, 522, 14, 30); if (it.isNew) fresh(48 + starsW(14, it.r) + 12 + m(RARITY[it.r].name) + 24, 498); // 絵の角に付けると、ロゴに掛かる
+    fit(it.name, 536, 42, 28); outlined(g, wrap(m, it.name, 536, 1)[0], 48, 572, '#fff3c4', 7);
+    if (it.who) { g.font = `700 23px ${BODY}`; outlined(g, wrap(m, it.who, 536, 1)[0], 48, 606, '#d4a72c', 5); }
+    const more = d.rest.length > 9 ? d.rest.length - 8 : 0;
+    d.rest.slice(0, more ? 8 : 9).forEach((q, i) => {
+      const x = 616 + (i % 3) * 186, y = 120 + Math.floor(i / 3) * 166;
+      gachaArt(g, q, { x, y, w: 172, h: 115 }, 4);
+      stars(g, x + 12, y + 115, 8, q.r, HUE);
+      fit(q.name, 172, 22, 16); outlined(g, wrap(m, q.name, 172, 1)[0], x, y + 147, '#fff3c4', 4);
+    });
+    if (more) { g.textAlign = 'center'; g.font = `800 32px ${DISP}`; outlined(g, `ほか ${more}`, 616 + 372 + 86, 120 + 332 + 68, '#fff3c4', 6); }
+  }
+  cardFoot(g, d);
 }
 
 // 画像つきで渡せる共有シートがあるか（カードができる前でも分かるように、空の PNG で確かめる）
@@ -142,6 +224,7 @@ export const pressedNow = () => !navigator.userActivation || navigator.userActiv
 export const forget = () => window.dispatchEvent(new Event('blur'));
 const coarse = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
+const ART_WAIT = 4000; // カードに入れる絵を待つ上限（ミリ秒）。過ぎたら、届いている小さい絵か、札で作る
 const NO_IMAGE = '画像を作れませんでした';
 export const HINT_PRESS = 'キーボードか画面のタッチで、もう一度押してください';
 
@@ -163,14 +246,19 @@ export function createShare(app) {
   let d = null, cv = null, file = null, making = null, menu = null, msg = '', copied = false, noCopy = false, busy = false, seq = 0;
   const willCopy = () => canCopy() && !noCopy;
 
-  function make() {
-    const C = currentChar(assets), pic = assets.img(`${C.key}result-clear`);
-    cv = document.createElement('canvas'); cv.width = CARD.w; cv.height = CARD.h;
-    drawCard(cv.getContext('2d'), d, pic || assets.img(`${C.key}cutin-ultimate`), assets.img('logo-title'), !!pic);
-    const mine = cv;
-    return new Promise((ok) => mine.toBlob(ok, 'image/png')).then((b) => {
-      if (mine === cv && b) file = new File([b], d.file, { type: 'image/png' });
-    });
+  // カードを描いて、PNG にする。paint(g)：描く。art：描く前に読む絵（あれば、届くまで待つ。待つのは ART_WAIT まで）
+  function make(paint, art) {
+    const mine = document.createElement('canvas'), at = d; mine.width = CARD.w; mine.height = CARD.h;
+    const go = () => {
+      if (at !== d) return null;
+      cv = mine; paint(mine.getContext('2d'));
+      return new Promise((ok) => mine.toBlob(ok, 'image/png')).then((b) => { if (at === d && b) file = new File([b], at.file, { type: 'image/png' }); });
+    };
+    return art ? Promise.race([art, new Promise((ok) => setTimeout(ok, ART_WAIT))]).then(go) : go();
+  }
+  function ready(data, paint, art) {
+    d = data;
+    try { making = Promise.resolve(make(paint, art)).catch((e) => console.warn('シェアの画像を作れません:', e)); } catch (e) { cv = null; making = null; console.warn('シェアの画像を作れません:', e); }
   }
   // 1つの押しで、1つだけ開く。指とボタンが離れるのを待ち、その間に画面が変わっていたら、何もしない
   async function once(fn) {
@@ -244,8 +332,14 @@ export function createShare(app) {
     prepare(p) {
       this.reset();
       const C = currentChar(assets);
-      d = shareData(p, C.name, VERSION, C.fanwork, cloud.id);
-      try { making = make().catch((e) => console.warn('シェアの画像を作れません:', e)); } catch (e) { cv = null; making = null; console.warn('シェアの画像を作れません:', e); }
+      const pic = assets.img(`${C.key}result-clear`);
+      ready(shareData(p, C.name, VERSION, C.fanwork, cloud.id), (g) => drawCard(g, d, pic || assets.img(`${C.key}cutin-ultimate`), assets.img('logo-title'), !!pic));
+    },
+    // ガチャの結果が出そろったときに呼ぶ。list：引いた物（[{ prize, isNew }]）。大きく出す1点の絵は、ここで読む（まとめて引いたときは、小さい絵しか読んでいない）
+    prepareGacha(list) {
+      this.reset();
+      const data = gachaShareData(list, VERSION, cloud.id), wait = [...data.rest.map((x) => x.p && typeOf(x.p).loadThumb(x.p)), data.top.p && typeOf(data.top.p).load(data.top.p), data.top.p && typeOf(data.top.p).loadThumb(data.top.p)];
+      ready(data, (g) => drawGachaCard(g, data, assets.img('logo-title')), Promise.all(wait));
     },
     reset() { close(); d = null; cv = null; file = null; making = null; copied = false; noCopy = false; },
     start() {
@@ -260,7 +354,7 @@ export function createShare(app) {
       g.fillStyle = 'rgba(12,10,14,0.95)'; g.fillRect(0, 0, W, H);
       g.textAlign = 'left'; g.textBaseline = 'middle';
       g.fillStyle = '#d4a72c'; g.fillRect(84, 70, 5, 36); g.fillRect(73, 80, 27, 5);
-      g.font = `800 32px ${DISP}`; tracking(g, 4); g.fillStyle = '#ffd84a'; g.fillText('結果をシェア', 116, 90); tracking(g, 0);
+      g.font = `800 32px ${DISP}`; tracking(g, 4); g.fillStyle = '#ffd84a'; g.fillText(d.heading || '結果をシェア', 116, 90); tracking(g, 0);
       // 右：渡すカードと、投稿の文
       const x = 600, y = 110, w = 520, h = (w * CARD.h) / CARD.w;
       if (cv) g.drawImage(cv, x, y, w, h);
