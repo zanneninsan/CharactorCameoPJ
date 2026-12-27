@@ -597,12 +597,12 @@ export function drawGachaNote(g, ga, t) {
   g.save(); g.globalAlpha *= k; g.translate((1 - k) * 24, 0); g.textBaseline = 'alphabetic';
   g.fillStyle = 'rgba(21,18,23,0.88)'; g.beginPath(); g.roundRect(x, y, 336, h, 6); g.fill(); g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
   const line = (a, b, c = '#fff3c4') => { g.textAlign = 'left'; g.font = `800 22px ${DISP}`; g.fillStyle = c; g.fillText(a, x + 152, y + 58, 174); g.font = `700 15px ${BODY}`; g.fillStyle = '#fff3c4'; g.fillText(b, x + 152, y + 84, 174); };
-  if (ga.mode === 'stock') { ticket(g, x + 76, y + 52, 0.9); line('ガチャチケ ＋1', `いま ${ga.tickets} 枚`, '#ffd84a'); } else {
-    const r = ga.results[0], q = prizeById(r.id);
+  if (ga.mode === 'stock') { ticket(g, x + 76, y + 52, 0.9); line(`ガチャチケ ＋${ga.add || 1}`, `いま ${ga.tickets} 枚${ga.results ? `（確定の ${ga.results.length}枚は 引いた）` : ''}`, '#ffd84a'); } else {
+    const r = ga.results.reduce((a, x) => ((prizeById(x.id)?.r ?? -1) > (prizeById(a.id)?.r ?? -1) ? x : a)), q = prizeById(r.id), more = ga.results.length - 1; // 何回も引いたとき（生き残り戦）は、いちばん上の物を出す
     if (q) {
       typeOf(q).thumb(g, q, { x: x + 10, y: y + 10, w: 126, h: 84 }, true); rareFrame(g, x + 10, y + 10, 126, 84, q.r, t, 3);
       stars(g, x + 160, y + 24, 9, q.r, t);
-      line(q.name, r.dup ? `かぶり → 金貨 +${r.coins}` : (r.isNew ? 'はじめて！' : q.who));
+      line(q.name, more ? `ほか ${more}個` : r.dup ? `かぶり → 金貨 +${r.coins}` : (r.isNew ? 'はじめて！' : q.who));
     }
   }
   g.restore();
