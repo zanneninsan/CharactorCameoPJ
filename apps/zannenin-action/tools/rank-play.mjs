@@ -23,17 +23,20 @@ export default async function run(errors) {
   // 1. 設定が空なら、ホームに入口が無い
   cloud._use(null, {}); app.go('home'); tick(2); assert.ok(!has('rank') && !has('profile')); ok('設定が空なら、入口が無い');
 
-  // 2. ログインしていない・おけいこがまだの人にも、入口は出る。中は案内だけで、通信をしない
+  // 2. ログインしていない・おけいこがまだの人にも、入口は出る。一覧が見られて、自分は載らない。ルールが前のままなら、案内だけ
   tutorialFlag.clear();
   save.data = cleanRecord({ coins: 40, char: 'erise', grow: { erise: { lv: 5 } } }); save.data.told = ''; save.store(); for (const k of ['zanact.cloud.v1', 'zanact.cloud.rank']) localStorage.removeItem(k);
   const { server, dev } = await fake.show(app, { delay: 1, gap: 0 });
   for (let i = 0; i < 40; i += 1) server.ranks[100 + i] = { name: i ? `人${i}` : '運営', icon: i === 1 ? 'nanika' : 'face-non', lvAll: 300 - i, lv: { oto: 50 - i }, coins: 9000 - i, clears: 900 - i, feats: 60, coll: 50, v: '0.25.0', at: 1 };
-  app.go('home'); tick(2); assert.ok(has('rank') && has('profile')); press(home().items.find((i) => i.key === 'rank')); assert.equal(app.sceneName, 'rank'); await until(() => app.scene.state === 'closed', '案内が出ない');
-  key('ArrowRight'); key('ArrowLeft'); tick(60); assert.equal(app.scene.state, 'closed'); assert.ok(said().includes('ログインすると見られる')); assert.deepEqual(labels(), ['ログインする', 'プロフィール', 'もどる']); assert.deepEqual(server.log, []); ok('ログインしていない人には、案内だけ');
+  app.go('home'); tick(2); assert.ok(has('rank') && has('profile')); press(home().items.find((i) => i.key === 'rank')); assert.equal(app.sceneName, 'rank'); await read();
+  assert.equal(app.scene.data.rows.length, 30); assert.equal(app.scene.data.mine, null); const s0 = said().join(''); assert.ok(s0.includes('人1') && s0.includes('ログインすると、あなたも自動で載る')); assert.ok(!/見られるのも|ログインすると見られる|ログインした人だけ/.test(s0)); assert.deepEqual(labels(), ['ログインする', 'プロフィール', 'もどる']);
+  key('ArrowRight'); await read(); assert.equal(app.scene.board, 'lv'); key('ArrowLeft'); await read(); assert.deepEqual(server.log, ['connect', 'ranks', 'ranks']); assert.equal(Object.keys(server.ranks).length, 40); ok('ログインしていない人にも、一覧が見える');
+  server.open = false; cloud._use(dev.connect); app.go('home'); tick(2); app.go('rank'); await until(() => app.scene.state === 'closed', '案内が出ない'); const m = server.log.length;
+  key('ArrowRight'); key('ArrowLeft'); tick(60); assert.equal(app.scene.state, 'closed'); assert.ok(said().includes('ログインすると見られる')); assert.deepEqual(labels(), ['ログインする', 'プロフィール', 'もどる']); assert.equal(server.log.length, m, 'くり返し読みに行った'); ok('ルールが前のままなら、案内だけ');
 
   // 3. ログイン：ランキングから入って、戻ってくる。載って、見られる。使えない名前は、そのまま出さない
   pick('ログインする'); assert.equal(app.sceneName, 'account'); await until(() => labels()[0] === 'Google でログイン' && !window.__menu.items[0].disabled, 'つながらない');
-  assert.ok(said().join('').includes('ランキングで、ログインした人に見える'), 'ログインの前に、公開されることが書いていない');
+  assert.ok(said().join('').includes('ランキングに載り、だれでも見られる'), 'ログインの前に、公開されることが書いていない');
   pick('Google でログイン'); await until(() => labels()[0] === 'いま保存する', 'ログインできない'); await until(() => server.ranks[1], '載らない'); key('Escape'); assert.equal(app.sceneName, 'rank'); await read();
   assert.equal(app.scene.data.rows.length, 30); assert.ok(!labels().includes('ログインする'));
   const t = said(); assert.ok(t.includes('ID 000100'), '使えない名前が、そのまま出た'); assert.ok(!t.includes('運営')); assert.ok(t.includes('人1')); ok('ログインすると、見られて、載る');

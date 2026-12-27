@@ -71,7 +71,8 @@ test('ルールと、書く側の数・欄がそろっている', async () => {
   assert.ok(R.includes(`list[i] >= 2 && list[i] <= ${RANK_CAP.lv}`)); assert.ok(R.includes(`m.size() <= ${RANK_CAP.chars}`));
   assert.deepEqual([...R.matchAll(/lvAt\(m\.values\(\), (\d+)\)/g)].map((m) => Number(m[1])), Array.from({ length: RANK_CAP.chars }, (_, i) => i));
   assert.ok(R.includes(`d.name.size() <= ${NAME_UNITS}`)); assert.ok(R.includes(`request.query.limit <= ${COUNT_MAX};`)); assert.ok(TOP <= COUNT_MAX);
-  // 見られるのは、ログインした人だけ。だれでもに広げるときは、ルールと OPEN_TO_ALL を一緒に替える
+  // だれでも見られる。ログインした人だけに戻すときは、ルールと OPEN_TO_ALL を一緒に替える
+  assert.equal(OPEN_TO_ALL, true);
   assert.ok(R.includes(`allow list: if ${OPEN_TO_ALL ? '' : 'request.auth != null && '}request.query.limit <= ${COUNT_MAX};`));
   const gap = /WRITE_GAP = (\d+)/.exec(src('src/cloud-firebase.js'))[1]; assert.ok(R.includes(`resource.data.at.toMillis() >= ${gap};`));
   // 書く・消すのは自分の番号だけ。読めるのは一覧だけで、数の上限つき
@@ -86,13 +87,29 @@ test('mute（載せない印）を、本人は付けられない・外せない�
   assert.deepEqual(M.match(/allow [a-z, ]+/g), ['allow get', 'allow delete', 'allow create'], '書きかえられる'); assert.ok(!/match \/\{[a-z]+=\*\*\}/.test(R), 'どこでも通る決まりがある');
   assert.match(M, /allow delete: if me\(uid\)\s*&& \(resource == null \|\| !existsAfter\(\/databases\/\$\(database\)\/documents\/ranks\/\$\(string\(resource\.data\.no\)\)\)\);/);
 });
-test('設定が空：入口も通信も出ない。ログインしていない人は、開いても、通信をしない', async () => {
+test('設定が空：入口も通信も出ない。ログインしていない人は、開くまで通信をしない。開けば見られて、載らない', async () => {
   cloud._use(null, {}); play((d) => { d.coins += 1; }); await pass(400);
   assert.equal(cloud.enabled, false); assert.equal(cloud.rank.state, 'out'); assert.equal(await cloud.rank.open(), false); await assert.rejects(cloud.rank.board('coins'));
-  const s = createServer({ ranks: crowd(3, (i) => ({ coins: 10 + i })) }); await phoneOf(s, { coins: 50 }).use(); cloud.visit(); play((d) => { d.coins += 1; }); await pass(400);
-  assert.equal(cloud.rank.closed, true); assert.equal(await cloud.rank.open(), false); await assert.rejects(cloud.rank.board('coins')); await pass(400); assert.deepEqual(s.log, []); assert.equal(cloud.rank.state, 'out');
+  const s = createServer({ ranks: crowd(3, (i) => ({ coins: 10 + i })) }); await phoneOf(s, { coins: 50 }).use(); cloud.visit(); play((d) => { d.coins += 1; }); await pass(400); assert.deepEqual(s.log, [], '開いていないのに、通信をした');
+  const see = async () => { const b = await cloud.rank.board('coins'); return [b.rows.map((r) => [r.no, r.rank, !!r.me]), b.mine]; }, all = [[1002, 1, false], [1001, 2, false], [1000, 3, false]];
+  assert.equal(cloud.rank.closed, false); assert.equal(await cloud.rank.open(), true); assert.deepEqual(await see(), [all, null]); assert.equal(cloud.rank.state, 'out');
+  play((d) => { d.coins += 1; }); cloud.rank.show(true); await pass(200); await cloud.rank.open(); await see(); assert.deepEqual(s.log, ['connect', 'ranks'], '読むのは1回だけ（5分おぼえる）。何も書かない'); assert.equal(Object.keys(s.ranks).length, 3); await pass(200); await see(); assert.deepEqual(s.log, ['connect', 'ranks', 'ranks']);
   await login(); assert.equal(cloud.rank.closed, false); assert.equal(await cloud.rank.open(), true); assert.deepEqual((await cloud.rank.board('coins')).rows.map((r) => r.no), [1, 1002, 1001, 1000]);
-  await cloud.logout(); const n = s.log.length; assert.equal(cloud.rank.closed, true); await assert.rejects(cloud.rank.board('coins'), '覚えていた板が、ログアウトのあとも出る'); assert.equal(s.log.length, n);
+  // ログアウトしても見られる。前に載せた自分の行は残り、「自分」の印は付かない
+  await cloud.logout(); const n = s.log.length; assert.equal(cloud.rank.closed, false); assert.equal(await cloud.rank.open(), true); await pass(301); assert.deepEqual(await see(), [[[1, 1, false], [1002, 2, false], [1001, 3, false], [1000, 4, false]], null]); assert.deepEqual(s.log.slice(n), ['ranks']);
+});
+test('ルールが前のまま（ログインした人だけ）：断られたら閉じて、くり返し読まない。ログインすれば見られる。つながらないだけなら、閉じない', async () => {
+  const s = createServer({ open: false, ranks: crowd(3, (i) => ({ coins: 10 + i })) }); await phoneOf(s, { coins: 50 }).use();
+  s.down = 'unavailable'; assert.equal(await cloud.rank.open(), false); assert.equal(cloud.rank.closed, false); s.down = ''; assert.equal(await cloud.rank.open(), true);
+  s.down = 'unavailable'; await assert.rejects(cloud.rank.board('coins')); assert.equal(cloud.rank.closed, false, 'つながらないだけで閉じた'); s.down = '';
+  await assert.rejects(cloud.rank.board('coins')); assert.equal(cloud.rank.closed, true); const n = s.log.length;
+  assert.equal(await cloud.rank.open(), false); await assert.rejects(cloud.rank.board('clears')); await pass(400); assert.equal(s.log.length, n, '断られたのに、また読みに行った');
+  await login(); assert.equal(cloud.rank.closed, false); assert.equal(await cloud.rank.open(), true); assert.equal((await cloud.rank.board('coins')).mine.rank, 1);
+  await cloud.logout(); assert.equal(cloud.rank.closed, true); await assert.rejects(cloud.rank.board('coins'));
+});
+test('ログインが切れていた人も、ログインしていない人として見られる', async () => {
+  const s = createServer({ ranks: crowd(2, (i) => ({ coins: 10 + i })) }), a = phoneOf(s, { coins: 50 }); await a.use(); await login(); a.dev.uid = ''; await a.use();
+  assert.equal(await cloud.rank.open(), true); assert.equal(cloud.on, false); assert.equal(cloud.rank.state, 'out'); const b = await cloud.rank.board('coins'); assert.equal(b.rows.length, 3); assert.equal(b.mine, null);
 });
 test('ログインすると、自動で載る。送るのは変わったときだけで、3分あける。開いたときは待たない', async () => {
   const s = createServer(), a = phoneOf(s, { coins: 40, profile: { name: 'たろう', icon: 'face-oto' } }); await a.use(); await login();
@@ -238,5 +255,5 @@ test('ほかの人の行がこわれていても、落ちない', async () => {
 for (const more of [[], ['--touch']]) test(`画面：本物のゲームで、見る・ログインする・名前を決める・載らないにする${more.length ? '（タッチ）' : ''}`, async () => {
   const { execFile } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
   const out = await new Promise((done) => { execFile(process.execPath, ['tools/headless-duel.mjs', '--run', 'tools/rank-play.mjs', ...more], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }, (e, a, b) => done(e ? `${a}\n${b}` : a)); });
-  assert.equal((out.match(/^ok /gm) || []).length, 7, out);
+  assert.equal((out.match(/^ok /gm) || []).length, 8, out);
 });

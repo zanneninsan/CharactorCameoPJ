@@ -90,12 +90,17 @@ it('ランキングに載る・6種とも読める・数えられる・消える
   await a.api.eraseRank(1); assert.deepEqual((await c.api.ranks('coins', TOP)).map((r) => r.no), [2]);
 });
 
-it('読めるのは、ログインした人の一覧だけ。1回に読める数は、数える問い合わせも、上限まで', async () => {
+it('一覧は、ログインしていない人も読める。1件ずつは読めず、書けない。1回に読める数は、数える問い合わせも、上限まで', async () => {
   const a = await join('a'), out = E.as(''); await a.api.writeRank(1, score());
   const q = { order: 'coins', limit: TOP };
-  if (OPEN_TO_ALL) assert.equal((await out.list(q)).length, 1); else { await no(out.list(q), '一覧'); await no(out.count({ over: ['coins', 0], limit: 1 }), '数'); }
+  if (OPEN_TO_ALL) {
+    const guest = await out.game(); assert.equal((await out.list(q)).length, 1); await out.count({ over: ['coins', 0], limit: 1 });
+    for (const bd of BOARDS) for (const ch of bd.chars ? CHARACTERS : [{ id: '' }]) await guest.ranks(fieldOf(bd, ch.id), TOP);
+    assert.deepEqual((await guest.ranks('coins', TOP)).map((r) => r.no), [1]); await no(out.list({ ...q, limit: COUNT_MAX + 1 }), '上限の1つ上'); await noLimit(out.list({ order: 'coins' }), 'limit なし');
+    await no(guest.writeRank(1, score()), '書く'); await no(guest.eraseRank(1), '消す'); for (const w of ['saves', 'stages', 'members']) await no(out.all(w), w);
+  } else { await no(out.list(q), '一覧'); await no(out.count({ over: ['coins', 0], limit: 1 }), '数'); }
   await no(out.get('ranks/1'), '1件'); await no(a.get('ranks/1'), '1件（本人でも）');
-  await a.list({ ...q, limit: COUNT_MAX }); await no(a.list({ ...q, limit: COUNT_MAX + 1 }), '上限の1つ上'); await noLimit(a.list({ order: 'coins' }), 'limit なし'); await noLimit(a.list(), '全部'); await no(E.as('').list(), 'ログインしていない人が全部');
+  await a.list({ ...q, limit: COUNT_MAX }); await no(a.list({ ...q, limit: COUNT_MAX + 1 }), '上限の1つ上'); await noLimit(a.list({ order: 'coins' }), 'limit なし'); await noLimit(a.list(), '全部'); await noLimit(E.as('').list(), 'ログインしていない人が全部');
   assert.equal((await a.list({ limit: COUNT_MAX })).length, 1); await a.count({ over: ['coins', 0], limit: COUNT_MAX }); await no(a.count({ over: ['coins', 0], limit: COUNT_MAX + 1 }), '数の上限の1つ上'); await noLimit(a.count(), '数の limit なし');
 });
 
