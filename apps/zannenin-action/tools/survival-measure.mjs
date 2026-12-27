@@ -7,7 +7,7 @@ const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ?
 const DANGER = new Set(['windup', 'prep', 'rattle', 'rise', 'swell', 'aim', 'charge', 'lunge', 'lock', 'tell', 'glow', 'drop', 'roll', 'spike']);
 
 // 1コマぶんの操作を決める物。world を見て、押すキーを返す
-function pilot(dodge, tempo, idle) {
+export function pilot(dodge, tempo, idle) {
   const seen = new WeakMap(); let jumpT = 0, dashT = 0, i = 0, rest = false;
   return (w) => {
     i += 1; if (i % 60 === 1) rest = Math.random() < idle;
@@ -43,13 +43,15 @@ export default async function run(errors) {
   const lvs = String(opt('lv', '1,10,30')).split(',').map(Number), sks = String(opt('skills', 'none,some,max')).split(',');
   for (let i = 0; i < 800 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
   save.data.char = char; save.data.diff = diff;
+  app.scenes.play.draw = () => {}; // 描かない（進み方は変わらず、速くなる）
+  let sum = 0; const add = save.addExp; save.addExp = function (n) { sum += n; return add.call(this, n); };
   if (charById(char).key && !(await assets.loadChar(charById(char).key))) throw new Error('自機の絵を読めない');
   const med = (a) => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) / 2)];
   for (const [n, lv] of lvs.entries()) for (const dodge of dodges) {
-    const res = [], at = {};
+    const res = [], at = {}, ex = {};
     for (let r = 0; r < runs; r += 1) {
       const kind = sks[Math.min(n, sks.length - 1)], grow = () => { save.data.lv = lv; save.data.exp = 0; save.data.skills = {}; for (const s of SKILLS) save.data.skills[s.id] = kind === 'max' ? s.max : (kind === 'some' ? (s.max > 1 ? 1 : (s.price <= 40 ? 1 : 0)) : 0); };
-      grow();
+      grow(); sum = 0;
       app.go('play', { level: L.survivalLevel(), from: 'survival', skipEntry: true, onExit: () => app.go('home') }); tick(2);
       const act = pilot(dodge, tempo, idle), down = new Set(); let wave = 0, sec = 0, goal = 0;
       for (let i = 0; i < 60 * maxSec && app.sceneName === 'play'; i += 1) {
@@ -58,19 +60,19 @@ export default async function run(errors) {
           goal = Math.round(w.time); if (opt('goal', false)) break;
           for (const k of down) window.ku(k); down.clear(); tick(60); window.tapk('ArrowDown'); window.tapk('Enter'); continue;
         }
-        if (w.survival.wave !== wave) { wave = w.survival.wave; (at[wave] ||= []).push(w.time); }
+        if (w.survival.wave !== wave) { wave = w.survival.wave; (at[wave] ||= []).push(w.time); (ex[wave] ||= []).push(sum); }
         sec = w.time;
         const keys = act(w);
         for (const [k, v] of Object.entries(keys)) { if (v && !down.has(k)) { window.kd(k); down.add(k); } else if (!v && down.has(k)) { window.ku(k); down.delete(k); } }
         tick(1);
       }
       for (const k of down) window.ku(k);
-      res.push({ wave, sec: Math.round(sec), lv: save.data.lv, goal });
+      res.push({ wave, sec: Math.round(sec), lv: save.data.lv, goal, exp: sum });
       app.go('home'); tick(2);
     }
     const w = res.map((x) => x.wave);
-    console.log(JSON.stringify({ char: char || 'zannenin', diff, lv, skills: sks[Math.min(n, sks.length - 1)], dodge, waves: w, med: med(w), goals: `${res.filter((x) => x.goal).length}/${runs}`, goalSec: res.filter((x) => x.goal).map((x) => x.goal), sec: res.map((x) => x.sec), endLv: res.map((x) => x.lv) }));
-    if (opt('waves', false)) console.log(`  波の始まり（秒、まん中の値）：${Object.keys(at).map((k) => `${k}:${Math.round(med(at[k]))}`).join(' ')}`);
+    console.log(JSON.stringify({ char: char || 'zannenin', diff, lv, skills: sks[Math.min(n, sks.length - 1)], dodge, waves: w, med: med(w), goals: `${res.filter((x) => x.goal).length}/${runs}`, goalSec: res.filter((x) => x.goal).map((x) => x.goal), sec: res.map((x) => x.sec), endLv: res.map((x) => x.lv), exp: res.map((x) => x.exp), perMin: Math.round(res.reduce((a, x) => a + x.exp, 0) / Math.max(1, res.reduce((a, x) => a + x.sec, 0)) * 60) }));
+    if (opt('waves', false)) console.log(`  波の始まり（秒、まん中の値）：${Object.keys(at).map((k) => `${k}:${Math.round(med(at[k]))}`).join(' ')}\n  それまでの経験値：${Object.keys(ex).map((k) => `${k}:${med(ex[k])}`).join(' ')}`);
   }
   if (errors.length) { console.log([...new Set(errors)].slice(0, 4).join('\n')); process.exitCode = 1; }
 }

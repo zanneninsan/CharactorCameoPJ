@@ -2,7 +2,7 @@
 import { W, H, THEMES } from '../level.js';
 import { assets, drawFrame } from '../assets.js';
 import { GAUGE_MAX } from '../player.js';
-import { save } from '../save.js';
+import { save, LV_MAX } from '../save.js';
 import { drawSealPip } from '../seals.js';
 import { DISP, POP, BODY, NUM, HIT, tracking, outlined, drawWord, wordSize } from '../fonts.js';
 import { drawSurvivalHud } from '../survival-show.js';
@@ -154,7 +154,7 @@ export function drawHud(g, w) {
   g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
   g.fillStyle = '#ffd84a'; g.font = `900 ${save.data.lv >= 10 ? 14 : 17}px ${NUM}`; g.textAlign = 'center'; g.fillText(save.data.lv, 98, 104);
   g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(118, 86, 200, 7);
-  g.fillStyle = '#9dffb0'; g.fillRect(118, 86, 200 * Math.min(1, save.data.exp / save.expNext()), 7);
+  g.fillStyle = '#9dffb0'; g.fillRect(118, 86, 200 * (save.data.lv >= LV_MAX ? 1 : Math.min(1, save.data.exp / save.expNext())), 7); // 上限まで育ったら、いっぱいのまま
   // しばらく続く効果（必殺技のあとに付く。specials.js）の名前と残り時間。残りが少なくなると点滅する。
   if (p.sp) {
     const bl = p.sp.list();
