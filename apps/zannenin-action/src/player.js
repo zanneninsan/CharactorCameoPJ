@@ -349,6 +349,7 @@ export function createPlayer(world, x, y) {
         if (partner?.effects) partner.effects.pulse();
         else if (C.fx.beam === 'gems') fx.add({ kind: 'gem', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, life: 0.4, size: 44, color: step % 2 ? '#ffffff' : C.fx.shot1Color, rot: Math.PI / 2 + (Math.random() - 0.5) * 0.5, spin: 0 });
         else if (C.fx.beam === 'notes') fx.add({ kind: 'note', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, life: 0.4, size: 52, color: step % 2 ? C.fx.shot2Color : C.fx.shot1Color, variant: step % 3, rot: (Math.random() - 0.5) * 0.5 });
+        else if (C.fx.beam === 'windows') fx.add({ kind: 'window', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, life: 0.4, size: 48, color: step % 2 ? C.fx.shot2Color : C.fx.shot1Color, rot: (Math.random() - 0.5) * 0.5, spin: p.facing * 3, icon: step % 3 });
         else fx.add({ kind: 'kanji', x: fxX, y: fxY, vx: p.facing * 1500, vy: 0, ch: C.fx.beam[step % C.fx.beam.length], life: 0.4, size: 70, color: '#ffd84a', grow: 0.2 });
       }
       if (t >= 0.95) { p.spec = null; p.inv = 0.3; setState(p.onGround ? 'idle' : 'fall'); }
@@ -364,6 +365,10 @@ export function createPlayer(world, x, y) {
         for (const off of [-240, -120, 120, 240]) if (xs.length < 5) xs.push(p.x + off);
         for (const x of xs) {
           (partner?.effects || fx).pillar(x, p.y + 40, { rgb: C.rgb, core: C.core, cross: C.fx.pillarCross });
+          if (C.fx.pillarWindows) {
+            fx.windows(x, p.y - 90, 3, C.color, p.facing);
+            world.clearEnemyShots({ x: x - 70, y: p.y - 600, w: 140, h: 700 });
+          }
           world.hitEnemies({ x: x - 70, y: p.y - 600, w: 140, h: 700 }, { dmg: S.pillar.dmg, kb: [0, -1050], stun: 1.1, special: true, heavy: true, launcher: true, dir: p.facing }, null);
         }
       }
@@ -380,10 +385,39 @@ export function createPlayer(world, x, y) {
         fx.flash('#ffffff', 1, 0.6); fx.shake(22, 1.0);
         const cx = world.camX + world.viewW / 2, cy = world.camY + world.viewH * 0.46;
         fx.word(640, 330, C.fx.ultimateWord, { h: 250, life: 1.5, color: C.color });
-        for (let i = 0; i < 6; i += 1) fx.ring(cx + (Math.random() - 0.5) * world.viewW * 0.7, cy + (Math.random() - 0.5) * world.viewH * 0.55, tint(p, { r1: 260, life: 0.5 + Math.random() * 0.4, width: 18 }));
-        world.hitEnemies({ x: world.camX - 120, y: world.camY - 200, w: 1520, h: 1200 }, { dmg: partner?.ride.damage ?? 160, kb: [300, -900], stun: 1.5, special: true, heavy: true, launcher: true, dir: p.facing, ultimate: true }, null);
-        world.clearEnemyShots(null);
-        world.breakTiles({ x: world.camX, y: world.camY, w: 1280, h: 720 });
+        if (C.fx.ultimate === 'targeted') {
+          // 画面内の敵を同時に捕捉し、発射まで照準を固定する。
+          p.ultimateTargets = [];
+          for (const e of world.enemies) {
+            if (e.dead || e.remove) continue;
+            const b = e.box();
+            if (b.x + b.w < world.camX || b.x > world.camX + world.viewW ||
+                b.y + b.h < world.camY || b.y > world.camY + world.viewH) continue;
+            p.ultimateTargets.push({ x: b.x + b.w / 2, y: b.y + b.h });
+          }
+          if (!p.ultimateTargets.length) p.ultimateTargets.push({ x: p.x + p.facing * 240, y: p.y });
+          for (const q of p.ultimateTargets) {
+            fx.ring(q.x, q.y - 60, { r0: 145, r1: 42, life: 0.42, color: C.color, width: 9 });
+            fx.windows(q.x, q.y - 60, 4, C.color, p.facing);
+          }
+        } else {
+          for (let i = 0; i < 6; i += 1) fx.ring(cx + (Math.random() - 0.5) * world.viewW * 0.7, cy + (Math.random() - 0.5) * world.viewH * 0.55, tint(p, { r1: 260, life: 0.5 + Math.random() * 0.4, width: 18 }));
+          world.hitEnemies({ x: world.camX - 120, y: world.camY - 200, w: 1520, h: 1200 }, { dmg: partner?.ride.damage ?? 160, kb: [300, -900], stun: 1.5, special: true, heavy: true, launcher: true, dir: p.facing, ultimate: true }, null);
+          world.clearEnemyShots(null);
+          world.breakTiles({ x: world.camX, y: world.camY, w: 1280, h: 720 });
+        }
+      }
+      if (C.fx.ultimate === 'targeted' && p.specPhase === 2 && t >= 0.82) {
+        p.specPhase = 3;
+        const seen = new Set(); // 隣り合う柱が重なっても、同じ敵に当てるのは一度。
+        a.sfx('special_hit'); fx.flash('#eaffff', 0.8, 0.28); fx.shake(16, 0.55);
+        for (const q of p.ultimateTargets) {
+          fx.pillar(q.x, q.y + 36, { rgb: C.rgb, core: C.core, cross: false, w: 120, h: 720, life: 0.7 });
+          const box = { x: q.x - 112, y: q.y - 620, w: 224, h: 700 };
+          world.hitEnemies(box, { dmg: 160, kb: [120, -920], stun: 1.5, special: true, heavy: true, launcher: true, dir: p.facing, ultimate: true }, seen);
+          world.clearEnemyShots(box);
+          world.breakTiles({ x: q.x - 80, y: q.y - 80, w: 160, h: 120 });
+        }
       }
       partner?.ride.update(t);
       if (C.fx.ultimate === 'missiles' && t < 1.1) rainbowRain(fx, world, p.facing, dt); // 虹色のミサイル（バニラ）

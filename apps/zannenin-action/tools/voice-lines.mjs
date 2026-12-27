@@ -525,3 +525,16 @@ const HOME_VOICE_LINES = [
 ];
 VOICE_LINES.push(...HOME_VOICE_LINES.map((l) => ({ ...l, when: `ホームのひとこと：${l.who}` })));
 export const VOICE_MODEL = 'eleven_v4';
+
+// フィオのホーム用音声。提供済みの音声と画面の文の照合用。
+VOICE_LINES.push(
+  { id: 'fio_home_1', line: 'おかえりなさい。うにが、入口を観測しています。', who: 'フィオ', when: 'ホームのひとこと：フィオ', supplied: true },
+  { id: 'fio_home_2', line: '予定を確認します。急がなくても、順番に進めましょう。', who: 'フィオ', when: 'ホームのひとこと：フィオ', supplied: true },
+  { id: 'fio_home_3', line: 'ゴーグルの表示は、良好です。……少しだけ、まぶしいですが。', who: 'フィオ', when: 'ホームのひとこと：フィオ', supplied: true },
+  { id: 'fio_home_4', line: 'はんだごては、安全な場所にあります。うにの近くには、置きません。', who: 'フィオ', when: 'ホームのひとこと：フィオ', supplied: true },
+  { id: 'fio_home_5', line: '次の反応は、右の札にあります。うに、先に行かないでください。', who: 'フィオ', when: 'ホームのひとこと：フィオ', supplied: true },
+  { id: 'fio_home_6', line: '呼びましたか。観測は、いつでも開始できます。', who: 'フィオ', when: 'ホームのひとこと：フィオ', supplied: true },
+  { id: 'fio_home_start', line: 'はじめまして。右の札から、状況を確認しましょう。', who: 'フィオ', when: 'ホームのひとこと：フィオ', supplied: true },
+  { id: 'fio_home_ticket', line: 'チケットを検知しました。うにと一緒に、結果を確認しますか。', who: 'フィオ', when: 'ホームのひとこと：フィオ', supplied: true },
+  { id: 'fio_home_done', line: 'すべての話を、観測しました。お疲れさまでした。', who: 'フィオ', when: 'ホームのひとこと：フィオ', supplied: true },
+);
