@@ -526,6 +526,42 @@ const HOME_VOICE_LINES = [
 VOICE_LINES.push(...HOME_VOICE_LINES.map((l) => ({ ...l, when: `ホームのひとこと：${l.who}` })));
 export const VOICE_MODEL = 'eleven_v4';
 
+// フィオの自機用音声。提供された台詞を収録順に照合できるようにする。
+VOICE_LINES.push(
+  { id: 'fio_atk1', line: 'そこ。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_atk2', line: 'はいっ。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_atk3', line: 'えいっ。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_heavy', line: '貫きます。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_beam', line: 'クロックアップ。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_pillar', line: 'データ、展開。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_tea', line: 'ひと休みです。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_ultimate', line: '観測を開始します。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_combo5', line: '順調です。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_combo10', line: 'パターンを把握。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_combo20', line: '同期成功。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_combo30', line: '予測通りです。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_combo50', line: '解析完了。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_hurt1', line: 'くっ。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_hurt2', line: 'あっ。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_hurt3', line: 'うっ。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_pinch', line: '残量、わずかです。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_down', line: '接続が、不安定です。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_retry', line: '再起動します。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_over', line: '一時停止。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_start1', line: '行きましょう。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_start2', line: 'うに、準備はいいですか？', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_boss', line: '大きな反応を検知。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_bosskill', line: '解除。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_clear', line: '観測終了、お疲れさまでした。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_result', line: '完了。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_ramen', line: 'ラーメンです。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_icetea', line: '冷たいですね。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_tarako', line: 'たらこです。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_levelup', line: '性能が上がりました。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_select', line: 'フィオ、起動しました。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+  { id: 'fio_buy', line: '装備を更新しました。', who: 'フィオ', when: '自機・フィオ', supplied: true },
+);
+
 // フィオのホーム用音声。提供済みの音声と画面の文の照合用。
 VOICE_LINES.push(
   { id: 'fio_home_1', line: 'おかえりなさい。うにが、入口を観測しています。', who: 'フィオ', when: 'ホームのひとこと：フィオ', supplied: true },
