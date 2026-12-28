@@ -174,3 +174,19 @@ h2{font-size:1.76em;margin:0;overflow-wrap:anywhere;line-height:1.34}
 :root:not(:lang(ja)) #begin{position:relative}
 :root:not(:lang(ja)) #begin span{right:.75em}
 @container (max-width:240px){:root:not(:lang(ja)) #begin span{display:none}}
+
+/* The speaker toggles the mix. These buttons show the audible channels. */
+#growAudio{display:flex;align-items:center;gap:4px;white-space:nowrap;z-index:3}
+#growAudio button{min-height:34px;padding:0 9px;letter-spacing:.01em;font:800 13px/1 system-ui,sans-serif;color:var(--ink);background:var(--paper);border:2px solid var(--ink);border-radius:24px;box-shadow:0 2px var(--ink)}
+#growAudio button[aria-pressed=true]{background:#a2efdc}
+.langbox #growAudio{margin:1px 3px 1px 0}
+.langbox #growAudio button,#menuFooter #growAudio button{min-height:30px;box-shadow:none;border-width:1.5px;padding:0 7px}
+#lines #growAudio{position:absolute;top:0;right:1em;transform:translateY(-86%)}
+#menuFooter{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#menuFooter #change{min-height:30px;margin:0;flex:1}
+#menuFooter #growAudio button{font-size:12px;padding:0 6px}
+@media(max-width:390px){
+ .langbox #growAudio button,#menuFooter #growAudio button{padding:0 5px;font-size:11px}
+ .langbox #lang{font-size:12px;padding:0 5px 0 27px}
+ .langbox svg{left:6px;width:16px}
+}

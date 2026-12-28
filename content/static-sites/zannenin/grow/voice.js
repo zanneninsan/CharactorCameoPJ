@@ -1,3 +1,4 @@
+import {icon} from './icons.js'
 // 残念院さんの収録音声。顔、プレイヤー名、入力画像を音声データに含めない。
 const lookup = new Map([["お水を一口、いただける？","welcome"],
 ["くすぐった、ふふっ……！","tickle"],
@@ -88,52 +89,74 @@ export function lineId(line){
  if(/^さっきの\d+人、ちゃんと連れて帰りました？$/.test(line))return 'again-people'
  return lookup.get(line)||''
 }
-export function installVoice(){
+export function installAudio(){
  const $=id=>document.getElementById(id)
- const key='grow-ja-voice-v1'
+ const key='grow-audio-v2'
  const labels={
-   ja:['声 ON','声 OFF','残念院さんの日本語ボイス'],
-   en:['Voice on','Voice off','Japanese voice'],
-   zh:['语音 开','语音 关','日语配音'],
-   ko:['음성 켬','음성 끔','일본어 음성']
+   ja:['声 ON','声 OFF','残念院さんの日本語ボイス','効果音 ON','効果音 OFF','効果音','すべての音','消音する','消音を解除'],
+   en:['Voice on','Voice off','Japanese voice','SFX on','SFX off','Sound effects','All audio','Mute all','Unmute'],
+   zh:['语音 开','语音 关','日语配音','音效 开','音效 关','音效','全部声音','全部静音','取消静音'],
+   ko:['음성 켬','음성 끔','일본어 음성','효과음 켬','효과음 끔','효과음','전체 소리','전체 음소거','음소거 해제']
  }
  const Audio=window.AudioContext||window.webkitAudioContext
- const cache=new Map(), heard=new Set()
- let enabled=true,ctx=null,playing=null,queued='',timer=0,token=0,mode='intro',current='',gap=0
- try{enabled=localStorage.getItem(key)!=='off'}catch{}
- const button=document.createElement('button')
- button.type='button';button.id='growVoice'
- const css=document.createElement('style')
- css.textContent=`
- #growVoice {display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;pointer-events:auto;position:relative;cursor:pointer;z-index:3;box-sizing:border-box;font:800 13px/1 system-ui,sans-serif;letter-spacing:.02em;min-width:67px;min-height:34px;padding:0 9px;background:var(--paper,#fffdf3);border-radius:24px;border:2px solid var(--ink);color:var(--ink);box-shadow:0 2px 0 var(--ink)}
- #growVoice[hidden]{display:none!important}
- #growVoice[aria-pressed=true]{background:#a2efdc}
- #growVoice:focus-visible{outline:3px solid #1381b9;outline-offset:3px}
- .langbox #growVoice{margin:1px 3px 1px 0;min-height:30px;box-shadow:none;border-width:1.5px}
- #lines #growVoice{position:absolute;top:0;right:1em;transform:translateY(-86%)}
- #menu{position:relative}
- #menu:has(#growVoice:not([hidden])) #change{margin-right:80px;min-height:30px}
- #menu #growVoice{position:absolute;right:9px;bottom:calc(1em - 4px);min-height:29px;min-width:60px;padding:0 7px;font-size:12px}
- #intro>#growVoice{position:absolute;right:3%;top:max(3.2%,env(safe-area-inset-top))}
- @media(max-width:370px){.langbox #growVoice{min-width:57px;padding:0 6px} #menu #growVoice{min-width:55px;padding:0 5px}}
- `
- document.head.append(css)
- function refresh(){
-   const locale=document.documentElement.lang.toLowerCase().split('-')[0]
-   const [on,off,name]=labels[locale]||labels.ja
-   button.hidden=!Audio
-   button.textContent=enabled?on:off
-   button.setAttribute('aria-pressed',String(enabled))
+ const cache=new Map(), heard=new Set(), tones=new Set()
+ let ctx=null,playing=null,queued='',timer=0,token=0,mode='intro',current='',gap=0
+ // Keep the last non-silent mix so the speaker restores exactly those channels.
+ let mix={voice:true,effects:false,muted:false}
+ try{
+   mix.muted=localStorage.getItem('grow-ja-voice-v1')==='off'
+   const saved=JSON.parse(localStorage.getItem(key))
+   if(saved&&['voice','effects','muted'].every(k=>typeof saved[k]==='boolean')&&(saved.voice||saved.effects))mix=saved
+ }catch{}
+ const voiceOn=()=>!mix.muted&&mix.voice
+ const effectsOn=()=>!mix.muted&&mix.effects
+ const master=$('sound'),panel=document.createElement('div')
+ panel.id='growAudio'
+ function control(id){
+   const button=document.createElement('button')
+   button.type='button';button.id=id
+   panel.append(button)
+   return button
+ }
+ const voice=control('growVoice'),effects=control('growEffects')
+ function label(button,active,name,text){
+   button.textContent=text
+   button.setAttribute('aria-pressed',String(active))
    button.setAttribute('aria-label',name)
    button.title=name
-   const parent=mode==='play'?$('lines'):mode==='end'?$('menu'):document.querySelector('.langbox')||$('intro')
-   if(parent&&button.parentElement!==parent)parent.append(button)
-   if(button.hidden||!enabled)stop()
  }
- const audible=()=>enabled&&!document.hidden&&!!ctx
+ function refresh(){
+   const locale=document.documentElement.lang.toLowerCase().split('-')[0]
+   const [on,off,name,fxOn,fxOff,fxName,all,mute,unmute]=labels[locale]||labels.ja
+   panel.hidden=master.hidden=!Audio
+   label(voice,voiceOn(),name,voiceOn()?on:off)
+   label(effects,effectsOn(),fxName,effectsOn()?fxOn:fxOff)
+   master.setAttribute('aria-label',all)
+   master.setAttribute('aria-pressed',String(!mix.muted))
+   master.title=mix.muted?unmute:mute
+   master.innerHTML=icon(mix.muted?'mute':'audio')
+   const parent=mode==='play'?$('lines'):mode==='end'?$('menuFooter'):document.querySelector('.langbox')
+   if(panel.parentElement!==parent)parent.append(panel)
+ }
+ const audible=()=>voiceOn()&&!document.hidden&&!!ctx
  function unlock(){
-   if(!enabled||!Audio)return
+   if(mix.muted||!Audio)return
    try{ctx??=new Audio();if(ctx.state!=='running')ctx.resume().catch(()=>{})}catch{}
+ }
+ function plop(n=0){
+   if(!effectsOn()||document.hidden)return
+   unlock()
+   if(!ctx)return
+   const a=ctx.currentTime,b=ctx.createOscillator(),gain=ctx.createGain()
+   b.frequency.setValueAtTime(320+(n%4)*40,a);b.frequency.exponentialRampToValueAtTime(1020,a+.088)
+   gain.gain.setValueAtTime(.001,a);gain.gain.linearRampToValueAtTime(.08,a+.012);gain.gain.exponentialRampToValueAtTime(.001,a+.14)
+   tones.add(b)
+   b.onended=()=>{tones.delete(b);b.disconnect();gain.disconnect()}
+   b.connect(gain).connect(ctx.destination);b.start();b.stop(a+.15)
+ }
+ function stopEffects(){
+   for(const tone of tones)tone.stop()
+   tones.clear()
  }
  function clear(){clearTimeout(timer);token++;queued=''}
  function stop(){
@@ -192,19 +215,30 @@ export function installVoice(){
    schedule(id,mode==='play'?85:115)
  }
  function begin(line){
-   mode='play';stop();heard.clear();current='';refresh();unlock()
+   mode='play';silence();heard.clear();current='';refresh();unlock()
    current=lineId(line);schedule(current,0)
  }
  function result(line){mode='end';refresh();say(line,true)}
- function reset(){mode='intro';stop();current='';heard.clear();refresh()}
- button.addEventListener('click',()=>{
-    enabled=!enabled
-    try{localStorage.setItem(key,enabled?'on':'off')}catch{}
-    refresh()
-    if(enabled&&mode!=='intro'){unlock();if(current){heard.delete(current);schedule(current,10)}}
- })
- document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
- window.addEventListener('pagehide',stop)
+ function reset(){mode='intro';silence();current='';heard.clear();refresh()}
+ function select(wantVoice,wantEffects){
+   const wasVoice=voiceOn(),wasEffects=effectsOn()
+   mix=wantVoice||wantEffects?{voice:wantVoice,effects:wantEffects,muted:false}:{...mix,muted:true}
+   try{localStorage.setItem(key,JSON.stringify(mix))}catch{}
+   if(!voiceOn())stop()
+   if(!effectsOn())stopEffects()
+   refresh()
+   if(voiceOn()&&!wasVoice&&mode!=='intro'){
+     unlock()
+     if(current){heard.delete(current);schedule(current,10)}
+   }
+   if(effectsOn()&&!wasEffects)plop()
+ }
+ master.onclick=()=>select(mix.muted&&mix.voice,mix.muted&&mix.effects)
+ voice.onclick=()=>select(!voiceOn(),effectsOn())
+ effects.onclick=()=>select(voiceOn(),!effectsOn())
+ function silence(){stop();stopEffects()}
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)silence()})
+ window.addEventListener('pagehide',silence)
  refresh()
- return {begin,say,result,reset,refresh}
+ return {begin,say,result,reset,refresh,plop}
 }

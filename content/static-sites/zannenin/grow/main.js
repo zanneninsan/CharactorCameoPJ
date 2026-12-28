@@ -1,4 +1,4 @@
-import {installVoice} from './voice.js'
+import {installAudio} from './voice.js'
 import {reaction as voiceReaction,report as voiceReport} from './grow.js'
 import {setupShare} from './social/share.js?v=2'
 import {icon} from './icons.js'
@@ -39,7 +39,7 @@ root.innerHTML=`
 </div>
 <div id="play" hidden>
   <div class="hud"><div id="time"><div id="bar"></div><b id="sec">12.0 秒</b></div><div class="num">${bloom}<b id="count">0</b><span id="unit">人</span></div></div>
-  <div id="controls"><button type="button" id="sound" aria-label="効果音" aria-pressed="false">${icon('mute')}</button><button id="finish">収穫する</button></div>
+  <div id="controls"><button type="button" id="sound" aria-label="すべての音"></button><button id="finish">収穫する</button></div>
   <div id="lines"><span id="speaker">残念院さん</span><div id="say" aria-live="polite"></div><p id="hint"></p></div>
 </div>
 <section id="end" hidden>
@@ -51,15 +51,15 @@ root.innerHTML=`
   <div class="pair"><button id="share">${icon('share')} シェア</button><a id="post" target="_blank" rel="noreferrer noopener">${icon('x')} 投稿画面へ</a></div>
   <small>Xに画像を付ける場合は、保存した画像を選んでください</small>
   <button id="again">${icon('redo')} もう一度育てる</button>
-  <button id="change">名前・アイコンを変える</button>
+  <div id="menuFooter"><button id="change">名前・アイコンを変える</button></div>
  </div>
 </section>
 <div id="toast" hidden role="status"></div>
 <div id="boot" role="status"></div>`
-let mode='intro',stage,photo,hue,spec,img,game,point,controller=null,stamp,timer,paused,context,sound=false,loading=false,lastClock=0
+let mode='intro',stage,photo,hue,spec,img,game,point,controller=null,stamp,timer,paused,loading=false,lastClock=0
 let resumeText='',session=0
 let resumeCount=0
-const voice=installVoice()
+const audio=installAudio()
 let closing=null
 function flash(message){
  clearTimeout(timer);$('toast').hidden=false;$('toast').textContent=message
@@ -90,15 +90,6 @@ $('image').onchange=async()=>{
   for(const id of ['clear','browse','portrait'])$(id).disabled=false
  }
 }
-function plop(n=0){
- if(!sound||!window.AudioContext)return
- context??=new AudioContext();context.resume()
- const a=context.currentTime,b=context.createOscillator(),gain=context.createGain()
- b.frequency.setValueAtTime(320+(n%4)*40,a);b.frequency.exponentialRampToValueAtTime(1020,a+.088)
- gain.gain.setValueAtTime(.001,a);gain.gain.linearRampToValueAtTime(.08,a+.012);gain.gain.exponentialRampToValueAtTime(.001,a+.14)
- b.connect(gain).connect(context.destination);b.start();b.stop(a+.15)
-}
-$('sound').onclick=()=>{sound=!sound;$('sound').setAttribute('aria-pressed',String(sound));$('sound').innerHTML=icon(sound?'audio':'mute');plop()}
 function view(m){
  mode=m;root.dataset.mode=m
  window.growUpdate?.sync()
@@ -115,7 +106,7 @@ function begin(){
  hint(matchMedia('(pointer:coarse)').matches)
  const greeting=resumeText||'お水を一口、いただける？'
  $('say').textContent=t(greeting,{n:resumeCount})
- voice.begin(greeting)
+ audio.begin(greeting)
  $('speaker').textContent=t('残念院さん')
  $('finish').textContent=t('もどる')
  gauge()
@@ -126,7 +117,7 @@ $('again').onclick=begin
 $('change').onclick=()=>{
  clearGesture();setAngle(0)
  session++;game=null;resumeText='';controller=null;view('intro')
- voice.reset()
+ audio.reset()
  stage.change('intro');stage.draw(0,null,{x:0,y:0},false)
 }
 function finish(){
@@ -146,14 +137,14 @@ function finish(){
  stage.draw(0,game,point,false,true)
  const out=certificate($('card'),$('world'),game,img)
  view('end')
- voice.result(voiceReport(game).quote)
+ audio.result(voiceReport(game).quote)
  $('endKind').textContent=out.discovery||out.faceName||t(out.percent?'育毛記録':out.angry?'教祖ご立腹':out.perfect?'お世話完了':'収穫完了')
  $('headline').textContent=out.headline
  const current=session
  setupShare(out,game,icon,()=>current===session)
  resumeText=out.percent?'今度は、どこまで伸ばします？':out.discovery?'今度はどんな子かしら。':out.faceName?'……今度はお口にお願いしますわ。':out.angry?'今度は目を避けてくださる？':out.perfect?'もう一口、いただいても？':game.warning?'あの豪雨、覚えてますわよ。':'さっきの{n}人、ちゃんと連れて帰りました？'
  resumeCount=out.n
- plop(2)
+ audio.plop(2)
 }
 $('finish').onclick=finish
 $('save').onclick=()=>{
@@ -186,9 +177,9 @@ function tickWater(now){
  stamp=now
  const old=game.seeds.length,previous=game.sprout,hair=game.hair
  move(game,controller!==null?stage.target(point,game.touching?game.last:null):point,dt,controller!==null)
- if(old!==game.seeds.length)plop(game.seeds.length)
- if(!previous&&game.sprout)plop(3)
- else if(hair<1&&game.hair===1&&!game.seeds.length)plop(2)
+ if(old!==game.seeds.length)audio.plop(game.seeds.length)
+ if(!previous&&game.sprout)audio.plop(3)
+ else if(hair<1&&game.hair===1&&!game.seeds.length)audio.plop(2)
  gauge()
  if(game.clock>=LIMIT){finish();return}
  const text=reaction(game)
@@ -196,7 +187,7 @@ function tickWater(now){
  if($('speaker').textContent!==speaker)$('speaker').textContent=speaker
  if(text!==$('say').textContent){
    $('say').textContent=text
-   voice.say(voiceReaction(game))
+   audio.say(voiceReaction(game))
  }
 }
 function down(id){
@@ -314,7 +305,7 @@ function frame(t){
        const frameGame={...game,clock,touching:false,splash:{x:.54,y:1.035,z:'sprout'}}
        countFlowers(clock)
        $('say').textContent=reaction(frameGame)
-       voice.say(voiceReaction(frameGame))
+       audio.say(voiceReaction(frameGame))
        stage.draw(t/1000,frameGame,point,false)
      }
    }else if(mode!=='end')stage.draw(t/1000,game,point,controller!==null)
@@ -325,7 +316,7 @@ const modelError='3Dを読み込めませんでした。通信環境を確認し
 function localize(){
  const tr=(id,key)=>{$(id).textContent=t(key)}
  document.documentElement.lang=lang==='zh'?'zh-Hans':lang
- voice.refresh()
+ audio.refresh()
  document.title=t('教祖に水をやるだけ。')+'｜'+t('満足園芸部')
  document.documentElement.style.setProperty('--game-font',font())
  $('lang').value=lang
@@ -344,7 +335,6 @@ function localize(){
  tr('clear','外す')
  tr('privacy','画像はこの端末の中だけで使います')
  $('begin').innerHTML=icon('can')+' '+t('水をあげる')+' <span>→</span>'
- $('sound').setAttribute('aria-label',t('効果音'))
  $('save').innerHTML=icon('save')+' '+t('観察記録を画像保存')
  $('post').innerHTML=icon('x')+' '+t('投稿画面へ')
  document.querySelector('#menu small').textContent=t('Xに画像を付ける場合は、保存した画像を選んでください')
