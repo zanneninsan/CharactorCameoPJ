@@ -21,6 +21,8 @@ test('今日の画面に出ている物だけが、そのまま出る（名前�
   const erise = 'https://zanneninsan.github.io/CharactorCameoPJ/erise-vooga/', oto = 'https://zanneninsan.github.io/CharactorCameoPJ/shizumi-oto/';
   // 出す場所を変えたら（返事をもらったら）、ここも直す
   const want = { 'erise credits': erise, 'erise dex': erise, 'oto credits': oto, 'oto card': oto };
+  // フィオ：受け取ったリンク4つを、クレジットの画面とキャラ選びの札にだけ（docs/guests/fio.md）
+  want['fio credits'] = want['fio card'] = ['https://x.com/Ludi_uni', 'https://x.com/Fio_DOLL', 'https://doll-project.com/', 'https://www.youtube.com/@fio_doll'].join(' ');
   const non = ['https://x.com/is_r05', 'https://non-diary.pages.dev/', 'https://non-diary.pages.dev/about/'].join(' ');
   for (const p of ['credits', 'card', 'dex', 'pv', 'post', 'ogp']) want[`non ${p}`] = non;
   const got = {};
@@ -69,6 +71,9 @@ test('データの形。わざとこわした物は、点検で止まる', () =>
   bad({ consent: { state: 'ok' } }, /了承の記録/);
   bad({ consent: { ...ok.consent, state: 'open' } }, /何を決めるか/);
   bad({ links: [{ kind: 'x', label: 'X', url: 'https://x.com/sample', on: [] }] }, /出す場所が無い/);
+  const label = (s) => [{ kind: 'x', label: s, url: 'https://x.com/sample', on: ['credits'] }];
+  assert.deepEqual(lintMakers([{ ...ok, links: label('あ'.repeat(10)) }, { ...ok, id: 'b', links: label('a'.repeat(20)) }], workName), []); // 全角10字ぶんまで
+  bad({ links: label('あ'.repeat(11)) }, /全角10字ぶん/); bad({ links: label('a'.repeat(21)) }, /全角10字ぶん/);
   bad({ links: [{ kind: 'x', label: 'X', url: 'https://x.com/sample/status/1', on: ['pv'] }] }, /アカウントのページでない/);
   bad({ roles: [{ role: 'character', of: ['nobody'] }] }, /ゲームに無い/);
   bad({ roles: [] }, /役割/);

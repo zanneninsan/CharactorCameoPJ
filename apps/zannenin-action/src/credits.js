@@ -83,9 +83,15 @@ export const MAKERS = [
   },
   {
     id: 'fio-maker',
-    name: { text: '', on: [] }, links: [], // 画面は「フィオ」の名前だけ
+    name: { text: '', on: [] }, // 受け取ったのはリンク4つだけ。作者名・肩書き・説明は書かない。リンクの名前は、URL にある字だけで作る
+    links: [
+      { kind: 'x', label: 'X @Ludi_uni', url: 'https://x.com/Ludi_uni', on: ['credits', 'card'] },
+      { kind: 'x', label: 'X @Fio_DOLL', url: 'https://x.com/Fio_DOLL', on: ['credits', 'card'] },
+      { kind: 'site', label: 'doll-project.com', url: 'https://doll-project.com/', on: ['credits', 'card'] },
+      { kind: 'other', label: 'YouTube @fio_doll', url: 'https://www.youtube.com/@fio_doll', on: ['credits', 'card'] },
+    ],
     roles: [{ role: 'character', of: ['fio'] }],
-    consent: { state: 'open', date: '2026-12-28', at: 'docs/guests/fio.md', todo: '活動名・リンクを出すか、どこに出すか（作者の票待ち）' },
+    consent: { state: 'ok', date: '2026-12-29', at: 'docs/guests/fio.md' },
   },
   {
     // work は「ノンの話やステージを作ったとき、活動名だけ」の返事（いまは、当てはまる物が無い）
