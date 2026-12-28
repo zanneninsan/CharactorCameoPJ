@@ -1,3 +1,4 @@
+import { renderCover, renderCinema, renderWorks, renderMeeting, renderAwards } from "./page-overrides/zannenin-home.mjs";
 import { archiveManzokukyoPage } from "./manzokukyo-archive.mjs";
 import { renderGallery3DExperience } from "./render-manzokukyo-gallery-3d.mjs";
 import { buildGalleryRoomImages } from "./build-manzokukyo-gallery-images.mjs";
@@ -94,6 +95,9 @@ async function build() {
         await generateTimelinePlaceholderAsset(characterDir);
         if (character.id === "zannenin") {
           await generateManzokukyoAssets(characterDir);
+          const art = path.join(rootDir, "apps/zannenin-action/tools/ogp-art");
+          await cp(path.join(art, "0.22.0/kv.jpg"), path.join(characterDir, "assets/brand/cathedral.jpg"));
+          await cp(path.join(art, "0.13.0/kv.jpg"), path.join(characterDir, "assets/brand/evening.jpg"));
         }
         await generateVisualReferenceAssets(character, characterDir);
         if (shouldDownloadDriveVideos) {
@@ -2485,12 +2489,13 @@ function renderZanneninCharacter(character) {
     type: "profile",
     structuredData: characterStructuredData(character, `${character.id}/`),
     headExtra: `${renderAiPromptHeadMetadata(character)}${includeGuestbook ? renderGuestbookHead("../") : ""}
+      <link rel="icon" href="../anime/manzokukyo-zannenin-cute/assets/emblem.png">
       <link rel="stylesheet" href="./assets/site/home.css?${assetVersionQuery}">
       <script src="./assets/site/home.js?${assetVersionQuery}" defer></script>`,
     theme: character.theme,
     bodyClass: "zannenin-home",
     body: `
-      <main class="zn-page" data-zn-page data-satisfaction="17">
+      <main class="zn-page" id="top" data-zn-page data-satisfaction="17">
         <div class="zn-progress" aria-hidden="true"><span data-zn-progress></span></div>
         <div class="zn-milestone" data-zn-milestone hidden aria-live="assertive" aria-atomic="true">
           <div class="zn-milestone-grid" aria-hidden="true"></div>
@@ -2503,63 +2508,39 @@ function renderZanneninCharacter(character) {
           </div>
         </div>
 
-        <header class="zn-hero" id="top">
-          <div class="zn-hero-image" role="img" aria-label="${escapeHtml(character.brandAssets?.banner?.alt ?? `${character.displayName} キービジュアル`)}"></div>
-        <img class="zn-hero-profile" src="./assets/brand/hero-profile-transparent.png" alt="" aria-hidden="true">
-          <img class="zn-hero-character" src="./assets/brand/mobile-hero-character.png" alt="" fetchpriority="high" aria-hidden="true">
-          <div class="zn-hero-shade" aria-hidden="true"></div>
-          <nav class="zn-topbar" aria-label="サイト上部メニュー">
-            <a class="zn-wordmark" href="#top" aria-label="${escapeHtml(character.displayName)} ページ上部へ">
-              <img src="./assets/generated/brand/logo-320.webp" alt="${escapeHtml(character.displayName)}">
-            </a>
-            <div class="zn-toplinks">
-              <a href="../">CHARACTER CANON</a>
-              <a href="#links">OFFICIAL LINKS</a>
-            </div>
-          </nav>
-
-          <div class="zn-hero-copy">
-            <p class="zn-serial">SUBJECT 0714 / SATISFACTION OBSERVATION</p>
-            <h1>${escapeHtml(character.displayName)}</h1>
-            <p class="zn-hero-catch">${escapeHtml(character.catchphrase)}</p>
-            <p class="zn-hero-lead">${escapeHtml(character.summary)}</p>
-            <div class="zn-hero-actions">
-              <a class="zn-primary-action" href="#profile">教祖を知る</a>
-              <a class="zn-secondary-action" href="./manzokukyo/">満足教へ</a>
-            </div>
-          </div>
-
-          <aside class="zn-observer" aria-label="満足度観測装置">
-            <div class="zn-observer-head">
-              <span>LIVE OBSERVATION</span>
-              <i aria-hidden="true"></i>
-            </div>
-            <p class="zn-observer-value"><strong data-zn-value>17</strong><span>%</span></p>
-            <div class="zn-observer-meter" aria-hidden="true"><span data-zn-meter></span></div>
-            <p class="zn-oracle" data-zn-oracle aria-live="polite">満足度は自己申告制です。</p>
-            <div class="zn-reward" data-zn-reward hidden aria-live="polite">
-              <span data-zn-reward-tier>REWARD</span>
-              <strong data-zn-reward-title>観測報酬</strong>
-              <p data-zn-reward-copy></p>
-            </div>
-            <button type="button" data-zn-satisfaction>満足を観測</button>
-          </aside>
-
-          <a class="zn-scroll-cue" href="#intro"><span>SCROLL</span><i aria-hidden="true"></i></a>
-        </header>
-
-        <div class="zn-ticker" aria-hidden="true">
-          <div>
-            <span>RAMEN</span><b>◆</b><span>NEO SAITAMA</span><b>◆</b><span>MYSTERY</span><b>◆</b><span>COMEDY RELIGION</span><b>◆</b><span>SHIMOKITAZAWA</span><b>◆</b><span>SATISFACTION</span><b>◆</b>
-            <span>RAMEN</span><b>◆</b><span>NEO SAITAMA</span><b>◆</b><span>MYSTERY</span><b>◆</b><span>COMEDY RELIGION</span><b>◆</b><span>SHIMOKITAZAWA</span><b>◆</b><span>SATISFACTION</span><b>◆</b>
-          </div>
-        </div>
+        ${renderCover(character, { escapeHtml, renderLinkIcon, hasVideos: hasRandomVideos || hasMusicVideos })}
+        ${renderCinema()}
+        ${renderWorks(character, { escapeHtml, renderLinkIcon, guestbook: includeGuestbook ? renderGuestbookWidget({
+            scope: `${character.id}:guestbook`,
+            title: `${character.displayName}のあしあと帳`,
+            description: "公式プロフィールを見に来た記念に、ひとこと残していけます。",
+            buttonLabel: "あしあと帳"
+          }) : "" })}
+        ${renderMeeting()}
 
         <section class="zn-intro zn-reveal" id="intro">
           <div class="zn-shell zn-intro-grid">
             <div class="zn-intro-title">
-              <p>WHO IS SHE?</p>
-              <h2>気品と悪戯が、<br>同じ顔をしている。</h2>
+              <h2 class="zn-heading">自己紹介<span>About</span></h2>
+              <p>${escapeHtml(character.summary)}</p>
+              <div class="zn-portrait">
+                <img src="./assets/brand/hero-profile-transparent.png" alt="" loading="lazy">
+                <aside class="zn-observer" aria-label="満足度観測装置">
+                  <div class="zn-observer-head">
+                    <span>LIVE OBSERVATION</span>
+                    <i aria-hidden="true"></i>
+                  </div>
+                  <p class="zn-observer-value"><strong data-zn-value>17</strong><span>%</span></p>
+                  <div class="zn-observer-meter" aria-hidden="true"><span data-zn-meter></span></div>
+                  <p class="zn-oracle" data-zn-oracle aria-live="polite">満足度は自己申告制です。</p>
+                  <div class="zn-reward" data-zn-reward hidden aria-live="polite">
+                    <span data-zn-reward-tier>REWARD</span>
+                    <strong data-zn-reward-title>観測報酬</strong>
+                    <p data-zn-reward-copy></p>
+                  </div>
+                  <button type="button" data-zn-satisfaction>満足を観測</button>
+                </aside>
+              </div>
             </div>
             <div class="zn-intro-copy">
               ${renderSiteIntroduction(character) || `<p>${escapeHtml(character.summary)}</p>`}
@@ -2570,13 +2551,7 @@ function renderZanneninCharacter(character) {
           </div>
         </section>
 
-        ${renderPageMenu(character)}
-
         <div class="zn-content">
-          <div class="zn-band zn-band-ink zn-reveal">
-            <div class="zn-shell">${renderOfficialLinks(character)}</div>
-          </div>
-
           <div class="zn-band zn-band-paper zn-reveal">
             <div class="zn-shell">${renderVisualReferences(character)}</div>
           </div>
@@ -2602,7 +2577,7 @@ function renderZanneninCharacter(character) {
               <section class="panel" id="profile">
                 ${renderSectionHeading("profile")}
                 <dl class="profile-list">
-                  ${Object.entries(character.profile).map(([key, value]) => `
+                  ${Object.entries(character.profile).filter(([key]) => key !== "名前形式").map(([key, value]) => `
                     <div><dt>${escapeHtml(key)}</dt><dd>${renderProfileValue(value)}</dd></div>
                   `).join("")}
                 </dl>
@@ -2636,6 +2611,8 @@ function renderZanneninCharacter(character) {
             </div>
           </div>
 
+          ${renderAwards(character.awards, escapeHtml)}
+
           <div class="zn-band zn-band-footer zn-reveal">
             <div class="zn-shell zn-footer-grid">
               ${renderRightsSection(character)}
@@ -2653,12 +2630,6 @@ function renderZanneninCharacter(character) {
           </div>
 
           ${renderHiddenEntrances(character)}
-          ${includeGuestbook ? renderGuestbookWidget({
-            scope: `${character.id}:guestbook`,
-            title: `${character.displayName}のあしあと帳`,
-            description: "公式プロフィールを見に来た記念に、ひとこと残していけます。",
-            buttonLabel: "あしあと帳"
-          }) : ""}
         </div>
         ${hasRandomVideos || hasMusicVideos ? renderRandomDriveVideoScript() : ""}
       </main>
@@ -9711,7 +9682,7 @@ function renderVisualGuide(character, references) {
         <nav aria-label="資料を拡大して見る">
           ${references.map((item) => `
             <a href="./${escapeHtml(visualReferenceLargePath(item.path))}" data-reference-shortcut
-              target="_blank" rel="noopener noreferrer">${escapeHtml(item.label)}</a>
+              target="_blank" rel="noopener noreferrer">${escapeHtml(item.label).replace(/（[^）]+）$/, "<small>$&</small>")}</a>
           `).join("")}
         </nav>` : ""}
       <details>
@@ -9798,7 +9769,7 @@ function renderVisualReferenceCard(item, { hidden = false } = {}) {
       <figcaption>
         <strong>${escapeHtml(item.label)}</strong>
         ${item.description ? `<span>${escapeHtml(item.description)}</span>` : ""}
-        ${item.showOriginal ? `<a class="visual-original-link" href="./${escapeHtml(item.path)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(item.label)}のリファレンス原本を開く（PNG・無劣化、新しいタブ）">リファレンス原本を開く（PNG・無劣化）</a>` : ""}
+        ${item.showOriginal ? `<a class="visual-original-link" href="./${escapeHtml(item.path)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(item.label)}のリファレンス原本を開く（PNG・無劣化、新しいタブ）">原本を開く（PNG・無劣化）<span aria-hidden="true">↗</span></a>` : ""}
       </figcaption>
     </figure>
   `;
@@ -10273,9 +10244,8 @@ function outfitChangeGuidance(character) {
   const outfit = character.settings.find((item) => item.title === "衣装");
   const reference = outfit ? `\n- 通常衣装の参考情報: ${outfit.body}` : "";
   return `- 衣装は変更可能。通常衣装の構造や配色を必ず維持する必要はない。
-- 髪型と髪色は、衣装を変更しても現行のキャラクター設定に沿って維持する。
-- 残念院さん本人としての顔立ち、魅力的なおでこ、八重歯、グレーの目元、華奢でフラットな体型、黒と金のイメージカラーは必要に応じて保持する。
-- 年齢は自称17歳（成人済）として扱い、キャラクター性に反する性的な衣装・演出へ寄せない。${reference}`;
+- 顔立ち、髪型、髪色、体型、チャームポイントは、プロフィールと公式の外見設定に沿って維持する。
+- 年齢はプロフィールの記載に従い、キャラクター性に反する性的な衣装・演出へ寄せない。${reference}`;
 }
 
 function htmlPage({ title, body, theme, description, urlPath = "", imagePath, type = "website", structuredData, headExtra = "", stylesheetHref, bodyClass = "" }) {
@@ -10409,6 +10379,7 @@ function characterStructuredData(character, urlPath) {
       "@type": "Thing",
       name: character.displayName,
       description: siteSummary(character),
+      ...(character.awards?.length ? { award: character.awards.map(a => [a.year, a.contest, a.prize].join(" ")) } : {}),
       image: absoluteUrl(`${character.id}/assets/generated/ogp.png`),
       sameAs
     },
@@ -10598,11 +10569,16 @@ function renderClientScript() {
       currentImageIndex = (index + activeLightboxLinks.length) % activeLightboxLinks.length;
       const item = getLightboxItem(activeLightboxLinks[currentImageIndex]);
       modalTitle.textContent = item.title;
+      const original = item.caption?.querySelector(".visual-original-link");
+      original?.remove();
+      modalOpen.href = original?.href ?? item.href;
+      modalOpen.textContent = original ? "原本を開く（PNG）↗" : "別タブで画像のみ表示";
+      modalOpen.setAttribute("aria-label", original?.getAttribute("aria-label") ?? "別タブで画像のみ表示");
       modalCaption.replaceChildren(...(item.caption?.childNodes ?? []));
       modalCount.textContent = (currentImageIndex + 1) + " / " + activeLightboxLinks.length;
       modalImage.src = item.href;
       modalImage.alt = item.title;
-      modalOpen.href = item.href;
+      modal.scrollTop = 0;
     };
 
     const closeModal = () => {

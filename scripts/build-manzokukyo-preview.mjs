@@ -154,10 +154,16 @@ export async function buildManzokukyoPreview() {
   await mkdir(guestbookOutput, { recursive: true });
   for (const name of ['guestbook.css', 'guestbook.js']) await cp(path.join(root, 'content/shared/guestbook', name), path.join(guestbookOutput, name));
   for (const dir of ['vendor', 'sounds']) await cp(path.join(source, dir), path.join(output, dir), { recursive: true });
+  // Resolve covers shared with the two bundled games even when building this site alone.
+  const iconSource = ({ icon }) => {
+    if (icon.startsWith('action/')) return path.join(root, 'apps/zannenin-action', icon.slice('action/'.length));
+    if (icon.startsWith('grow/')) return path.join(root, 'content/static-sites/zannenin', icon);
+    return path.join(characterRoot, icon);
+  };
   for (const [index, game] of games.entries()) {
-    await sharp(path.join(characterRoot, game.icon)).resize(128, 128, { fit: 'contain', background: '#15191e' }).flatten({ background: '#15191e' }).webp({ quality: 88 }).toFile(path.join(output, 'assets', `game-${index}.webp`));
+    await sharp(iconSource(game)).resize(128, 128, { fit: 'contain', background: '#15191e' }).flatten({ background: '#15191e' }).webp({ quality: 88 }).toFile(path.join(output, 'assets', `game-${index}.webp`));
   }
-  await sharp(path.join(characterRoot, games[0].icon)).resize(970, 650, { fit: 'contain', background: '#15191e' }).flatten({ background: '#15191e' }).webp({ quality: 88 }).toFile(path.join(output, 'assets/game-screen.webp'));
+  await sharp(iconSource(games[0])).resize(970, 650, { fit: 'contain', background: '#15191e' }).flatten({ background: '#15191e' }).webp({ quality: 88 }).toFile(path.join(output, 'assets/game-screen.webp'));
   await sharp(path.join(source, 'assets/tiktok-entry.png')).resize(600, 800, { fit: 'contain', background: '#15191e' }).flatten({ background: '#15191e' }).webp({ quality: 92 }).toFile(path.join(output, 'assets/tiktok-entry.webp'));
   await sharp(path.join(root, 'content/inbox/_series/untitled-short-anime/world-setting-assets/manzokukyo-emblem-v2.png')).resize({ width: 600 }).webp({ quality: 94 }).toFile(path.join(output, 'assets/emblem.webp'));
   for (const [input, outputName] of [

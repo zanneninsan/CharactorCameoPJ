@@ -203,16 +203,181 @@
 
   updateLevel(level, false);
 
-  if (!reducedMotion.matches) {
-    page.addEventListener("pointermove", (event) => {
-      const x = event.clientX / window.innerWidth;
-      const y = event.clientY / window.innerHeight;
-      page.style.setProperty("--zn-pointer-x", (x - 0.5).toFixed(3));
-      page.style.setProperty("--zn-pointer-y", (y - 0.5).toFixed(3));
-      page.style.setProperty("--zn-light-x", `${(x * 100).toFixed(1)}%`);
-      page.style.setProperty("--zn-light-y", `${(y * 100).toFixed(1)}%`);
-    }, { passive: true });
+  const menu = page.querySelector(".zn-menu");
+  const index = page.querySelector("#zn-index");
+  if (index.showModal) {
+    menu.hidden = false;
+    menu.addEventListener("click", () => index.showModal());
+    index.addEventListener("click", event => {
+      if (event.target.closest("a") || event.target === index) index.close();
+    });
   }
+
+  const cover = page.querySelector(".zn-cover");
+  const clock = cover.querySelector(".zn-clock");
+  const choices = clock.querySelectorAll("[data-scene-choice]");
+  const notice = cover.querySelector(".zn-scene-notice");
+  let requested = cover.dataset.scene;
+  clock.hidden = false;
+  choices.forEach(button => button.addEventListener("click", async () => {
+    const scene = button.dataset.sceneChoice;
+    requested = scene;
+    notice.textContent = "";
+    if (scene === cover.dataset.scene && !opening.enabled && !cover.hasAttribute("data-screening")) return;
+    const art = cover.querySelector('[data-art="' + scene + '"]');
+    if (!art.src) art.src = art.dataset.src;
+    try {
+      await art.decode();
+    } catch {
+      if (requested === scene) notice.textContent = "風景を読み込めませんでした。";
+      art.removeAttribute("src");
+      return;
+    }
+    if (requested !== scene) return;
+    showStill();
+    cover.dataset.scene = scene;
+    choices.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+    cover.querySelectorAll("[data-art]").forEach(item => item.setAttribute("aria-hidden", String(item !== art)));
+  }));
+
+
+  // The silent previews and the screening room never play over one another.
+  const theater = page.querySelector("#zn-theater");
+  const player = theater.querySelector("video");
+  const movieLinks = Array.from(theater.querySelectorAll("[data-watch]"));
+  const error = theater.querySelector('[role="status"]');
+  const limitMotion = reducedMotion.matches || navigator.connection?.saveData === true;
+  const reels = Array.from(page.querySelectorAll("[data-film]"), section => {
+    const video = section.querySelector("[data-preview]");
+    const button = section.querySelector("[data-motion]");
+    return { section, video, button, visible: 0, enabled: !limitMotion };
+  });
+  let preferred;
+  const refresh = () => {
+    const blocked = document.hidden || document.querySelector("dialog[open]");
+    const candidates = reels.filter(r => r.enabled && r.visible > 0);
+    const active = candidates.includes(preferred)
+      ? preferred
+      : candidates.sort((a, b) => b.visible - a.visible)[0];
+    for (const reel of reels) {
+      const { section, video, button } = reel;
+      const shouldPlay = !blocked && active === reel;
+      if (!shouldPlay) {
+        video.pause();
+      } else if (video.paused && !video.error) {
+        if (!video.hasAttribute("src")) video.src = video.dataset.preview;
+        video.muted = true;
+        video.play().catch(e => {
+          if (e.name === "AbortError") return;
+          reel.enabled = false;
+          if (section === cover && !section.hasAttribute("data-screening")) choices[0].setAttribute("aria-pressed", "true");
+          refresh();
+        });
+      }
+      const label = shouldPlay ? "背景映像を一時停止" : "背景映像を再生";
+      button.setAttribute("aria-label", label);
+      button.title = label;
+      button.querySelector("path").setAttribute("d", shouldPlay ? "M5 4h5v16H5zM14 4h5v16h-5z" : "M7 4v16l13-8Z");
+      section.toggleAttribute("data-running", shouldPlay);
+    }
+  };
+  const view = "IntersectionObserver" in window && new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const reel = reels.find(r => r.video === entry.target);
+      reel.visible = entry.isIntersecting ? entry.intersectionRatio : 0;
+      if (preferred === reel && reel.visible < .25) preferred = null;
+    }
+    refresh();
+  }, { rootMargin: "-60px 0px 0px", threshold: [0, .05, .25, .5, .75, 1] });
+
+  for (const reel of reels) {
+    const { video, button, section } = reel;
+    video.addEventListener("playing", () => section.setAttribute("data-screening", ""));
+    video.addEventListener("error", () => {
+      reel.enabled = false;
+      button.hidden = true;
+      section.removeAttribute("data-screening");
+      if (section === cover) choices[0].setAttribute("aria-pressed", "true");
+      refresh();
+    });
+    button.hidden = false;
+    button.addEventListener("click", () => {
+      reel.enabled = !section.hasAttribute("data-running");
+      preferred = reel.enabled ? reel : null;
+      if (!view) reel.visible = reel.enabled ? 1 : 0;
+      if (section === cover && reel.enabled) {
+        requested = "day";
+        cover.dataset.scene = "day";
+        notice.textContent = "";
+        choices.forEach(item => item.setAttribute("aria-pressed", "false"));
+        cover.querySelectorAll("[data-art]").forEach(item => item.setAttribute("aria-hidden", String(item.dataset.art !== "day")));
+        if (video.readyState >= 2) section.setAttribute("data-screening", "");
+      }
+      refresh();
+    });
+    if (view) view.observe(video);
+    else reel.enabled = false;
+  }
+  const opening = reels.find(r => r.section === cover);
+  if (opening.enabled) choices.forEach(item => item.setAttribute("aria-pressed", "false"));
+  function showStill() {
+    opening.enabled = false;
+    cover.removeAttribute("data-screening");
+    refresh();
+  }
+  reducedMotion.addEventListener("change", () => {
+    if (!reducedMotion.matches) return;
+    reels.forEach(reel => reel.enabled = false);
+    refresh();
+  });
+  document.addEventListener("visibilitychange", refresh);
+  new MutationObserver(refresh).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
+  refresh();
+
+  if (theater.showModal) {
+    page.querySelectorAll("[data-watch]").forEach(link => {
+      link.setAttribute("aria-haspopup", "dialog");
+      link.addEventListener("click", event => {
+        if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const current = movieLinks.find(item => item.dataset.watch === link.dataset.watch);
+        theater.querySelector("h2").textContent = current.querySelector("span").textContent;
+        for (const item of movieLinks) item.setAttribute("aria-current", String(item === current));
+        error.hidden = true;
+        error.querySelector("a").href = current.href;
+        if (!theater.open) theater.showModal();
+        refresh();
+        player.poster = "./assets/cinema/" + link.dataset.watch + ".webp";
+        player.src = current.href;
+        player.play().catch(e => {
+          if (e.name !== "AbortError" && e.name !== "NotAllowedError") error.hidden = false;
+        });
+      });
+    });
+    player.addEventListener("error", () => error.hidden = false);
+    theater.addEventListener("click", event => {
+      if (event.target === theater) theater.close();
+    });
+    theater.addEventListener("close", () => {
+      player.pause();
+      player.removeAttribute("src");
+      player.load();
+      refresh();
+    });
+  }
+
+  const filters = page.querySelector(".zn-filters");
+  const projects = page.querySelectorAll("[data-kind]");
+  filters.hidden = false;
+  filters.addEventListener("click", event => {
+    const choice = event.target.closest("button");
+    if (!choice) return;
+    const kind = choice.dataset.filter;
+    for (const item of projects) item.hidden = Boolean(kind) && item.dataset.kind !== kind;
+    const catalogue = filters.closest(".zn-shell");
+    catalogue.toggleAttribute("data-one-feature", catalogue.querySelectorAll(".zn-feature:not([hidden])").length === 1);
+    for (const button of filters.children) button.setAttribute("aria-pressed", String(button === choice));
+  });
 
   const reveals = Array.from(document.querySelectorAll(".zn-reveal"));
   if (reducedMotion.matches || !("IntersectionObserver" in window)) {
@@ -224,7 +389,7 @@
         entry.target.classList.add("is-visible");
         observer.unobserve(entry.target);
       });
-    }, { rootMargin: "0px 0px -10%", threshold: 0.08 });
+    }, { rootMargin: "0px 0px -10%", threshold: 0 });
     reveals.forEach((element) => observer.observe(element));
   }
 
