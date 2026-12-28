@@ -561,6 +561,23 @@ body.zannenin-home {
   color: var(--zn-ink);
 }
 
+.zn-page .visual-guide nav a,
+.zn-page .visual-guide details {
+  border-radius: 0;
+  border-color: var(--zn-line);
+  background: transparent;
+}
+
+.zn-page .visual-guide nav a {
+  gap: .25em;
+  border-left: 3px solid var(--zn-brass);
+}
+
+.zn-page .visual-guide nav a:is(:hover, :focus-visible),
+.zn-page .visual-guide details[open] {
+  background: var(--zn-white);
+}
+
 .zn-page .visual-base {
   display: flex;
   width: 100%;
@@ -657,6 +674,51 @@ body.zannenin-home {
   display: grid;
   gap: 5px;
   margin-top: 12px;
+}
+
+.zn-page .visual-base figcaption {
+  align-items: center;
+  gap: 12px;
+}
+
+.zn-page .visual-base figcaption > span {
+  grid-column: 1 / -1;
+}
+
+.zn-page .visual-original-link {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  justify-self: end;
+  gap: .75em;
+  background: var(--zn-black);
+  color: var(--zn-paper);
+  border-color: var(--zn-black);
+}
+
+.zn-page .visual-original-link span {
+  color: var(--zn-foil);
+}
+
+@media (max-width: 640px) {
+  .zn-page .visual-guide nav a {
+    flex-direction: column;
+    padding: 8px 3px;
+    font-size: clamp(.69rem, 3.4vw, .9rem);
+  }
+
+  .zn-page .visual-original-link {
+    grid-area: 2 / 1;
+    justify-self: stretch;
+    justify-content: space-between;
+    font-size: .84rem;
+  }
+
+  .zn-page .visual-archive-header {
+    flex-direction: column;
+    align-items: start;
+    gap: 6px;
+  }
 }
 
 .zn-page .visual-archive {

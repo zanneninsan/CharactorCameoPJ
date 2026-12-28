@@ -9679,7 +9679,7 @@ function renderVisualGuide(character, references) {
         <nav aria-label="資料を拡大して見る">
           ${references.map((item) => `
             <a href="./${escapeHtml(visualReferenceLargePath(item.path))}" data-reference-shortcut
-              target="_blank" rel="noopener noreferrer">${escapeHtml(item.label)}</a>
+              target="_blank" rel="noopener noreferrer">${escapeHtml(item.label).replace(/（[^）]+）$/, "<small>$&</small>")}</a>
           `).join("")}
         </nav>` : ""}
       <details>
@@ -9766,7 +9766,7 @@ function renderVisualReferenceCard(item, { hidden = false } = {}) {
       <figcaption>
         <strong>${escapeHtml(item.label)}</strong>
         ${item.description ? `<span>${escapeHtml(item.description)}</span>` : ""}
-        ${item.showOriginal ? `<a class="visual-original-link" href="./${escapeHtml(item.path)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(item.label)}のリファレンス原本を開く（PNG・無劣化、新しいタブ）">リファレンス原本を開く（PNG・無劣化）</a>` : ""}
+        ${item.showOriginal ? `<a class="visual-original-link" href="./${escapeHtml(item.path)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(item.label)}のリファレンス原本を開く（PNG・無劣化、新しいタブ）">原本を開く（PNG・無劣化）<span aria-hidden="true">↗</span></a>` : ""}
       </figcaption>
     </figure>
   `;
@@ -10241,9 +10241,8 @@ function outfitChangeGuidance(character) {
   const outfit = character.settings.find((item) => item.title === "衣装");
   const reference = outfit ? `\n- 通常衣装の参考情報: ${outfit.body}` : "";
   return `- 衣装は変更可能。通常衣装の構造や配色を必ず維持する必要はない。
-- 髪型と髪色は、衣装を変更しても現行のキャラクター設定に沿って維持する。
-- 残念院さん本人としての顔立ち、魅力的なおでこ、八重歯、グレーの目元、華奢でフラットな体型、黒と金のイメージカラーは必要に応じて保持する。
-- 年齢は自称17歳（成人済）として扱い、キャラクター性に反する性的な衣装・演出へ寄せない。${reference}`;
+- 顔立ち、髪型、髪色、体型、チャームポイントは、プロフィールと公式の外見設定に沿って維持する。
+- 年齢はプロフィールの記載に従い、キャラクター性に反する性的な衣装・演出へ寄せない。${reference}`;
 }
 
 function htmlPage({ title, body, theme, description, urlPath = "", imagePath, type = "website", structuredData, headExtra = "", stylesheetHref, bodyClass = "" }) {
@@ -10567,11 +10566,16 @@ function renderClientScript() {
       currentImageIndex = (index + activeLightboxLinks.length) % activeLightboxLinks.length;
       const item = getLightboxItem(activeLightboxLinks[currentImageIndex]);
       modalTitle.textContent = item.title;
+      const original = item.caption?.querySelector(".visual-original-link");
+      original?.remove();
+      modalOpen.href = original?.href ?? item.href;
+      modalOpen.textContent = original ? "原本を開く（PNG）↗" : "別タブで画像のみ表示";
+      modalOpen.setAttribute("aria-label", original?.getAttribute("aria-label") ?? "別タブで画像のみ表示");
       modalCaption.replaceChildren(...(item.caption?.childNodes ?? []));
       modalCount.textContent = (currentImageIndex + 1) + " / " + activeLightboxLinks.length;
       modalImage.src = item.href;
       modalImage.alt = item.title;
-      modalOpen.href = item.href;
+      modal.scrollTop = 0;
     };
 
     const closeModal = () => {
