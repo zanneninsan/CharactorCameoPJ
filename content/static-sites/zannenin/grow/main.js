@@ -8,6 +8,8 @@ import {badge,photoHue} from './flowers.js'
 import {certificate} from './poster.js?v=3'
 import {lang,t,initLanguage,rememberLanguage,player,reaction,report,countUnit,title,font} from './lang.js'
 const $=id=>document.getElementById(id)
+// The separate update script can recover an outdated page before setup begins.
+if(window.growUpdate)await window.growUpdate.boot
 const root=$('app')
 const bloom='<svg viewBox="0 0 48 48" aria-hidden="true">'+Array.from({length:7},(_,i)=>'<ellipse cx="24" cy="12" rx="7.3" ry="11" fill="#ffda56" transform="rotate('+i*360/7+' 24 24)"/>').join('')+'<circle cx="24" cy="24" r="8.5" fill="#fffdf3"/><circle cx="24" cy="24" r="4" fill="#da7448"/></svg>'
 root.innerHTML=`
@@ -99,6 +101,7 @@ function plop(n=0){
 $('sound').onclick=()=>{sound=!sound;$('sound').setAttribute('aria-pressed',String(sound));$('sound').innerHTML=icon(sound?'audio':'mute');plop()}
 function view(m){
  mode=m;root.dataset.mode=m
+ window.growUpdate?.sync()
  $('front').hidden=m==='end'||yaw===0
  for(const id of ['intro','play','end'])$(id).hidden=m!==id
 }

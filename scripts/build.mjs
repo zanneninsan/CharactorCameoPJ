@@ -10,6 +10,8 @@ import { buildAnimeTeaserCute } from "./build-anime-teaser-cute.mjs";
 import { buildManzokukyoPreview } from "./build-manzokukyo-preview.mjs";
 import { buildStreamWorld } from "../apps/zannenin-stream-world/tools/build-static.mjs";
 import { buildActionSite } from "../apps/zannenin-action/tools/make-site.mjs";
+import { stampGrow } from "./build-grow-version.mjs";
+import { checkGrowHistory } from "./check-grow-history.mjs";
 import { teaserFaviconLinks } from "./build-teaser-favicons.mjs";
 import { resolveCharacterPageOverride } from "./page-overrides/index.mjs";
 
@@ -68,6 +70,7 @@ async function main() {
 }
 
 async function build() {
+  if (isCheck) await checkGrowHistory();
   const characters = await loadCharacters();
 
   if (!isCheck) {
@@ -332,8 +335,12 @@ async function copyStaticSite(character, characterDir, slug) {
 
   const outDir = path.join(characterDir, slug);
   await cp(sourceDir, outDir, { recursive: true });
-  if (slug !== "grow" || siteUrl === defaultSiteUrl) return;
+  if (slug !== "grow") return;
+  if (siteUrl !== defaultSiteUrl) await localizeGrowLinks(outDir, character, slug);
+  await stampGrow(outDir);
+}
 
+async function localizeGrowLinks(outDir, character, slug) {
   // Keep shared game links and localized card metadata on the same deployment.
   const gamePath = character.id + "/" + slug + "/";
   const sourceUrl = new URL(gamePath, defaultSiteUrl).href;
