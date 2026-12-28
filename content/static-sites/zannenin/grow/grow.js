@@ -1,4 +1,5 @@
 import {faceArea,splashFace,take,faceResult} from './reactions.js'
+import {observations,observe} from './observations.js'
 export const LIMIT=12
 // The first eye opening is the cue, even if the player has already moved on.
 export const FIRST_EYE=1.98
@@ -62,7 +63,7 @@ const FULL=2.2,BLOOM=FULL+.58
 export const hairPercent=g=>Math.floor(g.hair*100)
 export const hairResult=g=>g.hair>0&&!g.seeds.length&&!g.sprout&&!g.wet.eye&&(!g.face||scalp(g.splash?.z))
 export function start(spec){
- return {spec,hair:0,dose:0,clock:0,active:0,presses:0,wet:{},seeds:[],sprout:null,face:null,seen:new Set(),energy:0,travel:0,trail:0,
+ return {spec,observations:observations(),hair:0,dose:0,clock:0,active:0,presses:0,wet:{},seeds:[],sprout:null,face:null,seen:new Set(),energy:0,travel:0,trail:0,
    last:null,first:null,lastOn:0,since:0,stop:false,after:0,warning:false,touching:false,changes:0}
 }
 export function move(g,p,dt,on,random=Math.random,faceRandom=Math.random){
@@ -78,6 +79,7 @@ export function move(g,p,dt,on,random=Math.random,faceRandom=Math.random){
  g.first??=z;g.since+=dt;g.active+=dt;g.lastOn=g.clock
  g.splash={x:p.x,y:p.y,z}
  g.wet[z]=(g.wet[z]||0)+dt
+ observe(g,z,p,dt)
  if(g.warning)g.after+=dt
  if(g.wet.top>1.85)g.warning=true
  g.last={...p,z}
@@ -92,6 +94,7 @@ export function move(g,p,dt,on,random=Math.random,faceRandom=Math.random){
  if(scalp(z)){
    g.dose+=dt+(fresh?.2:0)
    g.hair=g.dose>=FULL-1e-8?1:clamp(g.dose/FULL)
+   if(g.hair===1)g.observations.fullAt??=g.clock-clamp(g.dose-FULL,0,dt)
    dtFlower=Math.min(dt,g.dose-BLOOM)
    if(dtFlower<1e-8)return
  }
@@ -159,7 +162,8 @@ export function reaction(g){
 }
 export const angryResult=g=>!!g.wet.eye&&(!g.seeds.length||topKey(g.wet)==='eye'||g.splash?.z==='eye')
 export function report(g){
- const n=g.seeds.length,zone=topKey(g.wet),where=labels[zone],sec=(g.wet[zone]||0).toFixed(1)
+ const n=g.seeds.length,zone=topKey(g.wet),where=labels[zone],duration=g.wet[zone]||0
+ const sec=duration>0&&duration<.1?Math.max(.001,duration).toFixed(3):duration.toFixed(1)
  const angry=angryResult(g),perfect=n===0&&!g.hair&&g.wet.mouth>0&&!g.wet.eye&&!g.sprout&&!g.face
  const ml=g.active?Math.max(1,Math.round(g.active*364)):0,sip=perfect?ml:Math.round((g.wet.mouth||0)*364)
  const person=g.spec.name+(g.spec.name.endsWith('さん')?'':'さん')

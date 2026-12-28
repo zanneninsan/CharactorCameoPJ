@@ -1,6 +1,6 @@
 import {report,local,lang,t,quoted,font} from './lang.js'
 import {room} from './room.js'
-export function certificate(c,scene,g,img){
+export function certificate(c,scene,g,img,review){
  const out=report(g)
  const ctx=c.getContext('2d')
  c.width=1080;c.height=1350
@@ -60,10 +60,25 @@ export function certificate(c,scene,g,img){
    text(out.person+local('は、','','','이'),540,967,38,938,ink,'center')
    text(out.ending,540,1030,71,946,ink,'center')
  }else text(out.headline,540,1010,82,946,ink,'center')
- rect(58,1074,964,93,22,'#e0f0d5')
- text(quoted(out.quote),540,1120,40,910,ink,'center',700)
- text(out.summary,540,1218,31,920,ink,'center',700)
- text(t('#教祖に水をやるだけ'),540,1281,31,910,'#a1483c','center')
- c.setAttribute('aria-label',[out.headline,out.quote,out.summary].join(' '))
+ const tag=t('#教祖に水をやるだけ')
+ if(review){
+   const stars='★'.repeat(review.stars)+'☆'.repeat(5-review.stars)
+   const title=local('教祖のレビュー','Guru review','教主点评','교주님 후기')
+   rect(53,1075,974,188,23,'#e0f0d5')
+   text(title,88,1112,34,305)
+   text(stars,528,1110,44,260,'#a34c13','center')
+   text(review.verdict,993,1112,31,302,'#8e3823','right')
+   text(review.line,540,1169,43,924,ink,'center')
+   text(review.punch,540,1223,43,924,ink,'center')
+   text(tag,540,1292,29,910,ink,'center')
+   out.review=review
+   out.text=[out.headline,stars+' '+quoted(review.line+' '+review.punch),out.summary,tag].join('\n')
+ }else{
+   rect(58,1074,964,93,22,'#e0f0d5')
+   text(quoted(out.quote),540,1120,40,910,ink,'center',700)
+   text(out.summary,540,1218,31,920,ink,'center',700)
+   text(tag,540,1281,31,910,'#a1483c','center')
+ }
+ c.setAttribute('aria-label',out.text)
  return out
 }

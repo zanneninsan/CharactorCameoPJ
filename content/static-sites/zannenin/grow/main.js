@@ -2,6 +2,9 @@ import {installAudio} from './voice.js'
 import {reaction as voiceReaction,report as voiceReport} from './grow.js'
 import {setupShare,resultKey} from './social/share.js?v=2'
 import {installAchievements} from './achievements.js'
+import {summarize} from './observations.js'
+import {review} from './review.js'
+import {showReview} from './review-panel.js'
 import {icon} from './icons.js'
 import {createStage} from './scene.js?v=2'
 import {LIMIT,hairPercent,scalp,start,move,clamp,haunted,allFled,escapeTail} from './grow.js'
@@ -51,6 +54,7 @@ root.innerHTML=`
  <div id="menu" class="paper">
   <div class="brand">${bloom} <b class="club">満足園芸部</b> <i></i> <span id="endKind"></span></div>
   <h2 id="headline"></h2>
+  <button type="button" id="read-review" aria-haspopup="dialog"></button>
   <button class="primary" id="save">${icon('save')} 観察記録を画像保存</button>
   <div class="pair"><button id="share">${icon('share')} シェア</button><a id="post" target="_blank" rel="noreferrer noopener">${icon('x')} 投稿画面へ</a></div>
   <small>Xに画像を付ける場合は、保存した画像を選んでください</small>
@@ -99,6 +103,10 @@ $('image').onchange=async()=>{
  }
 }
 function view(m){
+ if(m!=='end'){
+   $('read-review').onclick=null
+   document.querySelector('#grow-review article')?.replaceChildren()
+ }
  mode=m;root.dataset.mode=m
  window.growUpdate?.sync()
  $('front').hidden=m==='end'||yaw===0
@@ -143,8 +151,10 @@ function finish(){
  }
  closing=null
  stage.draw(0,game,point,false,true)
- const out=certificate($('card'),$('world'),game,img)
- album.record(resultKey(out,game))
+ const stats=summarize(game)
+ const out=certificate($('card'),$('world'),game,img,review(game,stats))
+ const earned=album.record(resultKey(out,game),game,stats)
+ showReview(out,game,stats,earned)
  view('end')
  audio.result(voiceReport(game).quote)
  $('endKind').textContent=out.discovery||out.faceName||t(out.percent?'育毛記録':out.angry?'教祖ご立腹':out.perfect?'お世話完了':'収穫完了')
@@ -246,6 +256,8 @@ function drag(e){
    g.kind='turn'
  }
  if(g.kind==='turn'){
+   if(mode==='play'&&!closing)game.observations.radians+=Math.abs(dx-(g.previousX||0))*g.factor
+   g.previousX=dx
    setAngle(g.yaw+dx*g.factor,true)
  }else if(g.kind==='water'){
    tickWater(performance.now())

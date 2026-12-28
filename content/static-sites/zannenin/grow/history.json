@@ -1,5 +1,29 @@
 [
   {
+    "v": "0.3.0",
+    "date": "2026-12-28",
+    "notes": [
+      "教祖が水やりの順番や間の取り方を見て、星とコメントでお世話を採点するようにした",
+      "結果画面の星を押すと、詳しいレビューと水やりの記録を読めるようにした",
+      "結末とは別に、1回でいくつも取れる奇行実績を10種類追加した"
+    ],
+    "en": [
+      "The guru now rates your care based on where, when and how you watered.",
+      "Tap the stars on the results screen to read the full review and watering log.",
+      "Added 10 Oddities alongside endings. Earn several in one round."
+    ],
+    "zh": [
+      "教主会根据浇水位置、顺序和停顿为你的照料打分并点评",
+      "点击结果画面的星星即可查看详细点评和浇水记录",
+      "在结局之外新增10种怪举成就，一局可同时达成多项"
+    ],
+    "ko": [
+      "교주님이 물을 준 위치와 순서, 쉬는 시간을 보고 별점과 후기를 남겨요",
+      "결과 화면에서 별을 누르면 자세한 후기와 물 주기 기록을 볼 수 있어요",
+      "기존 결말과 별개로 한 판에 여러 개를 얻을 수 있는 기행 업적 10종을 추가했어요"
+    ]
+  },
+  {
     "v": "0.2.0",
     "date": "2026-12-28",
     "notes": [
