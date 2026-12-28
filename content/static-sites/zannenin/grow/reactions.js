@@ -59,8 +59,10 @@ export function facePose(g,frozen=false){
  switch(kind){
  case 'tickle':{
    const squint=beat(t,.12,.29,.52,.78)+.68*beat(t,.84,.98,1.1,1.31)
-   o.mood={Delight:.78*v,Fun:.22*v};o.smile=.74*squint;o.flush=.45*v
-   o.lips={Delight:.46*v,Fun:.38*v,A:.08*squint}
+   // Pull the lips wide on the intake, then let the laugh open for the photo.
+   const grin=beat(t,.12,.23,.28,.42)+.72*beat(t,.84,.95,1.03,1.22)
+   o.mood={Delight:.42*v,Fun:.58*v};o.smile=.74*squint;o.flush=.45*v
+   o.lips={Delight:.46*v*(1-grin),Fun:.38*v,A:.08*squint,I:.46*v*grin}
    o.roll+=s*(.113+.023*nod)*v;o.yaw=-s*.097*v;o.pitch+=.031*nod*v
    o.x=s*.59*v*(1-settle);o.y=-.21*v
    break
@@ -90,10 +92,14 @@ export function facePose(g,frozen=false){
    o.upper=-.91*v;o.y=.59*v*(1-settle);o.pitch-=.082*v
    o.roll+=.04*s*v;o.sparkSize=.43*v
    break
- case 'suspicion':
+ case 'suspicion':{
+   // A quick objection, then a silent sideways stare for the portrait.
+   const protest=beat(t,.17,.28,.42,.67)
    o.mood={Doubt:v};o.upper=.49*v;o.lower=.09*v;o.tilt=.28*v
+   o.lips={Doubt:v*(1-.58*protest),E:.58*v*protest}
    o.roll-=s*.106*v;o.yaw=.071*s*v;o.x=s*.65*v*(1-settle)
    break
+ }
  case 'sneeze':{
    const inhale=beat(t,.07,.35,.43,.54),burst=beat(t,.42,.55,.62,.91)
    o.blink=Math.max(o.blink,beat(t,.37,.478,.72,.92))
