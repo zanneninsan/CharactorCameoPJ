@@ -1,6 +1,8 @@
 import {results} from './social/config.js?v=2'
 import {t,local} from './lang.js'
 import {icon} from './icons.js'
+import {oddKeys,oddName,oddHint,oddIcon} from './oddities.js'
+import {progressAfter,feats} from './observations.js'
 
 // Keep the same keys as the share cards, including sprout (partial hair growth).
 const titles={
@@ -32,6 +34,8 @@ function hint(key){
 
 // One item per ending. Simultaneous tabs cannot overwrite unrelated stamps.
 const prefix='zannenin.grow.achievement.'
+const progressKey=prefix+'progress'
+const allKeys=[...results,...oddKeys]
 function today(){
  const date=new Date()
  const pad=n=>String(n).padStart(2,'0')
@@ -42,9 +46,12 @@ export function installAchievements(){
  const end=document.getElementById('achievements-end')
  const stamps=new Map()
  let dialog,selected,current,fresh=false,temporary=false
+ let progress={plays:0,streak:0},newOdd=[]
+ const count=keys=>keys.filter(k=>stamps.has(k)).length+' / '+keys.length
+ const group=()=>oddKeys.includes(selected)?oddKeys:results
 
  function read(){
-  for(const key of results){
+  for(const key of allKeys){
    try{
     const value=localStorage.getItem(prefix+key)
     if(/^\d{4}-\d{2}-\d{2}$/.test(value))stamps.set(key,value)
@@ -52,26 +59,38 @@ export function installAchievements(){
    }catch{temporary=true;break}
   }
  }
- function record(key){
-  if(!results.includes(key))return
+ function loadProgress(){
+  if(temporary)return
+  try{
+   const data=JSON.parse(localStorage.getItem(progressKey))
+   if(data&&Number.isSafeInteger(data.plays)&&data.plays>=0&&Number.isSafeInteger(data.streak)&&data.streak>=0&&data.streak<=data.plays)progress=data
+  }catch{}
+ }
+ function record(key,game,stats){
+  if(!results.includes(key))return []
   read()
+  loadProgress()
+  progress=progressAfter(progress,key)
+  try{localStorage.setItem(progressKey,JSON.stringify(progress))}catch{temporary=true}
   current=key
-  fresh=!stamps.has(key)
-  if(fresh){
-   const date=today()
-   stamps.set(key,date)
-   try{localStorage.setItem(prefix+key,date)}catch{temporary=true}
+  newOdd=feats(game,stats,progress).filter(k=>!stamps.has(k))
+  fresh=!stamps.has(key)||newOdd.length>0
+  const date=today()
+  for(const k of [key,...newOdd]){
+   if(stamps.has(k))continue
+   stamps.set(k,date)
+   try{localStorage.setItem(prefix+k,date)}catch{temporary=true}
   }
   refresh()
+  return newOdd
  }
- const count=()=>stamps.size+' / '+results.length
  const title=()=>local('実績','Achievements','成就','업적')
  function refresh(){
   for(const button of [intro,end]){
    const isNew=button===end&&fresh
    const label=local('実績','Awards','成就','업적')
-   button.innerHTML=icon('cup')+'<span>'+label+'<b>'+count()+'</b></span>'+(isNew?'<em>NEW</em>':'')
-   button.setAttribute('aria-label',title()+' '+count()+(isNew?' NEW':''))
+   button.innerHTML=icon('cup')+'<span>'+label+'<b>'+count(allKeys)+'</b></span>'+(isNew?'<em>NEW</em>':'')
+   button.setAttribute('aria-label',title()+' '+count(allKeys)+(isNew?' NEW':''))
   }
   if(dialog?.open)draw()
  }
@@ -81,6 +100,7 @@ export function installAchievements(){
   dialog.setAttribute('aria-labelledby','album-title')
   dialog.innerHTML=`
     <header>${icon('cup')}<h2 id="album-title"></h2><strong></strong><button autofocus type="button">${icon('close')}</button></header>
+    <div class="album-groups"><button type="button"></button><button type="button"></button></div>
     <div class="stamp-grid"></div>
     <footer><div role="status"></div><small></small></footer>`
   document.body.append(dialog)
@@ -91,7 +111,15 @@ export function installAchievements(){
    if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close()
   })
   const grid=dialog.querySelector('.stamp-grid')
-  for(const key of results){
+  const tabs=dialog.querySelectorAll('.album-groups button')
+  for(const [i,keys] of [results,oddKeys].entries()){
+   tabs[i].onclick=()=>{
+    selected=keys===oddKeys&&newOdd.length?newOdd[0]:keys.find(k=>!stamps.has(k))||keys[0]
+    draw()
+    reveal()
+   }
+  }
+  for(const key of allKeys){
    const button=document.createElement('button')
    button.type='button'
    button.dataset.ending=key
@@ -100,6 +128,7 @@ export function installAchievements(){
   }
  }
  function itemName(key){
+  if(oddKeys.includes(key))return stamps.has(key)?oddName(key):'???'
   return !stamps.has(key)&&secrets.includes(key)?'???':name(key)
  }
  function select(key){
@@ -111,25 +140,38 @@ export function installAchievements(){
   const detail=dialog.querySelector('[role=status]')
   const label=date?local('初達成','First earned','首次达成','첫 달성')+' '+date.replaceAll('-','.')
    :local('ヒント','Hint','提示','힌트')
-  detail.innerHTML='<b>'+itemName(key)+'</b><span>'+label+'</span><p>'+hint(key)+'</p>'
+  const message=oddKeys.includes(key)?oddHint(key):hint(key)
+  detail.innerHTML='<b>'+itemName(key)+'</b><span>'+label+'</span><p>'+message+'</p>'
  }
  function draw(){
-  const total=stamps.size===results.length
+  const keys=group(),odd=keys===oddKeys
+  const total=allKeys.every(k=>stamps.has(k))
+  const tabs=dialog.querySelectorAll('.album-groups button')
+  tabs[0].textContent=local('結末','Endings','结局','결말')+' '+count(results)
+  tabs[1].textContent=local('奇行','Oddities','怪举','기행')+' '+count(oddKeys)
+  tabs[0].setAttribute('aria-pressed',String(!odd))
+  tabs[1].setAttribute('aria-pressed',String(odd))
   dialog.querySelector('h2').textContent=total?local('全実績達成！','All collected!','全部达成！','모두 달성!'):title()
-  dialog.querySelector('header strong').textContent=count()
+  dialog.querySelector('header strong').textContent=count(allKeys)
   dialog.querySelector('header button').setAttribute('aria-label',local('閉じる','Close','关闭','닫기'))
   dialog.querySelector('small').textContent=temporary
    ?local('保存できないため、このページを閉じるまでの記録です','Storage unavailable. Progress lasts until you leave this page.','无法保存，离开此页面后记录将丢失。','저장할 수 없어 페이지를 닫으면 기록이 사라져요.')
    :local('1回につき1つの結末をこのブラウザに保存','One ending per round. Saved in this browser.','每局记录一个结局，保存在此浏览器中。','한 판에 결말 하나씩, 이 브라우저에 저장돼요.')
-  for(const [i,tile] of Array.from(dialog.querySelectorAll('[data-ending]')).entries()){
+  if(odd&&!temporary)dialog.querySelector('small').textContent=local('通算お世話','Rounds','总局数','총 판수')+' '+progress.plays+'  ·  '+local('連続ご立腹','Angry streak','连续生气','연속 분노')+' '+progress.streak
+  for(const tile of dialog.querySelectorAll('[data-ending]')){
    const key=tile.dataset.ending
+   tile.hidden=!keys.includes(key)
+   if(tile.hidden)continue
+   const i=keys.indexOf(key)
    const done=stamps.has(key)
    const no=String(i+1).padStart(2,'0')
    const status=done?local('達成','Earned','已达成','달성'):local('未達成','Locked','未达成','미달성')
    tile.classList.toggle('earned',done)
+   tile.classList.toggle('odd',odd)
+   tile.classList.toggle('just-earned',newOdd.includes(key))
    tile.setAttribute('aria-label',no+' '+itemName(key)+' '+status)
-   tile.innerHTML='<sup>'+no+'</sup><span>'+(done?icon('star'):icon('lock'))+'</span><b>'+itemName(key)+'</b>'
-   if(done){
+   tile.innerHTML='<sup>'+no+'</sup><span>'+icon(done?oddIcon[key]||'star':'lock')+'</span><b>'+itemName(key)+'</b>'
+   if(done&&!odd){
     // Use the portrait half of the existing result card only when opening the album.
     const image=new Image()
     image.alt=''
@@ -137,6 +179,8 @@ export function installAchievements(){
     image.onerror=()=>image.remove()
     image.src='./social/ja-'+key+'.jpg'
     tile.querySelector('span').append(image)
+   }
+   if(done){
     tile.insertAdjacentHTML('beforeend','<i>'+icon('check')+'</i>')
    }
   }
@@ -144,21 +188,25 @@ export function installAchievements(){
  }
  function open(key){
   read()
+  loadProgress()
   if(!dialog)createDialog()
   selected=key||results.find(k=>!stamps.has(k))||results[0]
   draw()
   dialog.showModal()
+  reveal()
+ }
+ function reveal(){
   const grid=dialog.querySelector('.stamp-grid')
   grid.scrollTop=0
   grid.querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest'})
  }
- intro.onclick=()=>open()
+ intro.onclick=()=>{newOdd=[];open()}
  end.onclick=()=>{
   fresh=false
   refresh()
-  open(current)
+  open(newOdd[0]||current)
  }
- function sync(){read();refresh()}
+ function sync(){read();loadProgress();refresh()}
  window.addEventListener('storage',e=>{if(!e.key||e.key.startsWith(prefix))sync()})
  window.addEventListener('pageshow',e=>{if(e.persisted)sync()})
  read()

@@ -19,7 +19,7 @@ export function compose(out,game,language){
  const lines=out.text.trim().split('\n')
  const weight=s=>Array.from(s).reduce((n,c)=>n+(c.codePointAt(0)<0x1100?1:2),0)
  if(lines.length>=4&&weight(lines.join('\n'))>254)lines.splice(2,1)
- if(lines.length>=3&&weight(lines.join('\n'))>254)lines.splice(1,1)
+ if(lines.length>=3&&weight(lines.join('\n'))>254)lines.splice(out.review?0:1,1)
  let body=lines.join('\n')
  if(weight(body)>254){
    let a=''

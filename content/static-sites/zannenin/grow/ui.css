@@ -248,3 +248,55 @@ h2{font-size:1.76em;margin:0;overflow-wrap:anywhere;line-height:1.34}
  .stamp-grid button{padding:5px 2px}
  .stamp-grid span{width:40px}
 }
+
+/* Review, watering log and the second page of the album */
+#read-review,.album-groups button{min-height:39px;border:2px solid var(--ink);border-radius:13px}
+#read-review{padding:4px 12px;background:#ffefc0;gap:.6em;font-size:.92em;text-align:left}
+#read-review span{flex:1;line-height:1.25;overflow-wrap:anywhere}
+#read-review b,#grow-review article div b{color:#a34c13;font-size:1.18em;white-space:nowrap;letter-spacing:.035em}
+#read-review i{font:900 1.6em/1 system-ui}
+#menu{gap:.76em}
+#menu #headline{font-size:1.37em}
+.album-groups{display:flex;gap:7px;padding:10px 14px 0;flex:none}
+.album-groups button{flex:1;background:#fff;font-size:.9em}
+.album-groups button[aria-pressed=true]{background:var(--mint)}
+.stamp-grid button.odd.earned{background:#ffebb5;border-color:#d39b49}
+.stamp-grid button.odd.earned span{color:#ad6224}
+.stamp-grid .just-earned:after{content:"NEW";position:absolute;top:4px;left:4px;background:#b73021;color:#fff;border-radius:12px;font:900 10px/1.1 system-ui;padding:3px 5px;z-index:1}
+#grow-review{width:min(93vw,560px);max-width:95vw;max-height:89vh;max-height:89dvh;padding:0;border:3px solid var(--ink);border-radius:24px;background:var(--paper);color:var(--ink);font-size:clamp(14px,2vmin,17px);overflow:hidden;box-shadow:var(--shadow)}
+#grow-review[open]{display:flex;flex-direction:column}
+#grow-review::backdrop{background:#0c2b26d9}
+#grow-review header,#grow-review article div{display:flex;justify-content:space-between;align-items:center;gap:.55em}
+#grow-review header{flex:none;padding:8px 16px;background:var(--ink);color:var(--paper)}
+#grow-review h2{font-size:1.14em}
+#grow-review header button{width:38px;height:38px;border-radius:50%;border:1.5px solid #ffffff80}
+#grow-review article{overflow:auto;overscroll-behavior:contain;padding:1.2em;line-height:1.55;overflow-wrap:anywhere}
+#grow-review h3{font-size:1.38em;margin:0}
+#grow-review article div{margin:.4em 0}
+#grow-review article div b{font-size:1.55em}
+#grow-review article div span{background:var(--sun);border-radius:24px;padding:.3em .84em;font-size:.87em}
+#grow-review p{margin:.54em 0}
+#grow-review p:first-of-type{font-size:1.15em}
+#grow-review aside{border-radius:10px;padding:.55em .8em;background:#ffedb6;color:#8b371c;font-size:.9em}
+#grow-review h4{font-size:1em;margin:1.1em 0 .6em;padding-top:.9em;border-top:2px dashed #b5bea6}
+#grow-review section{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));text-align:center;border-radius:13px;background:var(--mint);padding:.7em .1em;font-size:.81em}
+#grow-review section b{display:block;font-size:1.16em}
+#grow-review small{margin:.65em 0;font-size:.82em}
+#grow-review ol{padding:0;margin:0;font-size:.92em;font-variant-numeric:tabular-nums}
+#grow-review li{display:grid;grid-template-columns:5.4em 1fr auto;align-items:center;border-top:1px dotted #b5bea6;padding:.42em 0}
+#grow-review time,#grow-review li.gap{color:#596b61;font-weight:500}
+@media(max-aspect-ratio:4/5),(max-width:680px) and (orientation:portrait){
+ #end #menu{gap:.53em}
+ #end #card{width:min(89vw,41svh)}
+ #menu #read-review{min-height:35px}
+}
+@media(max-height:680px) and (orientation:portrait){
+ #end #card{width:min(84vw,36svh)}
+}
+@media(max-height:515px){
+ #menu{gap:.5em}
+ #menu #headline{display:none}
+ .album-groups{padding:4px 8px 0}
+ .album-groups button{min-height:30px}
+ #grow-album footer{padding:3px 9px}
+}
