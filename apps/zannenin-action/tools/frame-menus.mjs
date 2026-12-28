@@ -23,6 +23,8 @@ export async function menuScenes({ app, scene, step, tap, who, rest, until, put,
   const over = (x, y, k = 1) => { Object.assign(app.pointer, { x, y, moved: true }); step(k); };
   const click = (x, y, k = 1) => { Object.assign(app.pointer, { x, y, moved: true, clicked: true }); step(k); };
   const rowAt = (re) => { const m = menu(), r = m.place().rect(m.items.findIndex((x) => re.test(x.label)) - m.scroll); return [r.x + 40, r.y + r.h / 2]; };
+  // 話えらびを、第一章の札で開く（第一章を終えた記録では、第二章の札で開くため）
+  const first = () => { go('select', undefined, 4); if (app.scene.chapter > 1) tap('ArrowLeft', 4); };
   // 遊びの画面から、ポーズの「やめる」で戻る
   const leave = () => { if (app.sceneName !== 'play') return; step(150); tap('Escape', 6); pick(/^やめる|エディタへ戻る/, 10); };
   // その絵を、まだ読んでいないことにする／その間だけ読めないことにする（やり直しの待ちは縮める。わざとの失敗は、エラーに数えない）
@@ -68,10 +70,13 @@ export async function menuScenes({ app, scene, step, tap, who, rest, until, put,
     };
     await rec(); go('select'); await mixed(3); delete save.data.best.s2; go('select'); await mixed(ids.length - 2); go('select'); await rest(); step(5);
     await mixed(ids.length); const how = Object.getOwnPropertyDescriptor(tutorialFlag, 'how'); Object.defineProperty(tutorialFlag, 'how', { configurable: true, get: () => 'clear' }); go('select'); Object.defineProperty(tutorialFlag, 'how', how);
-    for (const re of [/おけいこ/, /エンディング/, /修行場/, /布教所/, /もどる/]) { go('select', undefined, 4); pick(re, 30); leave(); }
+    for (const re of [/おけいこ/, /エンディング/, /修行場/, /布教所/, /もどる/]) { first(); pick(re, 30); leave(); }
     // 始める前の小話・博士を送る（押さない間を1秒ほど空けないと、送れない場面がある）
-    for (const id of ['s1', 's2', 's19']) { go('select', undefined, 4); row(new RegExp(`^${STAGES.find((s) => s.id === id).make().name}$`)); tap('Enter', 40); await rest(); for (let i = 0; i < 60 && app.sceneName !== 'play'; i += 1) { tap(i % 8 === 7 ? 'Escape' : 'Enter', 60); await rest(); } leave(); }
+    for (const id of ['s1', 's2', 's19']) { first(); row(new RegExp(`^${STAGES.find((s) => s.id === id).make().name}$`)); tap('Enter', 40); await rest(); for (let i = 0; i < 60 && app.sceneName !== 'play'; i += 1) { tap(i % 8 === 7 ? 'Escape' : 'Enter', 60); await rest(); } leave(); }
     go('select', undefined, 4); tap('Escape', 4);
+    // 章の札：キー・押す・開く前（第二章の中は、断りの1行だけ）
+    first(); for (const k of ['ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowLeft']) tap(k, 6); for (const t of [...(app.scene.tabs || [])].reverse()) click(t.x + t.w / 2, t.y + t.h / 2, 6);
+    await rec(); first(); tap('ArrowRight', 12); tap('Enter', 12);
   });
   await scene('画面の中：話のくわしい画面', async () => {
     const run = (list, rank, o) => ({ cleared: some(list, true), best: best(list, rank, o), ending: false, seals: some(list, (i) => i % 8) });
@@ -82,7 +87,7 @@ export async function menuScenes({ app, scene, step, tap, who, rest, until, put,
     }
     Object.assign(save.data, DEXED); go('storyinfo', { id: 'nai' }, 20); go('storyinfo', { id: 's3' }, 4); tap('Enter', 4); tap('Escape', 20);
     // 話えらびから入って、もどる（行・戻るキー）と、元の行
-    for (const k of [['Escape'], ['ArrowDown', 'Enter']]) { go('select', undefined, 4); for (let i = 0; i < 5; i += 1) tap('ArrowDown', 1); tap('Enter', 24); for (const x of k) tap(x, 6); }
+    for (const k of [['Escape'], ['ArrowDown', 'Enter']]) { first(); for (let i = 0; i < 5; i += 1) tap('ArrowDown', 1); tap('Enter', 24); for (const x of k) tap(x, 6); }
     tap('KeyV', 4); tap('ArrowDown', 2); tap('Enter', 4); tap('KeyV', 6);
   });
   await scene('画面の中：布教所', async () => {
