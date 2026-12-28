@@ -2,6 +2,8 @@
 // 返す物：だめな所の文の並び（空なら、よい）
 import { PLACES, ROLES, LINK_KINDS, safeUrl } from '../src/credits.js';
 
+const wide = (s) => [...s].reduce((n, c) => n + (/[\u0020-\u007e]/.test(c) ? 0.5 : 1), 0); // 全角で何字ぶんか
+
 export function lintMakers(makers, workName = () => 'ある') {
   const bad = [], ids = new Set();
   for (const m of makers) {
@@ -25,7 +27,7 @@ export function lintMakers(makers, workName = () => 'ある') {
     for (const l of m.links || []) {
       const w = `リンク「${l.label || l.url}」`;
       if (!LINK_KINDS.includes(l.kind)) say(`${w} の kind は ${LINK_KINDS.join('・')} のどれか`);
-      if (!l.label || [...l.label].length > 10) say(`${w} の label が無いか、10字より長い`);
+      if (!l.label || wide(l.label) > 10) say(`${w} の label が無いか、全角10字ぶんより長い（半角は半分に数える）`);
       if (!safeUrl(l.url)) say(`${w} が、https のふつうのリンクでない`);
       if (l.kind === 'x' && !/^https:\/\/(x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/?$/.test(l.url)) say(`${w} が、X のアカウントのページでない`);
       if (!places(l, w).length && !l.hold) say(`${w} に出す場所が無い（返事をもらっていないリンクは書かない。公開の書類にもう載っている物だけ、hold に理由を書いて置く）`);
