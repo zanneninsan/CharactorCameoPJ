@@ -106,6 +106,9 @@ test('書き出しの道具：文と JSON。出していない物は、数だけ
 });
 
 test('本物のゲームを通す', { concurrency: true }, async (t) => {
-  const play = (...more) => run('tools/headless-duel.mjs', '--run', 'tools/credits-play.mjs', ...more);
-  await Promise.all([t.test('PC', async () => assert.match((await play()).out, /ぜんぶ ok/)), t.test('タッチ', async () => assert.match((await play('--touch')).out, /ぜんぶ ok/))]);
+  // 重いので、2本ずつ：制作者クレジットの表示の全部（credits-play）と、クレジットの画面のカード（credits-cards-play）を、PC とタッチで
+  for (const file of ['credits-play', 'credits-cards-play']) {
+    const play = (...more) => run('tools/headless-duel.mjs', '--run', `tools/${file}.mjs`, ...more);
+    await Promise.all([t.test(`${file}：PC`, async () => assert.match((await play()).out, /ぜんぶ ok/)), t.test(`${file}：タッチ`, async () => assert.match((await play('--touch')).out, /ぜんぶ ok/))]);
+  }
 });
