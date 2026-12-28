@@ -63,7 +63,12 @@ export default async function run(errors) {
     open({ char: c.id, feats: f }); tick(20); l = look().filter((x) => x.alpha > 0.9); if (c.notice) { const x = l.find((v) => v.s === c.notice); assert.ok(x && x.px >= 15 && x.x < BOARD.x && x.y < 720, `${c.name}：ことわり書きが出ない`); }
     for (const q of CHARACTERS) if (faceNote(q.id)) assert.ok(l.some((x) => x.s.includes(faceNote(q.id)) && x.y < 720), `${q.name}の顔が出ているのに、明記が無い`);
   }
-  assert.ok(charById('nike').notice && faceNote('nike')); ok('ことわり書き');
+  assert.ok(charById('nike').notice && faceNote('nike'));
+  // 知らせ（読みこみ待ち・読めなかった）が出ている間も、明記は残る。知らせ・明記・操作の1行は、重ならない
+  const { assets } = await import('/src/assets.js'), real = globalThis.setTimeout, foot = (re) => { const v = look().filter((x) => x.x < BOARD.x && x.y > 640 && x.s !== 'もどる'), must = v.find((x) => x.s.includes(faceNote('nike'))), ys = [...new Set(v.map((x) => x.y))].sort((p, q) => p - q); assert.ok(v.some((x) => re.test(x.s)), `知らせが出ない：${re}`); assert.ok(must && must.alpha > 0.9, '知らせの間、明記が消える'); assert.ok(ys.every((y, i) => !i || y - ys[i - 1] >= 16) && ys.at(-1) <= 712, `下の端の行が重なる：${ys}`); };
+  globalThis.setTimeout = (f, ms, ...a) => real(f, Math.min(ms, 3), ...a); window.__fail = /niku\/p-attack\.json/; delete assets.charState['niku/'];
+  fresh(); open({ char: 'niku', feats: true }); tick(20); key('Enter'); assert.ok(sc.waiting, '待ちにならない'); foot(/読み込み中/); await until(() => !sc.waiting, '待ちつづける'); foot(/読み込めなかった/); window.__fail = null; globalThis.setTimeout = real;
+  ok('ことわり書き');
 
   // 5. 決定：キーボードとパッド。パッドだけで、動く・色・板・決定・戻る
   fresh(); open(); key('ArrowRight'); const to = cur(); key('Enter'); await until(() => app.sceneName !== 'chars', '決まらない'); assert.equal(me(), to);

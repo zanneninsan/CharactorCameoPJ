@@ -229,18 +229,21 @@ export function createCharsScene(app) {
     g.save(); g.fillStyle = on ? 'rgba(212,167,44,0.95)' : 'rgba(21,18,23,0.86)'; g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 8); g.fill(); g.strokeStyle = GOLD; g.lineWidth = 2; g.stroke();
     g.font = `800 22px ${DISP}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = on ? INK : PALE; g.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 1); g.restore();
   }
-  // 下の端：「もどる」と、知らせ（無ければ、ひとこと）、操作の1行。タイルに顔が並ぶので、公式の決まりで要る明記（fanwork）も、いつも出す
+  // 下の端：「もどる」と、知らせ（無ければ、ひとこと）、操作の1行。タイルに顔が並ぶので、公式の決まりで要る明記（fanwork）も、いつも出す（知らせが出ている間も、その下に残す）
   function drawFoot(g, c, news) {
     const x = BACK.x + BACK.w + 18, w = 656 - x, keys = ['ok', 'dash', 'ultimate', 'cancel'].map(menuButton), [ok, dash, ult, cancel] = keys;
     button(g, BACK, 'もどる', hot === 'back' || grid.index >= CHARACTERS.length);
     g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = `700 14px ${BODY}`;
     const must = [...new Set(CHARACTERS.map((q) => faceNote(q.id)).filter(Boolean))].join('　');
-    if (news) { g.fillStyle = '#9dffb0'; g.font = `700 16px ${BODY}`; wrapText(g, news, w).slice(0, 2).forEach((s, i) => g.fillText(s, x, 662 + i * 20, w)); } else {
+    if (news) {
+      g.fillStyle = 'rgba(255,243,196,0.8)'; g.fillText(must, x, 690, w);
+      g.fillStyle = '#9dffb0'; g.font = `700 16px ${BODY}`; wrapText(g, news, w).slice(0, 2).forEach((s, i) => g.fillText(s, x, 654 + i * 18, w));
+    } else {
       g.fillStyle = 'rgba(255,243,196,0.8)'; g.fillText(TILE_NOTE[0], x, 660, w); g.fillText(`${TILE_NOTE[1]}${must ? `　${must}` : ''}`, x, 680, w);
     }
     const some = openColors(c).length > 0, say2 = (name, what) => (name ? `　${name} ${what}` : '');
     g.fillStyle = BRIGHT; g.font = `700 15px ${BODY}`;
-    g.fillText(keys.some(Boolean) ? `↑↓←→ えらぶ${say2(ok, '決定')}${some ? say2(dash, 'カラー') : ''}${say2(ult, '実績')}${say2(cancel, '戻る')}` : '顔を押すと、見る。もう一度押すと、決定', x, 706, w);
+    g.fillText(keys.some(Boolean) ? `↑↓←→ えらぶ${say2(ok, '決定')}${some ? say2(dash, 'カラー') : ''}${say2(ult, '実績')}${say2(cancel, '戻る')}` : '顔を押すと、見る。もう一度押すと、決定', x, 708, w);
   }
   return {
     quick: { chars: false }, // サブメニュー（難しさと音量だけ）
