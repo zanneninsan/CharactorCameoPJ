@@ -1,6 +1,6 @@
 // ものがたりの第二章（2026-12-28 から）。名前・立て札の文・強さの数字は、すべて仮。小話・掛け合い・声・章のボスは、まだ無い。
 // 1話につき、からくりを1つ主役にする。どの話も、教える → 試す → ひねる → 組み合わせる → まとめ の順。
-// 作り方の考えは docs/stage-authoring-for-agents.md。表に出しているか（いまは伏せてある）は src/chapters.js。
+// 作り方の考えは docs/stage-authoring-for-agents.md。章の並びと、開く条件は src/chapters.js。
 // 直したら：node tools/stage-check.mjs --id c2s1
 //           node tools/headless-duel.mjs --run tools/stage-play.mjs --stage c2s1 --char all
 //           node tools/headless-duel.mjs --run tools/seal-play.mjs --stage c2s1 --char all（金の印が、全キャラで本当に取れるか）

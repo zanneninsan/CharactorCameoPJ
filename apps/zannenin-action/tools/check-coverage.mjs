@@ -372,7 +372,7 @@ if (TRICKS.length) {
 if (CHAPTER2.length) {
   const of = (c) => CHAPTER2.find((s) => s.id === c.id);
   group('ものがたりの第二章', CHAPTER2.map((s) => ({ id: s.id, name: `${s.id}　${stageLevel(s.id).name}` })));
-  row('c2-debug', 'デバッグの行き先（章ごと）', () => (/\bCHAPTERS\.flatMap/.test(text('src/debug-menu.js')) ? '' : 'debug-menu.js に無い'));
+  row('c2-debug', 'デバッグの行き先（章ごと）', () => (/\bALL_STAGES\.map/.test(text('src/debug-menu.js')) ? '' : 'debug-menu.js に無い'));
   row('c2-words', 'めやすの時間・強さ・主題・区間の表・金の印3つ', (c) => { const s = of(c), l = [!(s.par > 0) && 'par', !(s.power > 0) && 'power', !s.design?.主題 && 'design.主題', !s.design?.区間?.length && 'design.区間', s.seals?.length !== 3 && 'seals'].filter(Boolean); return l.length ? `無い：${l.join('、')}` : ''; });
   if (creditOf) row('c2-credit', '制作者クレジットの記録', (c) => (makersOf('stage', c.id).some((m) => m.id === 'owner') ? '' : noCredit('stage', c.id)));
 }

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 
 export default async function run(errors) {
   const app = window.__app, tick = window.__tick, key = window.tapk;
-  const { save, cleanRecord } = await import('/src/save.js'), { setChar, CHARACTERS, HIDDEN_CHARS } = await import('/src/characters.js'), { STAGES } = await import('/src/levels.js'), { counted } = await import('/src/chapters.js');
+  const { save, cleanRecord } = await import('/src/save.js'), { setChar, CHARACTERS, HIDDEN_CHARS } = await import('/src/characters.js'), { STAGES } = await import('/src/levels.js'), { ALL_STAGES } = await import('/src/chapters.js');
   const { STORY_NOTES, noteOf, bossesOf } = await import('/src/story-notes.js'), { startStory } = await import('/src/prologue.js'), { storyParams } = await import('/src/story-params.js'), { TALES } = await import('/src/prologue-lines.js'), { assets } = await import('/src/assets.js'), { THEMES } = await import('/src/level.js');
   const ok = (name) => { assert.deepEqual(errors.splice(0), [], name); console.log(`ok ${name}`); };
   for (let i = 0; i < 400 && !app.heavyReady; i += 1) await new Promise((r) => setTimeout(r, 10));
@@ -24,8 +24,8 @@ export default async function run(errors) {
 
   // 1. 概要の文
   assert.deepEqual(Object.keys(STORY_NOTES).filter((id) => !STAGES.some((s) => s.id === id)), [], '無い話の概要');
-  // 出してある章の話ぜんぶ（第二章は、出したときから要る）
-  for (const s of counted()) { const n = noteOf(s); assert.ok(n.length >= 1 && n.length <= 2, `${s.id}：概要が無いか、3行以上`); for (const l of n) { assert.ok([...l].length <= 22, `${s.id}：22字を超えた（${l}）`); assert.ok(!/うーぱ|うぱ/.test(l), `${s.id}：第十九話の相手を書いた`); } }
+  // 全部の章の話
+  for (const s of ALL_STAGES) { const n = noteOf(s); assert.ok(n.length >= 1 && n.length <= 2, `${s.id}：概要が無いか、3行以上`); for (const l of n) { assert.ok([...l].length <= 22, `${s.id}：22字を超えた（${l}）`); assert.ok(!/うーぱ|うぱ/.test(l), `${s.id}：第十九話の相手を書いた`); } }
   ok('概要の文');
 
   // 2. 右の字：選んでいるキャラで済／他キャラだけ済／だれもまだ。キャラを替えると、替わる
@@ -116,8 +116,8 @@ export default async function run(errors) {
 
   // 11. うしろの絵：その話の場面の絵。読めるまでは舞台の背景、それも無ければ、ほかの画面と同じ背景。どのときも、始められる
   const drawn = () => { const out = [], keep = {}; app.scene.draw(new Proxy(keep, { get: (o, k) => (k === 'drawImage' ? (im) => out.push(im) : k in o ? o[k] : k === 'measureText' ? () => ({ width: 9 }) : () => ({ addColorStop() {} })), set: (o, k, v) => { o[k] = v; return true; } })); return out; };
-  const { SPOTS } = await import('./make-story-shots.mjs'); assert.deepEqual(Object.keys(SPOTS), counted().map((s) => s.id), '場面を決めていない話か、無い話の場面');
-  for (const s of counted()) {
+  const { SPOTS } = await import('./make-story-shots.mjs'); assert.deepEqual(Object.keys(SPOTS), ALL_STAGES.map((s) => s.id), '場面を決めていない話か、無い話の場面');
+  for (const s of ALL_STAGES) {
     const file = `assets/story/${s.id}.webp`; assert.ok(fs.existsSync(file), `${file} が無い（node tools/make-story-shots.mjs ${s.id}）`); assert.ok(fs.statSync(file).size < 250000, `${file} が重い`);
     info(s.id); assert.ok(await assets.loadLazy(`story/${s.id}`, file)); tick(30); assert.equal(drawn()[0], assets.img(`story/${s.id}`), `${s.id}：場面の絵でない`); assert.ok(!drawn().includes(assets.img(THEMES[s.make().theme].bg)), '下の絵が残った');
   }

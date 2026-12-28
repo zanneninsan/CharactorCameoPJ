@@ -7,9 +7,9 @@ import { W, H, THEMES } from './level.js';
 import { assets, drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking, outlined } from './fonts.js';
 import { save, skillsOf, priceOf, whole } from './save.js';
-import { MEDALS, medalCount, DEX, dexCount, completion, nextGoal, sealCount } from './records.js';
+import { MEDALS, medalCount, DEX, dexCount, completion, nextGoal, sealCount, storiesOf, storiesWhole, storyTotal } from './records.js';
 import { STAGES, stageLevel, dailySeed } from './levels.js';
-import { nextStory, currentChapter, doneIn } from './chapters.js';
+import { nextStory, chapterOf, doneIn } from './chapters.js';
 import { CHARACTERS, charById, colorOf } from './characters.js';
 import { animFrame, sheetScale } from './player-look.js';
 import { talkName, createSpeaker } from './talk.js';
@@ -67,13 +67,15 @@ export function createHomeScene(app) {
 
   // 画面に出す数を、記録から数える（入ったとき・設定で記録が入れかわったとき）
   function refresh() {
-    const c = charById(save.data.char), next = nextStage(), ch = currentChapter(save.data), done = doneIn(ch, save.data), all = doneIn(ch, whole(save.data)), today = whole(save.data).best.daily;
+    const c = charById(save.data.char), next = nextStage(), ch = next && chapterOf(next.id), mine = storiesOf(c.id), any = storiesWhole(), today = whole(save.data).best.daily;
     const name = next ? stageLevel(next.id).name : '', cut = name.indexOf('　');
     const rest = skillsOf(c).filter((s) => save.skill(s.id) < s.max), can = rest.filter((s) => priceOf(s) <= save.data.coins).length;
     const buy = can ? `授かれる物 ${can}つ` : (rest.length ? '金貨を ためよう' : 'すべて 授かった');
     const daily = !!today && today.seed === dailySeed(); // だれか1人でも終えていれば「すんだ」
     info = {
-      c, next, done, all, total: ch.stages.length, no: cut < 0 ? '' : name.slice(0, cut), title: cut < 0 ? name : name.slice(cut + 1), bg: homeBg(),
+      c, next, mine, any, // mine・any：終えた話の数（このキャラ・だれか1人でも。出ている章ぜんぶ）
+      done: ch ? doneIn(ch, save.data) : mine, all: ch ? doneIn(ch, whole(save.data)) : any, total: ch ? ch.stages.length : storyTotal(), // カードの棒：つぎの話のある章の数。全部終えたら、出ている章ぜんぶ
+      no: cut < 0 ? '' : name.slice(0, cut), title: cut < 0 ? name : name.slice(cut + 1), bg: homeBg(),
       tickets: save.data.gacha.tickets, pct: completion().pct, goal: nextGoal(), daily, buy, unread: news.unread,
       sub: { chars: `${CHARACTERS.length}体`, gacha: `チケット ${save.data.gacha.tickets}`, list: `${ownedPrizes()} / ${openPrizes().length}`, dex: `${dexCount()} / ${DEX.length}`, medals: `${medalCount()} / ${MEDALS.length}`, prologue: '小話', editor: 'つくる', user: 'あそぶ' },
     };
@@ -83,7 +85,7 @@ export function createHomeScene(app) {
   }
   // つぎのひとこと。並びの先頭（進み具合の文）から、入るたび・押すたびに1つずつ
   function nextLine() {
-    const l = homeLines(info.c.id, { done: info.done, all: info.all, total: info.total, tickets: info.tickets });
+    const l = homeLines(info.c.id, { done: info.mine, all: info.any, total: storyTotal(), tickets: info.tickets });
     if (!l.length) return null;
     let n = ((turns[info.c.id] ?? -1) + 1) % l.length;
     if (l[n] === line) n = (n + 1) % l.length;
@@ -369,7 +371,7 @@ export function createHomeScene(app) {
     const d = save.diff(); g.font = `800 17px ${DISP}`; const dw = g.measureText(d.name).width + 24;
     g.fillStyle = 'rgba(21,18,23,0.86)'; g.beginPath(); g.roundRect(r.x + r.w - 16 - dw, r.y + 16, dw, 30, 15); g.fill(); g.strokeStyle = DIFF_COLOR[d.id]; g.lineWidth = 1.5; g.stroke();
     g.fillStyle = DIFF_COLOR[d.id]; g.fillText(d.name, r.x + r.w - 4 - dw, r.y + 37);
-    const lead = info.next ? (info.done ? 'つづきから' : 'はじめから') : `全${info.total}話、終えました`;
+    const lead = info.next ? (info.mine ? 'つづきから' : 'はじめから') : `全${info.total}話、終えました`;
     g.font = `700 16px ${BODY}`; outlined(g, lead, r.x + 20, r.y + 108, PALE, 4);
     g.font = `800 40px ${DISP}`; tracking(g, 2); outlined(g, info.next ? info.no : '話をえらぶ', r.x + 18, r.y + 153, '#fff', 7); tracking(g, 0);
     if (info.next) { g.font = `800 25px ${DISP}`; outlined(g, info.title, r.x + 20, r.y + 190, PALE, 5); }

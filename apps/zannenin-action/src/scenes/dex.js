@@ -4,6 +4,7 @@ import { DISP, BODY, NUM } from '../fonts.js';
 import { createMenu, padFit, HEAD_DODGE, extMark } from '../ui.js';
 import { save } from '../save.js';
 import { MEDALS, medalCount, DEX, DEX_NOTE, dexCount, dexStagesOf } from '../records.js';
+import { CHAPTERS, chapterOpen } from '../chapters.js';
 import { openPage } from '../share.js';
 import { RIVALS, rivalStage, metCount, rivalArt, rivalLink } from '../dex-rivals.js';
 import { backdrop, heading, wrapText } from '../ui/screen.js';
@@ -163,13 +164,13 @@ export function createDexScene(app) {
         g.font = `700 15px ${BODY}`; g.fillStyle = st ? '#fff3c4' : 'rgba(255,243,196,0.5)'; g.fillText(['まだ会っていない', '会った', '勝った'][st], tx, RY + 74, tw);
       });
     },
-    // 右の札：文を、見出しつきで上から順に置く道具
+    // 右の札：文（並びなら、1つずつ行を替える）を、見出しつきで上から順に置く道具
     blocks(g, y) {
       return (label, text) => {
         g.textAlign = 'left';
         g.font = `800 14px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText(label, PX + 20, y);
         g.font = `700 15px ${BODY}`; g.fillStyle = '#fff3c4';
-        for (const ln of wrapText(g, text, PW - 40)) { y += 22; g.fillText(ln, PX + 20, y); }
+        for (const ln of [text].flat().flatMap((s) => wrapText(g, s, PW - 40))) { y += 22; g.fillText(ln, PX + 20, y); }
         y += 30;
         return y;
       };
@@ -210,9 +211,9 @@ export function createDexScene(app) {
       g.font = `700 15px ${BODY}`; g.fillStyle = known ? '#fff3c4' : 'rgba(255,243,196,0.55)'; g.fillText(known ? `倒した数 ${n}` : 'まだ倒していない', cx, PY + 242);
       g.fillStyle = 'rgba(212,167,44,0.5)'; g.fillRect(PX + 18, PY + 256, PW - 36, 1);
       // 出る話は、まだ倒していない敵でも見せる（さがす手がかり）
-      const st = dexStagesOf(e.id);
-      const block = this.blocks(g, PY + 282);
-      const y = block('出る話', st.length ? `第${runs(st)}話` : 'ものがたりには出ない');
+      const st = CHAPTERS.filter((c) => chapterOpen(c, save.data)).map((c) => [c, dexStagesOf(e.id, c.stages)]).filter(([, l]) => l.length);
+      const block = this.blocks(g, PY + 276);
+      const y = block('出る話', st.length ? st.map(([c, l]) => `${c.name} 第${runs(l)}話`) : 'ものがたりには出ない');
       const note = DEX_NOTE[e.id];
       if (known && note) { block('動き', note[0]); block('対処', note[1]); }
       else if (!known) { g.textAlign = 'left'; g.font = `700 15px ${BODY}`; g.fillStyle = 'rgba(255,243,196,0.55)'; g.fillText('倒すと、動きと対処が載る。', PX + 20, y); }
