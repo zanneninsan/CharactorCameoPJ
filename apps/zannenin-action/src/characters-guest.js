@@ -636,8 +636,8 @@ export default [
       beam: { dmg: 9, h: 136 },
       pillar: { dmg: 36, reach: 740, max: 6 },
     },
-    // このゲームでは、必殺枠をクロックアップアタック、データコピー、バックアップに割り当てる。
-    // 反射は共通の必殺枠に無いため、データコピーは敵をまとめて止めるウィンドウ柱として表す。
+    // このゲームでは、必殺枠を「クロックアップ」「データ、展開」「バックアップ」に割り当てる。
+    // 反射は共通の必殺枠に無いため、「データ、展開」はウィンドウの柱で敵を打ち上げる。
     special: {
       beam: { type: 'beam' },
       pillar: { type: 'pillar' },
@@ -653,16 +653,16 @@ export default [
     anim: { idle: { sheet: 'p-idle', fps: 7 }, trans: { sheet: 'p-trans' } },
     traits: ['軽く、走りと技が速い', 'はんだごての先端は遠くまで届く', 'うにを高速で投げ、近づく前に止める', '画面内の敵をまとめて観測し、ビームを落とす'],
     // 頭身の基準値。実測後のシートごとの補正は tools/proportion-heads.json から更新する。
-    rel: { 'p-move': 1, 'p-run': 0.85, 'p-attack': 1, 'p-attack2': 0.98, 'p-attack3': 1, 'p-special': 1, 'p-idle': 1, 'p-trans': 0.98 },
+    rel: { 'p-move': 1, 'p-run': 0.81, 'p-attack': 1, 'p-attack2': 0.98, 'p-attack3': 1, 'p-special': 1, 'p-idle': 1, 'p-trans': 0.98 },
     shotH: { nen: 137, tarako: 121, crouch: 55, beam: 132 },
     color: '#96ddd9',
     rgb: '150,221,217',
     core: '242,255,254',
     ghost: 'rgba(150,221,217,0.55)',
-    skillNames: { launcher: 'ソルダリフト', dive: 'ホップダイブ', combo4: 'クロックアップ連結', tea: 'バックアップ', pillar: 'データコピー' },
+    skillNames: { launcher: 'ソルダリフト', dive: 'ホップダイブ', combo4: 'クロックアップ連結', tea: 'バックアップ', pillar: 'データ、展開' },
     cutin: {
-      beam: { title: 'クロックアップアタック', bandY: 0.28 },
-      pillar: { title: 'データコピー', bandY: 0.27 },
+      beam: { title: 'クロックアップ', bandY: 0.28 },
+      pillar: { title: 'データ、展開', bandY: 0.27 },
       tea: { title: 'バックアップ', bandY: 0.3 },
       ultimate: { title: '観測を開始します', sub: '― 目標を捕捉 ―', fullY: 0.31, titleMaxW: 870 },
     },
@@ -684,7 +684,7 @@ export default [
       shot2: 'window',
       shot1Color: '#31303a',
       shot2Color: '#8c78df',
-      comboWords: [[50, '解析完了'], [30, '捕捉中'], [20, '同期成功'], [10, 'いい観測です'], [5, '見えました']],
+      comboWords: [[50, '解析完了'], [30, '予測通りです'], [20, '同期成功'], [10, 'パターンを把握'], [5, '順調です']],
       comboMark: '',
     },
     voice: {
@@ -700,7 +700,7 @@ export default [
       idle: ['ゴーグルいいね', 'うにかわいい', 'アンテナ揺れてる', '静かだ', '白パーカーすき', '解析中かな', '今北', '今日も冷静'],
       combobig: ['解析が速い', '止まらない', 'クロックアップ！', 'つながった'],
       special: ['クロックアップ！', 'はんだごてつよい', '速い！', '突きが長い'],
-      pillar: ['ウィンドウ出た', 'データコピー！', '防御画面だ', '打ち上がった'],
+      pillar: ['ウィンドウ出た', 'データ、展開！', '防御画面だ', '打ち上がった'],
       tea: ['バックアップ中', '復元えらい', '一度だけ戻れる', '冷静'],
       ultimate: ['観測を開始します', '照準きた', 'ビームだ！', 'まぶしい', '捕捉完了'],
       low: ['バックアップして', 'うに助けて', 'にげて', 'がんばれフィオ'],
