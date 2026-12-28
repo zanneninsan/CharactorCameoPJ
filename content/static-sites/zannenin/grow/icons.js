@@ -1,4 +1,7 @@
 const paths={
+ cup:'<path d="M6 4H2v2q0 6 6 6m10-8h4v2q0 6-6 6M12 15v4m-4 2h8" stroke-width="2"/><path d="M6 3h12v5c0 10-12 10-12 0Z" fill="#ffda56"/><path d="M9 6v2" stroke="#fff9e9"/>',
+ lock:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/>',
+ check:'<path d="m5 12 5 5 9-10" stroke-width="3"/>',
  heart:'<path d="M12 21C9 18 2 14 2 8.6c0-5 6.3-7.1 10-2.4 3.7-4.7 10-2.6 10 2.4C22 14 15 18 12 21Z" fill="#f47892"/><path d="M5 9q0-2 2-2" stroke="white"/>',
  drop:'<path d="M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13Z" fill="#5accfa"/><path d="M8 15q0 3 3 3" stroke="white"/>',
  leaf:'<path d="M12 21V11m0 4Q1 16 2 5q10-1 10 10Zm0-5q1-9 10-8 0 10-10 8Z" fill="#a4c851"/><path d="M4 21q7-5 16 0Z" fill="#bc7a47"/>',
