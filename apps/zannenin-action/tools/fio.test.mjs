@@ -5,6 +5,8 @@ import { assets } from '../src/assets.js';
 import { createPlayer } from '../src/player.js';
 import { save } from '../src/save.js';
 import { drawShots } from '../src/play/draw-shots.js';
+import { charById } from '../src/characters.js';
+import { VOICE_LINES } from './voice-lines.mjs';
 
 const quietInput = { released: () => false, axisX: () => 0, axisY: () => 0, down: () => false, pressed: () => false, byMouse: () => false };
 const fx = new Proxy({}, { get: () => () => {} });
@@ -130,4 +132,17 @@ test('フィオのバックアップは小窓の印で出て、AIニケちゃん
   assert.ok(fio.fills.includes(fio.p.char.color), 'フィオの色の小窓が出ていない');
   assert.ok(!fio.texts.some((x) => x.includes('記憶')), 'AIニケちゃんのひとことが、フィオに出ている');
   assert.ok(nike.texts.some((x) => x.includes('記憶')) && !nike.fills.includes('#ff7f9f'), 'AIニケちゃんの印・ひとことが変わっている');
+});
+
+test('フィオの戦闘ボイス32本の台詞と、必殺技・連撃の表示が対応する', () => {
+  const c = charById('fio');
+  const entries = VOICE_LINES.filter(l => l.id.startsWith('fio_') && !l.id.startsWith('fio_home_'));
+  assert.equal(entries.length, 32);
+  assert.deepEqual(entries.map(l => l.id).sort(), Object.values(c.voice).flat().sort());
+  const text = key => entries.find(l => l.id === c.voice[key]).line.replace(/。$/, '');
+  for (const key of ['beam', 'pillar', 'ultimate']) assert.equal(c.cutin[key].title, text(key));
+  assert.equal(c.skillNames.pillar, text('pillar'));
+  for (const [count, word] of c.fx.comboWords) assert.equal(word, text('combo' + count));
+  assert.equal(c.cutin.tea.title, 'バックアップ');
+  assert.equal(text('tea'), 'ひと休みです');
 });
