@@ -1,5 +1,25 @@
 [
   {
+    "v": "0.2.0",
+    "date": "2026-12-28",
+    "notes": [
+      "タイトルと結果画面から、15種類の実績とヒントを見られるようにした",
+      "この版から、初めて達成した日をブラウザに記録するようにした"
+    ],
+    "en": [
+      "Open the achievement album from the title or results screen for all 15 endings and their hints.",
+      "Starting with this version, your browser saves the date you first earn each achievement."
+    ],
+    "zh": [
+      "在标题和结果画面可以查看15种成就和提示",
+      "从这个版本开始，浏览器会记录每项成就的首次达成日期"
+    ],
+    "ko": [
+      "타이틀과 결과 화면에서 업적 15종과 힌트를 볼 수 있어요",
+      "이번 버전부터 각 업적을 처음 달성한 날짜가 브라우저에 저장돼요"
+    ]
+  },
+  {
     "v": "0.1.4",
     "date": "2026-12-28",
     "notes": [

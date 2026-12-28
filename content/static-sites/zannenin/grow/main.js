@@ -1,6 +1,7 @@
 import {installAudio} from './voice.js'
 import {reaction as voiceReaction,report as voiceReport} from './grow.js'
-import {setupShare} from './social/share.js?v=2'
+import {setupShare,resultKey} from './social/share.js?v=2'
+import {installAchievements} from './achievements.js'
 import {icon} from './icons.js'
 import {createStage} from './scene.js?v=2'
 import {LIMIT,hairPercent,scalp,start,move,clamp,haunted,allFled,escapeTail} from './grow.js'
@@ -34,7 +35,10 @@ root.innerHTML=`
     </div>
   </div>
   <small id="privacy" role="status">画像はこの端末の中だけで使います</small>
-  <button type="submit" id="begin" class="primary" disabled>${icon('can')} 水をあげる <span>→</span></button>
+  <div class="grow-actions">
+   <button type="submit" id="begin" class="primary" disabled></button>
+   <button type="button" class="open-album" aria-haspopup="dialog" id="achievements"></button>
+  </div>
  </form>
 </div>
 <div id="play" hidden>
@@ -50,7 +54,10 @@ root.innerHTML=`
   <button class="primary" id="save">${icon('save')} 観察記録を画像保存</button>
   <div class="pair"><button id="share">${icon('share')} シェア</button><a id="post" target="_blank" rel="noreferrer noopener">${icon('x')} 投稿画面へ</a></div>
   <small>Xに画像を付ける場合は、保存した画像を選んでください</small>
-  <button id="again">${icon('redo')} もう一度育てる</button>
+  <div class="grow-actions">
+   <button id="again"></button>
+   <button type="button" class="open-album" aria-haspopup="dialog" id="achievements-end"></button>
+  </div>
   <div id="menuFooter"><button id="change">名前・アイコンを変える</button></div>
  </div>
 </section>
@@ -60,6 +67,7 @@ let mode='intro',stage,photo,hue,spec,img,game,point,controller=null,stamp,timer
 let resumeText='',session=0
 let resumeCount=0
 const audio=installAudio()
+const album=installAchievements()
 let closing=null
 function flash(message){
  clearTimeout(timer);$('toast').hidden=false;$('toast').textContent=message
@@ -136,6 +144,7 @@ function finish(){
  closing=null
  stage.draw(0,game,point,false,true)
  const out=certificate($('card'),$('world'),game,img)
+ album.record(resultKey(out,game))
  view('end')
  audio.result(voiceReport(game).quote)
  $('endKind').textContent=out.discovery||out.faceName||t(out.percent?'育毛記録':out.angry?'教祖ご立腹':out.perfect?'お世話完了':'収穫完了')
@@ -317,6 +326,7 @@ function localize(){
  const tr=(id,key)=>{$(id).textContent=t(key)}
  document.documentElement.lang=lang==='zh'?'zh-Hans':lang
  audio.refresh()
+ album.refresh()
  document.title=t('教祖に水をやるだけ。')+'｜'+t('満足園芸部')
  document.documentElement.style.setProperty('--game-font',font())
  $('lang').value=lang
