@@ -246,7 +246,7 @@ ok('レベルの上限は 999', take('{"lv":1e9}') === true && save.data.lv === 
 {
   const { SAMPLES, STORY_IDS, split, raised: after, swapped, dealt, kept: made, carried } = await import('./save-samples.mjs');
   const { CHARACTERS } = await import('../src/characters.js');
-  const { recordClear, dexCount, sealCount, SEAL_TOTAL, checkMedals, nextGoal, completion, charCompletion, storiesOf, storiesWhole, bestNote } = await import('../src/records.js');
+  const { recordClear, dexCount, sealCount, SEAL_TOTAL, sealTotal, storyTotal, checkMedals, nextGoal, completion, charCompletion, storiesOf, storiesWhole, bestNote } = await import('../src/records.js');
   const { openPrizes } = await import('../src/gacha.js');
   const IDS = CHARACTERS.map((c) => c.id), BY = 'zanact.save.by', BEFORE = 'zanact.save.before-by', HEIR = 'zanact.save.heir', SEALS = 'zanact.save.seals';
   const J = (v) => JSON.stringify(v), same = (a, b) => J(a) === J(b), n = (o) => Object.keys(o).length;
@@ -354,7 +354,7 @@ ok('レベルの上限は 999', take('{"lv":1e9}') === true && save.data.lv === 
   ok('キャラごとの達成率には、そのキャラの金の印だけが入る', (() => {
     const z = charCompletion('zannenin'), h = charCompletion('hanabi'), s = save.runOf('zannenin').seals; s.s3 = 7;
     const z2 = charCompletion('zannenin'), h2 = charCompletion('hanabi'); delete s.s3;
-    return z2.got === z.got + 3 && h2.got === h.got && z.all === STORY_IDS.length + SEAL_TOTAL + 12;
+    return z2.got === z.got + 3 && h2.got === h.got && z.all === storyTotal() + sealTotal() + 12;
   })());
   save.data.best.rush = { time: 90, maxCombo: 1, rank: 'B' }; save.data.char = 'erise';
   ok('成績の添え書き：自分の物が無ければ、ほかのキャラの物と分かる', bestNote('rush', (b) => b.rank) === 'ほかのキャラで　B' && bestNote('t1', (b) => b.rank) === '');

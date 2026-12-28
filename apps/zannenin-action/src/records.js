@@ -1,7 +1,8 @@
 // 評価（ランク）と称号。名前・条件・点の配分はすべて仮。
 import { save, SKILLS, growAll, skillIn, whole } from './save.js';
 import { STAGES, stageLevel, dailySeed } from './levels.js';
-import { counted, nextStory } from './chapters.js';
+import { ALL_STAGES, nextStory } from './chapters.js';
+import { CHAPTER2 } from './chapter2.js';
 import { ENT_DEFS } from './level.js';
 import { recordFeats, featCount, setStories, FEATS } from './feats.js';
 import { charById, colorsOf } from './characters.js';
@@ -42,18 +43,18 @@ export function rankOf(stats, maxHp) {
   return { rank, score, parts: { hurt: Math.round(hurt), lives, fight: Math.round(fight), time: Math.round(time) } };
 }
 
-// 「どれかの話で」の称号と、画面に出す数は、出してある章の話ぜんぶ（counted。chapters.js）。「話を1つ・5つ・すべて」の称号は、第一章の話だけで数える
-const isStory = (id) => counted().some((s) => s.id === id); // うでだめし（rush など）は、話に数えない
-const someStage = (d, f) => counted().some((s) => d.best[s.id] && f(d.best[s.id]));
-const clearedCount = (d, list = STAGES) => list.filter((s) => d.cleared[s.id]).length;
+// 「どれかの話で」「話を1つ・5つ」の称号と、画面に出す数は、全部の章の話（ALL_STAGES。chapters.js）。「すべての話」の称号は、章ごと（章を足しても、前の章の称号の条件は変えない）
+const isStory = (id) => ALL_STAGES.some((s) => s.id === id); // うでだめし（rush など）は、話に数えない
+const someStage = (d, f) => ALL_STAGES.some((s) => d.best[s.id] && f(d.best[s.id]));
+const clearedCount = (d, list = ALL_STAGES) => list.filter((s) => d.cleared[s.id]).length;
 const allStages = (d, f) => STAGES.every((s) => d.best[s.id] && f(d.best[s.id]));
 
 // 金の印（かくし収集物）。話ごとに3つ、取った印はビットで持つ。キャラごとの物なので、d に記録そのものを渡すと、いま選んでいるキャラの数。全員の合わせは whole(記録) を渡す。
 const bits3 = (v) => (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1);
 export const SEAL_TOTAL = STAGES.length * 3; // 第一章の分（称号「印の守り人」と、第一章のエンディング）
-export const storyTotal = () => counted().length, sealTotal = () => counted().length * 3; // 画面に出す分母
+export const storyTotal = () => ALL_STAGES.length, sealTotal = () => ALL_STAGES.length * 3; // 画面に出す分母
 export const sealsOf = (stageId, d = save.data) => bits3(d.seals[stageId] || 0);
-export const sealCount = (d = save.data, list = counted()) => list.reduce((n, s) => n + bits3(d.seals[s.id] || 0), 0);
+export const sealCount = (d = save.data, list = ALL_STAGES) => list.reduce((n, s) => n + bits3(d.seals[s.id] || 0), 0);
 // 図鑑に載せる敵（エディタの敵の一覧と同じ並び）。名前は、頭の「ボス：」と、うしろの説明を外して出す。
 export const DEX = Object.keys(ENT_DEFS).filter((k) => ENT_DEFS[k].group === 'enemy' && !ENT_DEFS[k].hidden).map((k) => ({
   id: k, name: ENT_DEFS[k].name.replace(/^ボス：/, '').replace(/（.*）$/, ''), sheet: ENT_DEFS[k].sheet, frame: ENT_DEFS[k].frame, boss: k.startsWith('boss'), big: k.startsWith('big'),
@@ -84,23 +85,25 @@ export const DEX_NOTE = {
   boss4: ['かみつき突進、提灯からの光の玉、明かりを消す、を順に使う。', '暗い間は、提灯と光の玉を目印によける。'],
 };
 // その敵が出る「ものがたり」の話（何話めか。1から）。はじめて聞かれたときに、全部の話を調べて覚える。
-let dexStages = null;
-export function dexStagesOf(id) {
-  if (!dexStages) {
-    dexStages = {};
-    STAGES.forEach((s, i) => {
+// list：章の話の並び（渡さなければ第一章）
+const dexStages = new Map();
+export function dexStagesOf(id, list = STAGES) {
+  if (!dexStages.has(list)) {
+    const at = {};
+    list.forEach((s, i) => {
       const seen = new Set(stageLevel(s.id).ents.map((e) => e.t));
-      for (const t of seen) (dexStages[t] ??= []).push(i + 1);
+      for (const t of seen) (at[t] ??= []).push(i + 1);
     });
+    dexStages.set(list, at);
   }
-  return dexStages[id] || [];
+  return dexStages.get(list)[id] || [];
 }
 
 // 称号。test(d, c)：d は保存の中身（終えた話・成績は、全キャラを合わせた物。save.js の whole）、c は今回の結果（{ stats, rank, diff, char }。結果画面以外からは空）。
 export const MEDALS = [
   { id: 'first', name: 'はじめの説法', desc: '話を1つ終える', test: (d) => clearedCount(d) >= 1 },
   { id: 'half', name: '道なかば', desc: '話を5つ終える', test: (d) => clearedCount(d) >= 5 },
-  { id: 'all', name: '全話踏破', desc: 'すべての話を終える', test: (d) => clearedCount(d) >= STAGES.length },
+  { id: 'all', name: '全話踏破', desc: '第一章のすべての話を終える', test: (d) => clearedCount(d, STAGES) >= STAGES.length },
   { id: 'boss', name: 'ぬるぬる鎮め', desc: '「大ぬるぬる」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss')) },
   { id: 'boss2', name: 'ぬめぬめ鎮め', desc: '「大ぬめぬめ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss2')) },
   { id: 'boss3', name: 'はさみ鎮め', desc: '「大はさみ」を倒す', test: (d, c) => !!(c.stats && c.stats.bosses.includes('boss3')) },
@@ -117,11 +120,11 @@ export const MEDALS = [
   { id: 'survive', name: '生き残り', desc: '「生き残り戦」でゴールする', test: (d) => goalDone(d) },
   { id: 'wave20', name: '二十波しのぎ', desc: '「生き残り戦」で第20波まで進む', test: (d) => !!(d.best.survival && d.best.survival.wave >= 20) },
   { id: 'seal9', name: '印あつめ', desc: '金の印を9つ見つける', test: (d) => sealCount(d) >= 9 },
-  { id: 'sealAll', name: '印の守り人', desc: 'すべての話で金の印をそろえる', test: (d) => sealCount(d, STAGES) >= SEAL_TOTAL },
+  { id: 'sealAll', name: '印の守り人', desc: '第一章のすべての話で金の印をそろえる', test: (d) => sealCount(d, STAGES) >= SEAL_TOTAL },
   { id: 'dexAll', name: '海のいきもの通', desc: '図鑑の敵をすべて倒す', test: (d) => dexCount(d) >= DEX.length },
   { id: 'rankS', name: '満足の極み', desc: 'どれかの話でランクS', test: (d) => someStage(d, (b) => b.rank === 'S') },
-  { id: 'allA', name: 'ゆるぎなき教え', desc: 'すべての話でランクA以上', test: (d) => allStages(d, (b) => rankValue(b.rank) >= rankValue('A')) },
-  { id: 'allS', name: '満足教の開祖', desc: 'すべての話でランクS', test: (d) => allStages(d, (b) => b.rank === 'S') },
+  { id: 'allA', name: 'ゆるぎなき教え', desc: '第一章のすべての話でランクA以上', test: (d) => allStages(d, (b) => rankValue(b.rank) >= rankValue('A')) },
+  { id: 'allS', name: '満足教の開祖', desc: '第一章のすべての話でランクS', test: (d) => allStages(d, (b) => b.rank === 'S') },
   { id: 'nodamage', name: '無傷の説法', desc: '一度も傷を受けずに話を終える', test: (d, c) => !!(c.stats && isStory(c.stageId) && c.stats.dmg <= 0 && c.stats.deaths <= 0) },
   { id: 'speed', name: '韋駄天', desc: 'めやすの時間の6割以内で話を終える', test: (d, c) => !!(c.stats && isStory(c.stageId) && c.stats.time <= c.stats.par * 0.6) },
   { id: 'combo30', name: '連撃三十', desc: '連撃を30までつなぐ', test: (d, c) => !!(c.stats && c.stats.maxCombo >= 30) },
@@ -136,8 +139,11 @@ export const MEDALS = [
   { id: 'time5', name: '入りびたり', desc: 'プレイ時間が、合わせて5時間になる', test: (d) => d.time.all >= 5 * HOUR },
   { id: 'time20', name: '住みこみ信者', desc: 'プレイ時間が、合わせて20時間になる', test: (d) => d.time.all >= 20 * HOUR },
   { id: 'hard', name: '苦行', desc: '「むずかしい」で話を終える', test: (d) => someStage(d, (b) => !!b.hard) },
-  { id: 'hardAll', name: '大苦行', desc: '「むずかしい」ですべての話を終える', test: (d) => allStages(d, (b) => !!b.hard) },
+  { id: 'hardAll', name: '大苦行', desc: '「むずかしい」で第一章のすべての話を終える', test: (d) => allStages(d, (b) => !!b.hard) },
   { id: 'luna', name: '荒行', desc: '「ルナティック」で話を終える', test: (d) => someStage(d, (b) => !!b.luna) },
+  // 第二章（2026-12-28 追加。名前は仮）
+  { id: 'c2all', name: '第二章踏破', desc: '第二章のすべての話を終える', test: (d) => clearedCount(d, CHAPTER2) >= CHAPTER2.length },
+  { id: 'c2seal', name: '第二章の守り人', desc: '第二章のすべての話で金の印をそろえる', test: (d) => sealCount(d, CHAPTER2) >= CHAPTER2.length * 3 },
 ];
 
 // いまの記録で取れている称号を数え直し、新しく取れたものを返す。
@@ -157,13 +163,13 @@ export const medalCount = () => MEDALS.filter((m) => save.data.medals[m.id]).len
 // 終えた話・金の印・図鑑・称号を、どれも「1個」として数える（重みは仮）。pct は切り捨て（全部そろうまで 100 にならない）。
 export function completion(d = save.data) {
   const any = whole(d);
-  const got = clearedCount(any, counted()) + sealCount(any) + dexCount(d) + MEDALS.filter((m) => d.medals[m.id]).length;
+  const got = clearedCount(any) + sealCount(any) + dexCount(d) + MEDALS.filter((m) => d.medals[m.id]).length;
   const all = storyTotal() + sealTotal() + DEX.length + MEDALS.length;
   return { got, all, pct: Math.floor((got / all) * 100) };
 }
 // 終えた話の数：全体（だれか1人でも）／そのキャラ
-export const storiesWhole = (d = save.data) => clearedCount(whole(d), counted());
-export const storiesOf = (charId) => clearedCount(save.runOf(charId), counted());
+export const storiesWhole = (d = save.data) => clearedCount(whole(d));
+export const storiesOf = (charId) => clearedCount(save.runOf(charId));
 // そのキャラの達成率。キャラごとに数える物だけ（終えた話・金の印・実績）。どれも「1個」として数え、切り捨て（仮）
 export function charCompletion(charId) {
   const got = storiesOf(charId) + sealCount(save.runOf(charId)) + featCount(charId), all = storyTotal() + sealTotal() + FEATS.length;
@@ -192,7 +198,7 @@ export function nextGoal(d = save.data, today = dailySeed()) {
   return 'すべて達成！';
 }
 
-setStories(STAGES.map((s) => s.id));
+setStories(STAGES.map((s) => s.id), ALL_STAGES.map((s) => s.id));
 
 // キャラ別の実績（src/feats.js）を数え、新しく取れた実績と、それで解放された色ちがいを out へ入れる。
 function addFeats(out, stageId, stats, rank) {

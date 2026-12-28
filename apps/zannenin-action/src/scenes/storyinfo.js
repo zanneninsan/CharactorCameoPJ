@@ -9,7 +9,7 @@ import { save } from '../save.js';
 import { sealsOf, parTime, RANK_COLOR } from '../records.js';
 import { drawSealPip } from '../seals.js';
 import { STAGES, stagePar } from '../levels.js';
-import { counted } from '../chapters.js';
+import { ALL_STAGES } from '../chapters.js';
 import { charById } from '../characters.js';
 import { drawFace, faceNote } from '../icons.js';
 import { DIFF_NOTE, DIFF_COLOR } from '../quickmenu.js';
@@ -69,7 +69,7 @@ export function createStoryInfoScene(app) {
     touchHide: () => 'pad', // 行は2つだけで、じかに押せる。「決定」「戻る」は残す
     // id：話のID。scroll：話えらびの送りの位置（戻ったときに、元の見え方へ戻す）
     enter(p = {}) {
-      st = counted().find((s) => s.id === p.id) || STAGES[0]; scroll = p.scroll; info = read(st); wait = INFO_WAIT;
+      st = ALL_STAGES.find((s) => s.id === p.id) || STAGES[0]; scroll = p.scroll; info = read(st); wait = INFO_WAIT;
       seen = assets.img(shotOf(st.id)) ? 1 : 0;
       assets.loadLazy(shotOf(st.id), `assets/${shotOf(st.id)}.webp`); // その話の1枚だけ読む（やり直しつき）
       menu = createMenu(app, [

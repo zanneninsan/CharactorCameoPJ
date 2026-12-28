@@ -11,6 +11,7 @@
 // 番号（rev）：クラウドの記録は、書くたびに1つ増える。端末は「自分の記録のもとになった番号と中身」（base）を覚えておき、
 //   クラウドの番号が base と違えば、別の端末で進んでいる、と分かる。
 import { save, cleanRecord, whole, mark, restarted } from './save.js';
+import { ALL_STAGES } from './chapters.js';
 import { VERSION } from './version.js';
 import { FIREBASE, configured } from './cloud-config.js';
 import { canon, hash } from './cloud-hash.js';
@@ -61,7 +62,7 @@ function weigh(text) {
 export function outline(rec) {
   const n = (o) => Object.keys(o || {}).length, all = whole(rec);
   return {
-    stages: Object.keys(all.cleared).filter((k) => /^s\d+$/.test(k)).length,
+    stages: ALL_STAGES.filter((s) => all.cleared[s.id]).length, // 分母は records.js の storyTotal
     lv: Math.max(1, ...Object.values(rec.grow).map((g) => g.lv)),
     coins: Math.min(1000000000, rec.coins), // 上限は firestore.rules と合わせる
     seals: Object.values(all.seals).reduce((a, v) => a + (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1), 0),

@@ -27,7 +27,7 @@ export default async function run(errors) {
   // クリアから結果まで。間のガチャは、押して送る（手を止めてから押さないと送れないので、間をあける）
   const toResult = () => until(() => { if (app.sceneName === 'gacha') { tick(60); if (app.sceneName === 'gacha') window.tapk('Enter'); } return app.sceneName === 'result'; });
 
-  const { storiesOf } = await import('/src/records.js'), STORIES = (await import('/src/levels.js')).STAGES.length;
+  const { storiesOf } = await import('/src/records.js'), STORIES = (await import('/src/chapters.js')).ALL_STAGES.length;
   const { RIVALS, rivalLink, rivalStage, setRivals } = await import('/src/dex-rivals.js');
   // 1. 出し方：ふだんは行が出ない。隠し操作（左左右右左右）で出る
   app.go('home', { open: 'settings' });

@@ -4,7 +4,7 @@
 // 実績の中身と数え方は src/feats.js、色ちがいの決まりは src/characters.js（colors）。
 import { drawFrame } from './assets.js';
 import { DISP, BODY, NUM, tracking } from './fonts.js';
-import { STAGES } from './levels.js';
+import { storyTotal } from './records.js';
 import { playerScale, idleFrame, lookReady } from './player-look.js';
 import { colorsOf, colorOpen } from './characters.js';
 import { save } from './save.js';
@@ -106,7 +106,7 @@ export function drawFeatsBoard(g, c, { t = 0, k = 1, touch = false, hot = false,
   // 下：これまでの数、数え方、「とじる」
   const fy = LIST_Y + ROWS * RH;
   g.font = `700 17px ${BODY}`; g.fillStyle = PALE;
-  g.fillText(`このキャラで　終えた話 ${storiesDone(c.id)}/${STAGES.length}　倒した敵 ${f.kills || 0}　連撃の最高 ${f.combo || 0}　倒したボス ${f.boss || 0}`, x + PAD + 4, fy + 22, w - PAD * 2 - 8);
+  g.fillText(`このキャラで　終えた話 ${storiesDone(c.id)}/${storyTotal()}　倒した敵 ${f.kills || 0}　連撃の最高 ${f.combo || 0}　倒したボス ${f.boss || 0}`, x + PAD + 4, fy + 22, w - PAD * 2 - 8);
   g.font = `700 15px ${BODY}`; g.fillStyle = SOFT;
   ['実績は、キャラごとに数える。数えるのは、', 'ステージを終えたとき（自作ステージは数えない）。'].forEach((s, i) => g.fillText(s, x + PAD + 4, fy + 58 + i * 23, CLOSE.x - x - PAD - 16));
   g.fillStyle = hot ? 'rgba(212,167,44,0.95)' : 'rgba(58,44,16,0.92)'; g.beginPath(); g.roundRect(CLOSE.x, CLOSE.y, CLOSE.w, CLOSE.h, 8); g.fill();

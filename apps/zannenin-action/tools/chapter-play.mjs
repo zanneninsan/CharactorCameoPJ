@@ -1,8 +1,8 @@
 // 章（src/chapters.js）を、本物のゲームで通す（画面は出さない）。tools/chapters.test.mjs が呼ぶ。
 // 単独なら：node tools/headless-duel.mjs --run tools/chapter-play.mjs
-// 1. 伏せている間：第一章を終えた人・はじめての人のどちらでも、どの画面にも第二章の字が出ない
+// 1. 開く前：第一章の途中の人に、話の名前が出ない（話えらびの札は出る。中は「第一章を終えると開く」の1行）
 // 2. デバッグの行き先から遊んで終えても、第二章の番号が記録に残らない（この端末の保存・クラウドへ送る物の両方）
-// 3. 出したとき：ホームのカード（話えらびの章の札は、出すときの PR で足す）
+// 3. 開いたあと：話えらびの章の札（押す・←→・くわしい画面から戻る）、ホームのカードとひとこと、結果の「つぎの話へ」
 import assert from 'node:assert/strict';
 
 import { charList } from './stage-play.mjs';
@@ -18,19 +18,22 @@ export default async function run(errors) {
     return out;
   };
   const labels = () => (window.__menu ? window.__menu.items.map((r) => `${r.label} ${typeof r.sub === 'string' ? r.sub : ''}`) : []);
-  const names = CHAPTER2.map((c) => stageLevel(c.id).name.split('　')[1]), leak = (l) => l.filter((s) => /第二章|c2s/.test(s) || names.some((n) => s.includes(n)));
+  const names = CHAPTER2.map((c) => stageLevel(c.id).name.split('　')[1]), leak = (l) => l.filter((s) => /c2s/.test(s) || names.some((n) => s.includes(n)));
   const give = (n) => { const d = Object.fromEntries(ids.slice(0, n).map((i) => [i, true])); save.data = cleanRecord({ doctor: true, by: { zannenin: { cleared: d, best: Object.fromEntries(ids.slice(0, n).map((i) => [i, { time: 50, maxCombo: 9, rank: 'A' }])), seals: {}, ending: n >= 19 } } }); save.store(); };
   const pick = (head) => { const m = window.__menu, i = m.items.findIndex((r) => r.label.startsWith(head)); assert.ok(i >= 0, `行が無い：${head}（${labels().join(' / ')}）`); m.index = i; window.tapk('Enter'); };
 
-  // 1. 画面の字
-  for (const n of [0, 19]) {
+  // 1. 開く前
+  for (const n of [0, 18]) {
     give(n);
     for (const s of ['title', 'home', 'select', 'challenge', 'tricks', 'chars', 'shop', 'dex', 'medals', 'gachabox', 'gachalist', 'history', 'credits', 'profile', 'rank', 'userlevels']) {
       app.go(s); assert.equal(app.sceneName, s); tick(20);
-      assert.deepEqual(leak([...text(), ...labels()]), [], `${s}（${n}話を終えた人）に、第二章が出る`);
+      assert.deepEqual(leak([...text(), ...labels()]), [], `${s}（${n}話を終えた人）に、第二章の話の名前が出る`);
     }
+    app.go('select'); tick(2); assert.equal(app.scene.chapter, 1); assert.deepEqual(app.scene.tabs.map((b) => b.c.name), ['第一章', '第二章']);
+    window.tapk('ArrowRight'); assert.equal(app.scene.chapter, 2); assert.deepEqual(window.__menu.items.map((r) => r.label), ['第二章', 'もどる']); assert.equal(window.__menu.items[0].sub, C.LOCKED_NOTE);
+    assert.deepEqual(leak(text()), [], '開く前に、話の名前が見える'); window.tapk('ArrowDown'); window.tapk('Enter'); assert.equal(app.sceneName, 'home', 'もどるで戻れない');
   }
-  ok('どの画面にも、第二章の字が出ない');
+  ok('開く前：話の名前は、どの画面にも出ない。札の中は1行だけ');
 
   // 2. デバッグの行き先から：遊べる。終えても、記録は1文字も変わらない
   give(19); const was = localStorage.getItem('zanact.save.v1');
@@ -44,27 +47,36 @@ export default async function run(errors) {
     warpTo(w, Math.floor(seal.x / 64), Math.floor(seal.y / 64) + 1); assert.ok(until(() => seal.got, 60), `${c.id}：印にさわっても取れない`);
     warpTo(w, Math.floor(goal.x / 64), Math.floor(goal.y / 64) - 1); assert.ok(until(() => w.cleared, 200), `${c.id}：ゴールにさわっても終わらない`);
     until(() => { if (app.sceneName === 'gacha') { tick(60); if (app.sceneName === 'gacha') window.tapk('Enter'); } return app.sceneName === 'result'; }); assert.equal(app.sceneName, 'result'); tick(60);
-    assert.ok(!labels().some((l) => /つぎの話へ|エンディングへ/.test(l)), `${c.id} の結果に、「つぎの話へ」が出る（伏せている間は、記録する回へ入ってしまう）`);
     app.go('home'); tick(5);
     assert.equal(localStorage.getItem('zanact.save.v1'), was, `${c.id}：記録が変わった`); assert.ok(!/c2s/.test(JSON.stringify(save.data)) && !/c2s/.test(JSON.stringify(outline(save.data))), `${c.id} が記録に残った`);
   }
   ok('デバッグの行き先から遊べて、記録には残らない');
 
-  // 3. 出したとき
-  C.showChapter2(true);
-  try {
-    give(3); app.go('home'); tick(20); assert.deepEqual(leak(text()), [], '第一章の途中なのに、第二章が出る');
-    give(19); app.go('home'); tick(20); assert.ok(text().some((s) => s.includes('第二章 第一話'))); assert.ok(text().some((s) => s.startsWith(`0 / ${CHAPTER2.length} 話`)));
-    // 結果の画面の「つぎの話へ」：同じ章の、つぎの話へ行く。章の最後では出さない（第一章の最後は「エンディングへ」）
-    const all = [...ids, ...CHAPTER2.map((c) => c.id)], end = new Set([ids.at(-1), CHAPTER2.at(-1).id]);
-    for (const id of ['s1', 's18', ...ids.slice(-1), ...CHAPTER2.map((c) => c.id)]) {
-      app.go('result', { stats: { name: '', time: 60, kills: 0, maxCombo: 0, coins: 0, deaths: 0 }, from: 'story', stageId: id, retry() {}, back: 'select' }); until(() => false, 400);
-      const go = labels().filter((l) => /つぎの話へ|エンディングへ/.test(l)).map((l) => l.trim());
-      assert.deepEqual(go, end.has(id) ? (id === 's19' ? ['エンディングへ'] : []) : ['つぎの話へ'], `${id} のあとの案内`);
-      if (go[0] === 'つぎの話へ') { pick('つぎの話へ'); until(() => app.sceneName === 'play', 3000); assert.equal(W().level.name, stageLevel(all[all.indexOf(id) + 1]).name, `${id} のつぎ`); }
-    }
-  } finally { C.showChapter2(false); app.go('home'); }
-  ok('出したとき：ホームのカード・結果の「つぎの話へ」');
+  // 3. 開いたあと。話えらび：つぎの話のある章が開く。札を押すか、←→ で替わる。選んだ章は、画面を離れても覚えている
+  give(19); app.go('select'); tick(2); const sel = () => app.scene, M = () => window.__menu;
+  assert.equal(sel().chapter, 2); assert.equal(M().items[0].label, stageLevel('c2s1').name.replace('第二章 ', '')); assert.equal(M().index, 0); assert.ok(text().some((s) => s.startsWith('話 0/9') && s.includes('金の印 0/27')));
+  const press = (i) => { const b = sel().tabs[i]; Object.assign(app.pointer, { x: b.x + 9, y: b.y + 9, clicked: true, moved: true }); tick(1); };
+  press(0); assert.equal(sel().chapter, 1); assert.match(M().items[1].label, /^第一話/); assert.ok(text().some((s) => s.startsWith('話 19/19'))); window.tapk('ArrowLeft'); assert.equal(sel().chapter, 1);
+  app.go('home'); app.go('select'); tick(2); assert.equal(sel().chapter, 1, '選んだ章を忘れた'); window.tapk('ArrowRight'); assert.equal(sel().chapter, 2); window.tapk('ArrowRight'); assert.equal(sel().chapter, 2);
+  // くわしい画面へ行って、戻る：同じ章・同じ行・同じ送り。はじめると、その話を記録つきで遊ぶ
+  M().index = 8; M().scroll = 3; window.tapk('Enter'); assert.equal(app.sceneName, 'storyinfo'); tick(20); assert.ok(text().includes(stageLevel('c2s9').name)); window.tapk('Escape'); assert.deepEqual([app.sceneName, sel().chapter, M().index, M().scroll], ['select', 2, 8, 3]);
+  press(0); M().index = 1; window.tapk('Enter'); tick(20); window.tapk('Escape'); assert.deepEqual([sel().chapter, M().index], [1, 1], '第一章の話から戻ると、章が替わった');
+  press(1); M().index = 0; window.tapk('Enter'); tick(20); window.tapk('Enter'); until(() => app.sceneName === 'play', 3000); assert.equal(W().level.name, stageLevel('c2s1').name); assert.ok(!W().dbg);
+  ok('章の札');
+  // ホーム：カードはつぎの話のある章の数。第二章のはじめでも、「はじめまして」とは言わない。全部終えたら、全部の章の数
+  const { HOME_LINES } = await import('/src/home-lines.js');
+  app.go('home'); tick(20); let l = text(); assert.ok(l.includes('第二章 第一話') && l.includes('つづきから') && l.some((s) => s.startsWith(`0 / ${CHAPTER2.length} 話`))); assert.ok(!HOME_LINES.zannenin.start.some((s) => l.includes(s)) && !HOME_LINES.zannenin.done.some((s) => l.includes(s)));
+  { const d = Object.fromEntries([...ids, ...CHAPTER2.map((c) => c.id)].map((i) => [i, true])); save.data = cleanRecord({ doctor: true, by: { zannenin: { cleared: d } } }); app.go('home'); tick(20); l = text(); assert.ok(l.includes('全28話、終えました') && l.some((s) => s.startsWith('28 / 28 話')), l.join(' / ')); }
+  give(19); ok('ホーム');
+  // 結果の画面の「つぎの話へ」：同じ章の、つぎの話へ行く。章の最後では出さない（第一章の最後は「エンディングへ」）
+  const all = [...ids, ...CHAPTER2.map((c) => c.id)], end = new Set([ids.at(-1), CHAPTER2.at(-1).id]);
+  for (const id of ['s1', 's18', ...ids.slice(-1), ...CHAPTER2.map((c) => c.id)]) {
+    app.go('result', { stats: { name: '', time: 60, kills: 0, maxCombo: 0, coins: 0, deaths: 0 }, from: 'story', stageId: id, retry() {}, back: 'select' }); until(() => false, 400);
+    const go = labels().filter((l) => /つぎの話へ|エンディングへ/.test(l)).map((l) => l.trim());
+    assert.deepEqual(go, end.has(id) ? (id === 's19' ? ['エンディングへ'] : []) : ['つぎの話へ'], `${id} のあとの案内`);
+    if (go[0] === 'つぎの話へ') { pick('つぎの話へ'); until(() => app.sceneName === 'play', 3000); assert.equal(W().level.name, stageLevel(all[all.indexOf(id) + 1]).name, `${id} のつぎ`); }
+  }
+  app.go('home'); ok('結果の「つぎの話へ」');
 
   // 4. すべり台日和（c2s1）の見せ場。検査（src/stage-check.js）は、すべった勢いを数えないので、ここで見る
   //    すべって飛び出せば上の道、歩けば下の道。まとめの坂は、右を押すだけでもゴールへ着く

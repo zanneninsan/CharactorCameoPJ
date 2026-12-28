@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 export default async function run(errors) {
   const { save } = await import('/src/save.js');
-  const { STAGES } = await import('/src/levels.js');
+  const { STAGES } = await import('/src/levels.js'), { ALL_STAGES } = await import('/src/chapters.js');
   const { tutorialFlag } = await import('/src/tutorial-flag.js');
   const { itemAt } = await import('/src/home-layout.js');
   const { news } = await import('/src/news.js');
@@ -80,7 +80,7 @@ export default async function run(errors) {
     const now = () => ['erise', 'hanabi', 'niku'].map((id) => `${save.runOf(id).seals.s1 || 0}/${Object.keys(save.runOf(id).cleared).length}`).join(' '), talk = () => home.settings.talk.join('');
     save.data = JSON.parse(JSON.stringify({ lv: 5, coins: 77, cleared: { s1: true, s2: true }, best: {}, seals: { s1: 3 }, char: 'erise' })); save.store();
     app.go('title'); app.go('home'); tick(60); window.tapk('ArrowDown'); assert.equal(M().index, 1); window.tapk('Enter'); assert.ok(!home.told && home.busy && !home.quick(), '札から、一覧が開かない'); assert.equal(save.data.told, '');
-    assert.deepEqual(M().items.map((i) => i.label), [...CHARACTERS.map((c) => c.name), 'もどる']); assert.equal(M().items[M().index].label, 'エリセ・ヴーガ'); assert.match(M().items[M().index].sub, /^いまの引きつぎ先.*話 2\/19　金の印 2$/); assert.ok(M().items.slice(0, -1).every((i) => i.subShort));
+    assert.deepEqual(M().items.map((i) => i.label), [...CHARACTERS.map((c) => c.name), 'もどる']); assert.equal(M().items[M().index].label, 'エリセ・ヴーガ'); assert.match(M().items[M().index].sub, /^いまの引きつぎ先.*話 2\/28　金の印 2$/); assert.ok(M().items.slice(0, -1).every((i) => i.subShort));
     on('夜桜はなび'); assert.deepEqual([M().index, ...M().items.map((i) => i.label)], [0, 'やめる', '入れかえる']); assert.equal(talk(), '「エリセ・ヴーガ」と「夜桜はなび」の、クリアの記録と金の印を入れかえます。レベル・技・実績と、全員で1つの金貨・称号などは、そのままです。');
     window.tapk('Enter'); assert.equal(M().items.length, CHARACTERS.length + 1); assert.equal(now(), '3/2 0/0 0/0', '「やめる」で変わった'); on('夜桜はなび'); window.tapk('Escape'); assert.equal(now(), '3/2 0/0 0/0');
     on('夜桜はなび'); on('入れかえる'); assert.equal(now(), '0/0 3/2 0/0'); assert.equal(talk(), '「夜桜はなび」が、クリアの記録と金の印を引きつぎました。'); assert.equal(M().items[M().index].label, 'もどる'); assert.equal(home.info.done, 0, 'ホームの数が、数え直されていない');
@@ -110,7 +110,7 @@ export default async function run(errors) {
   const { storyParams } = await import('/src/story-params.js');
   assert.equal(storyParams(app, 's2', 'home').back, 'home'); assert.equal(storyParams(app, 's2').back, 'select');
   // 全部終えた人は、カードが話えらびになる
-  const keep = save.data.cleared; save.data.cleared = Object.fromEntries(STAGES.map((s) => [s.id, true]));
+  const keep = save.data.cleared; save.data.cleared = Object.fromEntries(ALL_STAGES.map((s) => [s.id, true]));
   app.go('home'); assert.ok(!home.items.some((i) => i.key === 'pick')); walk('story'); window.tapk('Enter'); assert.equal(app.sceneName, 'select');
   save.data.cleared = keep; app.go('home'); ok('ものがたりのカード');
 
