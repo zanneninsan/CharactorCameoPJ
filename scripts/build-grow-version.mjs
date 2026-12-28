@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { readGrowHistory } from './check-grow-history.mjs'
 
 async function filesUnder(root, prefix = '') {
   const files = []
@@ -17,9 +18,7 @@ async function filesUnder(root, prefix = '') {
 // Called once on the freshly copied site, after rewriting its social links.
 export async function stampGrow(root) {
   const manifest = path.join(root, 'version.json')
-  const {v, date} = JSON.parse(await readFile(manifest, 'utf8'))
-  if (!/^\d+\.\d+\.\d+$/.test(v) || !/^\d{4}-\d\d-\d\d$/.test(date))
-    throw Error('Invalid grow version or release date')
+  const [{v, date}] = await readGrowHistory(root)
 
   const files = (await filesUnder(root)).sort()
   const hash = createHash('sha256')

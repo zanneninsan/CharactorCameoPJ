@@ -1,0 +1,58 @@
+[
+  {
+    "v": "0.1.1",
+    "date": "2026-12-28",
+    "notes": [
+      "タイトル画面の版番号を押すと、これまでの更新履歴を読めるようにした"
+    ],
+    "en": [
+      "Tap the version number on the title screen to see what changed in each release."
+    ],
+    "zh": [
+      "点击标题画面的版本号，即可查看历次更新内容"
+    ],
+    "ko": [
+      "타이틀 화면에서 버전 번호를 누르면 지난 업데이트 내용을 볼 수 있어요"
+    ]
+  },
+  {
+    "v": "0.1.0",
+    "date": "2026-12-28",
+    "notes": [
+      "名前とアイコンを選んで、教祖に12秒間お水をあげられるゲームを公開した",
+      "鉢を回したり、水をかける場所を変えたりすると、教祖の表情や育ち方が変わる",
+      "観察記録を画像で保存して、結果をXでシェアできるようにした",
+      "初回の読み込みを軽くし、待っている間に名前とアイコンを選べるようにした",
+      "目を閉じたときのまぶたの線を直し、くすぐったいときや疑っているときの表情を増やした",
+      "タイトル画面に版番号を表示し、新しい版が出たらお知らせするようにした",
+      "ゲームのリンクをシェアしたときに、教祖に水をあげる場面が出るようにした"
+    ],
+    "en": [
+      "Pick a name and icon and water the cult leader for 12 seconds.",
+      "Turn the pot and try different watering spots to discover new expressions and ways to grow.",
+      "Save your observation card and share your result on X.",
+      "The first load is lighter. You can choose a name and icon while you wait.",
+      "Closed eyelids now keep their crease. Tickling and suspicious looks have new expressions.",
+      "The title screen shows your version and lets you know when an update is available.",
+      "Sharing the game link now shows a preview of the watering scene."
+    ],
+    "zh": [
+      "选好名字和头像，给教主浇上12秒的水",
+      "转动花盆，试着给不同的位置浇水，看看教主的表情和生长方式有什么变化",
+      "可以保存观察记录图片，也可以在X上分享结果",
+      "减少了首次加载的数据量，等待时也能选择名字和头像",
+      "修复了闭眼时消失的眼皮褶皱，丰富了怕痒和怀疑时的表情",
+      "标题画面会显示当前版本，并在有新版本时提醒你",
+      "分享游戏链接时，预览图会显示给教主浇水的场景"
+    ],
+    "ko": [
+      "이름과 아이콘을 고르고 12초 동안 교주님에게 물을 줄 수 있어요",
+      "화분을 돌리고 물을 주는 곳을 바꾸면 교주님의 표정과 자라는 모습도 달라져요",
+      "관찰 기록을 이미지로 저장하고 결과를 X에 공유할 수 있어요",
+      "처음 불러오는 데이터가 줄었고 기다리는 동안 이름과 아이콘을 고를 수 있어요",
+      "눈을 감을 때 눈꺼풀 선이 사라지던 문제를 고치고 간지러워하거나 의심하는 표정을 더했어요",
+      "타이틀 화면에 버전 번호가 표시되고 새 버전이 나오면 알려 줘요",
+      "게임 링크를 공유하면 물을 주는 장면이 미리 보기에 나와요"
+    ]
+  }
+]

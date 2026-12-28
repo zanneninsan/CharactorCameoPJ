@@ -11,6 +11,7 @@ import { buildManzokukyoPreview } from "./build-manzokukyo-preview.mjs";
 import { buildStreamWorld } from "../apps/zannenin-stream-world/tools/build-static.mjs";
 import { buildActionSite } from "../apps/zannenin-action/tools/make-site.mjs";
 import { stampGrow } from "./build-grow-version.mjs";
+import { checkGrowHistory } from "./check-grow-history.mjs";
 import { teaserFaviconLinks } from "./build-teaser-favicons.mjs";
 import { resolveCharacterPageOverride } from "./page-overrides/index.mjs";
 
@@ -69,6 +70,7 @@ async function main() {
 }
 
 async function build() {
+  if (isCheck) await checkGrowHistory();
   const characters = await loadCharacters();
 
   if (!isCheck) {
