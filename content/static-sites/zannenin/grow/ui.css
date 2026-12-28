@@ -67,7 +67,7 @@ small{display:block;color:#5e695e;font-size:.7em;line-height:1.55;text-align:cen
 .hud .num{background:var(--ink);color:var(--paper);padding:0 .91em 0 .57em}
 .hud .num.escaped{background:#681527;color:#fff5d8;white-space:nowrap}
 .num.escaped svg,.num.growing svg{display:none}
-.num.growing::before{content:'髪';font-weight:900;color:#ffda56}
+.num.growing::before{content:attr(data-hair);font-weight:900;color:#ffda56}
 .num svg{width:1.7em;height:1.7em}.num b{font-size:1.27em}
 #time{width:9em;position:relative;overflow:hidden}#bar{position:absolute;inset:0;transform-origin:left;background:#85e6e5}#sec{z-index:1;letter-spacing:.06em;font-variant-numeric:tabular-nums}
 #end{display:flex;background:radial-gradient(ellipse at center,#4e7866ec,#16382ceb);backdrop-filter:blur(7px);align-items:center;justify-content:center;overflow:auto;gap:4vw;padding:1em}
@@ -124,3 +124,53 @@ h2{font-size:1.76em;margin:0;overflow-wrap:anywhere;line-height:1.34}
  #card{width:min(84vw,43vh)}
 }
 @media(max-height:490px){#intro,#end{overflow-y:auto}#menu{margin:auto 0}#form{max-height:94%;overflow-y:auto}}
+
+/* Title language switch. Keep it outside the pot gestures and the game clock. */
+.langbox{pointer-events:auto;position:absolute;right:3%;top:max(3.2%,env(safe-area-inset-top));display:flex;align-items:center;background:var(--paper);border:2px solid var(--ink);border-radius:24px;box-shadow:0 3px var(--ink);z-index:3}
+.langbox svg{position:absolute;left:12px;width:19px;height:19px;pointer-events:none}
+#lang{cursor:pointer;background:transparent;color:var(--ink);border:none;border-radius:24px;padding:0 10px 0 38px;height:40px;font:bold 14px system-ui,sans-serif;max-width:155px}
+#lang:focus-visible{outline:3px solid #08a5ca;outline-offset:3px}
+#say{overflow-wrap:anywhere}
+:root:not(:lang(ja)) body,:root:not(:lang(ja)) h1{font-family:var(--game-font,sans-serif)}
+:root:not(:lang(ja)) h1{letter-spacing:-.038em;font-size:clamp(28px,min(4.8vw,8.2vh),66px)}
+:root:not(:lang(ja)) .brand{letter-spacing:0;gap:.36em}
+:root:not(:lang(ja)) .brand i{min-width:.2em}
+:root:not(:lang(ja)) .brand .club{font-size:.97em}
+:root:not(:lang(ja)) .primary{letter-spacing:0}
+:root:not(:lang(ja)) #menu .brand{white-space:normal}
+:root:not(:lang(ja)) #menu .brand span{max-width:48%;text-align:right}
+:root:not(:lang(ja)) #form,:root:not(:lang(ja)) #menu{container-type:inline-size}
+:root:not(:lang(ja)) .brand{font-size:min(.87em,4.3cqw)}
+:root:not(:lang(ja)) .greeting{max-width:45vw;white-space:normal}
+:root:lang(ko) body{word-break:keep-all}
+:root:lang(en) #time{width:7em}
+:root:lang(en) .num #unit{font-size:.83em}
+:root:lang(en) .primary{font-size:1.14em}
+:root:lang(en) #say{font-size:.94em}
+@media(max-aspect-ratio:4/5),(max-width:680px) and (orientation:portrait){
+ :root:not(:lang(ja)) h1{font-size:min(10.1cqw,4.1vh)}
+ :root:lang(ko) h1{font-size:min(9.4cqw,4.1vh)}
+ :root:not(:lang(ja)) .hud,:root:not(:lang(ja)) #controls{gap:.32em;font-size:clamp(11px,3.3vw,15px)}
+ :root:not(:lang(ja)) #time{width:5.4em}
+ :root:not(:lang(ja)) #controls #finish,:root:not(:lang(ja)) .hud .num{padding:0 .54em;gap:.21em}
+ :root:not(:lang(ja)) #lines{font-size:clamp(14px,3.88vw,20px)}
+ .langbox{top:max(12px,env(safe-area-inset-top))}
+ #lang{height:36px;font-size:13px}
+}
+@media(max-height:660px) and (orientation:landscape){
+ .langbox{right:auto;left:2.4%;top:3%}
+ [data-mode=intro] #front{top:auto;bottom:3%;left:2.4%}
+ :root:not(:lang(ja)) h1{font-size:min(8.4vh,14cqw)}
+ #lang{height:32px}
+}
+
+:root:lang(en) h1{font-weight:900;-webkit-text-stroke:0;letter-spacing:-.012em}
+:root:lang(zh) h1,:root:lang(ko) h1{-webkit-text-stroke:.012em;letter-spacing:-.02em}
+:root:not(:lang(ja)) .subrow{margin-top:.5em}
+@media(max-aspect-ratio:4/5),(max-width:680px) and (orientation:portrait){
+ :root:lang(en) h1{font-size:min(9.45cqw,4.05vh)}
+}
+
+:root:not(:lang(ja)) #begin{position:relative}
+:root:not(:lang(ja)) #begin span{right:.75em}
+@container (max-width:240px){:root:not(:lang(ja)) #begin span{display:none}}

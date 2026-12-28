@@ -1,5 +1,29 @@
 [
   {
+    "v": "0.1.2",
+    "date": "2026-12-28",
+    "notes": [
+      "画面や字幕、観察記録、シェアする文章を日本語・英語・簡体字中国語・韓国語から選べるようにした",
+      "どの言語でも残念院さんが日本語で話すようにした",
+      "ボイスと効果音を別々にオン・オフできるようにした"
+    ],
+    "en": [
+      "Choose Japanese, English, Simplified Chinese or Korean for menus, subtitles, observation cards and shared text.",
+      "The character speaks Japanese in every language setting.",
+      "Turn voice and sound effects on or off separately."
+    ],
+    "zh": [
+      "界面、字幕、观察记录和分享文案可选日语、英语、简体中文或韩语",
+      "无论选择哪种语言，角色都会说日语",
+      "可分别开启或关闭语音和音效"
+    ],
+    "ko": [
+      "화면, 자막, 관찰 기록, 공유 문구의 언어를 일본어, 영어, 중국어 간체, 한국어 중에서 선택할 수 있어요",
+      "어떤 언어를 선택해도 캐릭터는 일본어로 말해요",
+      "음성과 효과음을 따로 켜고 끌 수 있어요"
+    ]
+  },
+  {
     "v": "0.1.1",
     "date": "2026-12-28",
     "notes": [

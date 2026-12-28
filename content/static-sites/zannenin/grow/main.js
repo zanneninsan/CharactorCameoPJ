@@ -1,9 +1,12 @@
-import {setupShare} from './social/share.js'
+import {installVoice} from './voice.js'
+import {reaction as voiceReaction,report as voiceReport} from './grow.js'
+import {setupShare} from './social/share.js?v=2'
 import {icon} from './icons.js'
 import {createStage} from './scene.js?v=2'
-import {LIMIT,hairPercent,scalp,clean,species,start,move,reaction,report,clamp,haunted,allFled,escapeTail} from './grow.js'
+import {LIMIT,hairPercent,scalp,start,move,clamp,haunted,allFled,escapeTail} from './grow.js'
 import {badge,photoHue} from './flowers.js'
-import {certificate} from './poster.js'
+import {certificate} from './poster.js?v=3'
+import {lang,t,initLanguage,rememberLanguage,player,reaction,report,countUnit,title,font} from './lang.js'
 const $=id=>document.getElementById(id)
 // The separate update script can recover an outdated page before setup begins.
 if(window.growUpdate)await window.growUpdate.boot
@@ -13,9 +16,13 @@ root.innerHTML=`
 <section id="field"><canvas id="back"></canvas><canvas id="world" aria-label="右ドラッグか横スワイプで鉢を回転。左ボタンか長押しで水やり"></canvas></section>
 <button id="front" type="button" hidden aria-label="鉢を正面に戻す">${icon('redo')} 正面</button>
 <div id="intro">
+ <div class="langbox">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9.6"/><ellipse cx="12" cy="12" rx="4.6" ry="9.6"/><path d="M3 9h18M3 15h18"/></svg>
+   <select id="lang" aria-label="言語"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option><option value="zh" lang="zh-Hans">简体中文</option><option value="ko" lang="ko">한국어</option></select>
+ </div>
  <div class="greeting"><b>残念院さん</b>お水を一口、いただける？</div>
  <form id="form" class="paper">
-  <div class="brand">${bloom} 満足園芸部 <i></i> <span>12秒のお世話</span></div>
+  <div class="brand">${bloom} <b class="club">満足園芸部</b> <i></i> <span id="duration">12秒のお世話</span></div>
   <h1>教祖に<span>水</span>を<br>やるだけ<span class="dot">。</span></h1>
   <div class="user">
     <button type="button" id="portrait" aria-label="アイコン画像を選ぶ"><span id="mark"></span><b>＋</b></button>
@@ -38,7 +45,7 @@ root.innerHTML=`
 <section id="end" hidden>
  <canvas id="card" role="img"></canvas>
  <div id="menu" class="paper">
-  <div class="brand">${bloom} 満足園芸部 <i></i> <span id="endKind"></span></div>
+  <div class="brand">${bloom} <b class="club">満足園芸部</b> <i></i> <span id="endKind"></span></div>
   <h2 id="headline"></h2>
   <button class="primary" id="save">${icon('save')} 観察記録を画像保存</button>
   <div class="pair"><button id="share">${icon('share')} シェア</button><a id="post" target="_blank" rel="noreferrer noopener">${icon('x')} 投稿画面へ</a></div>
@@ -48,20 +55,21 @@ root.innerHTML=`
  </div>
 </section>
 <div id="toast" hidden role="status"></div>
-<div id="boot" role="status">${bloom} 鉢を運んでいます…</div>`
+<div id="boot" role="status"></div>`
 let mode='intro',stage,photo,hue,spec,img,game,point,controller=null,stamp,timer,paused,context,sound=false,loading=false,lastClock=0
 let resumeText='',session=0
+let resumeCount=0
+const voice=installVoice()
 let closing=null
 function flash(message){
  clearTimeout(timer);$('toast').hidden=false;$('toast').textContent=message
  timer=setTimeout(()=>$('toast').hidden=true,3000)
 }
 function update(){
- const name=clean($('name').value)
- spec=species(name,hue);img=badge(spec,photo)
+ spec=player($('name').value,hue);img=badge(spec,photo)
  $('mark').replaceChildren(img)
  $('clear').hidden=!photo
- $('browse').textContent=photo?'画像を替える':'アイコンを選ぶ（任意）'
+ $('browse').textContent=t(photo?'画像を替える':'アイコンを選ぶ（任意）')
 }
 $('name').oninput=update
 $('browse').onclick=$('portrait').onclick=()=>$('image').click()
@@ -76,7 +84,7 @@ $('image').onchange=async()=>{
   if(!pic.width||!pic.height)throw Error()
   const next=photoHue(pic)
   photo?.close();photo=pic;hue=next;update()
- }catch{flash('20MB以内のPNG、JPEG、WebP、GIFを選んでください。')}
+ }catch{flash(t('20MB以内のPNG、JPEG、WebP、GIFを選んでください。'))}
  finally{
   loading=false;$('begin').disabled=!stage;$('image').value=''
   for(const id of ['clear','browse','portrait'])$(id).disabled=false
@@ -105,9 +113,11 @@ function begin(){
  view('play');controller=null;paused=false;game=start(spec);point={x:0,y:2.79}
  stage.change('play',spec,img);stamp=performance.now();lastClock=0
  hint(matchMedia('(pointer:coarse)').matches)
- $('say').textContent=resumeText||'お水を一口、いただける？'
- $('speaker').textContent='残念院さん'
- $('finish').textContent='もどる'
+ const greeting=resumeText||'お水を一口、いただける？'
+ $('say').textContent=t(greeting,{n:resumeCount})
+ voice.begin(greeting)
+ $('speaker').textContent=t('残念院さん')
+ $('finish').textContent=t('もどる')
  gauge()
  stage.draw(0,game,point,false)
 }
@@ -116,6 +126,7 @@ $('again').onclick=begin
 $('change').onclick=()=>{
  clearGesture();setAngle(0)
  session++;game=null;resumeText='';controller=null;view('intro')
+ voice.reset()
  stage.change('intro');stage.draw(0,null,{x:0,y:0},false)
 }
 function finish(){
@@ -127,7 +138,7 @@ function finish(){
  if(!closing&&tail&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
    closing={...tail,started:performance.now()}
    setAngle(0,true)
-   $('finish').textContent='スキップ'
+   $('finish').textContent=t('スキップ')
    $('hint').textContent=''
    return
  }
@@ -135,16 +146,18 @@ function finish(){
  stage.draw(0,game,point,false,true)
  const out=certificate($('card'),$('world'),game,img)
  view('end')
- $('endKind').textContent=out.discovery||out.faceName||(out.percent?'育毛記録':out.angry?'教祖ご立腹':out.perfect?'お世話完了':'収穫完了')
+ voice.result(voiceReport(game).quote)
+ $('endKind').textContent=out.discovery||out.faceName||t(out.percent?'育毛記録':out.angry?'教祖ご立腹':out.perfect?'お世話完了':'収穫完了')
  $('headline').textContent=out.headline
  const current=session
  setupShare(out,game,icon,()=>current===session)
- resumeText=out.percent?'今度は、どこまで伸ばします？':out.discovery?'今度はどんな子かしら。':out.faceName?'……今度はお口にお願いしますわ。':out.angry?'今度は目を避けてくださる？':out.perfect?'もう一口、いただいても？':game.warning?'あの豪雨、覚えてますわよ。':('さっきの'+out.n+'人、ちゃんと連れて帰りました？')
+ resumeText=out.percent?'今度は、どこまで伸ばします？':out.discovery?'今度はどんな子かしら。':out.faceName?'……今度はお口にお願いしますわ。':out.angry?'今度は目を避けてくださる？':out.perfect?'もう一口、いただいても？':game.warning?'あの豪雨、覚えてますわよ。':'さっきの{n}人、ちゃんと連れて帰りました？'
+ resumeCount=out.n
  plop(2)
 }
 $('finish').onclick=finish
 $('save').onclick=()=>{
- const a=document.createElement('a');a.download='満足園芸部_'+spec.number+'_'+(game.sprout?.name||report(game).faceName||game.seeds.length+'人')+'.png'
+ const a=document.createElement('a');a.download=t('満足園芸部')+'_'+spec.number+'_'+(t(game.sprout?.name)||report(game).faceName||game.seeds.length+(lang==='en'?'-':'')+countUnit(game.seeds.length))+'.png'
  a.href=$('card').toDataURL('image/png');a.click()
 }
 function countFlowers(time){
@@ -154,16 +167,16 @@ function countFlowers(time){
  $('lines').classList.toggle('longhair',game.hair>.78)
  $('unit').parentElement.classList.toggle('growing',growing)
  $('count').textContent=growing?hairPercent(game):single?1:game.seeds.length
- const unit=growing?'%':single?'株':fled?'人逃走':'人'
+ const unit=growing?'%':single?t('株'):fled?t('人逃走'):countUnit(game.seeds.length)
  $('unit').parentElement.classList.toggle('escaped',!!fled)
  if($('unit').textContent!==unit)$('unit').textContent=unit
 }
 function gauge(){
  const remain=LIMIT-game.clock
  $('bar').style.transform='scaleX('+clamp(remain/LIMIT)+')'
- $('sec').textContent=remain.toFixed(1)+' 秒'
+ $('sec').textContent=remain.toFixed(1)+' '+t('秒')
  countFlowers(game.clock)
- const action=!game.active?'もどる':game.seeds.length||game.sprout?'収穫する':'終了する'
+ const action=t(!game.active?'もどる':game.seeds.length||game.sprout?'収穫する':'終了する')
  if($('finish').textContent!==action)$('finish').textContent=action
 }
 function tickWater(now){
@@ -179,9 +192,12 @@ function tickWater(now){
  gauge()
  if(game.clock>=LIMIT){finish();return}
  const text=reaction(game)
- const speaker=haunted(game)?'？？？':'残念院さん'
+ const speaker=haunted(game)?'？？？':t('残念院さん')
  if($('speaker').textContent!==speaker)$('speaker').textContent=speaker
- if(text!==$('say').textContent)$('say').textContent=text
+ if(text!==$('say').textContent){
+   $('say').textContent=text
+   voice.say(voiceReaction(game))
+ }
 }
 function down(id){
  if(mode!=='play'||controller!==null||paused||closing)return
@@ -199,14 +215,14 @@ function up(id){
 const field=$('field')
 let yaw=0,gesture=null
 function hint(touch){
- const label=touch?'鉢を横スワイプで回転　・　長押しで水やり':'右ドラッグで回転　・　左長押しで水やり'
+ const label=t(touch?'鉢を横スワイプで回転　・　長押しで水やり':'右ドラッグで回転　・　左長押しで水やり')
  if($('hint').textContent!==label)$('hint').textContent=label
 }
 function setAngle(angle,active=false){
  yaw=stage.turn(angle,active)
  field.classList.toggle('turning',active)
  $('front').hidden=mode==='end'||yaw===0
- $('front').title='正面に戻す（現在 '+Math.round(yaw*180/Math.PI)+'°）'
+ $('front').title=t('正面に戻す（現在 {a}°）',{a:Math.round(yaw*180/Math.PI)})
 }
 function clearGesture(){
  const g=gesture
@@ -298,13 +314,53 @@ function frame(t){
        const frameGame={...game,clock,touching:false,splash:{x:.54,y:1.035,z:'sprout'}}
        countFlowers(clock)
        $('say').textContent=reaction(frameGame)
+       voice.say(voiceReaction(frameGame))
        stage.draw(t/1000,frameGame,point,false)
      }
    }else if(mode!=='end')stage.draw(t/1000,game,point,controller!==null)
  }
  requestAnimationFrame(frame)
 }
-view('intro');update()
+const modelError='3Dを読み込めませんでした。通信環境を確認し、WebGL 2 に対応した最新のブラウザで再読み込みしてください。'
+function localize(){
+ const tr=(id,key)=>{$(id).textContent=t(key)}
+ document.documentElement.lang=lang==='zh'?'zh-Hans':lang
+ voice.refresh()
+ document.title=t('教祖に水をやるだけ。')+'｜'+t('満足園芸部')
+ document.documentElement.style.setProperty('--game-font',font())
+ $('lang').value=lang
+ $('lang').setAttribute('aria-label',t('言語'))
+ $('world').setAttribute('aria-label',t('右ドラッグか横スワイプで鉢を回転。左ボタンか長押しで水やり'))
+ $('front').setAttribute('aria-label',t('鉢を正面に戻す'))
+ $('front').innerHTML=icon('redo')+' '+t('正面')
+ if(stage)setAngle(yaw)
+ document.querySelector('.greeting').innerHTML='<b>'+t('残念院さん')+'</b>'+t('お水を一口、いただける？')
+ for(const el of document.querySelectorAll('.club'))el.textContent=t('満足園芸部')
+ tr('duration','12秒のお世話')
+ document.querySelector('h1').innerHTML=title()
+ $('portrait').setAttribute('aria-label',t('アイコン画像を選ぶ'))
+ document.querySelector('label[for=name]').textContent=t('あなたの名前')
+ $('name').placeholder=t('名無し')
+ tr('clear','外す')
+ tr('privacy','画像はこの端末の中だけで使います')
+ $('begin').innerHTML=icon('can')+' '+t('水をあげる')+' <span>→</span>'
+ $('sound').setAttribute('aria-label',t('効果音'))
+ $('save').innerHTML=icon('save')+' '+t('観察記録を画像保存')
+ $('post').innerHTML=icon('x')+' '+t('投稿画面へ')
+ document.querySelector('#menu small').textContent=t('Xに画像を付ける場合は、保存した画像を選んでください')
+ $('again').innerHTML=icon('redo')+' '+t('もう一度育てる')
+ tr('change','名前・アイコンを変える')
+ const boot=$('boot')
+ if(boot){
+   if(boot.classList.contains('error'))boot.textContent=t(modelError)
+   else boot.innerHTML=bloom+' '+t('鉢を運んでいます…')
+ }
+ document.querySelector('.num').dataset.hair=t('髪')
+ update()
+}
+initLanguage()
+$('lang').onchange=()=>{rememberLanguage($('lang').value);localize()}
+view('intro');localize()
 try{
  stage=await createStage($('world'),$('back'));stage.draw(0,null,null,false)
  $('boot').remove();$('begin').disabled=loading;requestAnimationFrame(frame)
@@ -312,5 +368,5 @@ try{
  console.error(err)
  stage=null
  $('boot').classList.add('error')
- $('boot').textContent='3Dを読み込めませんでした。通信環境を確認し、WebGL 2 に対応した最新のブラウザで再読み込みしてください。'
+ $('boot').textContent=t(modelError)
 }
