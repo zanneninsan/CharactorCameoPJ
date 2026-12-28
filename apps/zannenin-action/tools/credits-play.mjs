@@ -18,27 +18,29 @@ export default async function run(errors) {
     app.scene.draw(new Proxy(keep, { get: (o, k) => (k === 'fillText' ? (s, x, y) => out.push({ s: String(s), x, y }) : k in o ? o[k] : k === 'measureText' ? (s) => ({ width: String(s).length * 16 }) : /^create.*(Gradient|Pattern)$/.test(k) ? () => ({ addColorStop() {} }) : k === 'canvas' ? { width: 1280, height: 720 } : () => {}), set: (o, k, v) => { o[k] = v; return true; } }));
     return out;
   };
-  const has = (s) => look().some((t) => t.s.includes(s)), labels = () => window.__menu.items.map((r) => r.label);
+  const has = (s) => look().some((t) => t.s.includes(s)), cards = () => app.scene.cells.map((c) => c.name);
   const opened = []; window.open = (u) => { opened.push(u); return {}; };
   const settle = async () => { for (let i = 0; i < 30; i += 1) { await new Promise((r) => setTimeout(r, 5)); tick(1); } };
-  const to = (label) => { const i = labels().indexOf(label); assert.ok(i >= 0, `行が無い：${label}（${labels().join(' / ')}）`); window.__menu.index = i; tick(1); };
+  // クレジットの画面で、矢印のキーだけを使って、そのキャラの（label のリンクの）ボタンまで動く
+  const to = (id, label = '') => {
+    const n = app.scene.cells.findIndex((c) => c.id === id); assert.ok(n >= 0, `カードが無い：${id}（${cards().join(' / ')}）`);
+    const now = () => app.scene.cells.findIndex((c) => c.id === app.scene.cur.id && !app.scene.cur.back), here = () => now() === n && (!label || app.scene.cur.label === label);
+    for (let i = 0; i < 20 && now() >> 1 !== n >> 1; i += 1) window.tapk(now() > n || now() < 0 ? 'ArrowUp' : 'ArrowDown');
+    for (const k of ['ArrowLeft', 'ArrowRight']) for (let i = 0; i < 12 && !here(); i += 1) window.tapk(k);
+    assert.ok(here(), `キーで行けない：${id} ${label}（いま ${JSON.stringify(app.scene.cur)}）`);
+  };
   const click = (x, y) => { Object.assign(app.pointer, { x, y, clicked: true, moved: true }); tick(1); };
 
   // 1. ホームの左上 → クレジット → もどる。設定 → クレジット → もどる。今日出してよい物だけ
   app.go('home', { at: 'credits' }); tick(40); assert.equal(app.scene.cur, 'credits'); window.tapk('Enter'); assert.equal(app.sceneName, 'credits');
   window.tapk('Escape'); assert.equal(app.sceneName, 'home'); assert.equal(app.scene.cur, 'credits'); assert.equal(app.scene.busy, false);
   app.go('home', { open: 'settings', at: 'クレジット' }); tick(2); window.tapk('Enter'); assert.equal(app.sceneName, 'credits');
-  assert.deepEqual(labels(), ['キャラクター', 'エリセ・ヴーガ', 'AIニケちゃん', '静見おと（ぬい＆いるか）', 'ノン', '　Xを開く', '　公式サイトを開く', '　紹介ページを開く', 'フィオ', '　X @Ludi_uniを開く', '　X @Fio_DOLLを開く', '　doll-project.comを開く', '　YouTube @fio_dollを開く', 'もどる']);
-  assert.equal(window.__menu.items[window.__menu.index].label, 'エリセ・ヴーガ', '見出しの行に止まる');
-  assert.ok(has('AIニケちゃんの非公式ファンメイド作品')); assert.ok(has('is/Non'), 'ノンの作者の活動名が出ない');
-  // 一覧は6行ずつ（長いので送る）。はじめの6行＝エリセ・おと・ノン・ノンのX、いちばん下まで送ると＝おと・ノンの3つ
-  const marks = () => look().filter((x) => x.s === '外部サイト').length;
-  assert.equal(marks(), 4, '外のページを開く行（エリセ・おと・ノン・ノンのX）に、印が無い');
-  for (let i = 0; i < 12 && window.__menu.items[window.__menu.index].label !== 'もどる'; i += 1) window.tapk('ArrowDown');
-  assert.equal(marks(), window.__menu.items.slice(window.__menu.scroll).filter((r) => r.ext).length); assert.ok(marks() >= 3, 'ノンのリンク3つに、印が無い'); to('エリセ・ヴーガ');
-  assert.equal(app.scene.touchHide(), 'pad');
+  // カードの中身・押し方のくわしい検査は tools/credits-cards-play.mjs
+  assert.deepEqual(cards(), ['エリセ・ヴーガ', 'AIニケちゃん', '静見おと（ぬい＆いるか）', 'ノン', 'フィオ']);
+  assert.deepEqual(app.scene.cur, { back: false, id: 'erise', label: 'キャラページ' });
+  assert.ok(has('AIニケちゃんの非公式ファンメイド作品')); assert.ok(has('is/Non'), 'ノンの作者の活動名が出ない'); assert.ok(has('外部サイト'), '下の行に、外のページの印が無い');
   window.tapk('Enter'); await settle(); assert.deepEqual(opened, ['https://zanneninsan.github.io/CharactorCameoPJ/erise-vooga/']);
-  to('AIニケちゃん'); window.tapk('Enter'); await settle(); assert.equal(opened.length, 1, 'ニケちゃんの行で、ページが開く');
+  to('nike'); window.tapk('Enter'); await settle(); assert.equal(opened.length, 1, 'ニケちゃんのカードで、ページが開く');
   assert.equal(app.sceneName, 'credits');
   window.tapk('Escape'); assert.equal(app.sceneName, 'home'); assert.equal(app.scene.busy, true); assert.equal(window.__menu.items[window.__menu.index].label, 'クレジット');
   ok('クレジットの画面');
@@ -63,10 +65,11 @@ export default async function run(errors) {
     await visit('fio'); const q = look().find((x) => x.s === label); assert.ok(q, `フィオの札：${label}`); opened.length = 0;
     click(q.x, q.y - 6); await settle(); assert.deepEqual(opened, [url]);
   }
-  const rest = look().find((x) => x.s === 'ほか'); click(rest.x, rest.y - 6); assert.equal(app.sceneName, 'credits'); assert.equal(window.__menu.items[window.__menu.index].label, 'フィオ');
+  const rest = look().find((x) => x.s === 'ほか'); click(rest.x, rest.y - 6); assert.equal(app.sceneName, 'credits'); assert.equal(app.scene.cur.id, 'fio');
   for (const [label, url] of [['X @Ludi_uni', 'https://x.com/Ludi_uni'], ['X @Fio_DOLL', 'https://x.com/Fio_DOLL'], ['doll-project.com', 'https://doll-project.com/'], ['YouTube @fio_doll', 'https://www.youtube.com/@fio_doll']]) {
-    opened.length = 0; to(`　${label}を開く`); window.tapk('Enter'); await settle(); assert.deepEqual(opened, [url]);
+    opened.length = 0; to('fio', label); window.tapk('Enter'); await settle(); assert.deepEqual(opened, [url]);
   }
+  window.tapk('Escape'); assert.equal(app.sceneName, 'chars'); assert.equal(window.__menu.items[window.__menu.index].label, 'フィオ', '戻ると、キャラ選びの同じキャラ');
   ok('キャラ選びの札');
 
   // 3. 見本の制作者を足す：活動名・リンク4つを、色ちがいのあるキャラ・ことわり書きのあるキャラ・何も無いキャラへ
@@ -83,19 +86,17 @@ export default async function run(errors) {
     assert.ok(t.some((x) => x.s === '外部サイトが、別のタブで開きます'), `${c.name}：せまい札の、ことわり`);
     opened.length = 0; const x = row.find((q) => q.s === 'X'); click(x.x, x.y - 6); await settle(); assert.deepEqual(opened, ['https://x.com/sample0'], c.name);
   }
-  // 「ほか」→ クレジットの画面の、そのキャラの行 → 戻ると、キャラ選びの同じキャラ
-  const more = look().find((x) => x.s === 'ほか'); click(more.x, more.y - 6); assert.equal(app.sceneName, 'credits'); assert.equal(window.__menu.items[window.__menu.index].label, 'バニラ');
-  assert.ok(window.__menu.items.length > window.__menu.maxRows, '長い一覧で試す');
-  // 上下のキー・▲▼ のどちらで送っても、見出しに止まらない。すべての行が、いつかは見える
-  const seen = new Set(), step = () => { const m = window.__menu; assert.ok(!m.items[m.index].head, '見出しに止まる'); for (let i = m.scroll; i < Math.min(m.items.length, m.scroll + m.maxRows); i += 1) seen.add(i); assert.ok(m.index >= m.scroll && m.index < m.scroll + m.maxRows, '選んでいる行が見えない'); assert.ok(m.scroll >= 0); look(); };
-  for (const k of ['ArrowDown', 'ArrowUp']) for (let i = 0; i < window.__menu.items.length; i += 1) { window.tapk(k); step(); }
-  assert.equal(seen.size, window.__menu.items.length); seen.clear();
-  for (const d of [-1, 1, -1]) for (let i = 0; i < window.__menu.items.length; i += 1) { const m = window.__menu, v = m.navs(m.place()).find((n) => n.d === d); if (!v.on) break; click(v.hit.x + v.hit.w / 2, v.hit.y + v.hit.h / 2); step(); }
-  assert.equal(seen.size, window.__menu.items.length, '▲▼ だけで、ぜんぶは見られない');
-  opened.length = 0; to('　作品集を開く'); window.tapk('Enter'); await settle(); assert.deepEqual(opened, ['https://x.com/sample3']);
+  // 「ほか」→ クレジットの画面の、そのキャラのカード → 戻ると、キャラ選びの同じキャラ
+  const more = look().find((x) => x.s === 'ほか'); click(more.x, more.y - 6); assert.equal(app.sceneName, 'credits'); assert.equal(app.scene.cur.id, 'vanilla');
+  assert.ok(app.scene.scroll.max > 0, '長い一覧で試す'); tick(40);
+  // 選んだカードは、いつも枠の中に全部見える。上下のキーだけで、端から端まで行ける
+  const seen = new Set(), inBox = () => { const { cells, cur, box } = app.scene, c = cur.back ? null : cells.find((x) => x.id === cur.id); if (!c) return; assert.ok(c.y >= box.y - 1 && c.y + c.h <= box.y + box.h + 1, `選んだカードが見えない：${c.name}`); seen.add(cells.indexOf(c)); look(); };
+  inBox(); for (const k of ['ArrowDown', 'ArrowUp']) for (let i = 0; i < 12; i += 1) { window.tapk(k); tick(40); inBox(); }
+  assert.ok(seen.has(0) && seen.size >= 5, `上下のキーで行けない段がある（${[...seen]}）`); to('vanilla', '作品集'); opened.length = 0;
+  window.tapk('Enter'); await settle(); assert.deepEqual(opened, ['https://x.com/sample3']);
   window.tapk('Escape'); assert.equal(app.sceneName, 'chars'); assert.equal(window.__menu.items[window.__menu.index].label, 'バニラ');
   // まだ会っていない相手役の名前は、先に見せない
-  app.go('credits'); assert.ok(labels().includes('うーぱ')); setRivals(0, save.data); app.go('credits'); assert.ok(!labels().includes('うーぱ'), '会う前に名前が出る');
+  app.go('credits'); assert.ok(cards().includes('うーぱ')); setRivals(0, save.data); app.go('credits'); assert.ok(!cards().includes('うーぱ') && !has('うーぱ'), '会う前に名前が出る');
   ok('見本の制作者（札・一覧）');
 
   // 4. 「作：」：からくりの一覧、ステージ名の帯の下、小話の1コマ目。該当しない所には出ない
