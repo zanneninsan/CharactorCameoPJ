@@ -238,11 +238,39 @@ def version_tag(version, ink):
     return im.rotate(TILT, resample=Image.BICUBIC, expand=True)
 
 
+def draw_line(d, xy, text, name, f, fill):
+    """1行を、左端・上下の中央で合わせて書き、幅を返す（d が None なら、幅だけ）。
+    数字は、半角の字形だと細く小さく見えるので、全角の字形を、漢字と同じ高さ・上下の位置に合わせて、前後を詰めて置く。"""
+    x, y = xy
+    asc, desc = f.getmetrics()
+    base = y + (asc - desc) / 2
+    kan = f.getbbox('話', anchor='ls')
+    for part in re.findall(r'[0-9]|[^0-9]+', text):
+        if not part.isascii() or not part.isdigit():
+            if d:
+                d.text((x, base), part, font=f, fill=fill, anchor='ls')
+            x += f.getlength(part)
+            continue
+        c = chr(ord(part) + 0xFEE0)
+        b = f.getbbox(c, anchor='ls')
+        big = font(name, round(f.size * (kan[3] - kan[1]) / (b[3] - b[1])))
+        b = big.getbbox(c, anchor='ls')
+        left, _, right, _ = big.getmask(c).getbbox()  # getbbox は、左右の余白まで数える
+        gap = f.size * 0.06
+        if d:
+            d.text((x + gap - left, base + (kan[1] + kan[3] - b[1] - b[3]) / 2), c, font=big, fill=fill, anchor='ls')
+        x += right - left + gap * 2
+    return x - xy[0]
+
+
 def sub_strip(sub, ink, accent, max_w):
     """添え書きの帯（白い地に紺の字。左端に差し色の切れ込み、右端は斜めに切る）。"""
     S = 3
-    f = fit_font('ZenKakuGothicNew-Black.ttf', sub, 30 * S, (max_w - 90) * S)
-    tw = round(f.getlength(sub))
+    name = 'ZenKakuGothicNew-Black.ttf'
+    f = fit_font(name, sub, 30 * S, (max_w - 90) * S)
+    while f.size > 12 and draw_line(None, (0, 0), sub, name, f, None) > (max_w - 90) * S:
+        f = font(name, f.size - 2)
+    tw = round(draw_line(None, (0, 0), sub, name, f, None))
     h = 50 * S
     px, sk = 24 * S, 14 * S
     lead = 22 * S  # 左端の差し色のぶん
@@ -262,7 +290,7 @@ def sub_strip(sub, ink, accent, max_w):
     d.polygon([(x0 + sk, y0), (x0 + sk + lead, y0), (x0 + lead, y0 + h), (x0, y0 + h)], fill=tuple(accent) + (255,))
     d.polygon([(x0 + sk + lead + 5 * S, y0), (x0 + sk + lead + 10 * S, y0), (x0 + lead + 10 * S, y0 + h), (x0 + lead + 5 * S, y0 + h)], fill=GOLD + (255,))
     d.line(body + [body[0]], fill=tuple(ink) + (255,), width=3 * S, joint='curve')
-    d.text((x0 + lead + px + sk // 2, y0 + h // 2 - S), sub, font=f, fill=tuple(ink) + (255,), anchor='lm')
+    draw_line(d, (x0 + lead + px + sk // 2, y0 + h // 2 - S), sub, name, f, tuple(ink) + (255,))
     im = im.resize((im.width // S, im.height // S), Image.LANCZOS)
     return im.rotate(TILT, resample=Image.BICUBIC, expand=True)
 
