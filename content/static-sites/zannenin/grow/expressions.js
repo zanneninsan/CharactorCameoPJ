@@ -53,10 +53,11 @@ export function expression(input={}){
    if(!mood.Angry&&!mood.Sorrow)brows[side][v.tilt>0?'Angry':'Sorrow']=Math.abs(v.tilt)*.38
    spark[side]=[v.sparkX,-v.sparkY,v.size,clamp((Math.abs(v.sparkX)+Math.abs(v.sparkY)+Math.abs(v.size-1)*80)/2)]
  }
- // Blink includes the socket correction on the head. Single-eye keys must
- // also move that skin. Both sides of the V13 mouth's 97-vertex seam
- // must follow the same jaw track, including when sipping with happy eyes.
- const head={...lips,Blink:eyes.L.Blink,Blink_L:eyes.L.Blink_L,Blink_R:eyes.R.Blink_R}
+ // On the head only, V16 Joy includes the mouth and 1.25 times the
+ // Blink socket motion. Cancel the mouth's share and follow each eyelid.
+ // Signed weights are intentional when drinking, winking or blinking.
+ const socket=side=>eyes[side]['Blink_'+side]+1.25*(eyes[side].Joy-(lips.Joy||0))
+ const head={...lips,Blink:eyes.L.Blink,Blink_L:socket('L'),Blink_R:socket('R')}
  return {mood,lips,head,eyes,upperLids,brows,look,fade,spark,flush:input.flush}
 }
 export function channel(name,pose){
