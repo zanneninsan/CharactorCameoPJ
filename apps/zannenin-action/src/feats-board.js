@@ -25,8 +25,8 @@ function pip(g, cx, cy, s, have) {
   if (have) { const a = s * 0.2; g.fillStyle = BRIGHT; g.fillRect(cx - a / 2, cy - s / 2, a, s); g.fillRect(cx - s * 0.4, cy - s * 0.22, s * 0.8, a); }
   else { const b = s * 0.72; g.strokeStyle = 'rgba(255,243,196,0.6)'; g.lineWidth = Math.max(1.2, s * 0.08); g.strokeRect(cx - b / 2, cy - b / 2, b, b); }
 }
-// ボタンの名前の札。返り値は幅（名前が無ければ、右向きの三角）
-function keyTag(g, right, cy, name) {
+// ボタンの名前の札（字の縦のそろえは、呼ぶ側が 'middle' にしておく）。返り値は幅（名前が無ければ、右向きの三角）
+export function keyTag(g, right, cy, name) {
   if (!name) { g.fillStyle = BRIGHT; g.beginPath(); g.moveTo(right - 10, cy - 8); g.lineTo(right, cy); g.lineTo(right - 10, cy + 8); g.closePath(); g.fill(); return 10; }
   g.font = `900 14px ${BODY}`;
   const w = Math.max(28, g.measureText(name).width + 16);
