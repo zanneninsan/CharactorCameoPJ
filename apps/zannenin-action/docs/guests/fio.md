@@ -32,6 +32,8 @@
 
 [zanneninsan/CharactorCameoPJ#238](https://github.com/zanneninsan/CharactorCameoPJ/pull/238)。絵は、作者が自分の資料をもとに画像生成で作り、切り出した物（PR の説明による）。原本・参照の音声・指示文は、届いていない。
 
+2026-12-29、0.27.1 で、作者の直しを取り込んだ（[zanneninsan/CharactorCameoPJ#254](https://github.com/zanneninsan/CharactorCameoPJ/pull/254)）。絵（`p-run`・`p-special`・`p-trans`、顔アイコン）と声2本（`fio_combo20`・`fio_combo50`）は、届いた物をそのまま使う。当たりの箱と技の性能は変わっていない。**この PR でも、クレジットの票と、使い方の了承は届いていない**ので、1章の扱いはそのまま。
+
 | 届いた物 | 置いた所 |
 | --- | --- |
 | 動きの絵8枚（必須の6枚＋`p-idle`＋`p-trans`。62コマ）と、うに1枚 | `assets/sprites/fio/`（切り出しの控えは `tools/slice-fio.sh`） |
