@@ -87,9 +87,9 @@ async function pace() {
   for (let n = 0; n < runs; n += 1) for (const f of forms.map((_, i) => forms[(i + n) % forms.length])) {
     const one = async (what, code) => { const { pg, close } = await open(f, { net: [40, 30], before: EYE }, br); try { await pg.ev(PAGE); await pg.ev("__app.go('home'); true"); await sleep(600); const v = await pg.ev(code); out.push({ form: f.name, what, v, errors: pg.errors }); console.log(`${n + 1}回目 ${f.name}　${what}：${JSON.stringify(v)}${pg.errors.length ? ` エラー ${pg.errors[0]}` : ''}`); } finally { await close(); } };
     // いちばん下のキャラまで、${step}ミリ秒ごとに送って止める
-    await one('速く送って止めた', `(async () => { __app.go('chars'); await nap(60); const m = window.__menu, end = m.items.length - 2; while (m.index < end) { m.index += 1; await nap(${step}); } return seen(performance.now() - ${step}); })()`);
+    await one('速く送って止めた', `(async () => { __app.go('chars'); await nap(60); const m = window.__menu, end = m.items.filter((x) => x.c).length - 1; while (m.index < end) { m.index += 1; await nap(${step}); } return seen(performance.now() - ${step}); })()`);
     // 1体ずつ 1秒見て、下へ（値は、体ごとの待ち）
-    await one('1秒ずつ見た', "(async () => { __app.go('chars'); await nap(60); const m = window.__menu, end = m.items.length - 2, r = []; while (m.index < end) { m.index += 1; const t0 = performance.now(); r.push(await seen(t0)); await nap(Math.max(0, 1000 - (performance.now() - t0))); } return r; })()");
+    await one('1秒ずつ見た', "(async () => { __app.go('chars'); await nap(60); const m = window.__menu, end = m.items.filter((x) => x.c).length - 1, r = []; while (m.index < end) { m.index += 1; const t0 = performance.now(); r.push(await seen(t0)); await nap(Math.max(0, 1000 - (performance.now() - t0))); } return r; })()");
     // エリセまで送って、すぐ・2秒見てから 決める。決められるまで決定を押す（前の形は、読めるまで決められない）
     for (const look of [0, 2000]) await one(`決める（見る時間 ${look / 1000}秒）`, `(async () => { __app.go('chars'); await nap(60); const m = window.__menu; m.index = m.items.findIndex((x) => x.c && x.c.id === 'erise'); await nap(${look} + 40); const t0 = performance.now(); let last = -1e9; for (;;) { if (__app.sceneName !== 'chars') return Math.round(performance.now() - t0); if (performance.now() - last > 250) { last = performance.now(); m.items[m.index].onPick(m.items[m.index]); } await nap(8); if (performance.now() - t0 > 60000) return -1; } })()`);
   }

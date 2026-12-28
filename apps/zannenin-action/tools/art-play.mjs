@@ -40,7 +40,7 @@ export default async function run(errors) {
 
   // キャラクターの画面で決めてから進む道。絵が読めなければ、替えずに知らせる。ほかのキャラに決めれば、待ちの画面をはさまずに、そのキャラで始まる
   setChar('hanabi'); app.go('home'); tick(5); app.go('chars'); tick(2);
-  const on = () => window.__menu.items.filter((x) => (x.sub || '').startsWith('えらんでいる')).map((x) => x.c.id), take = (id) => { window.__menu.index = CHARACTERS.findIndex((x) => x.id === id); tick(1); window.tapk('Enter'); };
+  const on = () => window.__menu.items.filter((x) => x.mine).map((x) => x.c.id), take = (id) => { window.__menu.index = CHARACTERS.findIndex((x) => x.id === id); tick(1); window.tapk('Enter'); };
   assert.deepEqual(on(), ['hanabi'], '「えらんでいる」が、記録のキャラに付いていない');
   take('hanabi'); await until(() => !app.scenes.chars.waiting, '読めないのに、待ちつづける'); assert.equal(app.sceneName, 'chars'); assert.equal(me(), 'hanabi');
   take('nike'); await until(() => app.sceneName !== 'chars', '決めても、進まない'); assert.equal(me(), 'nike'); assert.equal(app.heavyReady, true);
