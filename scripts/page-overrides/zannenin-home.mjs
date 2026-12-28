@@ -28,10 +28,10 @@ function corona() {
 export function renderCover(character, { escapeHtml: esc, renderLinkIcon, hasVideos }) {
   const name = esc(character.displayName);
   const contents = [
-    ["works","作品"], ["awards","受賞歴"], ["intro","自己紹介"], ["visual","設定資料"],
+    ["anime","アニメ"], ["works","作品"], ["intro","自己紹介"], ["visual","設定資料"],
     ...(hasVideos ? [["videos","動画"]] : []), ["fanworks","二次創作"],
     ["prompts","AIプロンプト"], ["profile","プロフィール"], ["glossary","用語集"], ["settings","設定"], ["side-flavors","サイドフレーバー"],
-    ["timeline","年表"], ["links","公式リンク・あしあと帳"], ["rights","権利表記"]
+    ["timeline","年表"], ["awards","受賞歴"], ["links","公式リンク・あしあと帳"], ["rights","権利表記"]
   ];
   const nav = (items) => items.map(([id,label]) => `<a href="#${id}">${label}</a>`).join("");
   return `
@@ -50,9 +50,10 @@ export function renderCover(character, { escapeHtml: esc, renderLinkIcon, hasVid
       <form method="dialog"><span>もくじ</span><button aria-label="メニューを閉じる">×</button></form>
       <nav aria-label="全セクション">${nav(contents)}<a href="../">Character Canon</a></nav>
     </dialog>
-    <section class="zn-cover" data-scene="day" aria-label="${name}のキービジュアル">
+    <section class="zn-cover" data-film="ninpo" data-scene="day" aria-label="${name}のキービジュアル">
       <div class="zn-landscape">
         ${scenes.map(([key,,src,alt],i) => `<img data-art="${key}" ${i ? 'data-src' : 'fetchpriority="high" src'}="${src}" alt="${alt}" aria-hidden="${!!i}">`).join("")}
+        ${preview("ninpo")}
       </div>
       <div class="zn-cover-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div class="zn-cover-copy">
@@ -63,9 +64,10 @@ export function renderCover(character, { escapeHtml: esc, renderLinkIcon, hasVid
           <p class="zn-roman">ZANNENIN SAN</p>
         </div>
         <p class="zn-invitation">今日、何かひとつでも<br>ご満足なさいまして？</p>
-        <a class="zn-visit" href="#works"><span>作品を見にいく</span><svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true"><path d="M0 8h24l-7-6m7 6-7 6" fill="none" stroke="currentColor"/></svg></a>
+        ${watch("ninpo", true)}
       </div>
       <div class="zn-clock" role="group" aria-label="風景を切り替える" hidden>
+        ${motion("ninpo")}
         ${scenes.map(([key,label,,alt,icon],i) => `<button type="button" data-scene-choice="${key}" aria-pressed="${!i}" aria-label="${label}の風景" title="${alt}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${label}</button>`).join("")}
       </div>
       <p class="zn-scene-notice" role="status"></p>
@@ -136,6 +138,83 @@ export function renderAwards(awards, esc) {
             <a class="zn-award-source" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(item.contest)}の${esc(item.linkLabel)}">${esc(item.linkLabel)} ↗</a>
           </li>`).join("")}
         </ul>
+      </div>
+    </section>`;
+}
+
+const films = {
+  ninpo: { title: "忍法・二度寝封じ", duration: "0:30", action: "本編を観る", alt: "布団をのぞき込む忍者姿の残念院さん" },
+  eight: { title: "8番が落ちる前に", duration: "0:31", action: "本編を観る", alt: "緑のラシャに身を寄せ、キューの先を見据える残念院さん" },
+  meeting: { title: "満足教の残念院さん", duration: "0:07", action: "この一幕を観る", alt: "窓際で笑う信者と、その隣に歩み寄る残念院さん" }
+};
+
+function preview(id) {
+  const clip = id === "meeting" ? id : id + "-loop";
+  return `<video class="zn-loop" data-preview="./assets/cinema/${clip}.mp4" preload="none" muted loop playsinline aria-hidden="true" disablepictureinpicture></video>`;
+}
+
+function motion(id) {
+  return `<button hidden type="button" class="zn-motion" data-motion="${id}" aria-label="背景映像を再生">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor" stroke="none"><path d="M7 4v16l13-8Z"/></svg>
+  </button>`;
+}
+
+function watch(id, cover = false) {
+  const film = films[id];
+  return `<a class="${cover ? 'zn-visit' : 'zn-watch'}" data-watch="${id}" href="./assets/cinema/${id}.mp4" aria-label="${film.title}　${film.action}">
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M2 0v16l13-8Z"/></svg>
+    <span>${cover ? film.title : film.action}</span><time>${film.duration}</time>
+  </a>`;
+}
+
+function screen(id) {
+  const film = films[id];
+  return `<div class="zn-screen">
+    <a href="./assets/cinema/${id}.mp4" data-watch="${id}" tabindex="-1" aria-hidden="true">
+      <img loading="lazy" width="960" height="540" src="./assets/cinema/${id}.webp" alt="${film.alt}">
+      ${preview(id)}
+    </a>
+    ${motion(id)}
+  </div>`;
+}
+
+export function renderCinema() {
+  return `
+    <section id="anime" class="zn-cinema" aria-label="アニメ">
+      <div class="zn-shell zn-program" data-film="eight">
+        ${screen("eight")}
+        <div class="zn-show">
+          <p class="zn-slate">短編アニメ <span>Short Film</span></p>
+          <h2><em>8</em>番が<br>落ちる前に</h2>
+          ${watch("eight")}
+        </div>
+      </div>
+    </section>
+    <dialog id="zn-theater" aria-labelledby="zn-screen-title">
+      <div class="zn-theater-head">
+        <h2 id="zn-screen-title"></h2>
+        <form method="dialog"><button aria-label="上映を閉じる" autofocus>×</button></form>
+      </div>
+      <video controls playsinline preload="none"></video>
+      <p role="status" hidden>再生できない場合は<a target="_blank" rel="noopener noreferrer">MP4を開く ↗</a></p>
+      <nav aria-label="上映作品">
+        ${Object.entries(films).map(([id, film]) => `<a data-watch="${id}" href="./assets/cinema/${id}.mp4"><span>${film.title}${id === "meeting" ? '（一幕）' : ''}</span><time>${film.duration}</time></a>`).join("")}
+      </nav>
+    </dialog>`;
+}
+
+export function renderMeeting() {
+  return `
+    <section class="zn-meeting" aria-label="ショートアニメの一幕">
+      <div class="zn-shell zn-program" data-film="meeting">
+        ${screen("meeting")}
+        <div class="zn-show">
+          <p class="zn-slate">ショートアニメ <span>In Production</span></p>
+          <h2>満足教の<br>残念院さん</h2>
+          <p class="zn-subtitle">サティスファクション計画</p>
+          ${watch("meeting")}
+          <a class="zn-teaser-link" href="../anime/manzokukyo-zannenin-cute/">アニメ公式サイトへ ↗</a>
+        </div>
       </div>
     </section>`;
 }

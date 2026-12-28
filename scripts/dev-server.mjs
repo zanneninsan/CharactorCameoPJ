@@ -111,6 +111,26 @@ async function handleRequest(req, res) {
     return;
   }
 
+  if (path.extname(filePath) === ".mp4") {
+    const size = statSync(filePath).size;
+    res.setHeader("Accept-Ranges", "bytes");
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? "");
+    const start = range ? Number(range[1]) : 0;
+    const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    if (start > end) {
+      res.writeHead(416, { "Content-Range": "bytes */" + size });
+      res.end();
+      return;
+    }
+    if (range) res.setHeader("Content-Range", "bytes " + start + "-" + end + "/" + size);
+    res.writeHead(range ? 206 : 200, { "Content-Type": "video/mp4", "Content-Length": end - start + 1 });
+    if (req.method === "HEAD") return res.end();
+    const stream = createReadStream(filePath, { start, end });
+    res.on("close", () => stream.destroy());
+    stream.pipe(res);
+    return;
+  }
+
   res.writeHead(200, { "Content-Type": contentType(filePath) });
   createReadStream(filePath).pipe(res);
 }
@@ -158,6 +178,7 @@ function contentType(filePath) {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
+    ".mp4": "video/mp4",
     ".m4a": "audio/mp4"
   };
 

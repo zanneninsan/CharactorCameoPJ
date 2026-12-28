@@ -1,4 +1,4 @@
-import { renderCover, renderWorks, renderAwards } from "./page-overrides/zannenin-home.mjs";
+import { renderCover, renderCinema, renderWorks, renderMeeting, renderAwards } from "./page-overrides/zannenin-home.mjs";
 import { archiveManzokukyoPage } from "./manzokukyo-archive.mjs";
 import { renderGallery3DExperience } from "./render-manzokukyo-gallery-3d.mjs";
 import { buildGalleryRoomImages } from "./build-manzokukyo-gallery-images.mjs";
@@ -2509,13 +2509,14 @@ function renderZanneninCharacter(character) {
         </div>
 
         ${renderCover(character, { escapeHtml, renderLinkIcon, hasVideos: hasRandomVideos || hasMusicVideos })}
+        ${renderCinema()}
         ${renderWorks(character, { escapeHtml, renderLinkIcon, guestbook: includeGuestbook ? renderGuestbookWidget({
             scope: `${character.id}:guestbook`,
             title: `${character.displayName}のあしあと帳`,
             description: "公式プロフィールを見に来た記念に、ひとこと残していけます。",
             buttonLabel: "あしあと帳"
           }) : "" })}
-        ${renderAwards(character.awards, escapeHtml)}
+        ${renderMeeting()}
 
         <section class="zn-intro zn-reveal" id="intro">
           <div class="zn-shell zn-intro-grid">
@@ -2576,7 +2577,7 @@ function renderZanneninCharacter(character) {
               <section class="panel" id="profile">
                 ${renderSectionHeading("profile")}
                 <dl class="profile-list">
-                  ${Object.entries(character.profile).map(([key, value]) => `
+                  ${Object.entries(character.profile).filter(([key]) => key !== "名前形式").map(([key, value]) => `
                     <div><dt>${escapeHtml(key)}</dt><dd>${renderProfileValue(value)}</dd></div>
                   `).join("")}
                 </dl>
@@ -2609,6 +2610,8 @@ function renderZanneninCharacter(character) {
               <section class="panel" id="timeline">${renderSectionHeading("timeline")}${renderTimelineGroups(character)}</section>
             </div>
           </div>
+
+          ${renderAwards(character.awards, escapeHtml)}
 
           <div class="zn-band zn-band-footer zn-reveal">
             <div class="zn-shell zn-footer-grid">
