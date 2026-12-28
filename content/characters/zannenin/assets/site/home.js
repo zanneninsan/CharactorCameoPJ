@@ -203,16 +203,54 @@
 
   updateLevel(level, false);
 
-  if (!reducedMotion.matches) {
-    page.addEventListener("pointermove", (event) => {
-      const x = event.clientX / window.innerWidth;
-      const y = event.clientY / window.innerHeight;
-      page.style.setProperty("--zn-pointer-x", (x - 0.5).toFixed(3));
-      page.style.setProperty("--zn-pointer-y", (y - 0.5).toFixed(3));
-      page.style.setProperty("--zn-light-x", `${(x * 100).toFixed(1)}%`);
-      page.style.setProperty("--zn-light-y", `${(y * 100).toFixed(1)}%`);
-    }, { passive: true });
+  const menu = page.querySelector(".zn-menu");
+  const index = page.querySelector("#zn-index");
+  if (index.showModal) {
+    menu.hidden = false;
+    menu.addEventListener("click", () => index.showModal());
+    index.addEventListener("click", event => {
+      if (event.target.closest("a") || event.target === index) index.close();
+    });
   }
+
+  const cover = page.querySelector(".zn-cover");
+  const clock = cover.querySelector(".zn-clock");
+  const choices = clock.querySelectorAll("button");
+  const notice = cover.querySelector(".zn-scene-notice");
+  let requested = cover.dataset.scene;
+  clock.hidden = false;
+  choices.forEach(button => button.addEventListener("click", async () => {
+    const scene = button.dataset.sceneChoice;
+    requested = scene;
+    notice.textContent = "";
+    if (scene === cover.dataset.scene) return;
+    const art = cover.querySelector('[data-art="' + scene + '"]');
+    if (!art.src) art.src = art.dataset.src;
+    try {
+      await art.decode();
+    } catch {
+      if (requested === scene) notice.textContent = "風景を読み込めませんでした。";
+      art.removeAttribute("src");
+      return;
+    }
+    if (requested !== scene) return;
+    cover.dataset.scene = scene;
+    choices.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+    cover.querySelectorAll("[data-art]").forEach(item => item.setAttribute("aria-hidden", String(item !== art)));
+  }));
+
+  const filters = page.querySelector(".zn-filters");
+  const projects = page.querySelectorAll("[data-kind]");
+  filters.hidden = false;
+  filters.addEventListener("click", event => {
+    const choice = event.target.closest("button");
+    if (!choice) return;
+    const kind = choice.dataset.filter;
+    for (const item of projects) item.hidden = Boolean(kind) && item.dataset.kind !== kind;
+    const catalogue = filters.closest(".zn-shell");
+    catalogue.toggleAttribute("data-one-feature", catalogue.querySelectorAll(".zn-feature:not([hidden])").length === 1);
+    for (const button of filters.children) button.setAttribute("aria-pressed", String(button === choice));
+  });
 
   const reveals = Array.from(document.querySelectorAll(".zn-reveal"));
   if (reducedMotion.matches || !("IntersectionObserver" in window)) {
@@ -224,7 +262,7 @@
         entry.target.classList.add("is-visible");
         observer.unobserve(entry.target);
       });
-    }, { rootMargin: "0px 0px -10%", threshold: 0.08 });
+    }, { rootMargin: "0px 0px -10%", threshold: 0 });
     reveals.forEach((element) => observer.observe(element));
   }
 

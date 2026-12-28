@@ -91,6 +91,22 @@
         }
       }
     },
+    "awards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["year", "contest", "prize", "url", "linkLabel"],
+        "properties": {
+          "year": { "type": "integer" },
+          "contest": { "type": "string" },
+          "prize": { "type": "string" },
+          "work": { "type": "string" },
+          "workUrl": { "type": "string", "format": "uri" },
+          "url": { "type": "string", "format": "uri" },
+          "linkLabel": { "type": "string" }
+        }
+      }
+    },
     "contentLinks": {
       "type": "array",
       "items": {
@@ -104,6 +120,14 @@
           "icon": { "type": "string" },
           "displayUrl": { "type": "string" },
           "description": { "type": "string" },
+          "feature": {
+            "type": "object",
+            "required": ["tag", "image"],
+            "properties": {
+              "tag": { "type": "string" },
+              "image": { "type": "string" }
+            }
+          },
           "creatorLabel": { "type": "string" },
           "creatorUrl": { "type": "string" }
         }

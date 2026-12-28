@@ -108,13 +108,39 @@
   ],
   "contentLinks": [
     {
-      "label": "公式ゲーム",
+      "label": "スーパー残念院さんランド",
       "url": "https://zanneninsan.github.io/actiongame_v1/",
       "type": "game",
       "category": "games",
       "icon": "assets/links/official-game-icon.png",
       "displayUrl": "公式ゲームサイト",
-      "description": "登録不要・スマホ対応"
+      "description": "ドット絵の横スクロールアクション。スマホでも遊べます。"
+    },
+    {
+      "label": "教祖に水をやるだけ。",
+      "url": "https://zanneninsan.github.io/CharactorCameoPJ/zannenin/grow/",
+      "canonicalUrl": "zannenin/grow/",
+      "type": "game",
+      "category": "games",
+      "icon": "grow/social/ja-home.jpg",
+      "description": "植木鉢の教祖に水をやる、12秒の園芸ゲーム。",
+      "feature": {
+        "tag": "満足園芸部",
+        "image": "grow/social/ja-home.jpg"
+      }
+    },
+    {
+      "label": "残念院さんアクション（仮）",
+      "url": "https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/",
+      "canonicalUrl": "zannenin/action/",
+      "type": "game",
+      "category": "games",
+      "icon": "action/assets/ui/ogp.jpg",
+      "description": "教祖と街を駆け抜ける横スクロールアクション。開発中。",
+      "feature": {
+        "tag": "横スクロールアクション",
+        "image": "action/assets/ui/ogp.jpg"
+      }
     },
     {
       "label": "公式Discord",
@@ -196,12 +222,64 @@
       "description": "教祖が懺悔室からお送りする3D配信ワールドの見本"
     },
     {
-      "label": "アニメティザー",
+      "label": "満足教の残念院さん",
       "url": "../anime/manzokukyo-zannenin-cute/",
       "canonicalUrl": "anime/manzokukyo-zannenin-cute/",
       "icon": "assets/links/anime-teaser-icon.webp",
       "type": "teaser",
-      "displayUrl": "満足教の残念院さん"
+      "displayUrl": "満足教の残念院さん",
+      "description": "「サティスファクション計画」のティザーサイト。",
+      "feature": {
+        "tag": "ショートアニメ",
+        "image": "../anime/manzokukyo-zannenin-cute/assets/keyvisual.webp"
+      }
+    },
+    {
+      "label": "アクションへの参加ガイド",
+      "url": "./action/guide/",
+      "canonicalUrl": "zannenin/action/guide/",
+      "type": "guide",
+      "icon": "action/guide/hero.jpg",
+      "description": "キャラクター・物語・ステージを提供したい方へ"
+    },
+    {
+      "label": "阿◯ヒ◯シ風ホームページビルダー",
+      "url": "https://zanneninsan.github.io/retro-homepage-builder/",
+      "type": "tool",
+      "description": "懐かしい個人サイトを作って、HTMLで持ち帰れる非公式パロディ"
+    }
+  ],
+  "awards": [
+    {
+      "year": 2026,
+      "contest": "Newtake × ミルコミュ クリスマスムービー作品賞",
+      "prize": "Newtake賞",
+      "work": "サンタに内緒で君に駆けてく",
+      "workUrl": "https://x.com/Vtuber7144/status/2132820952543318368",
+      "url": "https://x.com/ane5mama/status/2133760036333871537",
+      "linkLabel": "受賞発表"
+    },
+    {
+      "year": 2026,
+      "contest": "JACC AI必殺技コンテスト",
+      "prize": "入賞",
+      "url": "https://jacio.or.jp/ja/contests/ai-finishing-move-2026",
+      "linkLabel": "大会概要"
+    },
+    {
+      "year": 2026,
+      "contest": "メタコミアワード うちのこ投稿コンテスト",
+      "prize": "部門賞",
+      "work": "いつかミームになる教祖 残念院さん",
+      "url": "https://metacomi.net/contests/award.html#division-awards:~:text=UC-029",
+      "linkLabel": "受賞発表"
+    },
+    {
+      "year": 2026,
+      "contest": "JACC AIサマーコンテスト2026",
+      "prize": "入賞",
+      "url": "https://jacio.or.jp/ja/contests/ai-summer-2026",
+      "linkLabel": "大会概要"
     }
   ],
   "hiddenPages": [
