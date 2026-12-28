@@ -133,7 +133,9 @@ export function partGeometry(p,buffer){
  return {geometry,position,update}
 }
 async function get(name){
- const r=await fetch('./assets/'+name+(name.endsWith('.json')?'?v=2':''))
+ // Load the manifest from the same build as its decoder. The model itself
+ // lives at a stable, content-addressed path shared across releases.
+ const r=await fetch(name.endsWith('.json')?new URL('./assets/'+name+'?v=2',import.meta.url):'./assets/'+name)
  if(!r.ok)throw Error('Missing '+name)
  if(name.endsWith('.json'))return r.json()
  // A static host may serve the .gz as a file or decode it via Content-Encoding.
