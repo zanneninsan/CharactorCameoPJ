@@ -1521,6 +1521,7 @@ body.zannenin-home {
 
 /* The frontispiece */
 .zannenin-home {
+  --zn-mast-height: clamp(72px, 5.7vw, 90px);
   --zn-paper: #f8f4e9;
   --zn-black: #121318;
   --zn-brass: #977135;
@@ -1530,7 +1531,7 @@ body.zannenin-home {
 .zannenin-home :focus-visible { outline: 3px solid #d29b28; outline-offset: 4px; }
 .zannenin-home :where(a,button) { -webkit-tap-highlight-color: transparent; }
 .zannenin-home .site-build-version { position: static; }
-.zn-page :is(section,nav)[id] { scroll-margin-top: 84px; }
+.zn-page :is(section,nav)[id] { scroll-margin-top: calc(var(--zn-mast-height) + 12px); }
 .zn-mast {
   display: flex;
   align-items: center;
@@ -1538,7 +1539,7 @@ body.zannenin-home {
   top: 0;
   z-index: 105;
   padding-left: 3.7%;
-  height: clamp(72px, 5.7vw, 90px);
+  height: var(--zn-mast-height);
   gap: 2.25vw;
   background: #fffdf7;
   box-shadow: 0 1px #a88750;
@@ -1587,11 +1588,14 @@ body:has(#zn-index[open]) { overflow: hidden; }
 .zn-cover {
   --page: #fffaf0;
   --gilt: #ad813c;
+  --available: calc(100svh - var(--zn-mast-height));
   position: relative;
   isolation: isolate;
   display: flex;
   align-items: center;
   height: max(525px, 52vw);
+  max-height: var(--available);
+  container-type: size;
   overflow: hidden;
   background: var(--page);
   transition: color .55s, background .55s;
@@ -1626,7 +1630,13 @@ body:has(#zn-index[open]) { overflow: hidden; }
   top: -6px; left: -6px; transform: rotate(45deg); outline: 1px solid currentColor; outline-offset: 3px;
 }
 .zn-cover-frame i::after { top: 9px; left: 9px; width: 6px; height: 6px; outline: none; }
-.zn-cover-copy { position: relative; text-align: center; width: 44%; margin-left: 3%; padding-top: 6vw; }
+/* Keep the title and the play link proportional to the space below the masthead. */
+.zn-cover-copy {
+  position: relative; text-align: center;
+  width: min(44%, 98cqh);
+  margin-left: max(3%, 25% - 49cqh);
+  padding-top: min(6vw, 11cqh);
+}
 .zn-title { position: relative; isolation: isolate; }
 .zn-corona {
   position: absolute; z-index: -1; width: 65%; bottom: 46%; left: 17.5%; color: var(--gilt);
@@ -1635,21 +1645,21 @@ body:has(#zn-index[open]) { overflow: hidden; }
 .zn-title h1 { margin: 4.5% auto 3.5%; width: 91%; line-height: 0; }
 .zn-title h1 img { width: 100%; aspect-ratio: 1024/238; height: auto; transition: filter .55s; }
 .zn-role, .zn-roman { margin: 0; }
-.zn-role { font: 700 clamp(14px,1.22vw,22px)/1.5 var(--zn-display); letter-spacing: .24em; text-shadow: 0 0 6px var(--page),0 0 6px var(--page); }
+.zn-role { font: 700 clamp(14px,min(1.22vw,2.85cqh),22px)/1.5 var(--zn-display); letter-spacing: .24em; text-shadow: 0 0 6px var(--page),0 0 6px var(--page); }
 .zn-roman {
   display: flex; align-items: center; justify-content: center; gap: 4%;
-  font: 600 clamp(11px,1vw,18px)/1 Georgia,serif; letter-spacing: .42em;
+  font: 600 clamp(11px,min(1vw,2.25cqh),18px)/1 Georgia,serif; letter-spacing: .42em;
 }
 .zn-roman::before, .zn-roman::after { content: ""; width: 13%; height: 1px; background: var(--gilt); }
 .zn-invitation {
-  margin: 7.2% 0 6%; font: 700 clamp(22px,2.05vw,38px)/1.65 var(--zn-display);
+  margin: 7.2% 0 6%; font: 700 clamp(22px,min(2.05vw,4.65cqh),38px)/1.65 var(--zn-display);
   letter-spacing: .135em; font-feature-settings: normal;
 }
 a.zn-visit {
   display: inline-flex; align-items: center; justify-content: center; gap: 24px;
-  padding: 0 32px; min-height: clamp(56px,4.2vw,74px);
+  padding: 0 32px; min-height: clamp(56px,min(4.2vw,10cqh),74px);
   position: relative; background: var(--zn-black); color: var(--zn-white);
-  font: 700 clamp(15px,1.13vw,21px)/1 var(--zn-display); letter-spacing: .15em;
+  font: 700 clamp(15px,min(1.13vw,2.7cqh),21px)/1 var(--zn-display); letter-spacing: .15em;
   text-decoration: none; transition: background .25s;
   clip-path: polygon(10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px);
 }
@@ -1668,7 +1678,8 @@ a.zn-visit {
 .zn-clock svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; }
 .zn-clock button:hover { color: var(--zn-foil); }
 .zn-clock button[aria-pressed="true"] { background: var(--zn-foil); color: var(--zn-ink); }
-.zn-scene-notice:not(:empty) { position: absolute; bottom: 92px; right: 42px; padding: 8px; background: white; color: var(--zn-black); }
+.zn-scene-notice { position: absolute; margin: 0; }
+.zn-scene-notice:not(:empty) { bottom: 92px; right: 42px; padding: 8px; background: white; color: var(--zn-black); }
 .zn-page .guestbook-launch {
   z-index: 88; right: 0; bottom: 25%; border: 1px solid #bc9b5e; border-right: 0; padding: 14px 7px;
   writing-mode: vertical-rl; border-radius: 0; letter-spacing: .15em; background: #151519; color: #fff0cd;
@@ -1805,8 +1816,7 @@ a.zn-visit {
 }
 
 @media (min-aspect-ratio: 2/1) and (min-width: 1200px) {
-  .zn-cover { height: 50vw; }
-  .zn-landscape { left: 16%; }
+  .zn-landscape { left: max(16%, 100% - 205cqh); }
 }
 
 @media (max-width: 1090px) {
@@ -1823,7 +1833,6 @@ a.zn-visit {
   .zn-social a { width: 42px; }
   .zn-catalog { flex-wrap: wrap; gap: 15px; margin-bottom: 22px; }
   .zn-filters { gap: 2.9vw; }
-  .zn-cover-copy { width: 45%; }
   .zn-corona { bottom: 52%; }
   .zn-invitation { font-size: 20px; }
   .zn-landscape { left: 10%; }
@@ -1836,17 +1845,31 @@ a.zn-visit {
   .zn-entries .link-icon { width: 48px; height: 48px; }
 }
 @media (max-width: 760px) {
-  .zn-mast { height: 62px; }
-  .zn-page :is(section,nav)[id] { scroll-margin-top: 66px; }
+  .zannenin-home { --zn-mast-height: 62px; }
   .zn-menu { width: 64px; font-size: 10px; gap: 8px; }
   .zn-brand { gap: 6px; }
   .zn-brand img { width: 32px; height: 36px; }
   .zn-social a { width: 33px; }
+  .zn-cover-frame { inset: 10px; }
+  .zn-cover-frame i { width: 27px; height: 27px; }
+  .zn-cover-frame i::before { width: 6px; height: 6px; left: -4px; top: -4px; outline-offset: 2px; }
+  .zn-cover-frame i::after { left: 6px; top: 6px; width: 4px; height: 4px; }
+  .zn-corona { display: none; }
+  .zn-role { font-size: 13px; }
+  .zn-roman { font-size: 10px; }
+  a.zn-visit { min-height: 51px; font-size: 14px; }
+}
+/* Stacked cover: let the picture give up height first and keep both controls in view. */
+@media (max-width: 760px) and (orientation: portrait) {
   .zn-cover {
-    display: block; height: auto;
-    padding-top: min(97vw,546px); padding-bottom: 42px;
+    container-type: normal;
+    flex-direction: column; height: auto;
+    padding-bottom: clamp(24px, 4svh, 42px);
   }
-  .zn-landscape { inset: 0 0 auto; height: min(123vw,700px); }
+  .zn-landscape {
+    position: relative; inset: auto; width: 100%;
+    height: min(123vw,700px); margin-bottom: max(-26vw,-154px);
+  }
   .zn-landscape img {
     mask-image: linear-gradient(to bottom,black 56%,#000b 68%,#0001 87%,transparent 96%);
     object-position: 64% top;
@@ -1854,21 +1877,21 @@ a.zn-visit {
   .zn-landscape img[data-art="dusk"] { object-position: 81% top; }
   .zn-landscape img[data-art="night"] { object-position: 97% top; }
   .zn-cover::before { background: none; }
-  .zn-cover-frame { inset: 10px; }
-  .zn-cover-frame i { width: 27px; height: 27px; }
-  .zn-cover-frame i::before { width: 6px; height: 6px; left: -4px; top: -4px; outline-offset: 2px; }
-  .zn-cover-frame i::after { left: 6px; top: 6px; width: 4px; height: 4px; }
-  .zn-cover-copy { margin: 0 auto; width: min(86%,440px); padding: 0; }
-  .zn-corona { display: none; }
+  .zn-cover-copy { flex: none; margin: 0 auto; width: min(86%,440px); padding: 0; }
   .zn-title h1 { margin: 12px auto; width: 95%; }
-  .zn-role { font-size: 13px; }
-  .zn-roman { font-size: 10px; }
   .zn-invitation { font-size: clamp(18px,4.6vw,22px); margin: 19px 0; letter-spacing: .09em; }
-  a.zn-visit { min-height: 51px; font-size: 14px; }
   .zn-clock { bottom: auto; right: auto; top: 26px; left: 24px; flex-direction: column; gap: 0; padding: 3px; }
   .zn-clock button { flex-direction: column; gap: 2px; font-size: 11px; min-height: 48px; padding: 0; width: 38px; }
   .zn-clock svg { width: 18px; height: 18px; }
   .zn-scene-notice:not(:empty) { top: 22px; left: 78px; bottom: auto; }
+}
+@media (max-width: 760px) and (max-height: 680px) and (orientation: portrait) {
+  .zn-title h1 { margin-block: 8px; }
+  .zn-invitation { margin-block: 12px; }
+  .zn-clock { top: 18px; left: 18px; }
+  .zn-clock button { min-height: 44px; }
+}
+@media (max-width: 760px) {
   .zn-works .zn-shell, .zn-awards .zn-shell, .zn-intro .zn-shell { width: 88%; }
   .zn-filters { gap: 2px 18px; }
   .zn-filters button { padding: 9px 0; font-size: 14px; }
@@ -1932,7 +1955,7 @@ a.zn-visit {
   align-items: center; gap: 6vw; padding-block: clamp(56px,6.4vw,112px);
 }
 .zn-show { position: relative; }
-.zn-slate { display: flex; align-items: center; gap: 13px; margin: 0 0 1.15em; font: 700 clamp(13px,1.12vw,19px) var(--zn-display); letter-spacing: .15em; }
+.zn-slate { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 13px; margin: 0 0 1.15em; font: 700 clamp(13px,1.12vw,19px) var(--zn-display); letter-spacing: .15em; }
 .zn-slate span { font: italic 1.1em Georgia,serif; letter-spacing: .03em; color: var(--zn-foil); }
 .zn-slate::before { content: ""; width: clamp(18px,3vw,54px); height: 1px; background: currentColor; opacity: .6; }
 .zn-show h2 { margin: 0; font: 700 clamp(32px,4.3vw,88px)/1.36 var(--zn-display); letter-spacing: .08em; }
@@ -1984,12 +2007,14 @@ body:has(#zn-theater[open]) { overflow: hidden; }
 #zn-theater p { margin: 1em; }
 #zn-theater nav a { display: flex; flex: 1; gap: 12px; align-items: center; justify-content: center; border-top: 2px solid transparent; padding: 20px 6px; font: 700 clamp(12px,1vw,16px) var(--zn-display); text-decoration: none; }
 #zn-theater nav a:is(:hover,[aria-current="true"]) { color: var(--zn-foil); background: #232125; border-color: var(--zn-foil); }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait) {
   .zn-landscape .zn-loop {
     left: 0; width: 100%; object-position: 66% center;
     mask-image: linear-gradient(black 52%,#000b 68%,transparent 96%);
   }
   .zn-clock .zn-motion { padding: 0; border: 0; border-bottom: 1px solid #e5c68055; }
+}
+@media (max-width: 760px) {
   .zn-program, .zn-meeting .zn-program { width: 86%; grid-template-columns: 1fr; gap: 38px; padding-block: 50px 40px; }
   .zn-meeting .zn-screen { grid-area: auto; }
   .zn-meeting .zn-show { padding-left: 0; }
@@ -2002,8 +2027,50 @@ body:has(#zn-theater[open]) { overflow: hidden; }
   .zn-teaser-link { margin-top: 20px; }
   .zn-cover .zn-visit { letter-spacing: .03em; gap: 10px; padding-inline: 20px; }
 }
-@media (max-width: 900px), (max-height: 620px) {
+@media (max-width: 900px) and (orientation: portrait) {
   #zn-theater { width: 96vw; }
   #zn-theater nav { flex-direction: column; }
   #zn-theater nav a { padding: 13px 18px; justify-content: space-between; font-size: 14px; }
+}
+/* A short window needs a horizontal cover, including phones turned sideways. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .zannenin-home { --zn-mast-height: 54px; }
+  .zn-cover-copy { padding-top: 4cqh; }
+  .zn-corona { display: none; }
+  .zn-title h1 { width: min(90%, 92cqh); margin-block: 2.5cqh; }
+  .zn-role { font-size: clamp(11px, 3.3cqh, 16px); letter-spacing: .12em; }
+  .zn-roman { font-size: clamp(9px, 2.6cqh, 13px); }
+  .zn-invitation { margin: 4cqh 0; font-size: clamp(14px, 4.8cqh, 24px); line-height: 1.48; letter-spacing: .06em; }
+  .zn-cover .zn-visit { min-height: clamp(44px, 11cqh, 56px); padding-inline: 16px; font-size: clamp(13px, 3.7cqh, 17px); gap: 8px; }
+  .zn-clock { right: 4%; bottom: 7%; }
+  .zn-clock button { padding-inline: clamp(6px, 1.4vw, 16px); gap: 4px; font-size: 13px; }
+  .zn-clock .zn-motion { padding-inline: 10px; }
+  .zn-landscape .zn-loop { object-position: 63% 40%; }
+}
+@media (max-height: 600px) and (orientation: portrait) {
+  .zn-clock { display: grid; grid-template-columns: repeat(2, 44px); }
+  .zn-clock .zn-motion { border: 0; }
+  .zn-clock button { width: 44px; }
+  .zn-landscape { margin-bottom: -14vw; }
+}
+/* On a landscape phone the film and the playlist fit better side by side. */
+@media (max-height: 620px) and (orientation: landscape) {
+  #zn-theater {
+    --playlist: clamp(152px, 21vw, 210px);
+    width: min(96vw, (96dvh - 4px) * 16 / 9 + var(--playlist));
+  }
+  #zn-theater[open] {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) var(--playlist);
+    grid-template-rows: auto 1fr;
+  }
+  #zn-theater video { grid-area: 1 / 1 / 3; max-height: none; align-self: center; }
+  .zn-theater-head { padding-left: 10px; gap: 6px; }
+  .zn-theater-head h2 { font-size: 13px; letter-spacing: 0; text-wrap: balance; }
+  .zn-theater-head button { width: 44px; height: 44px; }
+  #zn-theater nav { flex-direction: column; grid-area: 2 / 2; }
+  #zn-theater p { grid-column: 1 / -1; }
+  #zn-theater nav a { padding: 6px; gap: 2px; min-height: 44px; flex-direction: column; line-height: 1.4; text-align: center; }
+  #zn-theater nav span { text-wrap: balance; }
+  #zn-theater time { font-size: 13px; }
 }
