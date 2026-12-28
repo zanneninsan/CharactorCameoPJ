@@ -102,6 +102,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `asset-sums.test.mjs` | 変わっていない絵を落とし直さない仕組みと、公開用の組み立て | 9.4 | 要らない | 動く | 公開後 |
 | `boot.test.mjs` | プログラム・CSS・絵が読めないときの、やり直しと案内 | 3.0 | 要らない | 動く | 公開後 |
 | `challenge.test.mjs` | うでだめしの画面で、対戦相手の絵を読む時機（開いただけでは読まない・待つ1行・とりやめ・読めないとき） | 2.8 | 要らない | 動く | 公開後 |
+| `char-tiles.test.mjs` | キャラクターの画面の、顔のタイル（1〜40体の並び・キーとパッドとマウスと指・カラー・ことわり書き・人数が増えたとき） | 5 | 要らない | 動く | 公開後 |
 | `chars.test.mjs` | キャラクターの画面（開いて閉じたあとに読む物・決めたあとの待ち・色ちがい）と実績の板 | 1.8 | 要らない | 動く | 公開後 |
 | `check-balance.mjs` | 傷の重さ・敵の体力が、決めた範囲に入っているか | 0.1 | 要らない | 動く | 公開後 |
 | `check-coverage.mjs` | キャラ・話を足したときの、ほかの所の足し忘れ | 0.9 | 要らない | 動く | 公開後 |
@@ -163,6 +164,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `challenge-play.mjs` | `challenge.test.mjs` |
 | `chapter-play.mjs` | `chapters.test.mjs` |
 | `chars-play.mjs` | `chars.test.mjs` |
+| `tiles-play.mjs` | `char-tiles.test.mjs` |
 | `controls-play.mjs` | `controls.test.mjs` |
 | `credits-play.mjs`・`credits-cards-play.mjs` | `credits.test.mjs` |
 | `ending-play.mjs` | `ending.test.mjs` |

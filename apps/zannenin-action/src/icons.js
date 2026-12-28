@@ -59,6 +59,13 @@ function load(r) { // 読めなかったら、3秒あけてから、もう一度
 export const drawIcon = (g, id, x, y, size, o) => draw(g, shown(id), x, y, size, o);
 // キャラそのものの顔（キャラを選ぶ段など。プレイヤーの顔として外してあっても出す）
 export const drawFace = (g, charId, x, y, size, o) => draw(g, `face-${charId}`, x, y, size, o);
+// 同じ顔を、四角いタイルで描く（キャラクターの画面の格子）。(x, y) は左上
+export function drawFaceTile(g, charId, x, y, size) {
+  const r = rowOf(`face-${charId}`), im = r && assets.img(key(r));
+  g.save(); g.beginPath(); g.roundRect(x, y, size, size, 8); g.fillStyle = '#3a2f4a'; g.fill();
+  if (im) { g.clip(); g.drawImage(im, x, y, size, size); } else if (r) load(r);
+  g.restore();
+}
 function draw(g, id, x, y, size, { ring = '#d4a72c' } = {}) {
   const r = seen(rowOf(id)) ? rowOf(id) : null, im = r && assets.img(key(r)), R = size / 2;
   g.save();

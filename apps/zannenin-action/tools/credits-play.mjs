@@ -69,6 +69,7 @@ export default async function run(errors) {
   for (const [label, url] of [['X @Ludi_uni', 'https://x.com/Ludi_uni'], ['X @Fio_DOLL', 'https://x.com/Fio_DOLL'], ['doll-project.com', 'https://doll-project.com/'], ['YouTube @fio_doll', 'https://www.youtube.com/@fio_doll']]) {
     opened.length = 0; to('fio', label); window.tapk('Enter'); await settle(); assert.deepEqual(opened, [url]);
   }
+  window.tapk('Escape'); assert.equal(app.sceneName, 'chars'); assert.equal(window.__menu.items[window.__menu.index].label, 'フィオ', '戻ると、キャラ選びの同じキャラ');
   ok('キャラ選びの札');
 
   // 3. 見本の制作者を足す：活動名・リンク4つを、色ちがいのあるキャラ・ことわり書きのあるキャラ・何も無いキャラへ

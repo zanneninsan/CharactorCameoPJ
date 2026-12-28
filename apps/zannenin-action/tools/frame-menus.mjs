@@ -109,16 +109,18 @@ export async function menuScenes({ app, scene, step, tap, who, rest, until, put,
   });
 
   // ---- キャラクター ----
-  const PANEL = [110, 340, 640, 690, 65, 22]; // 左下の、紹介の札
+  const PANEL = [60, 330, 660, 710, 65, 22]; // 左下の、紹介の札と「もどる」
   await scene('画面の中：キャラクター（色・実績の板・立ち姿）', async () => {
     await rec('', { feats: some(CHARACTERS.map((c) => c.id), () => ({ ...FEATS })) }); for (const c of CHARACTERS) if (c.key) forget(c.key);
     go('chars'); await rest(); step(20); await rest();
     for (let i = 0; i <= CHARACTERS.length; i += 1) {
-      menu().index = i; step(12); await rest(); step(4); for (const k of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'KeyB', 'ArrowRight']) tap(k, 5); await rest(); step(10); tap('KeyB', 10);
+      menu().index = i; step(12); await rest(); step(4); for (const k of ['ShiftLeft', 'ShiftLeft', 'ShiftLeft', 'KeyB', 'ShiftLeft']) tap(k, 5); await rest(); step(10); tap('KeyB', 10);
     }
     menu().index = 1; step(2); tap('KeyB', 10); click(...rowAt(new RegExp(`^${CHARACTERS[2].name}$`)), 4); menu().index = CHARACTERS.length; step(4); tap('Escape', 12); tap('Escape', 12); // 板を閉じる → 出る
+    // 上下左右でひと回り・マウスを乗せてとどまる
+    go('chars'); for (const k of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp']) tap(k, 4); over(...rowAt(new RegExp(`^${CHARACTERS[4].name}$`)), 12);
     // 1つも解放していない形・クレジットから戻った形・板を開いた形・来た画面へ戻る形
-    save.data.feats = {}; go('chars', { char: 'erise' }); tap('ArrowRight', 5); go('chars', { feats: true }, 20); tap('Escape', 12);
+    save.data.feats = {}; go('chars', { char: 'erise' }); tap('ShiftLeft', 5); go('chars', { feats: true }, 20); tap('Escape', 12);
     go('chars', { back: { scene: 'select', params: {} } }); pick(/もどる/);
   });
   // 制作者の行の、いまは使っていない形（名前だけ・リンク1つ・4つより多い）。この場面の間だけ、作り物の制作者を足す
@@ -128,8 +130,8 @@ export async function menuScenes({ app, scene, step, tap, who, rest, until, put,
     await rec('', { feats: { erise: { ...FEATS } } }); for (const char of ['nike', 'erise', 'non']) await sweep('chars', { char }, undefined, PANEL); MAKERS.length = n;
   });
   for (const on of [false, true]) await scene(`画面の中：キャラクター（決める・待つ・とりやめ・読めない）${on ? '・タッチ' : ''}`, async () => {
-    await rec('', { feats: { erise: { ...FEATS } } }); const wait = (id, color) => { forget(`${id}`); app.go('chars', { char: id }); step(3); if (color) tap('ArrowRight', 3); tap('Enter', 5); };
-    for (const k of ['ArrowDown', 'Escape', 'ArrowRight', 'Enter']) { wait('erise', true); tap(k, 4); await rest(); step(10); }
+    await rec('', { feats: { erise: { ...FEATS } } }); const wait = (id, color) => { forget(`${id}`); app.go('chars', { char: id }); step(3); if (color) tap('ShiftLeft', 3); tap('Enter', 5); };
+    for (const k of ['ArrowDown', 'Escape', 'ShiftLeft', 'Enter']) { wait('erise', true); tap(k, 4); await rest(); step(10); }
     wait('erise', true); tap('KeyB', 12); await rest(); step(60); tap('Enter', 60); tap('Escape', 30); // 板を開いて待つ → 決まる → 変身のムービー
     await rest(); app.go('chars'); step(12); tap('Enter', 30); // もう選んでいるキャラ（ムービーなし）
     wait('hanabi'); await rest(); step(120); await rest(); app.go('title'); step(2);
@@ -137,9 +139,9 @@ export async function menuScenes({ app, scene, step, tap, who, rest, until, put,
     await failing(/niku\//, async () => { forget('niku'); app.go('chars', { char: 'niku' }); step(30); await until(() => false, 60); step(20); });
     await failing(/niku\/p-attack\.json/, async () => { wait('niku'); await until(() => app.scene.waiting?.state === 'bad'); step(20); });
     // とどまっている間の先読みと、色を替えて「戻る」で出たあとの読みこみ
-    forget('erise'); app.go('chars', { char: 'erise' }); for (let i = 0; i < 30; i += 1) { step(6); await rest(); } tap('ArrowRight', 4); tap('Escape', 20);
-    save.data.char = 'erise'; save.data.colors = {}; forget('erise-2p'); app.go('chars'); step(4); await rest(); tap('ArrowRight', 4); for (let i = 0; i < 14; i += 1) { step(6); await rest(); }
-    save.data.colors = {}; forget('erise-2p'); app.go('chars'); step(4); tap('ArrowRight', 4); tap('Escape', 4); await until(() => app.heavyReady); step(10);
+    forget('erise'); app.go('chars', { char: 'erise' }); for (let i = 0; i < 30; i += 1) { step(6); await rest(); } tap('ShiftLeft', 4); tap('Escape', 20);
+    save.data.char = 'erise'; save.data.colors = {}; forget('erise-2p'); app.go('chars'); step(4); await rest(); tap('ShiftLeft', 4); for (let i = 0; i < 14; i += 1) { step(6); await rest(); }
+    save.data.colors = {}; forget('erise-2p'); app.go('chars'); step(4); tap('ShiftLeft', 4); tap('Escape', 4); await until(() => app.heavyReady); step(10);
   }, on);
 
   // ---- 自作ステージ ----
