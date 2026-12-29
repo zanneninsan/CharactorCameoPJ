@@ -1,0 +1,66 @@
+{
+ "v": "0.28.0",
+ "date": "2026-12-29",
+ "about": "コインショップでもらった物の印（gacha.bought）を足した版。アイコンを2つと、チケットを1枚もらい、1回引いた人（印が消えると、ガチャでつぎに出る物の順がずれる）",
+ "expect": {
+  "data": {
+   "coins": 950,
+   "char": "non",
+   "told": "",
+   "moved": "",
+   "by.hanabi.best.s6.rank": "A",
+   "by.hanabi.seals.s1": 7,
+   "by.mahou.seals.s1": 3,
+   "prologue.heir:hanabi#2": true,
+   "time.all": 3900,
+   "time.by.non": 2100,
+   "gacha.tickets": 2,
+   "gacha.seed": 3462727615,
+   "heirs.n": 2,
+   "heirs.path.0": "erise",
+   "heirs.path.1": "hanabi",
+   "profile.name": "まんぞく🌙ためし",
+   "profile.icon": "zan-moon",
+   "profile.hide": true,
+   "gacha.got.icon-foe-octo": 1,
+   "gacha.bought.icon-foe-octo": true,
+   "gacha.bought.icon-zan-moon": true
+  },
+  "skill": {
+   "doubleJump": 1
+  },
+  "run": {
+   "erise": [
+    0,
+    1
+   ],
+   "hanabi": [
+    6,
+    7
+   ],
+   "zannenin": [
+    0,
+    5
+   ],
+   "mahou": [
+    2,
+    1
+   ],
+   "non": [
+    1,
+    1
+   ],
+   "niku": [
+    0,
+    0
+   ]
+  },
+  "lv": {
+   "hanabi": 6,
+   "zannenin": 9,
+   "erise": 4,
+   "non": 1
+  }
+ },
+ "save": "{\"lv\":1,\"exp\":0,\"skills\":{},\"cleared\":{\"s1\":true},\"best\":{\"s1\":{\"time\":50,\"maxCombo\":4,\"rank\":\"S\"}},\"ending\":false,\"seals\":{\"s1\":7,\"s2\":7,\"s3\":2},\"coins\":950,\"grow\":{\"zannenin\":{\"lv\":9,\"exp\":10,\"skills\":{\"doubleJump\":1}},\"erise\":{\"lv\":4,\"exp\":10,\"skills\":{}},\"hanabi\":{\"lv\":6,\"exp\":10,\"skills\":{}},\"mahou\":{\"lv\":2,\"exp\":10,\"skills\":{}},\"non\":{\"lv\":1,\"exp\":0,\"skills\":{}}},\"by\":{\"hanabi\":{\"coins\":0,\"cleared\":{\"s1\":true,\"s2\":true,\"s3\":true,\"s4\":true,\"s5\":true,\"s6\":true,\"rush\":true},\"best\":{\"s1\":{\"time\":60,\"maxCombo\":10,\"rank\":\"A\"},\"s2\":{\"time\":61,\"maxCombo\":11,\"rank\":\"A\"},\"s3\":{\"time\":62,\"maxCombo\":12,\"rank\":\"A\"},\"s4\":{\"time\":63,\"maxCombo\":13,\"rank\":\"A\"},\"s5\":{\"time\":64,\"maxCombo\":14,\"rank\":\"A\"},\"s6\":{\"time\":65,\"maxCombo\":15,\"rank\":\"A\"},\"rush\":{\"time\":90,\"maxCombo\":8,\"rank\":\"B\"}},\"ending\":false,\"seals\":{\"s1\":7,\"s2\":5,\"s3\":2}},\"zannenin\":{\"coins\":0,\"cleared\":{\"s1\":true,\"s2\":true,\"s3\":true,\"s4\":true,\"s5\":true},\"best\":{},\"ending\":false,\"seals\":{}},\"erise\":{\"coins\":0,\"cleared\":{\"s2\":true},\"best\":{},\"ending\":false,\"seals\":{}},\"mahou\":{\"coins\":0,\"cleared\":{\"s1\":true},\"best\":{\"s1\":{\"time\":77,\"maxCombo\":6,\"rank\":\"B\"}},\"ending\":false,\"seals\":{\"s1\":3}},\"non\":{\"coins\":950,\"cleared\":{\"s1\":true},\"best\":{\"s1\":{\"time\":50,\"maxCombo\":4,\"rank\":\"S\"}},\"ending\":false,\"seals\":{\"s2\":2}}},\"told\":\"\",\"moved\":\"\",\"char\":\"non\",\"diff\":\"normal\",\"medals\":{\"first\":true,\"half\":true,\"rush\":true,\"rankS\":true,\"kills100\":true,\"coins500\":true,\"time1\":true},\"total\":{\"kills\":300,\"coins\":700,\"clears\":14,\"daily\":0},\"time\":{\"all\":3900,\"by\":{\"non\":2100,\"erise\":900}},\"dex\":{\"slime\":40},\"feats\":{\"zannenin\":{\"st\":{\"s1\":true,\"s2\":true,\"s3\":true,\"s4\":true,\"s5\":true},\"kills\":150,\"combo\":25,\"boss\":2,\"s\":true},\"erise\":{\"st\":{\"s2\":true,\"s7\":true},\"kills\":40,\"combo\":12,\"boss\":0},\"hanabi\":{\"st\":{\"s1\":true,\"s6\":true},\"kills\":80,\"combo\":15,\"boss\":1},\"mahou\":{\"st\":{\"s1\":true},\"kills\":9,\"combo\":4,\"boss\":0},\"non\":{\"st\":{\"s1\":true},\"kills\":5,\"combo\":4,\"boss\":0,\"s\":true}},\"colors\":{},\"gacha\":{\"tickets\":2,\"got\":{\"ogp-0.2.0\":1,\"icon-foe-octo\":1,\"icon-zan-moon\":1,\"icon-mahou-peace\":1},\"bought\":{\"icon-foe-octo\":true,\"icon-zan-moon\":true},\"mode\":\"stock\",\"fast\":false,\"seed\":3462727615},\"prologue\":{\"by:non\":true,\"raised:st\":true,\"coins:non\":true,\"time:1\":true,\"heir:hanabi#2\":true},\"doctor\":true,\"entry\":{},\"met\":{},\"profile\":{\"name\":\"まんぞく🌙ためし\",\"icon\":\"zan-moon\",\"hide\":true},\"heirs\":{\"n\":2,\"path\":[\"erise\",\"hanabi\"]}}"
+}

@@ -25,7 +25,7 @@ export default async function run(errors) {
   // 1. 開く前
   for (const n of [0, 18]) {
     give(n);
-    for (const s of ['title', 'home', 'select', 'challenge', 'tricks', 'chars', 'shop', 'dex', 'medals', 'gachabox', 'gachalist', 'history', 'credits', 'profile', 'rank', 'userlevels']) {
+    for (const s of ['title', 'home', 'select', 'challenge', 'tricks', 'chars', 'shop', 'coinshop', 'dex', 'medals', 'gachabox', 'gachalist', 'history', 'credits', 'profile', 'rank', 'userlevels']) {
       app.go(s); assert.equal(app.sceneName, s); tick(20);
       assert.deepEqual(leak([...text(), ...labels()]), [], `${s}（${n}話を終えた人）に、第二章の話の名前が出る`);
     }
