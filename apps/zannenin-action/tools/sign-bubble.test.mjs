@@ -1,5 +1,5 @@
 // 立て札の吹き出し（src/play/draw-props.js の signBubble）の検査：node --test tools/sign-bubble.test.mjs
-// 全部の話とからくりステージの立て札で、ドパモードの「ほめられた回数」の札・体力・金貨・広域マップに隠れない事を、本物のゲームで見る（中身は tools/sign-bubble-play.mjs）
+// 全部の話とからくりステージの立て札で、体力・金貨・広域マップと、ドパモードの「ほめられた回数」の札に隠れない事を、ノーマルとドパモードの両方で見る。本物のゲームを動かす（中身は tools/sign-bubble-play.mjs）
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';

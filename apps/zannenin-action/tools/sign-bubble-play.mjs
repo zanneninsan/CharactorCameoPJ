@@ -35,26 +35,37 @@ export default async function run(errors) {
   const list = [...ALL_STAGES.map((s) => [s.id, { stageId: s.id, level: stageLevel(s.id), from: 'story' }]), ...TRICKS.map((t) => [t.id, trickParams(t, () => {})])];
   const show = (r) => Object.values(r).map(Math.round).join(',');
 
-  // 1. ドパモード：どの話の、どの立て札も、上の表示に重ならない。画面からも出ない・自機の頭にも掛からない
-  dopaOpt.on = true;
-  const seen = new Map(), bad = [];
+  // 1. ノーマルでも、ドパモードでも：どの話の、どの立て札も、上の表示に重ならない。画面からも出ない・自機の頭にも掛からない。
+  //    はじめから重ならない札は、もとの場所のまま（signBubble の、よける前の計算と同じ場所）
+  const seen = new Map(), bad = []; let kept = 0, moved = 0;
   const check = (id, w, pr, maxHp) => {
     for (const [dx, f] of SPOTS) {
       const r = stand(w, pr, dx, f, maxHp), at = `${id} の札（${Math.floor(pr.x / 64)}列）自機${dx}・向き${f}・体力${maxHp}：吹き出し ${show(r)}`, p = w.player;
-      const boxes = { 'ほめられた回数の札': w.dopa.cardBox(), ...(w.map ? { 広域マップ: w.map.box() } : {}), ...Object.fromEntries(hudBoxes(w).map((b, i) => [`体力・金貨の表示${i + 1}`, b])) };
+      const card = w.dopa?.cardBox(), boxes = { ...(card ? { 'ほめられた回数の札': card } : {}), ...(w.map ? { 広域マップ: w.map.box() } : {}), ...Object.fromEntries(hudBoxes(w).map((b, i) => [`体力・金貨の表示${i + 1}`, b])) };
       for (const [name, b] of Object.entries(boxes)) if (hit(r, b)) bad.push(`${at} が、${name} ${show(b)} に重なる`);
       if (r.x < 0 || r.y < 0 || r.x + r.w > W || r.y + r.h > H) bad.push(`${at} が、画面から出る`);
+      const y0 = Math.max((pr.y - 262 - w.camY) * Z - r.h, w.tall ? 8 * Z : -Infinity), x0 = Math.max(10 * Z, Math.min(W - r.w - 10 * Z, (pr.x - w.camX) * Z - r.w / 2), w.tall ? (y0 < 118 ? 440 : 104) : 0), base = { x: x0, y: y0, w: r.w, h: r.h };
+      if (y0 >= 0 && !Object.values(boxes).some((b) => hit(base, b))) { kept += 1; if (Math.abs(r.x - x0) + Math.abs(r.y - y0) > 0.01) bad.push(`${at} が、重ならないのに動いた（もとは ${show(base)}）`); continue; }
+      moved += 1;
       const top = (pr.y - p.char.standH - w.camY) * Z, x = (p.x - w.camX) * Z;
       if (hit(r, { x: x - 56, y: top, w: 112, h: 90 })) bad.push(`${at} が、自機の頭（${Math.round(x)},${Math.round(top)}）に掛かる`);
     }
   };
-  for (const [id, params] of list) {
-    const w = start(params), all = signs(); seen.set(id, all.length);
-    for (const pr of all) for (const hp of [100, 300]) check(id, w, pr, hp); // 300：体力の棒が、いちばん長いとき
+  // 部品「ほめられた回数」を切ったドパモードは、札の無いドパモード。ふつうの話と、縦に長い話を1つずつ見る
+  assert.ok(DOPA_ITEMS.some((i) => i.id === 'count'));
+  for (const [mode, on, count, only] of [['ノーマル', false, true], ['ドパモード', true, true], ['札を切ったドパモード', true, false, ['s1', 'c2s1']]]) {
+    dopaOpt.on = on; dopaOpt.set('count', count); seen.clear(); kept = 0; moved = 0;
+    for (const [id, params] of list) {
+      if (only && !only.includes(id)) continue;
+      const w = start(params), all = signs(); seen.set(id, all.length); assert.equal(!!w.dopa?.cardBox(), on && count);
+      for (const pr of all) for (const hp of [100, 300]) check(`${mode} ${id}`, w, pr, hp); // 体力の棒が、いちばん短いときと、いちばん長いとき
+    }
+    const n = [...seen.values()].reduce((a, b) => a + b, 0);
+    assert.deepEqual(bad.slice(0, 12), [], `${mode}：ほか ${Math.max(0, bad.length - 12)}件`);
+    assert.ok(kept && moved && seen.get('c2s1') >= 4 && (only || n > 80), `${mode}：見ていない札がある（${n}枚・動かない ${kept}・よけた ${moved}）`);
+    ok(`${mode}：${seen.size}本の立て札 ${n}枚（もとの場所 ${kept}・よけた ${moved}）`);
   }
-  assert.deepEqual(bad.slice(0, 12), [], `ほか ${Math.max(0, bad.length - 12)}件`);
-  assert.equal(ALL_STAGES.length, 28); assert.ok(seen.get('c2s1') >= 4 && [...seen.values()].reduce((a, b) => a + b, 0) > 80, '立て札を見ていない');
-  ok(`ドパモード：${list.length}本の立て札 ${[...seen.values()].reduce((a, b) => a + b, 0)}枚`);
+  assert.equal(ALL_STAGES.length, 28); dopaOpt.on = true; dopaOpt.set('count', true);
 
   // 札の四角は、ほんとうに描いている四角か（描く命令をのぞく）。生き残り戦では、下の段にある。立て札は無いので、1枚置いて見る
   const drawn = () => { const out = [], keep = {}; app.scene.draw(new Proxy(keep, { get: (o, k) => (k === 'roundRect' ? (x, y, w, h) => out.push({ x, y, w, h }) : k in o ? o[k] : k === 'measureText' ? pen.measureText : /^create/.test(String(k)) ? () => ({ addColorStop() {} }) : () => {}), set: (o, k, v) => { o[k] = v; return true; } })); return out; };
@@ -73,18 +84,6 @@ export default async function run(errors) {
   const end = stand(w, pr, 40, -1, 172, g12).x; assert.ok(from - end > 150, '反対側へ移らない'); assert.ok(most < 90, `1コマで ${Math.round(most)} 飛んだ`); assert.ok(Math.abs(prev - end) < 8, `着く所が違う ${prev} ${end}`);
   stand(w, pr, 40, -1, 172, g12); prev = x(); w.player.y = pr.y - 150; pr.slide = null; assert.ok(Math.abs(x() - prev) < 1, '跳ぶと、横へ動く');
   ok('すべらせる');
-
-  // 3. ノーマルと、部品「ほめられた回数」を切ったドパモードでは、よけない（もとの場所：札の上。縦に長いステージは、画面の上端から8の所まで）
-  assert.ok(DOPA_ITEMS.some((i) => i.id === 'count'));
-  for (const mode of ['ノーマル', '部品を切る']) {
-    dopaOpt.on = mode !== 'ノーマル'; dopaOpt.set('count', !dopaOpt.on);
-    for (const id of ['s1', 'c2s1']) {
-      w = start(list.find(([k]) => k === id)[1]); assert.equal(!!w.dopa, dopaOpt.on); if (w.dopa) assert.equal(w.dopa.cardBox(), null);
-      for (const q of signs()) { const r = stand(w, q, 0, 1, 172), y = ((q.y - 262) - w.camY) * Z - r.h; assert.ok(Math.abs(r.y - (w.tall ? Math.max(y, 8 * Z) : y)) < 0.01, `${mode} ${id}：${show(r)}`); }
-    }
-    dopaOpt.set('count', true);
-  }
-  ok('札の無いときは、もとの場所');
 
   dopaOpt.on = false; app.go('home');
   assert.deepEqual(errors, []);

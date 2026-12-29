@@ -941,7 +941,7 @@ node tools/credits-export.mjs --stage t1                  # ステージ。小�
 - 中身は `src/trick-levels.js`（`TRICKS`。データは「塗る指示」で書く。`design` は設計メモで、AI向けの手引きにそのまま載る）、一覧の画面は `src/trick-scene.js`（左に3本、右に全体図・記録・めやす）
 - 二段跳び・ダッシュ・技なしで、どのキャラでも最後まで行ける作り。記録・ランク・最速は、ボス連戦と同じ決め方（記録の名前は `t1`〜`t3`）。敵の強さは `src/balance.js` の `MODE_POWER`。称号は「止まらない人」「上へ下へ」「帰れました」
 - 高さが20マスを超えるステージでは、立て札の吹き出しを、画面の中・体力の表示の右へ寄せる（`src/play/draw-props.js` の `signBubble`）
-- ドパモードで「ほめられた回数」の札が出ている間は、立て札の吹き出しを、札・体力・金貨・広域マップの下へ下げる。下げると自機に掛かるときは、自機の横へ寄せる（0.27.5。同じファイルの `dodge`。間の広さは仮）。よける四角は、描く側の `dopa.js` の `cardBox`・`draw-hud.js` の `hudBoxes`・`minimap.js` の `box` を引く。画面の上に表示を足したら、ここにも足す。札の無いとき（ノーマル・部品を切ったドパ）は、よけない
+- 立て札の吹き出しが、画面の上の表示（体力・ゲージ・残機、金貨と時間、広域マップ、ドパモードの「ほめられた回数」の札）に掛かるときは、吹き出しのほうを、その下へ下げる。下げると自機に掛かるときは、自機の横へ寄せる（0.27.5。同じファイルの `dodge`。間の広さは仮）。よける四角は、描く側の `dopa.js` の `cardBox`・`draw-hud.js` の `hudBoxes`・`minimap.js` の `box` を引く。画面の上に表示を足したら、ここにも足す。掛からない札は、もとの場所のまま
 - **1本足す手順**：`TRICKS` に1件 → 称号（`src/records.js`）・敵の強さ（`src/balance.js`）・デバッグの行き先と「記録と解放」（`src/debug-menu.js`）に1行ずつ → `node tools/stage-check.mjs --id t4` → `node tools/headless-duel.mjs --run tools/stage-play.mjs --stage t4 --char zannenin,mahou,erise,hanabi,nike,niku,oto,vanilla` → `node tools/make-stage-guide.mjs` → `node tools/check-coverage.mjs`（足し忘れの点検）
 
 ### ものがたりの第二章（2026-12-28 追加、0.27.0。名前・立て札の文・強さの数字・称号の名前は仮）
