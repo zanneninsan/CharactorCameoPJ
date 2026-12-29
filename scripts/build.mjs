@@ -94,6 +94,7 @@ async function build() {
         await generateBrandAssets(character, characterDir);
         await generateTimelinePlaceholderAsset(characterDir);
         if (character.id === "zannenin") {
+          await generateObserverPortrait(characterDir);
           await generateManzokukyoAssets(characterDir);
           const art = path.join(rootDir, "apps/zannenin-action/tools/ogp-art");
           await cp(path.join(art, "0.22.0/kv.jpg"), path.join(characterDir, "assets/brand/cathedral.jpg"));
@@ -766,6 +767,46 @@ async function createSolidLogoBuffer(inputBuffer, color, alphaScale = 1) {
   })
     .png()
     .toBuffer();
+}
+
+async function generateObserverPortrait(characterDir) {
+  // The lower-right profile on the 3200 × 2560 costume sheet.
+  const sheet = path.join(characterDir, "assets", "outfit-reference.png");
+  const { data, info } = await sharp(sheet)
+    .extract({ left: 2080, top: 1280, width: 880, height: 1232 })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  // The ponytail crosses the bottom edge. Start from the other three edges
+  // and the enclosed patch of paper between the neck and the ponytail.
+  const { width, height } = info;
+  const queue = [];
+  function visit(pixel) {
+    const i = pixel * 4;
+    if (!data[i + 3] || Math.min(data[i], data[i + 1], data[i + 2]) < 225) return;
+    data[i + 3] = 0;
+    queue.push(pixel);
+  }
+  for (let x = 0; x < width; x++) visit(x);
+  visit(724 * width + 555);
+  for (let y = 0; y < height; y++) {
+    visit(y * width);
+    visit(y * width + width - 1);
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const pixel = queue[i];
+    const x = pixel % width;
+    if (x > 0) visit(pixel - 1);
+    if (x < width - 1) visit(pixel + 1);
+    if (pixel >= width) visit(pixel - width);
+    if (pixel < width * (height - 1)) visit(pixel + width);
+  }
+
+  await sharp(data, { raw: { width, height, channels: 4 } })
+    .resize({ width: 640 })
+    .webp({ quality: 92 })
+    .toFile(path.join(characterDir, "assets", "generated", "observer-portrait.webp"));
 }
 
 async function generateVisualReferenceAssets(character, characterDir) {
@@ -2524,7 +2565,7 @@ function renderZanneninCharacter(character) {
               <h2 class="zn-heading">自己紹介<span>About</span></h2>
               <p>${escapeHtml(character.summary)}</p>
               <div class="zn-portrait">
-                <img src="./assets/brand/hero-profile-transparent.png" alt="" loading="lazy">
+                <img src="./assets/generated/observer-portrait.webp" alt="" loading="lazy">
                 <aside class="zn-observer" aria-label="満足度観測装置">
                   <div class="zn-observer-head">
                     <span>LIVE OBSERVATION</span>
