@@ -50,8 +50,10 @@ const tabs = ['z', 'f', 'b'].map(id => { const tab = new Element(); tab.attrs['a
 links.forEach((link, index) => { link.hash = index ? '#news' : '#top'; });
 const panels = tabs.map(() => new Element());
 const prev = new Element(), next = new Element(), stage = new Element(), count = new Element();
+const shot = new Element(), shotLabel = new Element();
+shot.querySelector = () => shotLabel;
 const browser = new Element(); browser.querySelectorAll = () => tabs;
-browser.querySelector = selector => ({ '[data-prev]': prev, '[data-next]': next, '.cast-stage': stage, '.cast-count': count })[selector];
+browser.querySelector = selector => ({ '.shot-toggle': shot, '[data-prev]': prev, '[data-next]': next, '.cast-stage': stage, '.cast-count': count })[selector];
 const doc = new Element();
 const viewer = new Element(), art = new Element(), video = new Element(), close = new Element(), title = new Element();
 const openers = ['art', 'film', 'film'].map(open => Object.assign(new Element(), { dataset: { open } }));
@@ -73,6 +75,8 @@ function assertSelected(index) {
   });
   assert.equal(count.textContent, ['残念院さん', '信者F', '信者B'][index]);
 }
+shot.fire('click'); assert.equal(shot.attrs['aria-pressed'], 'true'); assert.equal(shotLabel.textContent, '全身');
+shot.fire('click'); assert.equal(shot.attrs['aria-pressed'], 'false'); assert.equal(shotLabel.textContent, 'アップ');
 tabs[1].fire('click'); assertSelected(1);
 next.fire('click'); assertSelected(2);
 next.fire('click'); assertSelected(0);

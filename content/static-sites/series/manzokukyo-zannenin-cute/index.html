@@ -16,65 +16,107 @@
   {{TEASER_FAVICONS}}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800;900&amp;family=Dela+Gothic+One&amp;family=Zen+Maru+Gothic:wght@700;900&amp;display=swap" rel="stylesheet">
   <link rel="preload" as="image" href="./assets/keyvisual.webp?v=4">
-  <link rel="stylesheet" href="./styles.css">
-  <script src="./site.js" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=5">
+  <script src="./site.js?v=5" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">本文へ移動</a>
-  <header class="side-header">
-    <a href="#top" class="mini-logo" aria-label="満足教の残念院さん トップへ"><span>満足教の</span><img src="./assets/title-logo.png" alt="残念院さん" width="1337" height="326"><small>サティスファクション計画</small></a>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="star" viewBox="0 0 70 90">
+      <path d="M35 3Q39 39 67 45Q39 49 35 87Q31 49 3 45Q31 39 35 3Z" fill="currentColor" stroke="var(--ink)" stroke-width="3.5" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="rays" viewBox="0 0 50 54">
+      <path d="M47 47 11 26 6 35ZM45 37 30 4 21 9ZM41 52 8 47 9 54Z" fill="currentColor"/>
+    </symbol>
+    <symbol id="arrow" viewBox="0 0 30 20">
+      <path d="M1 10H27M18 1L27 10 18 19" stroke="currentColor" stroke-width="3" fill="none"/>
+    </symbol>
+  </svg>
+  <header class="masthead">
+    <a href="#top" class="brand" aria-label="満足教の残念院さん トップへ">
+      <img src="./assets/emblem.png" alt="" width="48" height="52">
+      <span>満足教の残念院さん<small>SHORT ANIME OFFICIAL SITE</small></span>
+    </a>
     <button class="menu-button" type="button" aria-controls="site-menu" aria-expanded="false"><i aria-hidden="true"></i><span>メニュー</span></button>
     <nav id="site-menu" class="site-menu" aria-label="メインメニュー">
-      <a href="#top"><b>トップ</b><small>TOP</small></a>
-      <a href="#news"><b>おしらせ</b><small>NEWS</small></a>
-      <a href="#introduction"><b>はじめに</b><small>INTRODUCTION</small></a>
-      <a href="#characters"><b>キャラクター</b><small>CHARACTER</small></a>
-      <a href="#story"><b>おはなし</b><small>STORY</small></a>
-      <a href="#movie"><b>ムービー</b><small>MOVIE</small></a>
-      <a href="#staff"><b>スタッフ・キャスト</b><small>STAFF / CAST</small></a>
-      <a href="#related-links"><b>関連リンク</b><small>LINKS</small></a>
+      <a href="#top">トップ</a>
+      <a href="#news">おしらせ</a>
+      <a href="#introduction">作品紹介</a>
+      <a href="#characters">キャラクター</a>
+      <a href="#story">おはなし</a>
+      <a href="#movie">ムービー</a>
+      <a href="#staff">スタッフ</a>
+      <a href="#related-links">リンク</a>
     </nav>
-    <div class="side-footer"><img src="./assets/emblem.png" alt="" width="48" height="52"><span>満足教、本日も会議中。</span></div>
+    <a class="external-x" href="https://x.com/Vtuber7144" target="_blank" rel="noopener noreferrer" aria-label="残念院さんのX（新しいタブ）">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 2h6.7l5 7 6-7H22l-7.2 8.4L22.9 22h-6.6l-5.5-7.8L4.1 22H1.7l8-9.2zm3.3 1.8L17.2 20H19L7.6 3.8z"/></svg>
+      <span>公式X</span> ↗
+    </a>
   </header>
-  <main id="main" class="page">
-    <section id="top" class="hero" aria-labelledby="title">
-      <div class="kv-canvas">
+  <main id="main">
+    <section id="top" class="cover" aria-labelledby="title">
+      <div class="illustration">
         <img class="keyvisual" src="./assets/keyvisual.webp?v=4" alt="ひらめいた表情で指を立てる残念院さん、ピースをする信者F、首をかしげる信者B" width="1536" height="1024" fetchpriority="high">
-        <p class="kv-copy"><span>世界を満たす、</span><span>その前にっ。</span></p>
         <a class="art-link" data-open="art" href="./assets/keyvisual.webp?v=4" aria-label="文字なしの扉絵を全体表示" aria-haspopup="dialog" title="扉絵を全体表示">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
         </a>
-        <div class="kv-title">
-          <p>満足教の</p>
-          <h1 id="title"><img src="./assets/title-logo.png" alt="残念院さん" width="1337" height="326"></h1>
-          <div class="subtitle"><span>サティスファクション計画</span></div>
-        </div>
-        <p class="announcement"><span>ショートアニメ</span><strong>ただいま<br><em>制作中</em>っ！</strong></p>
-        <a class="film-link" data-open="film" aria-haspopup="dialog" href="../../zannenin/assets/cinema/meeting.mp4">
-          <span class="film-still">
-            <img src="../../zannenin/assets/cinema/meeting.webp" alt="" width="960" height="540">
-            <span class="play-icon" aria-hidden="true"></span>
-            <time datetime="PT7S">0:07</time>
-          </span>
-          <strong>アニメの一幕を観る</strong>
-        </a>
       </div>
-      <a class="scroll" href="#news">つづきを見る<span aria-hidden="true">↓</span></a>
+      <div class="cover-ink" aria-hidden="true"></div>
+      <div class="title-block">
+        <svg class="glint glint-a" aria-hidden="true"><use href="#star"/></svg>
+        <svg class="glint glint-b" aria-hidden="true"><use href="#star"/></svg>
+        <h1 id="title">
+          <span class="prefix">満足教の</span>
+          <img src="./assets/title-logo.png" alt="残念院さん" width="1337" height="326">
+          <span class="ribbon">サティスファクション計画</span>
+        </h1>
+      </div>
+      <p class="burst"><span>ショートアニメ</span><strong>制作中<span>！</span></strong></p>
+      <p class="catch">
+        <span>世界を満たす、</span>
+        <span>その前にっ<span>。</span></span>
+        <svg aria-hidden="true"><use href="#rays"/></svg>
+      </p>
+      <a class="film-link" data-open="film" aria-haspopup="dialog" href="../../zannenin/assets/cinema/meeting.mp4">
+        <span class="preview">
+          <img src="../../zannenin/assets/cinema/meeting.webp" alt="" width="960" height="540">
+          <span class="play-icon" aria-hidden="true"></span>
+        </span>
+        <span class="film-type"><small>PLAY MOVIE <time datetime="PT7S">0:07</time></small><strong>アニメの一幕を観る</strong></span>
+        <svg class="arrow" aria-hidden="true"><use href="#arrow"/></svg>
+      </a>
+      <span class="edition" aria-hidden="true">MANZOKUKYO <i>✦</i> SATISFACTION PROJECT</span>
     </section>
-    <section id="news" class="news section-pad" aria-labelledby="news-title">
-      <header class="heading heading--small"><p>NEWS</p><h2 id="news-title">おしらせ</h2></header>
-      <div class="news-paper"><span class="news-label">制作情報</span><details><summary>パイロット版、制作進行中！<span aria-hidden="true">＋</span></summary><p>満足教の会議を舞台にしたショートアニメを制作中です。<br><a href="#movie">会議室の一幕を、ひと足先にどうぞ。</a></p></details></div>
+    <section id="news" class="news" aria-labelledby="news-title">
+      <h2 id="news-title" lang="en">NEWS</h2>
+      <details>
+        <summary><small>制作情報</small><strong>パイロット版、制作進行中！</strong><span aria-hidden="true"></span></summary>
+        <p>満足教の会議を舞台にしたショートアニメを制作中です。<a href="#movie">会議室の一幕を、ひと足先にどうぞ。</a></p>
+      </details>
+      <a class="scroll" href="#introduction" aria-label="作品紹介へ">SCROLL <svg class="arrow" aria-hidden="true"><use href="#arrow"/></svg></a>
     </section>
-    <section id="introduction" class="intro section-pad" aria-labelledby="intro-title">
-      <header class="heading"><p>INTRODUCTION</p><h2 id="intro-title">満足教へ、<br class="mobile-only">ようこそっ。</h2></header>
-      <div class="intro-note"><p>教団拡大！ <span>……の前に、</span></p><h3>お金がない<span>!?</span></h3><div class="intro-lines"><p>教団拡大を目指す「満足教」。<br>布教活動には人材と設備、<br>そして何より、活動資金が必要だった。</p><p>大望を語る教祖・残念院さんと、<br>個性豊かな信者たち。<br>AIで一攫千金？　VTuberデビュー？<br>会議の行方は、いつだって予測不能！</p><p class="intro-last">早口、悪ノリ、ときどきツッコミ。<br>満足できない日常が、はじまります。</p></div><span class="intro-sticker">ハイスピード<br><b>不条理ギャグ</b></span></div>
-      <div class="aside-face aside-face--f" aria-hidden="true"><span>いい案があるッス！</span><i class="portrait portrait--f"><img src="./assets/keyvisual.webp?v=4" alt="" width="1536" height="1024" loading="lazy"></i></div>
-      <div class="aside-face aside-face--b" aria-hidden="true"><span>本当でしょうか。</span><i class="portrait portrait--b"><img src="./assets/keyvisual.webp?v=4" alt="" width="1536" height="1024" loading="lazy"></i></div>
+    <section id="introduction" class="intro" aria-labelledby="intro-title">
+      <div class="intro-splash">
+        <div class="heading"><p lang="en">INTRO<span>!</span></p><h2 id="intro-title">満足教へ、ようこそっ。</h2></div>
+        <div class="intro-type">
+          <p>教団拡大！<span>……の前に、</span></p>
+          <h3>お金が<span>ない</span>⁉</h3>
+        </div>
+        <div class="duo">
+          <div class="duo-f"><img src="./assets/believer-f.webp" alt="信者F" width="788" height="1800" loading="lazy"><p>いい案が<br>あるッス！</p></div>
+          <div class="duo-b"><img src="./assets/believer-b.webp" alt="信者B" width="706" height="1800" loading="lazy"><p>本当で<br>しょうか。</p></div>
+        </div>
+      </div>
+      <div class="intro-lines">
+        <p>教団拡大を目指す「満足教」。<br>布教活動には人材と設備、<br>そして何より、<b>活動資金</b>が必要だった。</p>
+        <p>大望を語る教祖・残念院さんと、<br>個性豊かな信者たち。<br>AIで一攫千金？　VTuberデビュー？<br>会議の行方は、いつだって予測不能！</p>
+        <p>早口、悪ノリ、ときどきツッコミ。<br>満足できない日常が、はじまります。</p>
+      </div>
     </section>
-    <section id="characters" class="characters section-pad" aria-labelledby="char-title">
-      <header class="heading"><p>CHARACTER</p><h2 id="char-title">満足教の、みなさん。</h2></header>
+    <section id="characters" class="characters" aria-labelledby="char-title">
+      <div class="heading"><p lang="en">CHARACTER<span>!</span></p><h2 id="char-title">満足教の、みなさん。</h2></div>
       <div class="cast-browser" data-cast-browser>
         <div class="cast-tabs" role="tablist" aria-label="キャラクターを選択">
           <button id="tab-z" type="button" role="tab" aria-selected="true" aria-controls="panel-z" data-tab><i class="face portrait portrait--z"><img src="./assets/keyvisual.webp?v=4" alt="" width="1536" height="1024" loading="lazy"></i><strong>残念院さん</strong></button>
@@ -82,6 +124,7 @@
           <button id="tab-b" type="button" role="tab" aria-selected="false" aria-controls="panel-b" tabindex="-1" data-tab><i class="face portrait portrait--b"><img src="./assets/keyvisual.webp?v=4" alt="" width="1536" height="1024" loading="lazy"></i><strong>信者B</strong></button>
         </div>
         <div class="cast-stage">
+          <button class="shot-toggle" aria-label="立ち絵を拡大" aria-pressed="false" type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7M6 10h8M10 6v8"/></svg><span>アップ</span></button>
           <article id="panel-z" class="cast-panel cast-panel--z" role="tabpanel" aria-labelledby="tab-z" tabindex="0">
             <div class="cast-art" data-letter="Z"><p aria-hidden="true">満足による<br>世界の統一を！</p><img src="./assets/zannenin-current.webp" alt="銀白色のツインテールに黒と金の通常教祖服をまとった残念院さん" width="835" height="2560" loading="lazy"></div>
             <div class="cast-copy"><p class="role">満足教教祖 ／ 信者Z</p><h3>残念院さん</h3><p class="roman">ZANNENIN</p><blockquote>「身も蓋もなく言えば、<br>そういうことですわ！」</blockquote><p class="bio">上品な口調で壮大な理想を語る、満足教の教祖。目指すは満足による世界の統一。しかし、活動資金という現実には容赦なく阻まれる。</p><span class="cast-stamp">教祖ですわ！</span></div>
@@ -99,24 +142,32 @@
       </div>
       <p class="cast-note">AからZまで、満足を求めて。<br><span>ALPHACLAVE〈アルファクレイブ〉</span></p>
     </section>
-    <section id="story" class="story section-pad" aria-labelledby="story-title">
-      <header class="heading"><p>STORY</p><h2 id="story-title">さて、今日の議題は？</h2></header>
-      <div class="meeting-note"><p class="meeting-label">第810回　満足教教団拡大会議</p><div class="meeting-body"><div class="meeting-main"><span>議題</span><h3>教祖、<br>配信者になる<span>？</span></h3><p>お布施を集める方法を考えていたはずが、<br>なぜか話はVTuberデビューへ。<br>信者の思いつきに、教祖も乗り気。<br>満足教の近代化は、うまくいくのか……？</p></div><div class="meeting-memo"><p>前回の成果</p><blockquote>会議をしたという<br><b>満足感</b>は<br>得られたッス。</blockquote><small>— 信者F</small></div></div><p class="meeting-bottom">サティスファクション・レコンキスタ、はじまりますわ！</p></div>
-    </section>
-    <section id="movie" class="movie section-pad" aria-labelledby="movie-title">
-      <header class="heading"><p>MOVIE</p><h2 id="movie-title">会議室を、ちょっとのぞき見。</h2></header>
-      <a class="movie-frame" data-open="film" aria-haspopup="dialog" href="../../zannenin/assets/cinema/meeting.mp4" aria-label="窓際のふたり、アニメの一幕を再生（7秒）">
+    <div class="episode">
+      <section id="story" class="story" aria-labelledby="story-title">
+        <div class="heading"><p lang="en">STORY<span>!</span></p><h2 id="story-title">さて、今日の議題は？</h2></div>
+        <p class="meeting-label">第810回　満足教教団拡大会議</p>
+        <h3>教祖、<br>配信者になる<span>？</span></h3>
+        <p>お布施を集める方法を考えていたはずが、<br>なぜか話はVTuberデビューへ。<br>信者の思いつきに、教祖も乗り気。<br>満足教の近代化は、うまくいくのか……？</p>
+        <aside class="memo"><b>前回の成果</b><p>会議をしたという<strong>満足感</strong>は得られたッス。</p><small>— 信者F</small></aside>
+      </section>
+      <section id="movie" class="movie" aria-labelledby="movie-title">
+        <div class="heading"><p lang="en">MOVIE<span>!</span></p><h2 id="movie-title">会議室を、ちょっとのぞき見。</h2></div>
+        <a class="movie-frame" data-open="film" aria-haspopup="dialog" href="../../zannenin/assets/cinema/meeting.mp4" aria-label="窓際のふたり、アニメの一幕を再生（7秒）">
         <img src="../../zannenin/assets/cinema/meeting.webp" alt="窓際で笑う信者Fと、隣に立つ残念院さん" width="960" height="540" loading="lazy">
         <span class="play-icon" aria-hidden="true"></span>
         <time datetime="PT7S">0:07</time>
       </a>
-      <p class="movie-caption">制作中のショートアニメから、窓際のふたりの一幕。</p>
+        <p class="movie-caption">制作中のショートアニメから、窓際のふたりの一幕。</p>
+      </section>
+    </div>
+    <section id="staff" class="credits" aria-labelledby="staff-title">
+      <div class="heading"><p lang="en">STAFF<span>!</span></p><h2 id="staff-title">制作・出演・音楽</h2></div>
+      <dl><dt>スタッフ・キャスト</dt><dd>後日発表</dd><dt>主題歌</dt><dd>詳細は後日発表予定</dd></dl>
     </section>
-    <section id="staff" class="staff section-pad" aria-labelledby="staff-title">
-      <header class="heading"><p>STAFF / CAST / MUSIC</p><h2 id="staff-title">お楽しみは、これから。</h2></header>
-      <div class="staff-notes"><div><h3>スタッフ・キャスト</h3><p>後日発表</p></div><div><h3>主題歌</h3><p>詳細は後日発表予定</p></div></div>
-    </section>
-    <footer class="footer"><a class="page-top" href="#top"><span aria-hidden="true">↑</span>いちばん上へ</a><img class="footer-emblem" src="./assets/emblem.png" alt="満足教エンブレム" width="60" height="64" loading="lazy"><p>満足教の</p><img class="footer-logo" src="./assets/title-logo.png" alt="残念院さん" width="1337" height="326" loading="lazy"><p class="footer-subtitle">サティスファクション計画</p>
+    <footer class="footer">
+      <p class="last-line">サティスファクション・レコンキスタ、<span>はじまりますわ！</span></p>
+      <a class="page-top" href="#top" aria-label="いちばん上へ"><svg class="arrow" aria-hidden="true"><use href="#arrow"/></svg>TOP</a>
+      <div class="end-title"><p>満足教の</p><img src="./assets/title-logo.png" alt="残念院さん" width="1337" height="326" loading="lazy"><p>サティスファクション計画</p></div>
       <nav id="related-links" class="related-links" aria-label="関連リンク">
         <a href="../../zannenin/manzokukyo/">満足教ティザーサイト<span aria-hidden="true">→</span></a>
         <a href="../../zannenin/">残念院さん紹介ページ<span aria-hidden="true">→</span></a>
