@@ -79,6 +79,8 @@ for (const p of PRIZES.filter((x) => x.type === 'icon')) { ok(p.id === `icon-${p
 for (const f of fs.readdirSync(path.join(root, 'assets/gacha/th'))) ok(ids.has(f.replace(/\.jpg$/, '')), `assets/gacha/th/${f}: 景品の表に無い絵が残っている`);
 const used = new Set(PRIZES.flatMap((p) => [p.data.url, p.data.video, p.data.audio]));
 for (const f of fs.readdirSync(path.join(root, 'assets/gallery'))) ok(used.has(`assets/gallery/${f}`), `assets/gallery/${f}: 景品の表に無いファイルが残っている`);
+// コレクションのムービー1本の大きさ（えらんだときに読むので、大きいと、流れはじめるまで長く待つ。数は仮）
+for (const f of fs.readdirSync(path.join(root, 'assets/gallery')).filter((x) => x.endsWith('.mp4'))) { const mb = fs.statSync(path.join(root, 'assets/gallery', f)).size / 1e6; ok(mb <= 13, `assets/gallery/${f}: ${mb.toFixed(1)}MB（1本 13MB まで。crf を上げて作り直す）`); }
 ok(here('assets/gacha/machine.webp'), 'assets/gacha/machine.webp（ガチャ機の絵）が無い');
 
 // ジャンル（コレクションの札）
@@ -127,7 +129,7 @@ for (const k of Object.keys(NEEDS)) {
   ok(needMet(k, save.data) && openPrizes().length === before + PRIZES.filter((p) => p.need === k).length && PRIZES.some((p) => p.need === k), `条件「${k}」を満たしても、その景品だけが増えない`);
 }
 save.reset(); save.data.best.special1 = { time: 100 }; ok(needMet('taiban', save.data), '対バンに勝った記録があるのに、曲と MV が出ない');
-save.reset(); save.data.feats.mahou = { st: {}, kills: 1, combo: 0, boss: 0 }; ok(needMet('mahou', save.data), '魔法少女で終えた記録があるのに、変身のムービーが出ない');
+for (const k of ['mahou', 'vanilla', 'erise', 'oto', 'niku', 'non']) { save.reset(); save.data.feats[k] = { st: {}, kills: 1, combo: 0, boss: 0 }; ok(needMet(k, save.data), `${k} で終えた記録があるのに、そのキャラのムービーが出ない`); }
 for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data), `知らない条件「${k}」が満たされている`);
 
 // 引き直し：記録を前へ戻しても、同じ物が同じ順に出る（種は save.data.gacha.seed）

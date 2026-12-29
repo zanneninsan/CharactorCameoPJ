@@ -37,9 +37,9 @@
     },
     {
       "name": "movie-encode",
-      "label": "変身のムービーの書き出し",
+      "label": "ムービーの書き出し",
       "program": "^bash$",
-      "script": "(^|/)make-(entry|gallery)-video\\.sh$",
+      "script": "(^|/)make-(entry|gallery|pv)-video\\.sh$",
       "lighter": "ほかの書き出しが終わってから1本ずつ"
     },
     {
