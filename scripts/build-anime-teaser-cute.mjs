@@ -67,5 +67,32 @@ export async function buildAnimeTeaserCute(siteUrl = 'https://zanneninsan.github
   await cp(path.join(shared, 'zannenin-title-logo.png'), path.join(output, 'assets/title-logo.png'));
   await sharp(path.join(base, 'world-setting-assets/manzokukyo-emblem-v2.png')).resize({ width: 400 }).png().toFile(path.join(output, 'assets/emblem.png'));
   console.log('Cute teaser: /anime/manzokukyo-zannenin-cute/');
+  await buildTeaserArchive(siteUrl, artwork, output);
 }
+
+// Unlisted snapshot from 0273befd, immediately before the redesign in PR #271.
+async function buildTeaserArchive(siteUrl, artwork, currentOutput) {
+  const slug = 'manzokukyo-zannenin-cute-v1';
+  const source = path.join(root, 'content/static-sites/series', slug);
+  const output = path.join(root, 'dist/anime', slug);
+  const assets = path.join(output, 'assets');
+  await mkdir(assets, { recursive: true });
+  const html = (await readFile(path.join(source, 'index.html'), 'utf8'))
+    .replace('{{TEASER_FAVICONS}}', teaserFaviconLinks('./assets/'))
+    .replace('{{TEASER_OG_IMAGE}}', new URL(`anime/${slug}/assets/keyvisual.webp`, siteUrl).href);
+  await writeFile(path.join(output, 'index.html'), html, 'utf8');
+  for (const file of ['styles.css', 'site.js']) {
+    await cp(path.join(source, file), path.join(output, file));
+  }
+  for (const file of ['believer-f.webp', 'believer-b.webp', 'title-logo.png', 'emblem.png']) {
+    await cp(path.join(currentOutput, 'assets', file), path.join(assets, file));
+  }
+  await buildTeaserFavicons('anime-cute-v1', assets);
+  await sharp(path.join(artwork, 'keyvisual-retouched.png'))
+    .resize({ width: 1920, withoutEnlargement: true }).webp({ quality: 94 }).toFile(path.join(assets, 'keyvisual.webp'));
+  await sharp(path.join(artwork, 'cutouts/zannenin-retouched-front.png'))
+    .resize({ height: 1800, withoutEnlargement: true }).webp({ quality: 95, alphaQuality: 100 }).toFile(path.join(assets, 'zannenin.webp'));
+  console.log(`Archived teaser: /anime/${slug}/`);
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await buildAnimeTeaserCute();

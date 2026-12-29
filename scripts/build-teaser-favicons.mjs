@@ -8,6 +8,7 @@ const sourceRoot = new URL('../content/inbox/_series/untitled-short-anime/websit
 const portraits = {
   manzokukyo: { file: 'zannenin-retouched-front.png', crop: { left: 280, top: 50, width: 470, height: 470 } },
   'anime-cute': { file: 'keyvisual-anime.png', crop: { left: 530, top: 20, width: 395, height: 395 } },
+  'anime-cute-v1': { file: 'keyvisual-retouched.png', crop: { left: 570, top: 90, width: 350, height: 350 } },
 };
 export function teaserFaviconLinks(base, version = '1') {
   const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
