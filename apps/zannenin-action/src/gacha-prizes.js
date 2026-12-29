@@ -82,11 +82,18 @@ const news = HISTORY.filter((h) => h.headline).reverse()
 // 変身は、もとの動画の全編（tools/make-gallery-video.sh）。ゲームの中で流れるのは、これを短く切った物（assets/entry/）
 const MEDIA_W = 3; // 同じ段の、ほかの景品の何倍出やすいか
 const live = (id, type, r, i, who, data) => { const { name, audio, gain } = liveSong(i); return { id, type, r, w: MEDIA_W, need: 'taiban', name, who, data: { audio, gain, ...data } }; };
+// 参戦PV（2026-12-29 追加、ユーザー指定「キャラの参戦PVもガチャに入れて」）。紹介動画を縮めた物（tools/make-pv-video.sh）。そのキャラでステージを終えた人にだけ出る。gain は、ほかのムービーと同じくらいに聞こえる値
+const pv = (id, gain, frame) => ({ id: `pv-${id}`, type: 'movie', r: 2, w: MEDIA_W, need: id, name: '参戦PV', who: CHARACTERS.find((c) => c.id === id).name, data: { video: `assets/gallery/pv-${id}.mp4`, gain, frame, img: `gallery/pv-${id}`, url: `assets/gallery/pv-${id}.jpg` } });
 const media = [
   live('mv-encore', 'movie', 3, 2, 'エリセ・ヴーガのMV', { video: 'assets/erise-live/encore.mp4', frame: 74, img: 'gallery/mv-encore', url: 'assets/gallery/mv-encore.jpg' }),
   { id: 'mv-mahou', type: 'movie', r: 3, w: MEDIA_W, need: 'mahou', name: '変身ムービー 全編', who: '魔法少女 残念院さん', data: { video: 'assets/gallery/mahou-full.mp4', gain: 1.4, frame: 31.2, img: 'gallery/mv-mahou', url: 'assets/gallery/mv-mahou.jpg' } },
   { id: 'mv-vanilla', type: 'movie', r: 2, w: MEDIA_W, need: 'vanilla', name: '登場ムービー 全編', who: 'バニラ', data: { video: 'assets/entry/vanilla.mp4', gain: 1.0, frame: 20.5, img: 'gallery/mv-vanilla', url: 'assets/gallery/mv-vanilla.jpg' } },
   { id: 'mv-erise', type: 'movie', r: 2, w: MEDIA_W, need: 'erise', name: '登場ムービー', who: 'エリセ・ヴーガ', data: { video: 'assets/entry/erise-short.mp4', gain: 1.4, frame: 5.5, img: 'gallery/mv-erise', url: 'assets/gallery/mv-erise.jpg' } },
+  pv('mahou', 0.8, 2),
+  pv('vanilla', 0.7, 0.5),
+  pv('oto', 0.7, 0.5),
+  pv('niku', 0.7, 0.5),
+  pv('non', 0.7, 0.5),
   live('song-frame', 'song', 2, 0, 'エリセ・ヴーガの曲', { img: 'erise/title-kv', url: 'assets/ui/erise/title-kv.jpg' }),
   live('song-refrain', 'song', 2, 1, 'エリセ・ヴーガの曲', { img: 'erise/cutin-special', url: 'assets/ui/erise/cutin-special.jpg' }),
 ];
@@ -105,6 +112,8 @@ export const NEEDS = {
   // 短い版だけ（キャラを選び替えたときに流れる）なので、見た印は付かない。エリセでステージを終えたら出る
   erise: { ok: (d) => d.entry.erise === true || !!d.feats.erise, fill: (d) => { d.entry.erise = true; } },
   vanilla: { ok: (d) => d.entry.vanilla === true || !!d.feats.vanilla, fill: (d) => { d.entry.vanilla = true; } },
+  // 登場のムービーが無いキャラ。そのキャラでステージを終えたら出る（entry の印は、デバッグと点検で満たすときだけに使う）
+  ...Object.fromEntries(['oto', 'niku', 'non'].map((id) => [id, { ok: (d) => d.entry[id] === true || !!d.feats[id], fill: (d) => { d.entry[id] = true; } }])),
 };
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export const needMet = (need, d) => !need || (own(NEEDS, need) ? NEEDS[need].ok(d) : own(d.cleared, need) && !!d.cleared[need]);
