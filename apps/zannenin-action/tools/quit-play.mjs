@@ -69,7 +69,12 @@ export default async function run(errors) {
   for (const id of Object.keys(save.data.grow)) save.data.grow[id].skills = {}; save.data.coins = 20; save.store();
   window.startS('s1', 5); coin(15); const pr = W().props.find((q) => q.t === 'stall'); W().player.x = pr.x; W().player.y = pr.y; W().player.vy = 0; W().player.inv = 9;
   assert.ok(until(() => W().stallUI, 120), '出張布教所が開かない'); const have = save.data.coins, pay = Math.min(30, have); tick(60); window.tapk('Enter'); assert.equal(W().stallUI, null); assert.equal(save.data.coins, have - pay);
-  app.go('home'); assert.equal(save.skill('doubleJump'), 1); assert.equal(save.data.coins, Math.min(20, have - pay)); assert.equal(disk().coins, save.data.coins); ok('出張布教所');
+  app.go('home'); assert.equal(save.skill('doubleJump'), 1); assert.equal(save.data.coins, Math.min(20, have - pay)); assert.equal(disk().coins, save.data.coins); 
+  // 記録しない回（デバッグ）での買い物は、技も金貨も元のまま
+  for (const id of Object.keys(save.data.grow)) save.data.grow[id].skills = {}; save.data.coins = 20; save.store(); const { debug } = await import('/src/debug.js');
+  debug.show(true); debug.set('hit', 5); window.startS('s1', 5); assert.ok(W().dbg); const p2 = W().props.find((q) => q.t === 'stall'); W().player.x = p2.x; W().player.y = p2.y; W().player.vy = 0; W().player.inv = 9;
+  assert.ok(until(() => W().stallUI, 120)); tick(60); window.tapk('Enter'); assert.equal(save.data.coins, 0); app.go('home'); debug.show(false);
+  assert.equal(save.data.coins, 20, '記録しない回の買い物で、前から持っていた金貨が減った'); assert.equal(save.skill('doubleJump'), 0); assert.equal(disk().coins, 20); ok('出張布教所');
 
   assert.deepEqual(errors, []);
   console.log('途中でやめたとき：すべて通った');

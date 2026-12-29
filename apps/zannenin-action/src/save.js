@@ -565,8 +565,8 @@ export const save = {
     const g = { coins: Math.max(0, now.coins - trip.coins), seals: bits(now.seals) - bits(trip.seals), exp, from: trip.lv, to: now.lv };
     return g.coins || g.seals || g.exp ? g : null;
   },
-  // 話の中で金貨を納めた（出張布教所）：手に入れた分から先に使い、足りない分は、入る前から持っていた分から
-  tripPaid() { if (trip) trip.coins = Math.min(trip.coins, this.data.coins); },
+  // 話の中で金貨を納めた（出張布教所）：手に入れた分から先に使い、足りない分は、入る前から持っていた分から。記録しない回の買い物は、技ごと消えるので数えない
+  tripPaid() { if (trip && !this.hold) trip.coins = Math.min(trip.coins, this.data.coins); },
   // わざとの書きかえ（デバッグ）を、控えのほうにも効かせる
   tripEdit(fn) {
     if (!trip) return;
