@@ -74,7 +74,7 @@ const SETS = [
     fill: () => { save.data.feats[me().id] = { st: each(ALL_STAGES, true), kills: 300, combo: 30, boss: 1, s: true, nd: true, hard: true, sp: true }; },
     drop: () => { delete save.data.feats[me().id]; delete save.data.colors[me().id]; } },
   { name: 'ガチャのコレクション', have: () => ownedPrizes(), all: () => openPrizes().length,
-    fill: () => { for (const p of openPrizes()) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; } },
+    fill: () => { for (const p of openPrizes()) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; save.data.gacha.bought = {}; } },
   // ムービーと曲：出る条件（対バンを始めた・変身を見た など）も満たした記録にする。消すのは、持っている印だけ
   { name: 'ガチャのムービーと曲', have: () => MEDIA().filter((p) => openPrizes().includes(p) && ownedCount(p.id)).length, all: () => MEDIA().length,
     fill: () => { for (const p of MEDIA()) { needFill(p.need, save.data); save.data.gacha.got[p.id] = ownedCount(p.id) || 1; } }, drop: () => { for (const p of MEDIA()) delete save.data.gacha.got[p.id]; } },

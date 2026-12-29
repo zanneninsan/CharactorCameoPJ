@@ -153,9 +153,9 @@ test('記録：読み直しても、もらった印が残る。持っていな�
 test('昔の版の記録：どれを読んでも落ちず、引いた回数が変わらず、店が使える', () => {
   let n = 0;
   for (const { v: name, save: o } of oldSaves()) {
-    save.data = cleanRecord(typeof o === 'string' ? JSON.parse(o) : o); n += 1;
-    assert.deepEqual(save.data.gacha.bought, {}, name);
-    assert.equal(drawnTimes(), Object.values(save.data.gacha.got).reduce((a, v) => a + v, 0), name);
+    const src = JSON.parse(o), bought = src.gacha?.bought || {}; save.data = cleanRecord(src); n += 1;
+    assert.deepEqual(save.data.gacha.bought, bought, name);
+    assert.equal(drawnTimes(), Object.values(save.data.gacha.got).reduce((a, v) => a + v, 0) - Object.keys(bought).length, name);
     save.data.coins = 5000; const had = save.data.gacha.tickets; assert.equal(buy(good('ticket-1')), true, name); assert.equal(save.data.gacha.tickets, had + 1);
   }
   assert.ok(n > 0, '昔の記録が1つも無い');

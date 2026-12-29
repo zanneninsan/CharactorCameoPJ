@@ -170,7 +170,7 @@ ok('レベルの上限は 999', take('{"lv":1e9}') === true && save.data.lv === 
 
 // ── ガチャ（チケット・持っている景品・出し方） ──
 {
-  const blank = '{"tickets":0,"got":{},"mode":"show","fast":false,"seed":0}';
+  const blank = '{"tickets":0,"got":{},"bought":{},"mode":"show","fast":false,"seed":0}';
   ok('ガチャの欄が無い古い記録は、0枚・なし・その場で引く', take('{"lv":3,"coins":5}') === true && JSON.stringify(save.data.gacha) === blank);
   for (const v of [null, 5, 'x', [], { tickets: 'x', got: [1], mode: 'なにか', fast: 1 }, { tickets: -3, got: 7 }]) ok(`おかしなガチャの欄でも読める：${JSON.stringify(v)}`, take(JSON.stringify({ lv: 3, gacha: v })) === true && JSON.stringify(save.data.gacha) === blank);
   const ga = { tickets: 7.9, got: { 'zannenin-title-kv': 2, 'someday-new': 1, zero: 0, bad: 'x', big: 1e12, ['長'.repeat(50)]: 1 }, mode: 'stock', fast: true, extra: 1 };
@@ -180,7 +180,7 @@ ok('レベルの上限は 999', take('{"lv":1e9}') === true && save.data.lv === 
   const kept = JSON.stringify(g);
   ok('ガチャの欄は、受け取り直しても同じ', take(pack()) === true && JSON.stringify(save.data.gacha) === kept);
   save.reset();
-  ok('記録を消すと、チケットと景品は消え、出し方は残る', JSON.stringify(save.data.gacha) === '{"tickets":0,"got":{},"mode":"stock","fast":true,"seed":0}');
+  ok('記録を消すと、チケットと景品は消え、出し方は残る', JSON.stringify(save.data.gacha) === '{"tickets":0,"got":{},"bought":{},"mode":"stock","fast":true,"seed":0}');
 }
 
 // ── 物語の導入を見たキャラ（いまは使っていない欄。古い記録で落ちないことを見る） ──
@@ -286,7 +286,7 @@ ok('レベルの上限は 999', take('{"lv":1e9}') === true && save.data.lv === 
   }
   // 共通の物は、引き継ぎで変わらない
   boot(SAMPLES.all());
-  { const s = SAMPLES.all(), d = save.data; ok('引き継ぎ：共通の物（称号・金貨・図鑑・ガチャ・合計・色・博士）と、金の印の全体の数は変わらない', same(d.medals, s.medals) && d.coins === s.coins && same(whole(d).seals, s.seals) && same(d.dex, s.dex) && same({ ...d.gacha, seed: 0 }, { ...s.gacha, seed: 0 }) && d.gacha.seed > 0 && same(d.total, s.total) && same(d.colors, s.colors) && d.doctor && d.diff === 'hard'); }
+  { const s = SAMPLES.all(), d = save.data; ok('引き継ぎ：共通の物（称号・金貨・図鑑・ガチャ・合計・色・博士）と、金の印の全体の数は変わらない', same(d.medals, s.medals) && d.coins === s.coins && same(whole(d).seals, s.seals) && same(d.dex, s.dex) && same({ ...d.gacha, bought: undefined, seed: 0 }, { ...s.gacha, seed: 0 }) && d.gacha.seed > 0 && same(d.total, s.total) && same(d.colors, s.colors) && d.doctor && d.diff === 'hard'); }
   ok('エンディングを見た印は、受けとったキャラだけ', save.runOf('erise').ending === true && save.runOf('zannenin').ending === false);
   boot(SAMPLES.oldest());
   ok('もっと古い記録（第十八話が最後）：エンディングは、受けとったキャラが見た扱い', save.data.ending === true && save.data.char === 'erise' && save.runOf('hanabi').ending === false);
