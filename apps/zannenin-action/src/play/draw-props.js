@@ -1,10 +1,11 @@
 // 遊ぶ画面の、しかけ・立て札・旗など（props）の絵と、立て札の吹き出し。
-import { ZOOM } from '../level.js';
+import { W, ZOOM } from '../level.js';
 import { assets, drawFrame } from '../assets.js';
 import { save, SKILLS, priceOf } from '../save.js';
 import { DISP, BODY, outlined } from '../fonts.js';
 import { mouseOpt } from '../input.js';
-import { VW, GEYSER_H, SWITCH_H } from './const.js';
+import { Z, VW, GEYSER_H, SWITCH_H } from './const.js';
+import { hudBoxes } from './draw-hud.js';
 
 const STALL_PRICE = priceOf(SKILLS.find((s) => s.id === 'doubleJump'), 0);
 
@@ -123,7 +124,32 @@ export function signBubble(g, pr, w) {
   let bx = Math.max(w.camX + 10, Math.min(w.camX + VW - bw - 10, pr.x - bw / 2)), by = pr.y - 262 - bh;
   // 縦に長いステージでは、吹き出しが画面の上まで行くことがある。画面からはみ出さず、左上の体力・色の表示とも重ならない所へ寄せる
   if (w.tall) { by = Math.max(by, w.camY + 8); bx = Math.max(bx, w.camX + (by < w.camY + 118 / ZOOM ? 440 : 104) / ZOOM); }
-  return { lines, bx, by, bw, bh };
+  return dodge({ lines, bx, by, bw, bh }, pr, w, [w.dopa?.cardBox(), w.map?.box(), ...hudBoxes(w)].filter(Boolean));
+}
+
+// 画面の上の表示に掛かるときの置き場所（2026-12-29、0.27.5。間の広さと速さは仮）。掛からない札は、もとの場所のまま。
+// 体力・金貨と、ドパモードの「ほめられた回数」の札は、吹き出しより手前に描くので、重なると字が読めない。吹き出しのほうを、重なる表示の下へ下げる。
+// 下げると自機に掛かるとき（縦に長いステージは、広域マップもある）は、自機の横の、画面の広く空いているほうへ寄せる。
+// gap：表示との間、side：自機の中心から横へ空ける幅（長い文で入らないときは、near まで詰める）、right：横へ寄せるときの右端（スマホの全画面ボタンの手前）、left：左端（からくりのステージは、色と鍵の表示の右）、speed：動く速さ
+const DODGE = { gap: 6, side: 78, near: 58, right: 1078, left: 104, speed: 14 };
+function dodge(b, pr, w, boxes) {
+  const G = DODGE.gap, bw = b.bw * Z, bh = b.bh * Z, x0 = (b.bx - w.camX) * Z, y0 = (b.by - w.camY) * Z, hx = (w.player.x - w.camX) * Z;
+  // 自機の頭の高さは、札の立つ床に立ったときで見る（跳ぶたびに、吹き出しが横へ動かないように）
+  const head = (pr.y - Math.max(w.player.h, w.player.char.standH || 0) - w.camY) * Z;
+  const lo = w.gim ? DODGE.left : 13, hi = W - 13 - bw;
+  const at = (x) => {
+    let y = Math.max(y0, 10);
+    for (let i = 0; i < boxes.length; i += 1) for (const o of boxes) if (x < o.x + o.w + G && x + bw > o.x - G && y < o.y + o.h + G && y + bh > o.y - G) y = o.y + o.h + G;
+    return { x, y, ok: y === y0 || y + bh <= head || x >= hx + DODGE.near || x + bw <= hx - DODGE.near };
+  };
+  const free = y0 >= 0 && !boxes.some((o) => x0 < o.x + o.w && x0 + bw > o.x && y0 < o.y + o.h && y0 + bh > o.y);
+  const here = free ? { x: x0, y: y0, ok: true } : at(x0), right = () => at(Math.min(hi, Math.max(hx + DODGE.side, Math.min(x0, DODGE.right - bw)))), left = () => at(Math.max(lo, Math.min(x0, hx - DODGE.side - bw)));
+  const to = here.ok ? here : (hx < W / 2 ? [right, left] : [left, right]).map((f) => f()).find((q) => q.ok) || here;
+  // 出ている間に置き場所が替わるとき（向きを変えたときなど）は、ぱっと飛ばず、すべらせる。出たばかりのときは、はじめからその場所
+  const dx = (to.x - x0) / Z, dy = (to.y - y0) / Z, s = pr.slide, dt = s ? w.time - s.t : -1;
+  const k = dt < 0 || dt > 0.3 ? 1 : 1 - Math.exp(-dt * DODGE.speed);
+  pr.slide = { t: w.time, dx: s ? s.dx + (dx - s.dx) * k : dx, dy: s ? s.dy + (dy - s.dy) * k : dy };
+  return { ...b, bx: b.bx + pr.slide.dx, by: b.by + pr.slide.dy };
 }
 
 export function drawSignBubble(g, b) {
