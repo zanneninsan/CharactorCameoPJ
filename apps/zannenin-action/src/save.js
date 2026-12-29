@@ -504,6 +504,15 @@ export const LV_MAX = 50; // レベルの上限（経験値で上がるのは、
 export const LV_EASY = 10;
 export const needExp = (lv) => (lv <= LV_EASY ? 50 + lv * 40 : Math.round(((50 + LV_EASY * 40) / 10) * 1.09 ** (Math.min(lv, LV_MAX) - LV_EASY)) * 10);
 let current = fresh();
+
+// ---- 話の間に手に入れた分（2026-12-29 ユーザー指定：「途中でゲームを辞めた場合は、コイン、金印、経験値は没収にしたい」）。README「途中でやめたとき」----
+// 話に入ったときの控え { id：キャラ, coins, lv, exp, seals }。話の中でなければ null。メモリの中だけに持ち、記録には書かない。
+// 控えがある間は、金貨・レベルと経験値・金の印を「入ったときの値」にして書き出す（write）。だから、途中で閉じても、手に入れた分は端末にもクラウドにも残っていない。
+// 技・図鑑・会った印・プレイ時間などは、いつもどおり書く。
+let trip = null;
+const tripOf = (d, id = growKey(d)) => { const g = growOf(d, id); return { id, coins: d.coins, lv: g.lv, exp: g.exp, seals: { ...runOf(d, id).seals } }; };
+const tripTo = (d, t) => { d.coins = t.coins; Object.assign(growOf(d, t.id), { lv: t.lv, exp: t.exp }); runOf(d, t.id).seals = { ...t.seals }; };
+
 export const save = {
   get data() { return current; },
   // ただの入れ物（JSON から戻した記録など）を置かれても、確かめ直して、成長の窓が付いた形にする（撮影の道具が、控えた記録を戻すときに置く）。
@@ -543,8 +552,38 @@ export const save = {
     if (this.onStore) this.onStore(text);
     return ok;
   },
-  // 本体と、写し（古い版が書き戻したときの控え）を書く。写しだけ置けないときは、前の写しを消す（前の記録の写しが残ると、読むときに、ちがう記録へ当てはめてしまう）
+  // ---- 話の出入り（src/play.js・src/play/outcome.js） ----
+  // 話に入る。遊んでいる途中で呼ぶと、ここまでの分を確かにする（生き残り戦の5波ごとの確認）。記録しない回の途中の分は、確かにしない
+  tripStart() { if (!(trip && this.hold)) trip = tripOf(this.data); },
+  // 話が終わった（クリア・ゲームオーバー）：手に入れた分を、持ち帰る
+  tripKeep() { trip = null; },
+  // 途中でやめた：入ったとき（か、最後に確かにしたとき）の値へ戻す。記録しない回の間は、控えを残す（回の終わりに記録が戻ったあと、もう一度戻すため。src/debug.js の end）
+  tripDrop() { if (!trip) return; tripTo(this.data, trip); if (!this.hold) trip = null; },
+  // いまやめると失う分 { coins, seals, exp, from, to（レベル）}。何も無ければ null
+  tripGain() {
+    if (!trip) return null;
+    const now = tripOf(this.data, trip.id), bits = (o) => Object.values(o).reduce((n, v) => n + (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1), 0);
+    let exp = now.exp - trip.exp; for (let l = trip.lv; l < now.lv; l += 1) exp += needExp(l);
+    const g = { coins: Math.max(0, now.coins - trip.coins), seals: bits(now.seals) - bits(trip.seals), exp, from: trip.lv, to: now.lv };
+    return g.coins || g.seals || g.exp ? g : null;
+  },
+  // 話の中で金貨を納めた（出張布教所）：手に入れた分から先に使い、足りない分は、入る前から持っていた分から。記録しない回の買い物は、技ごと消えるので数えない
+  tripPaid() { if (trip && !this.hold) trip.coins = Math.min(trip.coins, this.data.coins); },
+  // わざとの書きかえ（デバッグ）を、控えのほうにも効かせる
+  tripEdit(fn) {
+    if (!trip) return;
+    const cur = current;
+    try { current = clean(JSON.parse(JSON.stringify(cur))); tripTo(current, trip); fn(); trip = tripOf(current, trip.id); } finally { current = cur; }
+  },
+  // 本体と、写し（古い版が書き戻したときの控え）を書く。話の途中なら、手に入れた分を除いて書く
   write() {
+    if (!trip) return this.writeNow();
+    const now = tripOf(this.data, trip.id);
+    tripTo(this.data, trip);
+    try { return this.writeNow(); } finally { tripTo(this.data, now); }
+  },
+  // 写しだけ置けないときは、前の写しを消す（前の記録の写しが残ると、読むときに、ちがう記録へ当てはめてしまう）
+  writeNow() {
     signOwner(this.data);
     const heir = this.heirText(), text = JSON.stringify(this.data), { coins, by } = this.data.toJSON(), ok = put(KEY, text);
     if (ok && played.late) played.root = rootOf(this.data);
@@ -566,6 +605,7 @@ export const save = {
     const was = this.data, wasRoot = root, wasTrail = trail, wasPlayed = played, text = JSON.stringify(was);
     let old = null, kept = false;
     if (this.hold) return false; // 記録しない回の間は、置く先が無い
+    trip = null;
     try { old = localStorage.getItem(BACKUP_KEY); kept = localStorage.getItem(KEY) != null; } catch { /* 下の put も失敗する */ }
     if (!put(BACKUP_KEY, text) && kept) return false;
     if (was.profile.hide) next.profile.hide = true; // ランキングに「載らない」は、入れかえても残す（知らないうちに、また載らないように）
@@ -581,6 +621,7 @@ export const save = {
   replace(rec) {
     const was = this.data, old = [root, trail, played];
     if (this.hold) return false;
+    trip = null; // 記録を丸ごと替える（話の中では来ない）
     this.data = clean(rec);
     if (!root || differs(this.data, root)) root = rootOf(this.data);
     if (old[2].root && !differs(this.data, old[2].root)) played = { ...old[2] };
@@ -610,7 +651,7 @@ export const save = {
     return true;
   },
   // 控えを取らずに入れかえて保存する（デバッグの控えへ戻すとき。src/debug.js）。ランキングに「載らない」は残す（swapIn と同じ）
-  swap(next) { if (this.data.profile.hide) next.profile.hide = true; this.data = next; this.store(); },
+  swap(next) { trip = null; if (this.data.profile.hide) next.profile.hide = true; this.data = next; this.store(); },
   // キャラごとに分ける前の記録の控え：あるか／戻す（いまの記録は、BACKUP_KEY へ移す。デバッグの「記録と解放」から）
   hasBefore() { return isObj(readJson(BEFORE_KEY)); },
   restoreBefore() {
@@ -618,7 +659,7 @@ export const save = {
     return isObj(b) && this.swapIn(clean(b));
   },
   // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）と、プロフィールは残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
-  reset() { const { char, diff, profile, gacha: { mode, fast } } = this.data; this.data = fresh(); root = null; Object.assign(this.data, { char, diff, profile: { ...profile } }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },
+  reset() { trip = null; const { char, diff, profile, gacha: { mode, fast } } = this.data; this.data = fresh(); root = null; Object.assign(this.data, { char, diff, profile: { ...profile } }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },
   diff() { return DIFFS.find((x) => x.id === this.data.diff) || DIFFS[1]; },
   // いま選んでいるキャラが覚えている技の数（全キャラ共通の技は、だれか1人が覚えていれば 1）。
   skill(id) { return skillIn(this.data, this.data, id); },

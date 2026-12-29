@@ -161,6 +161,19 @@ test('昔の版の記録：どれを読んでも落ちず、引いた回数が�
   assert.ok(n > 0, '昔の記録が1つも無い');
 });
 
+test('話のあとの買い物：クリアしたあとでも、途中でやめたあとでも、買った分と減った金貨が、すぐ記録に残る', () => {
+  const stored = () => { const d = JSON.parse(store.get('zanact.save.v1')); return cleanRecord(d); };
+  for (const [quit, left] of [[false, 1000], [true, 900]]) { // 話の中で100枚拾う。やめたら戻り、クリアなら残る（src/save.js の trip）
+    start(900); save.store(); save.tripStart(); save.data.coins += 100; save.store();
+    if (quit) save.tripDrop(); else save.tripKeep();
+    save.store(); assert.equal(save.data.coins, left);
+    assert.ok(buy(good('ticket-1')));
+    assert.equal(stored().coins, left - TICKET_COST); assert.equal(stored().gacha.tickets, 1);
+    save.data.coins += 1000; assert.ok(buy(good('icon-zan-down')));
+    assert.equal(stored().coins, left - TICKET_COST); assert.equal(stored().gacha.got['icon-zan-down'], 1); assert.equal(stored().gacha.bought['icon-zan-down'], true);
+  }
+});
+
 test('クラウドの引き継ぎ：控えにした文字を別の端末で読んでも、もらった物とチケットが残る。はじめて使った人にも、種が決まる', () => {
   start(9999, 0); const q = icons()[1]; buy(q); buy(good('ticket-10'));
   assert.ok(save.data.gacha.seed > 0, '種が決まっていない');

@@ -14,7 +14,7 @@ export function openStall(app, w, pr, syncMouse) {
   const price = priceOf(sk, 0), pay = Math.min(save.data.coins, price), short = pay < price;
   p.vx = 0;
   const buy = () => {
-    save.data.coins -= pay; save.learn(sk.id, 1); save.store();
+    save.data.coins -= pay; save.learn(sk.id, 1); save.tripPaid(); save.store();
     w.stallUI = null; syncMouse();
     app.audio.sfx('levelup'); w.fx.flash('#fff3c4', 0.35, 0.4); w.dopa?.event('learn');
     w.fx.ring(p.x, p.y - 90, { r1: 240, life: 0.5, width: 14 });
