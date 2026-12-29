@@ -89,7 +89,7 @@ for (const s of oldSaves()) step(`昔の記録：${s.v} の記録を読んで、
 });
 
 // ホームの行き先は、ページから読む（足した行き先は、ここへ書かなくても回る）。下の7つは、無くなっていたら失敗にする
-const MUST = ['settings', 'credits', 'news', 'chars', 'shop', 'list', 'pick'];
+const MUST = ['settings', 'credits', 'news', 'chars', 'shop', 'coinshop', 'list', 'pick'];
 step('ホームの行き先：全部開いて戻る', async (p) => {
   await toHome(p, TUTORIAL); await heavy(p);
   const keys = await p.ev("window.__app.scenes.home.items.map((i) => i.key).filter((k) => !['char', 'story', 'back'].includes(k))");

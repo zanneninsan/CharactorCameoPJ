@@ -3,7 +3,7 @@
 //   - 話（ものがたり）と、うでだめしの「クリアのある」ステージを1つ終えると、1回。くり返しクリアでも1回。
 //     自作ステージ・共有されたステージ・エディタの試し遊び・修行場・おけいこは、引けない。生き残り戦は、5波ごとの確認で切り上げたときだけ、波に応じた枚数（src/survival.js の stepTickets）。
 //   - 出し方（save.data.gacha.mode）：show＝その場で引く（演出あり）、stock＝チケットを貯める、quick＝演出無しでその場で引く。
-//   - 何が出るかは、記録の中の種（save.data.gacha.seed）と、何回目か（got の合計）で決まる。引いたあとで記録を前へ戻しても（控え・クラウド）、
+//   - 何が出るかは、記録の中の種（save.data.gacha.seed）と、何回目か（引いた回数。コインショップでもらった分は数えない）で決まる。引いたあとで記録を前へ戻しても（控え・クラウド）、
 //     同じ物が出る（2026-12-27 ユーザー指定）。種は、はじめて引くとき・はじめてチケットをもらうときに1度だけ決める。「記録をすべて消す」で、新しくなる。
 //   - 引いた結果は、演出を見せる前に決めて、記録まで済ませる（演出の途中で閉じても、失わない・二重にもらえない）。
 //   - 持っている景品がもう一度出たら、金貨に替わる（RARITY の coins）。くり返しもらう種類（受け持ちの repeat）は、毎回もらえる。
@@ -53,6 +53,8 @@ export function rollPrize(prizes = openPrizes(), min = 0) {
   return pick(pick(tiers, (x) => x.rate).list, (p) => p.w ?? 1);
 }
 
+// いままでに引いた回数。コインショップでもらった物は、got に入っていても数えない（数えると、もらうたびに番号がずれて、つぎに出る物を選びなおせる）
+export const drawnTimes = (g = save.data.gacha) => Object.keys(g.got).reduce((a, id) => a + g.got[id] - (g.bought[id] ? 1 : 0), 0);
 export const ownedCount = (id) => save.data.gacha.got[id] || 0;
 export const ownedPrizes = (list = openPrizes()) => list.filter((p) => ownedCount(p.id) > 0).length;
 // コレクションのジャンル（src/gacha-types.js の GENRES）ごとの景品。まだ見せない物（need）は、どのジャンルにも、数にも入らない
@@ -63,7 +65,7 @@ export const genreCount = (id) => { const l = genrePrizes(id); return id === 're
 // 1回ぶんを引いて、記録の中身へ入れる（保存は呼ぶ側）。返すのは、演出と結果の画面へ渡す物。
 function drawOne(min = 0) {
   const g = save.data.gacha;
-  turn = seeded(ensureSeed(), Object.values(g.got).reduce((a, v) => a + v, 0));
+  turn = seeded(ensureSeed(), drawnTimes(g));
   let prize; try { prize = rollPrize(openPrizes(), min); } finally { turn = null; }
   const type = typeOf(prize);
   const isNew = !ownedCount(prize.id), dup = !isNew && !type.repeat;
@@ -111,5 +113,20 @@ export function useTickets(n) {
   const results = Array.from({ length: n }, () => drawOne());
   save.store();
   return results;
+}
+// コインショップ（src/coin-shop.js）から。引かずに、チケットを足す・景品を持たせる。保存は呼ぶ側。だめなら、何もせず false
+export const TICKET_MAX = 9999999; // 記録に入る枚数の上限（src/save.js の clean と同じ）
+export function addTickets(n) {
+  const g = save.data.gacha;
+  if (!(n > 0) || g.tickets + n > TICKET_MAX) return false;
+  ensureSeed(); g.tickets += n;
+  return true;
+}
+export function givePrize(id) {
+  const g = save.data.gacha, prize = openPrizes().find((p) => p.id === id);
+  if (!prize || ownedCount(id)) return false;
+  ensureSeed(); g.got[id] = 1; g.bought[id] = true;
+  const type = typeOf(prize); if (type.grant) type.grant(prize, save);
+  return true;
 }
 export { prizeById };

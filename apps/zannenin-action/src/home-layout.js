@@ -18,8 +18,10 @@ export function homeLayout({ allDone = false, ranks = false } = {}) {
     // 右の列
     { key: 'story', x: 812, y: 104, w: allDone ? 452 : 344, h: 268 },
     ...(allDone ? [] : [{ key: 'pick', x: 1164, y: 104, w: 100, h: 268 }]),
-    { key: 'challenge', x: 812, y: 416, w: 222, h: 172 },
-    { key: 'shop', x: 1042, y: 416, w: 222, h: 172 },
+    { key: 'challenge', x: 812, y: 412, w: 222, h: TAP * 2 },
+    // 布教所とコインショップ：1枚ぶんの場所を、上下に分ける（どちらも、押せる高さは 88）
+    { key: 'shop', x: 1042, y: 412, w: 222, h: TAP },
+    { key: 'coinshop', x: 1042, y: 412 + TAP, w: 222, h: TAP },
     // 下の列
     ...row.map((key, i) => ({ key, x: M + i * (w + GAP), y: 600, w, h: TAP })),
     // 上の帯の左（「題名へ」の右の空き）。下の列は、これ以上ふやすと字が詰まる

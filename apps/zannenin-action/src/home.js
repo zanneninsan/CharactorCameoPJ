@@ -118,6 +118,7 @@ export function createHomeScene(app) {
     pick: () => app.go('select'),
     challenge: () => app.go('challenge'),
     shop: () => app.go('shop', { back: 'home' }),
+    coinshop: () => app.go('coinshop'), // 金貨で、ガチャチケとアイコンをもらう（src/coin-shop-scene.js）
     chars: () => app.go('chars'),
     gacha: () => app.go('gachabox'),
     list: () => app.go('gachalist'),
@@ -343,13 +344,14 @@ export function createHomeScene(app) {
   }
 
   function drawItem(g, r) {
-    const on = cur === r.key && !settings.active, i = items.indexOf(r);
+    const on = cur === r.key && !settings.active;
     g.save();
     if (r.key === 'story') { slide(g, 0); drawStory(g, r, on); }
     else if (r.key === 'pick') { slide(g, 1); drawPick(g, r, on); }
-    else if (r.key === 'challenge' || r.key === 'shop') { slide(g, r.key === 'shop' ? 3 : 2); drawMid(g, r, on); }
+    else if (r.key === 'challenge') { slide(g, 2); drawMid(g, r, on); }
+    else if (r.key === 'shop' || r.key === 'coinshop') { slide(g, r.key === 'shop' ? 3 : 3.5); drawHalf(g, r, on); }
     else if (r.y < 100) drawCorner(g, r, on);
-    else { slide(g, 3 + (i - 8) * 0.5); drawSmall(g, r, on); }
+    else { slide(g, 3 + (r.x / W) * 4); drawSmall(g, r, on); }
     g.restore();
   }
 
@@ -399,20 +401,33 @@ export function createHomeScene(app) {
   function drawMid(g, r, on) {
     plate(g, r, on, 12);
     g.save(); g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 12); g.clip();
-    const tint = r.key === 'shop' ? '255,190,70' : '214,70,110';
+    const tint = '214,70,110';
     const gl = g.createRadialGradient(r.x + r.w - 52, r.y + 74, 8, r.x + r.w - 52, r.y + 74, 130); gl.addColorStop(0, `rgba(${tint},0.5)`); gl.addColorStop(1, `rgba(${tint},0)`);
     g.fillStyle = gl; g.fillRect(r.x, r.y, r.w, r.h);
-    const bob = Math.sin(t * 1.6 + (r.key === 'shop' ? 1 : 0)) * 3;
-    if (r.key === 'shop') { pic(g, 'items', 5, r.x + r.w - 92, r.y + 126 + bob, 62); pic(g, 'items', 4, r.x + r.w - 46, r.y + 138 + bob * 0.6, 66); }
-    else pic(g, 'boss-kraken', 0, r.x + r.w - 58, r.y + 150 + bob, 102);
+    const bob = Math.sin(t * 1.6) * 3;
+    pic(g, 'boss-kraken', 0, r.x + r.w - 58, r.y + 150 + bob, 102);
     const sh = g.createLinearGradient(0, r.y + 84, 0, r.y + r.h); sh.addColorStop(0, 'rgba(21,18,23,0)'); sh.addColorStop(0.7, 'rgba(21,18,23,0.86)'); g.fillStyle = sh; g.fillRect(r.x, r.y + 84, r.w, r.h - 84);
     g.restore();
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-    g.font = `800 27px ${DISP}`; tracking(g, 2); outlined(g, r.key === 'shop' ? '布教所' : 'うでだめし', r.x + 16, r.y + 42, on ? '#ffd84a' : '#fff', 6); tracking(g, 0);
-    const [a, b] = r.key === 'shop' ? ['技と強化を授かる', info.buy] : ['ボス連戦・特別な相手', info.daily ? 'きょうの道 すんだ' : 'きょうの道 まだ'];
+    g.font = `800 27px ${DISP}`; tracking(g, 2); outlined(g, 'うでだめし', r.x + 16, r.y + 42, on ? '#ffd84a' : '#fff', 6); tracking(g, 0);
+    const [a, b] = ['ボス連戦・特別な相手', info.daily ? 'きょうの道 すんだ' : 'きょうの道 まだ'];
     g.font = `700 16px ${BODY}`; g.fillStyle = PALE; g.fillText(a, r.x + 16, r.y + r.h - 38, r.w - 32);
     g.fillStyle = '#9dffb0'; g.fillText(b, r.x + 16, r.y + r.h - 15, r.w - 32);
     edge(g, r, on, 12);
+  }
+  // その半分の高さのカード：布教所とコインショップ
+  function drawHalf(g, r, on) {
+    const b = { x: r.x, y: r.y + 2, w: r.w, h: r.h - 4 }, coin = r.key === 'coinshop', bob = Math.sin(t * 1.6 + (coin ? 1 : 0)) * 2, ax = b.x + b.w - 34;
+    plate(g, b, on);
+    g.save(); g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 10); g.clip();
+    const tint = coin ? '255,190,70' : '120,170,255', gl = g.createRadialGradient(ax, b.y + 46, 6, ax, b.y + 46, 100); gl.addColorStop(0, `rgba(${tint},0.45)`); gl.addColorStop(1, `rgba(${tint},0)`);
+    g.fillStyle = gl; g.fillRect(b.x, b.y, b.w, b.h);
+    if (coin) { icon(g, 'ticket', ax - 6, b.y + 58 + bob, on, 0.95); pic(g, 'items', 4, ax + 14, b.y + 80 + bob * 0.6, 30); } else pic(g, 'items', 5, ax, b.y + 78 + bob, 54);
+    g.restore();
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.font = `800 ${coin ? 22 : 25}px ${DISP}`; tracking(g, coin ? 0.5 : 2); outlined(g, coin ? 'コインショップ' : '布教所', b.x + 14, b.y + 35, on ? '#ffd84a' : '#fff', 5); tracking(g, 0);
+    g.font = `700 15px ${BODY}`; g.fillStyle = coin ? PALE : '#9dffb0'; g.fillText(coin ? 'チケットとアイコン' : info.buy, b.x + 14, b.y + 65, b.w - 80);
+    edge(g, b, on);
   }
   // 動きの絵・持ち物の絵を、足もとの位置と高さで描く（まだ届いていなければ、何も出さない）
   function pic(g, sheet, frame, x, y, h) { const s = assets.sheet(sheet); if (s) drawFrame(g, sheet, frame, x, y, h / s.bbox[frame].h); }

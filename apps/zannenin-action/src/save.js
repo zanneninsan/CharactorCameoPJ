@@ -166,9 +166,10 @@ export function skillIn(d, g, id) {
 export function setGrowChars(ids) { GROW_IDS = [...ids]; settle(save.data); }
 
 // ガチャ（src/gacha.js）。tickets：チケットの枚数、got：景品のid → 出た回数、mode：クリアしたときの出し方、fast：チケットで引くとき演出を飛ばすか。
+// bought：コインショップ（src/coin-shop.js）でもらった景品のid → true。got にも1回ぶん入るが、引いた回数には数えない（drawnTimes）。
 // seed：出る物を決める種（1〜4294967295。0 は、まだ引いていない）。記録を前へ戻して引き直しても、同じ物が出るようにするため（src/gacha.js）。
 const GACHA_MODES = ['show', 'stock', 'quick'];
-const gachaBlank = () => ({ tickets: 0, got: {}, mode: 'show', fast: false, seed: 0 });
+const gachaBlank = () => ({ tickets: 0, got: {}, bought: {}, mode: 'show', fast: false, seed: 0 });
 // 種の無い古い記録の種。中身から決めるので、同じ控えを何度読み込んでも、同じ種になる（乱数で決めると、古い控えで引き直せる）。まだ何も終えていなければ 0。
 // 金貨と終えた話は、全キャラを合わせて見る（whole）。窓の値で決めると、選んでいるキャラを替えただけで、別の種になる
 // 終えた話は、並べ直してから使う。済の印を起こす（raiseCleared）と、合わせたときの順だけが変わるため
@@ -304,6 +305,7 @@ function clean(src) {
     const ga = obj(src.gacha), gg = obj(ga.got);
     d.gacha.tickets = Math.min(9999999, num(ga.tickets, 0, 0));
     for (const k of Object.keys(gg).slice(0, 1024)) { const v = Math.min(9999999, num(gg[k], 0, 0)); if (v && k !== '__proto__') d.gacha.got[k.slice(0, 32)] = v; }
+    for (const k of Object.keys(obj(ga.bought))) if (ga.bought[k] === true && has(d.gacha.got, k)) d.gacha.bought[k] = true;
     if (GACHA_MODES.includes(ga.mode)) d.gacha.mode = ga.mode;
     d.gacha.fast = ga.fast === true;
     d.gacha.seed = Number.isInteger(ga.seed) && ga.seed > 0 && ga.seed <= 0xffffffff ? ga.seed : oldSeed(d);

@@ -248,7 +248,7 @@ export default async function run(errors) {
     if (world()) { kill(world()); step(300); }
   });
   // メニューの画面。1つずつ開いて、矢印で動かし、決定と戻るを押す（絵の読みこみを待ってから書きとめる。待つ間は進めないので、早さではぶれない）
-  const MENUS = ['home', 'select', 'storyinfo', 'chars', 'shop', 'userlevels', 'medals', 'dex', 'challenge', 'tricks', 'gachabox', 'gachalist', 'history', 'credits', 'account', 'profile', 'rank', 'keys', 'pad'];
+  const MENUS = ['home', 'select', 'storyinfo', 'chars', 'shop', 'coinshop', 'userlevels', 'medals', 'dex', 'challenge', 'tricks', 'gachabox', 'gachalist', 'history', 'credits', 'account', 'profile', 'rank', 'keys', 'pad'];
   for (const name of MENUS) await scene(`画面：${name}`, async () => {
     await who(); save.data.coins = 5000; app.go(name); step(2); await rest(); step(40);
     for (const k of ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowRight']) tap(k, 8);
