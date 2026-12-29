@@ -120,6 +120,7 @@ export const debug = {
   write(change, safe = false) {
     if (!safe && !this.backup()) this.saveBackup();
     const fn = safe ? change : () => { change(); save.data.debugged = true; };
+    if (!safe) save.tripEdit(fn); // 話の途中なら、入ったときの控えにも（書きかえた分は、やめても残る）
     if (run) {
       const cur = save.data;
       save.data = JSON.parse(run.snap);
