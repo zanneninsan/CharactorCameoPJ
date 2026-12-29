@@ -14,10 +14,14 @@ import { createDopa, dopaOpt, dopaRows, DOPA_MENU } from '../dopa.js'; // ドパ
 import { debug } from '../debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
 import { openDebug, DEBUG_MENU } from '../debug-menu.js';
 import { minimapItem } from '../minimap.js'; // 広域マップ。上下に広いステージだけ（ほかでは w.map が null）
+import { comma } from '../rank-score.js';
 import { TOUCH_UI, drawControls } from './controls-help.js';
 
 // 生き残り戦：チケットがもらえるのは、5波ごとの確認で切り上げたときだけ。やられる直前にポーズでやめても、持ち帰れない
 const NO_TICKET = 'チケットは もらえない';
+
+// 確かめの画面の行の置き場所。「最初からやり直す」「やめる」の行（下のほう）と重ねない：同じ所を二度押しても、やめた事にならない
+const ASK = { w: 460, y: 340, lineH: 58 };
 
 // play：いま遊んでいる物の窓口（world・params を、読むたびに play.js から取り直す。やり直しで中身が入れ替わるため、控えて持たない）
 export function createPause(app, play, { syncMouse, again, finishSurvival, clear }) {
@@ -56,17 +60,36 @@ export function createPause(app, play, { syncMouse, again, finishSurvival, clear
         pauseMenu = createMenu(app, rows, { x: W / 2 - 200, y: 214, w: 400, onCancel: back });
       } },
       ...(debug.shown ? [{ label: 'デバッグ', sub: debug.on ? `${debug.marks().length}つ` : '', onPick: () => buildDebug() }] : []),
-      { label: '最初からやり直す', onPick: again },
+      { label: '最初からやり直す', onPick: () => askLeave('最初からやり直す', '持ち帰らずに やり直す', again) },
       // チュートリアル：はじめての回は「スキップ」（済みの目印を立てて先へ）、もう一度遊んでいる回は「やめる」
       tut ? { label: play.params.first ? 'スキップして はじめる' : 'やめる', onPick: () => leaveTutorial(play.params.first ? 'skip' : 'quit') }
-        : play.world.survival?.extra ? { label: '延長戦を 終える', sub: NO_TICKET, onPick: () => finishSurvival() } // ゴールの記録は残っているので、結果を見せて終わる
-          : { label: play.params.from === 'editor' ? 'エディタへ戻る' : 'やめる', ...(play.world.survival ? { sub: NO_TICKET } : {}), onPick: () => exitToCaller() },
+        : play.world.survival?.extra ? { label: '延長戦を 終える', sub: NO_TICKET, onPick: () => askLeave('延長戦を 終える', '持ち帰らずに 終える', () => finishSurvival(false, true)) } // ゴールの記録は残っているので、結果を見せて終わる
+          : { label: play.params.from === 'editor' ? 'エディタへ戻る' : 'やめる', ...(play.world.survival ? { sub: NO_TICKET } : {}), onPick: () => askLeave('やめる', '持ち帰らずに やめる', exitToCaller) },
     ];
     // タッチで9行以上になると（ドパ・デバッグ・マップなどの行が重なったとき）、指で押すには細いので、7行ずつ送る
     const long = TOUCH_UI && items.length > 8, fit = long ? { lineH: 50, maxRows: 7, nav: 'side' } : (items.length > 6 ? { lineH: Math.floor(350 / items.length) } : {});
     pauseMenu = createMenu(app, items, { x: W / 2 - 200, y: items.length > 4 ? 214 : 240, w: 400, ...fit, onCancel: () => setPaused(false) });
     if (at) pauseMenu.index = Math.max(0, items.findIndex((i) => i.label === at));
     pauseMenu.scroll = Math.max(0, pauseMenu.index - pauseMenu.maxRows + 1);
+  }
+  // やめる・やり直すの前に：この話で手に入れた物があれば、持ち帰れない事を知らせて、確かめる。何も無ければ、すぐ進む（2026-12-29。文言は仮）
+  // ブラウザのダイアログは使わない（src/dialog.js の頭の説明）。「もどる」を先頭に置く
+  function askLeave(at, yes, go) {
+    const g = save.tripGain(), back = () => buildPause(at);
+    if (!g) { go(); return; }
+    pauseMenu = createMenu(app, [{ label: 'もどる', onPick: back }, { label: yes, onPick: go }], { x: W / 2 - ASK.w / 2, ...ASK, onCancel: back });
+    pauseMenu.lost = lostText(g);
+  }
+  // 持ち帰れない物の文（2行）
+  function lostText(g) {
+    const where = play.world.survival?.safe ? '前の確認のあとに' : (play.params.from === 'story' ? 'この話で' : 'このステージで');
+    const list = [g.coins && `金貨 ${comma(g.coins)}枚`, g.seals && `金の印 ${g.seals}個`, g.exp && `経験値 ${comma(g.exp)}${g.to > g.from ? `（レベル ${g.to} → ${g.from}）` : ''}`];
+    return [`${where} 手に入れた物は、持ち帰れません。`, list.filter(Boolean).join('　')];
+  }
+  function drawLost(g) {
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.font = `800 28px ${BODY}`; outlined(g, pauseMenu.lost[0], W / 2, 256, '#fff3c4', 6);
+    g.font = `700 24px ${BODY}`; outlined(g, pauseMenu.lost[1], W / 2, 302, '#ffb0a8', 5);
   }
   // 操作の設定（タッチ）。選んだ形の押し方を、下に出す：ポーズ中は動作のボタンが隠れていて、替えた形が見えないため（draw の drawSchemeNotes）
   function buildControls() {
@@ -114,6 +137,7 @@ export function createPause(app, play, { syncMouse, again, finishSurvival, clear
       g.fillStyle = 'rgba(8,6,12,0.72)'; g.fillRect(0, 0, W, H);
       g.font = `800 60px ${DISP}`; g.textAlign = 'center'; tracking(g, 14); outlined(g, 'ひとやすみ', W / 2 + 7, 190, '#ffd84a', 8); tracking(g, 0);
       pauseMenu.draw(g);
+      if (pauseMenu.lost) { drawLost(g); return; }
       if (pauseMenu.scheme) drawSchemeNotes(g);
       else if (w.map) drawPauseMap(g, w);
       // タッチ操作では出さない（移動スティックと「決定」「戻る」のボタンの下に重なる）。操作は、「操作のおけいこ」（設定 → 操作の設定）で見られる

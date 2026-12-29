@@ -46,6 +46,8 @@ const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
 
 // 画面の外のアイテムは描かない。絵のいちばん外側は、置いた点から上へ51（揺れを含む）なので、画面の端から、この余白より外だけを飛ばす。描くのを省くだけで、動き・当たり・吸い寄せは変えない
 const ITEM_PAD = 64;
+// 途中でやめても、手に入れた分がそのまま残る遊び：修行場（終わりが無く、やめるのが出口）、エディタの試し遊び（作る途中の行き来）、チュートリアル。どれも仮
+const STAY = ['training', 'editor', 'tutorial'];
 // ゲームオーバーの演出の長さ（秒）
 const OVER_DUR = 2.9;
 // 当たりの表示（調整用）。URL に ?box を付けるか、コンソールで window.__boxes = true。
@@ -475,6 +477,7 @@ export function createPlayScene(app) {
     enter(p) {
       params = p;
       world = build(p);
+      if (!STAY.includes(p.from)) save.tripStart(); // ここから手に入れる物は、話が終わるまで記録へ書かない
       warmVoice(world.player.char);
       if (p.stageId === 'special1') world.live = createEriseLive(app.audio, key => assets.img(key), world.player.char);
       if (p.stageId === 's19') world.talk = createUpaTalk(app.audio, key => assets.img(key), world.player.char);
@@ -484,7 +487,8 @@ export function createPlayScene(app) {
       app.audio.bgm(p.bgm || th.bgm);
       syncMouse();
     },
-    exit() { debug.end(); world?.live?.destroy(); world?.talk?.destroy(); world?.entry?.destroy(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pause.reset(); syncMouse(); app.input.setUltReady(false); },
+    // 終わりの形（play/outcome.js の tripKeep）を通らずに出たら、途中でやめた回：手に入れた分を戻す（debug.end が記録を戻したあとに）
+    exit() { debug.end(); world?.live?.destroy(); world?.talk?.destroy(); world?.entry?.destroy(); save.tripDrop(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pause.reset(); syncMouse(); app.input.setUltReady(false); },
     update(dt) {
       const input = app.input;
       if (!world) return;

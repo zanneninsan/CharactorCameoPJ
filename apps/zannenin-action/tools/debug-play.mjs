@@ -115,14 +115,22 @@ export default async function run(errors) {
   assert.equal(save.data.lv, 21); assert.equal(save.data.coins, 1055); assert.ok(!save.data.cleared.s1);
   ok('途中で切っても残らない。わざとの書きかえは残る');
 
-  // 6. 効いていない回は、いつもどおり残る。途中から入れたら、そこまでの分は残る
+  // 6. 効いていない回は、いつもどおり残る。途中から入れたら、そこまでの分は残る（終わりまで遊んだとき。途中でやめたら、どちらも残らない：2026-12-29。tools/quit-play.mjs）
+  const over = () => { W().lives = 0; W().player.inv = 0; W().player.damage(1e6, null); assert.ok(until(() => app.sceneName === 'gameover'), app.sceneName); };
   window.startS('s1', 5); assert.ok(!W().dbg);
   W().gainExp(10); const exp = save.data.exp;
   debug.set('hit', 5); tick(1); assert.ok(W().dbg);
-  W().gainExp(10); assert.equal(save.data.exp, exp + 10); app.go('home');
+  W().gainExp(10); assert.equal(save.data.exp, exp + 10); over();
   assert.equal(save.data.exp, exp); assert.equal(disk().exp, exp);
   debug.allOff();
-  window.startS('s1', 5); W().gainExp(10); app.go('home'); assert.equal(disk().exp, exp + 10);
+  window.startS('s1', 5); W().gainExp(10); over(); assert.equal(disk().exp, exp + 10);
+  // 途中から入れて、やめた：入れる前の分も残らない。その間のわざとの書きかえ（金貨 ＋100）は残る
+  const c0 = save.data.coins; window.startS('s1', 5); W().gainExp(10); save.data.coins += 3; debug.set('hit', 5); tick(1); W().gainExp(10);
+  debug.write(() => { save.data.coins += 100; }); app.go('home');
+  assert.equal(save.data.exp, exp + 10); assert.equal(save.data.coins, c0 + 100); assert.equal(disk().coins, c0 + 100); assert.equal(save.tripGain(), null);
+  debug.allOff();
+  // 効いていない回での、わざとの書きかえも、やめても残る（手に入れた分だけが無くなる）
+  window.startS('s1', 5); save.data.coins += 7; debug.write(() => { save.data.coins += 100; }); assert.equal(disk().coins, c0 + 200); app.go('home'); assert.equal(save.data.coins, c0 + 200); assert.equal(disk().coins, c0 + 200);
   ok('入れる前の分は残り、入れたあとは残らない');
 
   // 7. ゲームオーバーにする（無敵・残機そのまま が入っていても）、残機、受けるダメージ、ゲージ

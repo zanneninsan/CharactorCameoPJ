@@ -103,10 +103,19 @@ export default async function run(errors) {
   // 延長戦を、ポーズから終える
   n0 = count(); w = go(); reach(w, GOAL_WAVE); toMenu(w); more(w); tick(5);
   const pause = (label) => { window.tapk('Escape'); assert.ok(w.paused); const m = window.__menu, i = m.items.findIndex((r) => r.label === label); assert.ok(i >= 0, m.items.map((r) => r.label).join()); assert.match(m.items[i].sub, /チケットは もらえない/); m.index = i; window.tapk('Enter'); };
-  pause('延長戦を 終える'); toResult(); assert.equal(shown.stats.goal, true); assert.ok(!shown.gacha); assert.equal(lostNote(), false, 'やめただけなのに「やられたので」'); assert.equal(got(), n0.gacha); assert.equal(save.data.best.survival.wave, GOAL_WAVE + 3, '最高の波が減った');
+  // 手に入れた物があると、確かめの画面が出る（README「途中でやめたとき」）。失う分を返す
+  const lose = (yes) => { const g = save.tripGain(), m = window.__menu; assert.deepEqual(m.items.map((r) => r.label), ['もどる', yes]); assert.equal(m.index, 0); m.index = 1; window.tapk('Enter'); return g; };
+  const purse = () => ({ coins: save.data.coins, lv: save.data.lv, exp: save.data.exp }), onDisk = () => { const { coins, lv, exp } = disk(); return { coins, lv, exp }; };
+  let sure = purse(); assert.deepEqual(onDisk(), sure, 'ゴールまでの分が、確かになっていない');
+  const g0 = w.coinsGot, t0 = save.data.total.coins; save.data.coins += 9; w.coinsGot += 9; w.gainExp(500); assert.deepEqual(onDisk(), sure);
+  pause('延長戦を 終える'); assert.equal(lose('持ち帰らずに 終える').coins, 9); assert.deepEqual(purse(), sure); toResult(); assert.deepEqual(purse(), sure); assert.deepEqual(onDisk(), sure); assert.equal(shown.stats.coins, g0); assert.equal(save.data.total.coins, t0); assert.equal(shown.stats.goal, true); assert.ok(!shown.gacha); assert.equal(lostNote(), false, 'やめただけなのに「やられたので」'); assert.equal(got(), n0.gacha); assert.equal(save.data.best.survival.wave, GOAL_WAVE + 3, '最高の波が減った');
   // ゴールの前に、ポーズでやめる。第5波を抜けていても、0枚
-  n0 = count(); w = go(); reach(w, 7); pause('やめる'); assert.equal(app.sceneName, 'home'); tick(30); assert.equal(got(), n0.gacha);
-  ok('ポーズから終えると、チケットは無い');
+  // 5波ごとの確認まで来た分の金貨と経験値は残り、そのあとの分だけを失う
+  n0 = count(); const before = purse(); w = go(); reach(w, 5); assert.deepEqual(onDisk(), before, '確認の前に、記録へ書いた'); toMenu(w); sure = purse(); assert.notDeepEqual(sure, before); assert.deepEqual(onDisk(), sure, '確認まで来た分が、確かになっていない'); more(w);
+  reach(w, 7); assert.notDeepEqual(purse(), sure); pause('やめる'); assert.ok(lose('持ち帰らずに やめる').exp > 0); assert.equal(app.sceneName, 'home'); assert.deepEqual(purse(), sure); assert.deepEqual(onDisk(), sure); tick(30); assert.equal(got(), n0.gacha);
+  // やられたら、確認のあとの分も持ち帰れる（今までどおり）
+  w = go(); reach(w, 3); sure = purse(); die(w); toResult(); assert.deepEqual(purse(), sure); assert.deepEqual(onDisk(), sure);
+  ok('ポーズから終えると、チケットは無い。確認のあとの金貨と経験値も持ち帰れない');
   // 結果の「やられたので チケットは なし」：切り上げればもらえた回（第5波を突破した）で、やられたときだけ
   for (const [n, want] of [[5, false], [6, true]]) { w = go(); reach(w, n); die(w); toResult(); assert.ok(!shown.gacha); assert.equal(lostNote(), want, `第${n}波でやられた`); }
   w = go(); reach(w, 5); toMenu(w); stop(w); toResult(); assert.ok(shown.gacha); assert.equal(lostNote(), false, 'もらえたのに「なし」');

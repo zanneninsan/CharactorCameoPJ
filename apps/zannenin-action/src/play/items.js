@@ -76,7 +76,7 @@ export function stepItems(app, w, p, dt, params, syncMouse) {
   if (w.clearByKills && w.enemies.length === 0 && !w.cleared && !p.dead) clear(app, w);
 }
 
-// 金の印を取る。その場で記録に残す（やられても、途中でやめても、取った印は残る）。
+// 金の印を取る。印が記録に残るのは、話が終わったとき（クリア・ゲームオーバー）。途中でやめると、持ち帰れない（save.js の trip が、除いて書く）。
 function takeSeal(app, w, s, params) {
   const id = params.stageId;
   s.got = true;

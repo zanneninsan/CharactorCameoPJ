@@ -1,5 +1,6 @@
 // 遊ぶ画面の、勝ち負けの出口：生き残り戦の波・5波ごとの確認・ゴール、ゲームオーバー、クリアの結果。記録とガチャは、ここで書く（書く順番と回数を変えない）。
 import { THEMES } from '../level.js';
+import { save } from '../save.js';
 import { parTime, recordClear, recordSurvival } from '../records.js';
 import { gachaForClear, goResult } from '../gacha.js';
 import { say } from '../voice.js';
@@ -67,9 +68,10 @@ export function createOutcome(app, play, { syncMouse }) {
     treat();
   }
   // 5波ごとの確認：「つづける／ここで 切り上げる（チケット N枚）」。選ぶまで、ゲームは止まる。チケットを渡すのは、切り上げたときだけ
+  // 確認まで来たら、ここまでの金貨と経験値は確か（このあと、やめても閉じても残る。2026-12-29）
   function openStep() {
     const w = play.world, sv = w.survival;
-    sv.praise = null;
+    sv.praise = null; sv.safe = true; save.tripStart(); save.store();
     sv.menu = createStepMenu(app, survivalStats(), { end: () => finishSurvival(true), more: sv.wave === GOAL_WAVE ? goExtra : goOn });
     syncMouse();
   }
@@ -77,6 +79,7 @@ export function createOutcome(app, play, { syncMouse }) {
   // ゴールの演出が済んだ：ゴールの記録は、ここで残す（選ぶ前や延長戦の途中で閉じても、失わない・二重に数えない）。チケットは、切り上げを選んだときに
   function openGoal() {
     const w = play.world, sv = w.survival, stats = survivalStats();
+    save.tripStart();
     sv.kept = { stats, rec: recordSurvival(stats, !w.dbg) };
     if (w.dbg) sv.kept.rec.debug = true;
     app.audio.bgm(app.audio.hasBgm('result') ? 'result' : 'title');
@@ -96,9 +99,10 @@ export function createOutcome(app, play, { syncMouse }) {
   // 同じ話を、はじめからもう一度（結果・ゲームオーバー・ポーズ）。ものがたりなら、小話から始まる（src/prologue.js）
   const again = () => startStory(app, play.params.stageId, play.params);
 
-  // 残機を使い切った：ゲームオーバーの画面へ。稼いだ経験値と金貨は、そのまま残る（その場で記録に入れてある）。
+  // 残機を使い切った：ゲームオーバーの画面へ。稼いだ経験値・金貨・金の印は、持ち帰れる（「途中でやめた」ではないので。仮）。
   function gameOver() {
     const w = play.world;
+    save.tripKeep();
     const stats = { name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, diff: w.diff.id };
     app.go('gameover', { stats, from: play.params.from, stageId: play.params.stageId, back: play.params.back, onExit: play.params.onExit, retry: again });
   }
@@ -113,9 +117,11 @@ export function createOutcome(app, play, { syncMouse }) {
   // 生き残り戦の終わり：やられた・確認で切り上げた・延長戦をやめた。ゴールのときに残した分（kept）は、二重に数えない。
   // prize：チケットをもらえるか（確認で切り上げたときだけ。枚数は波で決まる）。記録とガチャを、ここで1度に済ませる（done：2度は通らない）
   // lost：切り上げればもらえた回（5波ごとの突破を1度でもした。told）で、やられた。結果の画面に、チケットは無いと1行出す
-  function finishSurvival(prize = false) {
+  // quit：ポーズから延長戦をやめた。最後の確認のあとの金貨と経験値は、持ち帰れない（結果の画面の金貨にも、数えない）
+  function finishSurvival(prize = false, quit = false) {
     if (play.world.done) return;
     play.world.done = true;
+    if (quit) { play.world.coinsGot -= save.tripGain()?.coins || 0; save.tripDrop(); } else save.tripKeep();
     const w = play.world, kept = w.survival.kept, fresh = !kept || w.survival.extra;
     const stats = fresh ? survivalStats() : kept.stats;
     const rec = fresh ? recordSurvival(stats, !w.dbg, kept) : kept.rec; // w.dbg：デバッグの、記録しない回
@@ -125,6 +131,7 @@ export function createOutcome(app, play, { syncMouse }) {
 
   function finish() {
     const w = play.world;
+    save.tripKeep();
     const stats = {
       name: w.level.name, time: w.time, kills: w.kills, coins: w.coinsGot, maxCombo: w.maxCombo, deaths: w.deaths, dmg: Math.round(w.dmgTaken),
       par: play.params.par || parTime(w.level, w.bossCount), bosses: w.bossKilled.slice(), diff: w.diff.id, foes: w.foes, foeKills: Math.min(w.foes, w.foeKills),

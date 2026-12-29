@@ -26,7 +26,7 @@ export async function menuScenes({ app, scene, step, tap, who, rest, until, put,
   // 話えらびを、第一章の札で開く（第一章を終えた記録では、第二章の札で開くため）
   const first = () => { go('select', undefined, 4); if (app.scene.chapter > 1) tap('ArrowLeft', 4); };
   // 遊びの画面から、ポーズの「やめる」で戻る
-  const leave = () => { if (app.sceneName !== 'play') return; step(150); tap('Escape', 6); pick(/^やめる|エディタへ戻る/, 10); };
+  const leave = () => { if (app.sceneName !== 'play') return; step(150); tap('Escape', 6); pick(/^やめる|エディタへ戻る/, 10); if (app.sceneName === 'play') pick(/^持ち帰らずに/, 10); };
   // その絵を、まだ読んでいないことにする／その間だけ読めないことにする（やり直しの待ちは縮める。わざとの失敗は、エラーに数えない）
   const forget = (key) => { for (const s of [assets.sheets, assets.images, assets.cuts, assets.lazy, assets.charState]) for (const n of Object.keys(s)) if (n.includes(key)) delete s[n]; };
   const failing = async (re, f) => {
