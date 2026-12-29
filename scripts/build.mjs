@@ -151,7 +151,7 @@ async function build() {
       }
 
       await buildAnimeTeaser();
-      await buildAnimeTeaserCute();
+      await buildAnimeTeaserCute(siteUrl);
       await buildManzokukyoPreview();
       await copyPublishedDocs();
       await copyScripture();

@@ -10,7 +10,7 @@ navigation.querySelectorAll('a').forEach(link => link.addEventListener('click', 
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && menuButton.getAttribute('aria-expanded') === 'true') { setMenu(false); menuButton.focus(); }
 });
-document.addEventListener('click', event => { if (!event.target.closest('.side-header')) setMenu(false); });
+document.addEventListener('click', event => { if (!event.target.closest('.masthead')) setMenu(false); });
 
 const browser = document.querySelector('[data-cast-browser]');
 const tabs = [...browser.querySelectorAll('[data-tab]')];
@@ -35,6 +35,15 @@ tabs.forEach((tab, index) => {
 });
 browser.querySelector('[data-prev]').addEventListener('click', () => selectCast(selected - 1));
 browser.querySelector('[data-next]').addEventListener('click', () => selectCast(selected + 1));
+
+// The two views use the same full-resolution standing art.
+const shot = browser.querySelector('.shot-toggle');
+shot.addEventListener('click', () => {
+  const closeUp = shot.getAttribute('aria-pressed') !== 'true';
+  shot.setAttribute('aria-pressed', String(closeUp));
+  shot.querySelector('span').textContent = closeUp ? '全身' : 'アップ';
+});
+
 const stage = browser.querySelector('.cast-stage');
 let touchStart;
 stage.addEventListener('touchstart', event => {
@@ -48,3 +57,92 @@ stage.addEventListener('touchend', event => {
   touchStart = null;
 }, { passive: true });
 stage.addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
+
+const viewer = document.querySelector('[data-viewer]');
+if (viewer && typeof viewer.showModal === 'function') {
+  const video = viewer.querySelector('video');
+  document.querySelectorAll('[data-open]').forEach(link => {
+    link.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const film = link.dataset.open === 'film';
+      viewer.querySelector('img').hidden = film;
+      video.hidden = !film;
+      viewer.querySelector('h2').textContent = film ? 'アニメの一幕' : '満足教の残念院さん';
+      viewer.showModal();
+      if (film) {
+        video.currentTime = 0;
+        // The native play button remains available if autoplay is blocked.
+        video.play().catch(() => {});
+      }
+    });
+  });
+  viewer.querySelector('button').addEventListener('click', () => viewer.close());
+  viewer.addEventListener('click', event => {
+    if (event.target === viewer) viewer.close();
+  });
+  viewer.addEventListener('close', () => video.pause());
+}
+
+// A silent preview runs only while the movie link is pointed at or focused.
+const filmLink = document.querySelector('.film-link');
+if (filmLink && window.matchMedia('(hover: hover)').matches) {
+  const preview = document.createElement('video');
+  preview.muted = true;
+  preview.playsInline = true;
+  preview.disablePictureInPicture = true;
+  preview.setAttribute('aria-hidden', 'true');
+  preview.hidden = true;
+  filmLink.querySelector('.preview').append(preview);
+  function previewFilm() {
+    if (viewer.open || navigator.connection?.saveData ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!preview.src) preview.src = filmLink.href;
+    preview.play().catch(stopPreview);
+  }
+  function stopPreview() {
+    preview.pause();
+    preview.hidden = true;
+  }
+  preview.addEventListener('playing', () => { preview.hidden = false; });
+  preview.addEventListener('ended', stopPreview);
+  filmLink.addEventListener('pointerenter', previewFilm);
+  filmLink.addEventListener('focus', () => { if (filmLink.matches(':focus-visible')) previewFilm(); });
+  filmLink.addEventListener('pointerleave', stopPreview);
+  filmLink.addEventListener('blur', stopPreview);
+  filmLink.addEventListener('click', stopPreview);
+  document.addEventListener('visibilitychange', stopPreview);
+}
+
+// Keep the menu marker in sync with the section being read, including short end sections.
+const menuLinks = [...navigation.querySelectorAll('a')];
+const sections = menuLinks.map(link => document.getElementById(link.hash.slice(1)));
+let currentLink;
+function updateLocation() {
+  const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+  let current = atBottom ? sections.length - 1 :
+    sections.findLastIndex(section => section.getBoundingClientRect().top <= Math.min(165, window.innerHeight * .3));
+  // On wide screens the story and movie share a row.
+  const requested = menuLinks.findIndex(link => link.hash === window.location.hash);
+  if (requested >= 0 && current >= 0) {
+    const top = sections[requested].getBoundingClientRect().top;
+    if (top === sections[current].getBoundingClientRect().top || (atBottom && top >= 0)) current = requested;
+  }
+  if (menuLinks[current] === currentLink) return;
+  currentLink?.removeAttribute('aria-current');
+  currentLink = menuLinks[current];
+  currentLink?.setAttribute('aria-current', 'location');
+}
+let scheduled = false;
+function trackLocation() {
+  if (scheduled) return;
+  scheduled = true;
+  requestAnimationFrame(() => {
+    scheduled = false;
+    updateLocation();
+  });
+}
+window.addEventListener('scroll', trackLocation, { passive: true });
+window.addEventListener('resize', trackLocation);
+window.addEventListener('load', trackLocation);
+window.addEventListener('hashchange', trackLocation);
