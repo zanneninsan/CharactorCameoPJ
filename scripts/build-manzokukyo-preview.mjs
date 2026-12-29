@@ -168,7 +168,7 @@ export async function buildManzokukyoPreview() {
   await sharp(path.join(root, 'content/inbox/_series/untitled-short-anime/world-setting-assets/manzokukyo-emblem-v2.png')).resize({ width: 600 }).webp({ quality: 94 }).toFile(path.join(output, 'assets/emblem.webp'));
   for (const [input, outputName] of [
     [path.join(root, 'content/characters/zannenin/assets/brand/hero-profile-transparent.png'), 'profile.webp'],
-    [path.join(root, 'content/inbox/_series/untitled-short-anime/website-assets/manzokukyo-zannenin-cute/keyvisual-retouched.png'), 'anime.webp']
+    [path.join(root, 'content/inbox/_series/untitled-short-anime/website-assets/manzokukyo-zannenin-cute/keyvisual-anime.png'), 'anime.webp']
   ]) {
     const size = outputName === 'profile.webp'
       ? { width: 1000, height: 1309, fit: 'contain', background: '#15191e' }

@@ -48,3 +48,55 @@ stage.addEventListener('touchend', event => {
   touchStart = null;
 }, { passive: true });
 stage.addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
+
+const viewer = document.querySelector('[data-viewer]');
+if (viewer && typeof viewer.showModal === 'function') {
+  const video = viewer.querySelector('video');
+  document.querySelectorAll('[data-open]').forEach(link => {
+    link.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const film = link.dataset.open === 'film';
+      viewer.querySelector('img').hidden = film;
+      video.hidden = !film;
+      viewer.querySelector('h2').textContent = film ? 'アニメの一幕' : '満足教の残念院さん';
+      viewer.showModal();
+      if (film) {
+        video.currentTime = 0;
+        // The native play button remains available if autoplay is blocked.
+        video.play().catch(() => {});
+      }
+    });
+  });
+  viewer.querySelector('button').addEventListener('click', () => viewer.close());
+  viewer.addEventListener('click', event => {
+    if (event.target === viewer) viewer.close();
+  });
+  viewer.addEventListener('close', () => video.pause());
+}
+
+// Keep the menu marker in sync with the section being read, including short end sections.
+const menuLinks = [...navigation.querySelectorAll('a')];
+const sections = menuLinks.map(link => document.getElementById(link.hash.slice(1)));
+let currentLink;
+function updateLocation() {
+  const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+  const current = atBottom ? sections.length - 1 :
+    sections.findLastIndex(section => section.getBoundingClientRect().top <= Math.min(165, window.innerHeight * .3));
+  if (menuLinks[current] === currentLink) return;
+  currentLink?.removeAttribute('aria-current');
+  currentLink = menuLinks[current];
+  currentLink?.setAttribute('aria-current', 'location');
+}
+let scheduled = false;
+function trackLocation() {
+  if (scheduled) return;
+  scheduled = true;
+  requestAnimationFrame(() => {
+    scheduled = false;
+    updateLocation();
+  });
+}
+window.addEventListener('scroll', trackLocation, { passive: true });
+window.addEventListener('resize', trackLocation);
+window.addEventListener('load', trackLocation);

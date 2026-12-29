@@ -17,7 +17,16 @@ for (const [, target] of html.matchAll(/aria-(?:controls|labelledby)="([^"]+)"/g
 for (const [, target] of html.matchAll(/(?:src|href)="(\.\/[^"#]+)"/g)) {
   assert((await stat(path.join(output, decodeURIComponent(target.split(/[?#]/)[0])))).isFile(), `Missing asset: ${target}`);
 }
-for (const name of ['zannenin.webp', 'believer-f.webp', 'believer-b.webp', 'title-logo.png', 'emblem.png']) {
+assert(!html.includes('{{TEASER_'));
+assert.match(html, /property="og:image" content="https?:[^"]+\/assets\/og-renewal.jpg"/);
+const og = await sharp(path.join(output, 'assets/og-renewal.jpg')).metadata();
+assert.deepEqual([og.width, og.height], [1200, 630]);
+assert.equal((html.match(/data-open="film"/g) ?? []).length, 2);
+assert.match(html, /<video [^>]*preload="none"/);
+for (const [, clip] of html.matchAll(/(?:src|href|poster)="(\.\.\/\.\.\/zannenin\/assets\/cinema\/[^"]+)"/g)) {
+  assert((await stat(path.join(root, 'content/characters', clip.slice(6)))).isFile(), `Missing cinema source: ${clip}`);
+}
+for (const name of ['zannenin-current.webp', 'believer-f.webp', 'believer-b.webp', 'title-logo.png', 'emblem.png']) {
   const metadata = await sharp(path.join(output, 'assets', name)).metadata();
   assert(metadata.hasAlpha, `${name} must preserve transparency`);
 }
@@ -38,14 +47,23 @@ menu.querySelector = () => new Element();
 const nav = new Element(); const links = [new Element(), new Element()];
 nav.querySelectorAll = () => links;
 const tabs = ['z', 'f', 'b'].map(id => { const tab = new Element(); tab.attrs['aria-controls'] = `panel-${id}`; tab.querySelector = () => ({ textContent: { z: '残念院さん', f: '信者F', b: '信者B' }[id] }); return tab; });
+links.forEach((link, index) => { link.hash = index ? '#news' : '#top'; });
 const panels = tabs.map(() => new Element());
 const prev = new Element(), next = new Element(), stage = new Element(), count = new Element();
 const browser = new Element(); browser.querySelectorAll = () => tabs;
 browser.querySelector = selector => ({ '[data-prev]': prev, '[data-next]': next, '.cast-stage': stage, '.cast-count': count })[selector];
 const doc = new Element();
-doc.querySelector = selector => ({ '.menu-button': menu, '.site-menu': nav, '[data-cast-browser]': browser })[selector];
+const viewer = new Element(), art = new Element(), video = new Element(), close = new Element(), title = new Element();
+const openers = ['art', 'film', 'film'].map(open => Object.assign(new Element(), { dataset: { open } }));
+viewer.querySelector = selector => ({ video, img: art, button: close, h2: title })[selector];
+viewer.showModal = () => { viewer.open = true; };
+viewer.close = () => { viewer.open = false; viewer.fire('close'); };
+video.play = () => { video.paused = false; return Promise.resolve(); };
+video.pause = () => { video.paused = true; };
+doc.querySelectorAll = selector => selector === '[data-open]' ? openers : [];
+doc.querySelector = selector => ({ '[data-viewer]': viewer, '.menu-button': menu, '.site-menu': nav, '[data-cast-browser]': browser })[selector];
 doc.getElementById = id => panels[tabs.findIndex(tab => tab.attrs['aria-controls'] === id)];
-const context = vm.createContext({ document: doc, window: {} });
+const context = vm.createContext({ document: doc, window: new Element() });
 vm.runInContext(await readFile(path.join(output, 'site.js'), 'utf8'), context);
 function assertSelected(index) {
   tabs.forEach((tab, i) => {
@@ -72,4 +90,20 @@ menu.fire('click'); assert.equal(menu.attrs['aria-expanded'], 'true'); assert(na
 links[0].fire('click'); assert.equal(menu.attrs['aria-expanded'], 'false');
 menu.fire('click'); doc.fire('keydown', { key: 'Escape' }); assert.equal(menu.attrs['aria-expanded'], 'false'); assert(menu.focused);
 menu.fire('click'); doc.fire('click', { target: { closest: () => null } }); assert.equal(menu.attrs['aria-expanded'], 'false');
-console.log('Cute teaser checks passed: links, images, alpha channels, tabs, keyboard, swipe, menu.');
+for (const link of openers) {
+  const film = link.dataset.open === 'film';
+  video.currentTime = 5;
+  let intercepted = false;
+  link.fire('click', { preventDefault() { intercepted = true; } });
+  assert(intercepted && viewer.open);
+  assert.equal(video.hidden, !film);
+  assert.equal(art.hidden, film);
+  if (film) {
+    assert.equal(video.currentTime, 0);
+    assert.equal(video.paused, false);
+  }
+  if (film) close.fire('click');
+  else viewer.fire('click', { target: viewer });
+  assert(!viewer.open && video.paused);
+}
+console.log('Cute teaser checks passed: links, images, tabs, keyboard, swipe, menu, artwork and video viewer.');
