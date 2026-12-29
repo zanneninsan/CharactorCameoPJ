@@ -1772,7 +1772,7 @@ a.zn-visit {
 .zn-award-source { font-size: 14px; white-space: nowrap; }
 .zn-awards p, .zn-winning-work { display: block; font-size: .93rem; color: #625641; margin: 5px 0 0; }
 .zn-portrait { display: flex; position: relative; margin-top: 28px; background: #1a191c; align-items: end; overflow: hidden; }
-.zn-portrait img { position: absolute; height: 100%; width: 58%; object-fit: cover; left: 50%; top: 0; object-position: left top; }
+.zn-portrait img { position: absolute; height: 135%; width: auto; max-width: 49%; object-fit: cover; left: 51%; top: 0; object-position: left top; }
 .zn-portrait .zn-observer { position: relative; inset: auto; width: 55%; border: none; background: linear-gradient(90deg,#1a191c 84%,transparent); box-shadow: none; backdrop-filter: none; padding: 28px; }
 .zn-portrait .zn-observer-value strong { font-size: clamp(2rem,4vw,4rem); overflow-wrap: anywhere; }
 .zn-intro-title > p { font: 600 1.05rem/2 var(--zn-display); margin: 24px 0 0; }
