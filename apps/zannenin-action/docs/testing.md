@@ -132,6 +132,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `patrol.test.mjs` | この見回りの道具と、この表の足し忘れ | 0.2 | 要らない | 動く | 公開後 |
 | `result-show.test.mjs` | 結果の画面で出す順と音 | 0.3 | 要らない | 動く | 公開後 |
 | `share.test.mjs` | 結果とガチャのシェアの文・URL・共有シートの失敗、ガチャのカードで伏せる景品・ゲストの明記 | 3.1 | 要らない | 動く | 公開後 |
+| `sign-bubble.test.mjs` | 全部の話とからくりステージの立て札の吹き出しが、体力・金貨・広域マップと、ドパモードの「ほめられた回数」の札に重ならない、自機の頭に掛からない。はじめから重ならない札は、もとの場所のまま。ノーマルとドパモード、PC とタッチ | 15 | 要らない | 動く | 公開後 |
 | `slide.test.mjs` | 坂のすべり（キャラごと） | 28.2 | 要らない | 動く | 公開後 |
 | `slopes.test.mjs` | 坂の当たり（埋まらない・抜けない） | 1.3 | 要らない | 動く | 公開後 |
 | `stage-check.test.mjs` | ステージの検査が正しいか（でたらめな面と、からくりの面を本物で通す） | 93.7 | 要らない | 動く | 公開後 |
@@ -181,6 +182,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `parts-play.mjs` | `parts.test.mjs` |
 | `rank-play.mjs` | `rank.test.mjs` |
 | `seal-play.mjs` | どこからも呼ばれない（手） |
+| `sign-bubble-play.mjs` | `sign-bubble.test.mjs` |
 | `slide-play.mjs` | `slide.test.mjs` |
 | `stage-play.mjs` | `stage-check.test.mjs`（でたらめな面と見本だけ。ものがたりの話を通すのは手） |
 | `storyinfo-play.mjs` | `storyinfo.test.mjs` |

@@ -104,6 +104,21 @@ export function drawOver(g, w) {
   g.restore();
 }
 
+// 体力の棒の長さ。チュートリアルでは、右に手引きの札を出すので、決めておく
+const hpWide = (w) => (w.tut ? 300 : 300 + Math.min(200, (w.player.maxHp - 100) * 1.2));
+const LIVES = { x: 336, y: 100 };                     // 残機の字と顔の置き場所
+const timeY = (p) => (p.ammo > 0 ? 110 : 78);         // 右上の時間の字の下端。たらこ弾を持っている間は、1段下がる
+const BUFF = { x: 116, w: 164, h: 24, step: 172 }, buffY = (w) => (w.tut ? 134 : 118); // しばらく続く効果の、名前と残り時間の札
+// 左上（体力・ゲージ・残機）と右上（金貨・時間・金の印）の表示の四角（画面の座標）。立て札の吹き出しが、これをよける（draw-props.js）
+// ゲージの段の右端は、残機5つ・「奥義 発動可」まで入る所で決めておく（減ったり出たりするたびに、吹き出しが動かないように）
+export function hudBoxes(w) {
+  const list = [{ x: 16, y: 16, w: 96 + hpWide(w) + 12, h: 47 }, { x: 16, y: 63, w: LIVES.x + 176 - 16, h: LIVES.y + 15 - 63 }];
+  const n = w.player.sp?.list().length || 0;
+  if (n) list.push({ x: BUFF.x, y: buffY(w), w: BUFF.step * (n - 1) + BUFF.w, h: BUFF.h });
+  if (!w.tut) list.push({ x: 1084, y: 16, w: W - 1084, h: timeY(w.player) + (w.seals.length ? 33 : 6) - 16 });
+  return list;
+}
+
 export function drawHud(g, w) {
   const p = w.player;
   g.save();
@@ -129,8 +144,7 @@ export function drawHud(g, w) {
   }
   g.strokeStyle = '#d4a72c'; g.lineWidth = 4; g.beginPath(); g.arc(62, 62, 44, 0, Math.PI * 2); g.stroke();
   // 体力
-  // チュートリアルでは、右に手引きの札を出すので、棒の長さを決めておく
-  const hw = w.tut ? 300 : 300 + Math.min(200, (p.maxHp - 100) * 1.2);
+  const hw = hpWide(w);
   g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(112, 30, hw + 8, 30);
   g.fillStyle = '#3a1418'; g.fillRect(116, 34, hw, 22);
   const hk = Math.max(0, p.hp / p.maxHp);
@@ -158,13 +172,13 @@ export function drawHud(g, w) {
   // しばらく続く効果（必殺技のあとに付く。specials.js）の名前と残り時間。残りが少なくなると点滅する。
   if (p.sp) {
     const bl = p.sp.list();
-    const by = w.tut ? 134 : 118;
+    const by = buffY(w), bw = BUFF.w;
     bl.forEach((b, i) => {
-      const bx = 116 + i * 172, bw = 164, k = Math.max(0, Math.min(1, b.t / b.max));
+      const bx = BUFF.x + i * BUFF.step, k = Math.max(0, Math.min(1, b.t / b.max));
       if (!b.count && b.t < 3 && Math.floor(b.t * 6) % 2) g.globalAlpha = 0.55;
-      g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(bx, by, bw, 24);
+      g.fillStyle = 'rgba(21,18,23,0.85)'; g.fillRect(bx, by, bw, BUFF.h);
       g.fillStyle = b.color; g.globalAlpha *= 0.42; g.fillRect(bx + 2, by + 2, (bw - 4) * k, 20); g.globalAlpha /= 0.42;
-      g.strokeStyle = b.color; g.lineWidth = 1.5; g.strokeRect(bx, by, bw, 24);
+      g.strokeStyle = b.color; g.lineWidth = 1.5; g.strokeRect(bx, by, bw, BUFF.h);
       g.textAlign = 'left'; g.font = `800 13px ${BODY}`; outlined(g, b.name, bx + 7, by + 17, '#fff', 3);
       g.textAlign = 'right'; g.font = `900 14px ${NUM}`; outlined(g, b.count || String(Math.ceil(b.t)), bx + bw - 6, by + 18, '#fff', 3);
       g.globalAlpha = 1;
@@ -173,7 +187,7 @@ export function drawHud(g, w) {
   // 残機（やられても、中間地点からやり直せる回数）。小さな顔を並べる。減った直後は、減ったぶんを点滅させる。
   if (Number.isFinite(w.lives)) {
     const n = w.lives, lost = w.lifeFlash > 0 ? 1 : 0;
-    const x0 = 336, y0 = 100;
+    const { x: x0, y: y0 } = LIVES;
     g.textAlign = 'left'; g.font = `800 15px ${DISP}`; outlined(g, '残機', x0, y0 + 5, n > 0 ? '#fff3c4' : '#ff9c8a', 4);
     const face = (x, alpha) => {
       g.save(); g.globalAlpha = alpha;
@@ -202,9 +216,9 @@ export function drawHud(g, w) {
   // （チュートリアルでは出さない。そこに手引きの札が出る）
   if (!w.tut) stat(48, ITEM_FRAME.coin, String(save.data.coins), '#ffd84a', 30);
   if (!w.tut && p.ammo > 0) stat(82, ITEM_FRAME.tarako, `×${p.ammo}`, '#ff8fb0', 24);
-  const tt = Math.floor(w.time); if (!w.tut) stat(p.ammo > 0 ? 110 : 78, null, `${Math.floor(tt / 60)}:${String(tt % 60).padStart(2, '0')}`, '#fff3c4', 19);
+  const tt = Math.floor(w.time); if (!w.tut) stat(timeY(p), null, `${Math.floor(tt / 60)}:${String(tt % 60).padStart(2, '0')}`, '#fff3c4', 19);
   // 金の印（この話で持っている数）
-  w.seals.forEach((s, i) => drawSealPip(g, W - 34 - (w.seals.length - 1 - i) * 26, (p.ammo > 0 ? 110 : 78) + 22, 9, s.got));
+  w.seals.forEach((s, i) => drawSealPip(g, W - 34 - (w.seals.length - 1 - i) * 26, timeY(p) + 22, 9, s.got));
   // レベルが上がった知らせ
   if (w.lvToast > 0) {
     const k = Math.min(1, w.lvToast / 0.3), pop = 1 + Math.max(0, w.lvToast - 2.0) * 3;

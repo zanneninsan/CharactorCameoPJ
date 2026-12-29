@@ -617,6 +617,7 @@ export function createDopa(w, app, { all = false } = {}) {
       return true;
     },
     destroy() { fx.flash = flash0; world.length = 0; screen.length = 0; papers.length = 0; far.length = 0; },
+    cardBox,
     // 検査・計測用
     get state() { return { ...S, tier: tier(), cur, banner, queue: queue.length, parts: world.length + screen.length + papers.length + far.length }; },
     boost(o) { Object.assign(S, o); },
@@ -848,8 +849,10 @@ export function createDopa(w, app, { all = false } = {}) {
     g.restore();
   }
   // 「ほめられた回数」の札（体力の棒の右）。下の細い棒は、満足タイムまでの満足度
+  // 札の四角（画面の座標）。部品「ほめられた回数」を切っていて、札を出さないときは null（立て札の吹き出しが、これをよける。play/draw-props.js）
+  function cardBox() { return has('count') ? { x: 644, y: w.survival ? 74 : 14, w: 252, h: 48 } : null; }
   function drawCard(g) {
-    const x = 644, y = w.survival ? 74 : 14, bw = 252, bh = 48, f = S.fever > 0;
+    const { x, y, w: bw, h: bh } = cardBox(), f = S.fever > 0;
     g.save(); g.textBaseline = 'alphabetic';
     g.fillStyle = f ? 'rgba(96,58,6,0.9)' : 'rgba(21,18,23,0.82)'; g.beginPath(); g.roundRect(x, y, bw, bh, 10); g.fill();
     g.strokeStyle = '#d4a72c'; g.lineWidth = 2; g.stroke();
