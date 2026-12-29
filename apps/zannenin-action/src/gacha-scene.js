@@ -38,7 +38,7 @@ function drawMachine(g, cx, cy, h, turn = 0) {
   return { x, y, w, h };
 }
 
-function coinIcon(g, x, y, r) {
+export function coinIcon(g, x, y, r) {
   g.fillStyle = '#7a5a12'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
   g.fillStyle = '#ffd84a'; g.beginPath(); g.arc(x, y, r * 0.86, 0, TAU); g.fill();
   g.fillStyle = '#b8860b'; g.fillRect(x - r * 0.1, y - r * 0.5, r * 0.2, r); g.fillRect(x - r * 0.34, y - r * 0.26, r * 0.68, r * 0.2);
@@ -385,7 +385,7 @@ export function createGachaBoxScene(app) {
 const ODDS_NOTE = ['舞台の背景・力尽きて・ゲームオーバー', '必殺技・ステージクリア', '告知の絵', '奥義・題名の絵'];
 
 // ガチャチケの絵（もぎりの付いた、金の札）。k は大きさ
-function ticket(g, x, y, k, rot = 0) {
+export function ticket(g, x, y, k, rot = 0) {
   g.save(); g.translate(x, y); g.rotate(rot - 0.1); g.scale(k, k);
   g.fillStyle = '#7a1230'; g.beginPath(); g.roundRect(-62, -34, 124, 68, 6); g.fill(); g.strokeStyle = '#ffd84a'; g.lineWidth = 3; g.stroke();
   g.setLineDash([5, 5]); g.beginPath(); g.moveTo(30, -32); g.lineTo(30, 32); g.stroke(); g.setLineDash([]);

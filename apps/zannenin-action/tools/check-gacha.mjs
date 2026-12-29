@@ -155,7 +155,7 @@ for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data)
   // 種から作った列でも、段の出やすさは表のとおり（種を変えながら・同じ種で続けて）
   for (const [name, each] of [['人ごとの1回目', 1], ['1人で100回', 100]]) {
     const hit = RARITY.map(() => 0), N = 40000;
-    for (let i = 0; i < N / each; i += 1) { save.data.gacha = { tickets: each, got: {}, mode: 'show', fast: false, seed: i * 7919 + 1 }; save.hold = true; for (const r of useTickets(each)) hit[prizeById(r.id).r] += 1; }
+    for (let i = 0; i < N / each; i += 1) { save.data.gacha = { tickets: each, got: {}, bought: {}, mode: 'show', fast: false, seed: i * 7919 + 1 }; save.hold = true; for (const r of useTickets(each)) hit[prizeById(r.id).r] += 1; }
     save.hold = false; hit.forEach((n, r) => ok(Math.abs((n / N) * 100 - RARITY[r].rate) < 1.2, `${name}：「${RARITY[r].name}」の出方が、確率と違う: ${((n / N) * 100).toFixed(2)}%`));
   }
   save.reset();
