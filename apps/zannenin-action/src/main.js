@@ -440,7 +440,8 @@ function leave() {
 function toTitle() {
   leave(); app.scene = null; // 片づけは済んだ。go に、もう一度させない
   backAt = performance.now(); acc = 0; trouble.calm();
-  try { app.go('title'); } catch (e) { console.error(e); } // 開けなければ、go がもう一度知らせる（こんどは「読みこみ直す」が出る）
+  // 開けなければ、もう一度知らせる（こんどは「読みこみ直す」が出る）。go が知らせるのは enter で落ちたときだけなので、その前（入力など）で落ちた物は、ここで知らせる
+  try { app.go('title'); } catch (e) { console.error(e); app.scene = app.scenes.title; app.sceneName = 'title'; trouble.stop('title を開く', e); }
 }
 
 const STEP = 1 / 60;

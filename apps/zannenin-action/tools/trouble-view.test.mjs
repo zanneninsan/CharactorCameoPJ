@@ -95,7 +95,10 @@ test('画面を開けない・描けない・入力がこわれた・題名も�
   // 描く所が、ずっとこわれている（戻ってすぐなので、2度めの知らせ。題名へも戻れる）
   await p.ev("(() => { const h = __app.scenes.home; window.d = h.draw; h.draw = () => { throw new Error('描けない'); }; __app.go('home'); })()"); await g.card('again'); s = await g.see(); assert.equal(s.buttons, 'reload,title,stay,copy'); await p.ev('__app.scenes.home.draw = d'); await g.push('title'); await p.until(back, 3000, '戻らない');
   // 入力を読む所がこわれている：毎コマの外側で落ちる。知らせのボタンは押せる
-  await p.ev("window.st = I.step; I.step = () => { throw new Error('入力'); }"); await g.card('again'); await p.ev('I.step = st'); await g.push('stay'); await nap(200); assert.equal((await g.see()).card, null);
+  await p.ev("__app.go('home'); window.st = I.step; I.step = () => { throw new Error('入力'); }"); await g.card('again');
+  // こわれたまま題名へ戻ろうとすると、切りかえの途中（画面を開く前）で落ちる。知らせが消えたまま固まらず、出口が残る
+  await p.ev('window.first = C()'); await g.push('title'); await p.until('C() && C() !== first', 3000, '切りかえの途中で落ちたら、知らせが消えたまま固まった'); await nap(800); assert.equal((await g.see()).buttons, 'reload,stay,copy');
+  await p.ev('I.step = st'); await g.push('stay'); await nap(200); assert.equal((await g.see()).card, null);
   // 遊びの片づけの途中で落ちても、記録の控えが残らない（残ると、そのあとの保存が効かない）
   await g.start(); await p.ev("__app.scene.world.live = { destroy() { throw new Error('片づけ'); }, busy: false, update: () => false, draw() {} }; S.data.coins += 9; __app.go('home')"); assert.deepEqual(await p.ev('[S.data.coins, S.tripGain(), S.hold, !!__app.scenes.play.world]'), [100, null, false, false]);
   // 題名そのものが開けない：出口が残る
