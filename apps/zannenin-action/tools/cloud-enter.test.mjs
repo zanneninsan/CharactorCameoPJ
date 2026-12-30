@@ -300,6 +300,18 @@ test('別のタブで、別の人がログインしたあとに届いた返事�
   const write = a.dev.api.write; let n = 0; a.dev.api.write = async (...o) => { const r = await write(...o); n += 1; for (const [k, v] of Object.entries(now)) a.m.set(k, v); return r; };
   await w(cloud.saveNow()); await pass(90); assert.equal(n, 1); for (const [k, v] of Object.entries(now)) assert.equal(a.m.get(k), v, k);
 });
+test('ランキング：端末にあるのが別の人の記録の間・別のタブがログインの状態を変えたあとは、いまの人の番号で載せない・消さない', async () => {
+  const mine = (s, id) => s.ranks[s.members[id]?.no], long = async () => { await pass(200); cloud.visit(); await pass(200); };
+  for (const hide of [false, true]) {
+    const s = createServer(), a = await phoneOf(s, OTO).use(); assert.equal(await go('link'), ''); await long(); assert.equal(mine(s, 'user-a').coins, 40); if (hide) { save.data.profile.hide = true; save.store(); await pass(90); } const old = a.m.get(K);
+    await w(cloud.logout()); a.dev.account = 'user-b'; assert.equal(await go('link'), ''); if (hide) { play((d) => { d.coins = 9; d.profile.name = 'ほかの人'; }); await long(); assert.equal(mine(s, 'user-b').coins, 9); }
+    a.m.set(K, old); await a.use(); await long(); assert.equal(cloud.due(), 'take');
+    assert.equal(mine(s, 'user-b')?.coins || 0, hide ? 9 : 0, hide ? 'いまの人の行が消えた' : '別の人の成績が載った');
+    assert.equal((await w(cloud.rank.board('coins'))).mine, null, '自分の行に、別の人の成績が出た');
+    cloud.take(); await long(); assert.equal(mine(s, 'user-b')?.coins || 0, hide ? 9 : 0);
+  }
+  const s = createServer(), a = await phoneOf(s, OTO).use(); await go('link'); await long(); const n = s.log.filter((l) => /writeRank/.test(l)).length; a.m.set('zanact.cloud.turn', 'other'); play((d) => { d.coins = 99; }); await long(); assert.equal(s.log.filter((l) => /writeRank/.test(l)).length, n); assert.notEqual(mine(s, 'user-a').coins, 99);
+});
 test('控えは、持ち主なら、いままでどおり戻せる（デバッグ前・分ける前）', async () => {
   const s = createServer(), a = phoneOf(s, OTO); a.m.set('zanact.save.before-by', JSON.stringify(cleanRecord({ ...OTO, coins: 11 }))); await a.use(); await go('link'); await pass(20); debug.write(() => { save.data.coins = 999; }); await a.use(); assert.equal(debug.restore(), true); assert.equal(save.data.coins, 40);
   await w(cloud.logout()); assert.equal(await go('login'), ''); await pass(20); assert.equal(save.hasBefore(), true); assert.equal(save.restoreBefore(), true); assert.equal(save.data.coins, 11);

@@ -207,10 +207,11 @@ const cut = () => meta.rev > 0 && !meta.wiped && !meta.mine && !!stem && !bare()
 // 覚えている番号・中身を捨てて、このアカウントのはじめからにする
 function become(id) { meta = blankMeta(id); origin = null; shape = null; stem = null; keepMeta(); }
 // 自作ステージ（記録とは別の文書。src/cloud-stages.js）。記録が「どちらを使うか」を待っている間も、ステージはそのまま合わせる
-const stages = createStageSync({ wake: async () => enabled && meta.on && wake(), limit, why, newer, link: () => (active() && !meta.removing ? { api, uid } : null), gone: () => lost() });
+const stages = createStageSync({ wake: async () => enabled && meta.on && wake(), limit, why, newer, link: () => (active() && !meta.removing && !elsewhere() ? { api, uid } : null), gone: () => lost() });
 // ランキング（src/cloud-rank.js）。載せるのは、保存した記録（text）から数えた値だけ
 const rank = createRankSync({ limit, why,
-  link: () => (active() && !meta.removing && local() ? { api, no: meta.no, rec: local().rec, ready: looked > 0 && !remote && !cut() && !stopped() } : null),
+  // 端末にあるのが、この人の記録でない（stray）・別のタブがログインの状態を変えていたら、載せない・消さない
+  link: () => (active() && !meta.removing && local() && !stray() && !elsewhere() ? { api, no: meta.no, rec: local().rec, ready: looked > 0 && !remote && !cut() && !stopped() } : null),
   open: () => (closed() ? Promise.reject(new Error('ログインした人だけ')) : load()) });
 // ランキングを見られないか（設定が空、またはログインしていなくて、だれでも見られる形でない）
 // shut：ログインしていない人の読みを、ルールが断った（ルールが、ログインした人だけの形のとき）。ページを読み直すまで、くり返し読みに行かない
