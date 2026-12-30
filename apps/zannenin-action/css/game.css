@@ -438,6 +438,28 @@ html.ui-idle, html.ui-idle * { cursor: none !important; }
 .zui-list { max-height: 420px; overflow-y: auto; }
 .zui-input { background: #0d0b0f; color: #fff3c4; border: 1px solid #756b5e; border-radius: 4px; min-height: 34px; padding: 4px 8px; font-size: 15px; font-family: inherit; }
 
+/* エラーの知らせ（src/trouble-card.js）。字と札の見た目は、下の .ask-… と同じ物を使う。ほかのどの部品よりも手前に出す */
+#trouble { position: fixed; inset: 0; z-index: 60; background: rgba(8,6,10,0.82); color: #fff3c4; }
+#trouble .ask-view { display: flex; }
+#trouble .ask-card { display: block; margin: auto; max-width: 36em; }
+#trouble .ask-card h2 { margin-bottom: 0.45em; font-size: 1.35em; }
+#trouble .ask-notes p + p { margin-top: 0.45em; }
+#trouble .tr-text {
+  display: block; box-sizing: border-box; width: 100%; height: 9.5em; margin: 0.7em 0 0; padding: 0.5em 0.7em; resize: none; font: 500 16px/1.45 "Zen Kaku Gothic New", "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  color: #fff; background: #0d0b0f; border: 2px solid #a97f1c; border-radius: 6px; -webkit-user-select: text; user-select: text;
+}
+#trouble [hidden] { display: none; }
+#trouble .tr-say { min-height: 1.5em; margin: 0.5em 0 0.4em; font-size: 0.95em; line-height: 1.5; color: #9df0c4; }
+#trouble .tr-say.bad { color: #ff9d8a; }
+#trouble .tr-btns { display: flex; flex-wrap: wrap; gap: 0.6em; }
+#trouble .tr-btns button { flex: 1 1 11em; }
+#trouble .tr-btns button:first-child { color: #151217; background: linear-gradient(180deg, #ffe9a0, #d4a72c); }
+#trouble .tr-btns button:focus { outline: 3px solid rgba(255,243,196,0.7); outline-offset: 1px; }
+#trouble.low .ask-card { max-width: 46em; padding: 0.7em 1.1em 0.8em; }
+#trouble.low .ask-card h2 { margin-bottom: 0.25em; font-size: 1.2em; }
+#trouble.low .ask-card button { min-height: 2.5em; }
+#trouble.low .tr-text { height: 5.2em; }
+
 /* 文字を打つ札（src/dialog.js の askText）。画面ぜんぶの上に重ねる（ゲーム画面と一緒に縮めると、スマホで字が小さくなりすぎるため）。
    .ask-view の top・height・font-size（1em）は、見えている範囲に合わせて dialog.js が入れる。
    入力欄の字は 16px より小さくしない：iOS の Safari が、触ったときに勝手に拡大する */

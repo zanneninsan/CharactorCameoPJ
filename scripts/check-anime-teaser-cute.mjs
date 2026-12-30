@@ -14,7 +14,7 @@ for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) assert(ids.includes(
 for (const [, target] of html.matchAll(/aria-(?:controls|labelledby)="([^"]+)"/g)) {
   for (const id of target.split(' ')) assert(ids.includes(id), `Missing accessible target: ${id}`);
 }
-for (const [, target] of html.matchAll(/(?:src|href)="(\.\/[^"#]+)"/g)) {
+for (const [, target] of html.matchAll(/(?:src|href|poster|data-preview)="(\.\/[^"#]+)"/g)) {
   assert((await stat(path.join(output, decodeURIComponent(target.split(/[?#]/)[0])))).isFile(), `Missing asset: ${target}`);
 }
 assert(!html.includes('{{TEASER_'));
@@ -23,9 +23,12 @@ const og = await sharp(path.join(output, 'assets/og-renewal.jpg')).metadata();
 assert.deepEqual([og.width, og.height], [1200, 630]);
 assert.equal((html.match(/data-open="film"/g) ?? []).length, 2);
 assert.match(html, /<video [^>]*preload="none"/);
-for (const [, clip] of html.matchAll(/(?:src|href|poster)="(\.\.\/\.\.\/zannenin\/assets\/cinema\/[^"]+)"/g)) {
-  assert((await stat(path.join(root, 'content/characters', clip.slice(6)))).isFile(), `Missing cinema source: ${clip}`);
-}
+const film = './assets/kyoso-15s.mp4';
+assert.deepEqual([...html.matchAll(/data-open="film"[^>]*href="([^"]+)"/g)].map(m => m[1]), [film, film]);
+assert.equal(html.match(/<video [^>]*src="([^"]+)"/)?.[1], film);
+assert.equal(html.match(/data-preview="([^"]+)"/)?.[1], './assets/kyoso-preview.mp4');
+assert.equal((html.match(/<time datetime="PT15S">0:15<\/time>/g) ?? []).length, 2);
+assert.match(html, /<track kind="captions" srclang="ja"/);
 for (const name of ['zannenin-current.webp', 'believer-f.webp', 'believer-b.webp', 'title-logo.png', 'emblem.png']) {
   const metadata = await sharp(path.join(output, 'assets', name)).metadata();
   assert(metadata.hasAlpha, `${name} must preserve transparency`);

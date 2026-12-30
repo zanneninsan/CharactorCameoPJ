@@ -40,6 +40,7 @@ import { setupGround, placeEnts, stepGimmicks, stepGimmicksAfter } from './play/
 import { setupCombat, stepShots } from './play/combat.js';
 import { stepItems, pickup, clear } from './play/items.js';
 import { createOutcome } from './play/outcome.js';
+import { trouble } from './trouble.js';
 
 // 当たりの「止め」の間に押しても、明けたコマへ持ち越すボタン
 const CARRY_ACTIONS = ['jump', 'attack', 'shot', 'dash', 'special', 'ultimate'];
@@ -488,7 +489,13 @@ export function createPlayScene(app) {
       syncMouse();
     },
     // 終わりの形（play/outcome.js の tripKeep）を通らずに出たら、途中でやめた回：手に入れた分を戻す（debug.end が記録を戻したあとに）
-    exit() { debug.end(); world?.live?.destroy(); world?.talk?.destroy(); world?.entry?.destroy(); save.tripDrop(); save.store(); if (world && world.tutorial) world.tutorial.destroy(); world = null; pause.reset(); syncMouse(); app.input.setUltReady(false); },
+    // 1つが落ちても、残りは済ませる：記録の控え（save.hold・trip）が残ると、そのあとの保存が、ずっと効かなくなるため
+    exit() {
+      const w = world;
+      for (const f of [() => debug.end(), () => w?.live?.destroy(), () => w?.talk?.destroy(), () => w?.entry?.destroy(), () => save.tripDrop(), () => save.store(), () => w?.tutorial?.destroy(), () => { world = null; pause.reset(); }, syncMouse, () => app.input.setUltReady(false)]) {
+        try { f(); } catch (e) { console.error(e); trouble.note('遊びの片づけ', e); }
+      }
+    },
     update(dt) {
       const input = app.input;
       if (!world) return;
@@ -527,5 +534,6 @@ export function createPlayScene(app) {
     touchHide,
     draw(g) { if (world) draw(g); },
     get world() { return world; },
+    get about() { return params; }, // どのステージか（エラーの報告が見る。src/trouble-facts.js）
   };
 }

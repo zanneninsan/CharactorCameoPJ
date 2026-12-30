@@ -19,7 +19,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800;900&amp;family=Dela+Gothic+One&amp;family=Zen+Maru+Gothic:wght@700;900&amp;display=swap" rel="stylesheet">
   <link rel="preload" as="image" href="./assets/keyvisual.webp?v=5">
   <link rel="stylesheet" href="./styles.css?v=5">
-  <script src="./site.js?v=5" defer></script>
+  <script src="./site.js?v=6" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">本文へ移動</a>
@@ -79,12 +79,12 @@
         <span>その前にっ<span>。</span></span>
         <svg aria-hidden="true"><use href="#rays"/></svg>
       </p>
-      <a class="film-link" data-open="film" aria-haspopup="dialog" href="../../zannenin/assets/cinema/meeting.mp4">
+      <a class="film-link" data-preview="./assets/kyoso-preview.mp4" data-open="film" aria-haspopup="dialog" href="./assets/kyoso-15s.mp4">
         <span class="preview">
-          <img src="../../zannenin/assets/cinema/meeting.webp" alt="" width="960" height="540">
+          <img src="./assets/kyoso-15s.webp" alt="" width="960" height="540">
           <span class="play-icon" aria-hidden="true"></span>
         </span>
-        <span class="film-type"><small>PLAY MOVIE <time datetime="PT7S">0:07</time></small><strong>アニメの一幕を観る</strong></span>
+        <span class="film-type"><small>PLAY MOVIE <time datetime="PT15S">0:15</time></small><strong>番宣CMを観る</strong></span>
         <svg class="arrow" aria-hidden="true"><use href="#arrow"/></svg>
       </a>
       <span class="edition" aria-hidden="true">MANZOKUKYO <i>✦</i> SATISFACTION PROJECT</span>
@@ -93,7 +93,7 @@
       <h2 id="news-title" lang="en">NEWS</h2>
       <details>
         <summary><small>制作情報</small><strong>パイロット版、制作進行中！</strong><span aria-hidden="true"></span></summary>
-        <p>満足教の会議を舞台にしたショートアニメを制作中です。<a href="#movie">会議室の一幕を、ひと足先にどうぞ。</a></p>
+        <p>満足教の会議を舞台にしたショートアニメを制作中です。<a href="#movie">15秒の番宣CM「教祖は必要？篇」を観る。</a></p>
       </details>
       <a class="scroll" href="#introduction" aria-label="作品紹介へ">SCROLL <svg class="arrow" aria-hidden="true"><use href="#arrow"/></svg></a>
     </section>
@@ -151,13 +151,13 @@
         <aside class="memo"><b>前回の成果</b><p>会議をしたという<strong>満足感</strong>は得られたッス。</p><small>— 信者F</small></aside>
       </section>
       <section id="movie" class="movie" aria-labelledby="movie-title">
-        <div class="heading"><p lang="en">MOVIE<span>!</span></p><h2 id="movie-title">会議室を、ちょっとのぞき見。</h2></div>
-        <a class="movie-frame" data-open="film" aria-haspopup="dialog" href="../../zannenin/assets/cinema/meeting.mp4" aria-label="窓際のふたり、アニメの一幕を再生（7秒）">
-        <img src="../../zannenin/assets/cinema/meeting.webp" alt="窓際で笑う信者Fと、隣に立つ残念院さん" width="960" height="540" loading="lazy">
+        <div class="heading"><p lang="en">MOVIE<span>!</span></p><h2 id="movie-title">番宣CM「教祖は必要？篇」</h2></div>
+        <a class="movie-frame" data-open="film" aria-haspopup="dialog" href="./assets/kyoso-15s.mp4" aria-label="番宣CM「教祖は必要？篇」を再生（15秒）">
+        <img src="./assets/kyoso-15s.webp" alt="夕焼けの空に満足教の旗を掲げる残念院さん" width="960" height="540" loading="lazy">
         <span class="play-icon" aria-hidden="true"></span>
-        <time datetime="PT7S">0:07</time>
+        <time datetime="PT15S">0:15</time>
       </a>
-        <p class="movie-caption">制作中のショートアニメから、窓際のふたりの一幕。</p>
+        <p class="movie-caption">即答する信者B。三つ目の答えは……？</p>
       </section>
     </div>
     <section id="staff" class="credits" aria-labelledby="staff-title">
@@ -181,7 +181,9 @@
       <button type="button" aria-label="閉じる" autofocus>×</button>
     </div>
     <img src="./assets/keyvisual.webp?v=5" width="1536" height="1024" alt="残念院さんと信者F、信者Bの扉絵" hidden>
-    <video controls playsinline preload="none" src="../../zannenin/assets/cinema/meeting.mp4" poster="../../zannenin/assets/cinema/meeting.webp" hidden></video>
+    <video controls playsinline preload="none" src="./assets/kyoso-15s.mp4" poster="./assets/kyoso-15s.webp" hidden>
+      <track kind="captions" srclang="ja" label="日本語" src="./assets/kyoso-15s.ja.vtt">
+    </video>
   </dialog>
 </body>
 </html>

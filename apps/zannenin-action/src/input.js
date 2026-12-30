@@ -262,6 +262,21 @@ export const input = {
   capturePad(cb) { this._padCapture = cb || null; },
   // このキーは、ポーズか（デバッグのコマ送りが使う）
   isPauseKey(code) { return code === 'Escape' || !!codeMap().get(code)?.includes('pause'); },
+  // このキーが、メニューで何の動作か（メニューの間に、いつも効くキーが先。エラーの知らせ trouble-card.js が、自分で受けるときに使う）
+  menuActsOf(code) { return code === 'Escape' ? ['cancel'] : MENU_FIXED[code] ? [MENU_FIXED[code]] : (codeMap().get(code) || []).filter((a) => MENU_ACTS.has(a)); },
+  // いまパッドで入っている、メニューの動作（同じ。hold の間も読める）
+  padMenu() {
+    const out = new Set(), map = padButtons();
+    for (const p of (navigator.getGamepads ? navigator.getGamepads() : [])) {
+      if (!p) continue;
+      p.buttons.forEach((b, i) => { if (b && b.pressed) for (const a of map.get(i) || []) if (MENU_ACTS.has(a)) out.add(a); });
+      if (p.axes[0] < -0.4) out.add('left');
+      if (p.axes[0] > 0.4) out.add('right');
+      if (p.axes[1] < -0.55) out.add('up');
+      if (p.axes[1] > 0.55) out.add('down');
+    }
+    return out;
+  },
   // 直前にマウスで出した動作か（押してから少しの間だけ真。攻撃の先行入力や「止め」の持ち越しをまたいで分かるように）
   byMouse(a) { return this._mouseOn && this.mouseT[a] <= 14; },
   // 移動スティック。指の向きを 8 方向（左右・上下・ななめ）に読み替えて left/right/up/down にする。
