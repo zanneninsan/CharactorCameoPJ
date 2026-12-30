@@ -165,7 +165,7 @@ async function run(no) {
     for (const [label, rec] of [['端末', after], ['控え', k || {}], ...shelved().map((r) => ['しまった中', r]), ...Object.keys(born).map((n) => [`クラウド ${idOf(n)}`, cloudRec(idOf(n)) || {}])]) {
       if (groups(rec).length > 1) { if (tab.old) { tally.古い版が混ぜた += 1; i = STEPS; break; } wrong(`${label}の記録に、2つの組が混ざった：${groups(rec)}`); }
     }
-    if (tab.old || !mine) continue; // 古い版か、開いたままの前の中身を持つタブ：遊べば、その中身で上書きする（いまの版どうしでも前からある事）
+    if (tab.old || (!mine && name === '遊ぶ')) continue; // 古い版か、開いたままの前の中身を持つタブ：遊べば、その中身で上書きする（いまの版どうしでも前からある事）。遊ぶ以外では、上書きしない
     const gone = lost(tags(before), tags(after)).filter((t) => !ever.has(t) && !dropped.has(t) && !(k && tags(k).has(t)) && !shelved().some((r) => tags(r).has(t)));
     if (gone.length) wrong(`端末の印が、クラウドにも控えにも、しまった中にも無いまま消えた：${gone}`);
   }
