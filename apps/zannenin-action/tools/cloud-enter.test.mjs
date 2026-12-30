@@ -165,6 +165,10 @@ test('端末の記録が消えて、続きを受け取る前に遊んだ：開�
   // 控えから戻したときも、選んだのと同じ
   assert.equal(cloud.restore(), true); await a.use(); await pass(60); assert.deepEqual([cloud.due(), coins(s, 'user-a')], ['', 300]);
 });
+test('ログイン中に消して上げきったあとに遊んだ：くらべる元も新しくなり、聞かれない', async () => {
+  const s = createServer(), a = await phoneOf(s, ANI).use(); await go('link'); await pass(20); await a.use(); save.reset(); cloud.wiped(); await pass(30); assert.equal(coins(s, 'user-a'), 0);
+  play((d) => { d.coins = 5; d.total.clears = 1; }); await pass(30); assert.equal(coins(s, 'user-a'), 5); play((d) => { d.coins = 6; }); await w(cloud.saveNow()); await pass(30); assert.deepEqual([cloud.due(), coins(s, 'user-a')], ['', 6]);
+});
 test('別のタブが書いた記録に、この人の物の印を付けない', async () => {
   const s = createServer(), a = await phoneOf(s, OTO).use(), theirs = JSON.stringify(cleanRecord(ANI)); a.m.set(K, theirs); // このタブは OTO のつもりのまま
   await go('link'); await pass(30); assert.deepEqual([coins(s, 'user-a'), readOwner(theirs)], [40, null]); await a.use(); await pass(60); assert.deepEqual([coins(s, 'user-a'), cloud.due()], [40, 'ask'], '続きではない記録が、聞かずに上がった');
