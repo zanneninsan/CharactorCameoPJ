@@ -12,13 +12,16 @@
 
 ## 決まり
 
-- **不具合を直す PR には、その不具合を見つける検査を1つ足す。** 足したら、直しを一時的に外して、落ちる事まで見る。検査にできない物（実機・耳・見た目の好み）は、理由を PR に書く
+- **不具合を直す PR には、その不具合を見つける検査を1つ足す。** 足したら、直しを一時的に外して、**ねらった理由で**落ちる事まで見る（落ちた行と文を読む。直した後も落ちるなら、直しでなく検査を疑う）。検査にできない物（実機・耳・見た目の好み）は、理由を PR に書く
 - **PR の前に担当が手で回すのは、触った所に関わる検査だけでよい**（下の表で引く）。全部は、公開のあとに GitHub が回す。例外は `src/save.js`・`src/records.js`・`src/cloud.js`・`src/debug.js`・`src/tutorial-flag.js`・`src/userlevels.js` など記録に触った PR で、`node tools/run-checks.mjs --group save`（約15秒）を通してから出す
 - **外から PR を出す人（提供してくれる人）に回してもらう物**：キャラクターを足す PR は、`node tools/run-checks.mjs`（全部）を1回。足した1体が、ほとんどの検査に関わるため。ストーリー・ステージの PR は、[提供の手引き](contributor-guide.md)の6章の表にある、渡す物の行の検査と `node tools/check-coverage.mjs`。並べる数は指定しなくてよい（`run-checks.mjs` が1本ずつ回す）
 - **うその失敗を残さない。** 同じ物で通ったり落ちたりする検査は、`tools/run-checks.mjs` の `SKIP` へ理由つきで移し、下の表に「不安定」と書く。直ったら戻す
 - 並べるのは、`load-check`（README「重い作業の前に」）が空いていると言うときに、2本まで。`node --test tools/*.test.mjs` は PC のコアの数だけ並ぶので、じかに使わず `run-checks.mjs` で回す
 - 新しい検査は `tools/` に `*.test.mjs` か `check-*.mjs` の名前で置けば、見回りが自動で拾う。下の表に1行足す（足し忘れると `patrol.test.mjs` が落ちる）
 - 記録の形を変えた版では、その版で書いた記録の見本を `tools/old-saves/` に1つ足す（前の見本は消さない）。公開ずみの古い版とも、交互に動かして確かめる（`node tools/old-mix.mjs --runs 1500 --steps 40`。約35秒。README「記録の読み書きを点検する」）
+- `node:test` の外側の `describe` に付けた `concurrency` は、中の `describe` にも効く。同じページを使い回す組は、中の `describe` に `concurrency: 1` を書く（書かないと、同じページの上で検査どうしがぶつかる）
+- 表示なしのブラウザでも、1つのブラウザに2枚開くと、後ろのページの描くコマが止まる（話が進まずに時間切れになる）。並べる組ごとに、別のブラウザを開く（`tools/trouble-view.test.mjs`）
+- `tools/loading.test.mjs` は、`src/main.js` の `function loop` を文字で切り出して見る。関数の名前や形を変えたら、一緒に直す
 
 ## 手元での回し方
 
@@ -31,6 +34,10 @@ node tools/run-checks.mjs --only home,credits   # 名前で選ぶ
 node tools/site-smoke.mjs                       # 公開先を、表示なしの Edge か Chrome で開く（約2分半、約160MB を落とす）
 node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写しのフォルダ   # 手元のサーバー（tools/serve.mjs）を、選んで
 ```
+
+- `| tail` につなぐと、終わりの番号は `tail` の物（0）になり、検査が落ちても、始まってもいなくても、成功に見える。`echo ${PIPESTATUS[0]}` を足すか、「失敗 0本」の行を読む
+- `main` を取りこんで、ぶつかったファイルの片側を丸ごと採ると、ぶつかっていない所の、相手の行も落ちる（`index.html` を丸ごと自分の側にして、`MODULES` の数が 154 から 151 へ戻った。2026-12-30）。ぶつかった所だけを直し、`git diff origin/main -- ファイル` に、自分の直しだけが残るかを見る
+- 明滅の幕（`src/movie-veil.js`）を、ゲームの画面で確かめる台本は、置いていない。作るときにはまる所は3つ：①コレクションは、`gachalist` の場面で景品を選び（`show(番号)`）、Enter で流す ②対バンのMVは、対バンに勝った記録（`best.special1`）を入れておかないと、コレクションに並ばない ③対バンの写しは、自機をボスの近くへ置いてから撮る（始まりの所にいると、ボスが画面に入らない）
 
 ## 公開のあとの見回り
 
@@ -45,6 +52,7 @@ node tools/site-smoke.mjs --url http://localhost:4821/ --only erise --shots 写�
   - 全キャラの第一話：ホームのカード → 小話・登場のムービー → 第一話。そのキャラで始まったか、数秒走って攻撃しても止まらないか
 - 落ちた物は、1回だけやり直す。2回とも落ちたら失敗。1回目だけの失敗は、実行の記録に「1回目は失敗」と残る（続くようなら、不安定か、本当にときどき起きる不具合）
 - 続けて公開したときは、前の見回りをやめて、最後の分だけを見る。途中で次の公開に追いこされた回は、失敗にしない
+- **自分の版の見回りは、公開先の `version.json` が新しい版になった時刻より、あとに始まった回を見る**。続けてマージされると、1つ前の公開の「success」を拾う（2026-12-30 に起きた。その回のコミットの番号は新しいほうだったので、番号だけでは見分けられない）
 - 見た目の良し悪しは見ない。画面の写しは毎回、実行の記録の Artifacts（`patrol-smoke`、14日）に入る
 - 鍵は使わない。書く権限は、Issue を書く仕事（`report`）だけに渡す
 
@@ -222,7 +230,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `check-lash.py` | 残念院さんのまつ毛が黒くないか | 8 | 同じ |
 | `check-proportion.py` | ポーズごとの体の大きさ・頭身 | 1体1 | 同じ |
 | `character-art.test.py` | 絵の仕上げの道具そのもの | 20 | 同じ。道具を直したとき |
-| `flash-scan.py --check` | 幕（`src/movie-veil.js`）を重ねた動画の明滅が、1秒に3回までか | 4 | Python・numpy・ffmpeg が要る。幕の設定か、その動画を変えたとき |
+| `flash-scan.py --check` | 幕（`src/movie-veil.js`）を重ねた動画の明滅が、1秒に3回までか | 60 | Python・numpy・ffmpeg が要る。幕の設定か、その動画を変えたとき |
 
 不安定で外した検査：いまは無い（この PC で2回、GitHub で 3回、同じ結果）。
 

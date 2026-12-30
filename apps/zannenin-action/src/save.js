@@ -519,6 +519,7 @@ export const save = {
   // ただの入れ物（JSON から戻した記録など）を置かれても、確かめ直して、成長の窓が付いた形にする（撮影の道具が、控えた記録を戻すときに置く）。
   set data(v) { current = VIEWS.has(v) ? v : clean(v); played = playedAt(current); },
   load() {
+    trip = null; // 読み直した記録に、前の記録の「入ったときの値」を当てはめない（ふだん、話の中では来ない。エラーで片づけが途中のときの備え）
     let gone = false; const at = readJson(TIME_KEY), pf = readJson(PROFILE_KEY); // gone：時間を知らない版で「記録を消す」をしたあとの記録か（置き場の時間を戻さない）
     try {
       const raw = localStorage.getItem(KEY);

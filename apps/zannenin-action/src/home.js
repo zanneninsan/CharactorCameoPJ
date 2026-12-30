@@ -156,7 +156,7 @@ export function createHomeScene(app) {
       if (settings.active) { settings.update(); return; }
       // 別の端末で進んだ記録があるとき（src/cloud.js）は、アカウントの画面へ移る
       // 持ち主のいる記録なのに、ログインしていないとき（ログインが切れた、など）も、アカウントの画面で選んでもらう
-      const shut = !save.hold && (cloud.locked || cloud.moved);
+      const { shut } = cloud;
       if (t > 0.5 && !save.hold && ((!later && cloud.due()) || shut)) { app.go('account', { auto: true }); return; }
       if (shut) { app.pointer.clicked = false; return; } // 移る前のわずかな間に、押して始められないように
       const input = app.input, p = app.pointer;

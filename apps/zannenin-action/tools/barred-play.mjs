@@ -55,5 +55,18 @@ export default async function run(errors) {
   app.go('account'); await until(() => row('ログイン') && !window.__menu.items[1].disabled, 'つながらない'); pick('ログイン'); await until(() => row('いま保存する'), 'ログインできない'); assert.ok(said().includes(BARRED) && row('記録を初期化する'));
   d.dev.uid = ''; app.go('home'); cloud._use(d.dev.connect); await cloud.prepare(); await until(() => app.sceneName === 'account' && row('ログインする'), '札が出ない'); assert.ok(!row('記録を初期化する')); ok('ログアウト中・札では、出さない');
 
+  // 6. ログイン中に「デバッグ前の記録へ戻す」：選んだとおりにクラウドも替わり、「どちらの記録を使う？」とは聞かない → 載る
+  const e = await sit(REC); app.go('account'); await until(() => row('アカウント連携') && !window.__menu.items[0].disabled, 'つながらない'); pick('アカウント連携'); await until(() => Object.keys(e.server.ranks).length === 1 && !cloud.waiting, '載らない');
+  debug.write(() => { save.data.coins = 9999; save.data.cleared.s2 = true; }); pick('いま保存する'); await until(() => Object.keys(e.server.ranks).length === 0 && !cloud.waiting, '載ったまま'); app.go('account'); await until(() => row('記録を初期化する') && cloud.ready, '知らせが出ない');
+  pick('記録を初期化する'); pick('デバッグ前の記録へ戻す'); await until(() => app.scene.mode !== 'wipe', '戻らない'); assert.ok(said().includes('ランキングに載るようになった')); await until(() => { assert.notEqual(app.scene.mode, 'ask', '選んだのに、また聞いた'); return JSON.parse(e.server.docs['user-a'].data).coins === 40; }, 'クラウドが替わらない'); save.data.profile.hide = true; cloud.rank.show(true); await until(() => Object.values(e.server.ranks)[0]?.coins === 40, '載らない'); ok('ログイン中に、デバッグ前へ戻す → 載る');
+
+  // 7. 確認を開いている間に、別のタブが、別の人の記録に替えた：その記録は消さない・戻さない
+  for (const head of ['記録を初期化する', 'デバッグ前の記録へ戻す']) {
+    await sit(REC); debug.write(() => { save.data.coins = 9999; }); app.go('account', { back: 'rank', wipe: true }); assert.equal(app.scene.mode, 'wipe');
+    const other = JSON.stringify(cleanRecord({ ...REC, coins: 555, medals: { other: true } })); localStorage.setItem('zanact.save.v1', other); localStorage.setItem('zanact.cloud.turn', 'other-tab');
+    pick(head); assert.equal(JSON.parse(localStorage.getItem('zanact.save.v1')).coins, 555, `別のタブの記録が替わった：${head}`); assert.equal(app.scene.mode, 'main'); assert.ok(said().includes('別のタブ'));
+  }
+  ok('別のタブが替えていたら、消さない');
+
   await fake.off(); assert.deepEqual(errors, []); ok('エラーなし');
 }

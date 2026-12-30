@@ -6,5 +6,5 @@ import { fileURLToPath } from 'node:url';
 
 for (const more of [[], ['--touch']]) test(`画面：知らせる → 初期化 → 連携 → 載る${more.length ? '（タッチ）' : ''}`, async () => {
   const out = await new Promise((done) => { execFile(process.execPath, ['tools/headless-duel.mjs', '--run', 'tools/barred-play.mjs', ...more], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }, (e, a, b) => done(e ? `${a}\n${b}` : a)); });
-  assert.equal((out.match(/^ok /gm) || []).length, 12, out);
+  assert.equal((out.match(/^ok /gm) || []).length, 14, out);
 });
