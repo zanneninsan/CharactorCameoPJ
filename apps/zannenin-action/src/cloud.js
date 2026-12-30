@@ -370,6 +370,8 @@ export const cloud = {
     get closed() { return closed(); },
     // 自分が載るか：'' ＝ 載る、'out' ＝ ログインしていない、'hide' ＝ 載らないにしている、'debug' ＝ デバッグで書きかえた記録、'wait' ＝ まだ番号をもらっていない・記録を選ぶのを待っている
     get state() { return !cloud.on ? 'out' : save.data.profile.hide ? 'hide' : save.data.debugged ? 'debug' : !meta.no || remote ? 'wait' : ''; },
+    // デバッグで書きかえた記録か（ログインしていなくても分かる）。記録を初期化すると外れる
+    get barred() { return save.data.debugged === true; },
     get note() { return rank.note; },
     // 画面を開いたとき：いまの記録を、待たずに送る。読めたら true
     async open() { if (closed()) return false; try { await load(); } catch { return false; } if (meta.on) { try { await wake(); } catch { return false; } if (closed()) return false; if (!looked || !meta.no) both(); else rank.push(true); } return true; },
@@ -400,7 +402,7 @@ export const cloud = {
   async prepare() {
     if (!enabled) return false;
     try { await load(); } catch (e) { console.warn('クラウド保存:', (e && e.code) || e); return false; }
-    if (meta.on) await both(); else if (!gate && api.uid() && !readMeta().on) await api.logout().catch(() => {}); // 確かめている途中で、ページが閉じられていた
+    if (meta.on) await both(); else if (api && !gate && api.uid() && !readMeta().on) await api.logout().catch(() => {}); // 確かめている途中で、ページが閉じられていた
     return true;
   },
   // 小窓を開いて、つなぐ。kind：'link' ＝ 連携、'login' ＝ ログイン。人が押した直後に、prepare が済んでから呼ぶ。
@@ -428,8 +430,8 @@ export const cloud = {
     if (say) return 'gate';
     return (await this.accept()) ? '' : 'room';
   },
-  // 確かめている事（画面に出す分）。local・cloud：2つのあらまし（クラウドに記録が無ければ null）。none：端末の記録がまっさら
-  get gate() { return gate && { kind: gate.kind, say: gate.say, none: bare(), local: outline(local().rec), cloud: gate.full ? outline(weigh(gate.doc.data).rec) : null, at: gate.doc ? gate.doc.at : 0 }; },
+  // 確かめている事（画面に出す分）。local・cloud：2つのあらまし（クラウドに記録が無ければ null）。none：端末の記録がまっさら。barred：アカウントの記録が、デバッグで書きかえた物（ランキングに載らない）
+  get gate() { return gate && { kind: gate.kind, say: gate.say, none: bare(), barred: gate.full && weigh(gate.doc.data).rec.debugged === true, local: outline(local().rec), cloud: gate.full ? outline(weigh(gate.doc.data).rec) : null, at: gate.doc ? gate.doc.at : 0 }; },
   // 何をしたか：'link' ＝ 端末の記録を連携した、'login' ＝ クラウドの記録にした、'joined' ＝ 連携を選んだが、連携ずみだったのでログインした、'start' ＝ はじめから、'resume' ＝ この端末の続きから
   get did() { return did; },
   // 進む。端末に置けなければ、何も変えずにやめて false

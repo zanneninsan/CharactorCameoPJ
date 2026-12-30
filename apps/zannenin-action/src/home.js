@@ -449,6 +449,7 @@ export function createHomeScene(app) {
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 16px ${DISP}`; g.fillStyle = on ? '#ffd84a' : PALE; g.fillText(CORNER[r.key], b.x + b.w / 2, b.y + 59, b.w - 6);
     edge(g, b, on);
     if (r.key === 'news' && info.unread) badge(g, b.x + b.w + 4, b.y - 4, 'NEW');
+    if (r.key === 'rank' && cloud.rank.barred) badge(g, b.x + b.w + 4, b.y - 4, '載らない'); // デバッグで書きかえた記録。わけは、ランキングの画面に出る
   }
   // 上の帯：金貨とチケット（押す物ではない）
   function drawTop(g) {

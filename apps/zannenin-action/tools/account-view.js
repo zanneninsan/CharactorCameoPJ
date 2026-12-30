@@ -1,11 +1,12 @@
 // アカウントの画面を、1つずつ出す（画面の確かめ用。公開へは写らない）。確認用サーバーで開いて、コンソールで
 //   const v = await import('/tools/account-view.js'); await v.start(); await v.go('ask');
-// 名前：settings / link / login / loginowned / wait / blocked / net / inapp / empty / lose / joined / other / on / erase / relogin / ask / kept / keep / before（前の記録へ戻す）。雲は偽物（tools/cloud-fake.js）。このブラウザの記録は、書きかわる。
+// 名前：settings / link / login / loginowned / wait / blocked / net / inapp / empty / lose / joined / other / on / erase / relogin / ask / kept / keep / before（前の記録へ戻す）/ barred ほか（載らない記録の人。下の go）。雲は偽物（tools/cloud-fake.js）。このブラウザの記録は、書きかわる。
 // 枠が隠れてコマが間引かれるときも進むように、コマを自分で送る。
 import '/tools/test-helper.js';
 import * as fake from '/tools/cloud-fake.js';
 import { cloud } from '/src/cloud.js';
 import { save, cleanRecord } from '/src/save.js';
+import { debug } from '/src/debug.js';
 import { tutorialFlag } from '/src/tutorial-flag.js';
 
 // スクリプトからの操作は「人が押した」と数えられず、小窓の口が（正しく）断る。この道具の中だけ、押したことにする
@@ -36,6 +37,14 @@ export async function go(name) {
   if (name === 'net') { await start(); sh.server.down = 'unavailable'; await pick('アカウント'); await run(20); return labels(); }
   if (name === 'blocked') { await go('link'); sh.server.popup = 'popup-blocked'; await pick('アカウント連携'); await run(20); return labels(); }
   if (name === 'inapp') { const ua = navigator.userAgent; Object.defineProperty(navigator, 'userAgent', { value: `${ua} Line/15.0`, configurable: true }); return go('link'); }
+  // デバッグで書きかえた記録の人。barred：ログインしていない、barredon：ログイン中、wipe・wipebefore：初期化の確認（初期化・デバッグ前へ戻す）、wipeowned：ログアウト中、wiped：初期化したあと、losebarred：アカウントの記録に印
+  if (name === 'losebarred') { await go('link'); sh.server.docs['user-a'] = { data: JSON.stringify(cleanRecord({ ...THERE, debugged: true })), rev: 3, v: '0.24.0', at: Date.now() - 86400000 }; await pick('アカウント連携'); await run(20); window.__menu.index = 1; await run(); return labels(); }
+  if (/^(barred|barredon|wipe|wipebefore|wipeowned|wiped)$/.test(name)) {
+    await go('link'); localStorage.removeItem('zanact.debug.backup'); if (name === 'barredon' || name === 'wipeowned') { await pick('アカウント連携'); await run(30); }
+    debug.write(() => { save.data.coins = 99999; }); await run(); if (name.startsWith('barred')) { await run(20); return labels(); }
+    if (name === 'wipeowned') { await pick('ログアウト'); for (let i = 0; i < 60 && !labels().includes('記録を初期化する'); i += 1) await run(8); }
+    await pick('記録を初期化する'); window.__menu.index = name === 'wipebefore' ? 1 : 2; await run(); if (name === 'wiped') { window.tapk('Enter'); await run(); } return labels();
+  }
   await go('link'); await pick('アカウント連携'); await run(30);
   if (name === 'other' || name === 'loginowned') { await pick('ログアウト'); await run(20); if (name === 'other') { sh.dev.account = 'user-b'; await pick('アカウント連携'); await run(20); window.__menu.index = 1; } await run(); return labels(); }
   if (name === 'before') { await pick('ログアウト'); await run(20); sh.server.docs['user-b'] = { data: JSON.stringify(cleanRecord(THERE)), rev: 3, v: '0.24.0', at: Date.now() - 86400000 }; sh.dev.account = 'user-b'; await pick('ログイン'); await run(20); await pick('ログインする'); await run(30); await pick('ログアウト'); await run(30); await pick('前の記録へ戻す'); await run(); return labels(); }
@@ -48,4 +57,4 @@ export async function go(name) {
   await pick('選ばなかった記録へ戻す'); return labels();
 }
 // まとめて写すとき（node tools/rank-look.mjs --view account）の名前。inapp は、ブラウザの名乗りを替えたままになるので、最後に置く
-export const SHOTS = Object.fromEntries('settings link login loginowned wait blocked net empty lose joined other on erase relogin ask kept keep before inapp'.split(' ').map((n) => [n, true]));
+export const SHOTS = Object.fromEntries('settings link login loginowned wait blocked net empty lose joined other on erase relogin ask kept keep before barred barredon wipe wipebefore wipeowned wiped losebarred inapp'.split(' ').map((n) => [n, true]));

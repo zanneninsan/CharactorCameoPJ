@@ -64,6 +64,10 @@ export const SHOTS = {
   out: async () => { await start(REC, { login: false }); await rank(0); },
   outlv: async () => { await start(REC, { login: false }); await rank(1); },
   outold: async () => { await start(REC, { login: false }); sh.server.open = false; await rank(0); }, // ルールが前のまま
+  // デバッグで書きかえた記録の人：ホームの印、ランキングの知らせ（ログインしていない・している）
+  homebarred: async () => { await start({ ...REC, debugged: true }); save.data.told = ''; app.go('home', { at: 'rank' }); await run(20); },
+  barredout: async () => { await start({ ...REC, debugged: true }, { login: false }); await rank(0); window.tapk('Enter'); await run(4); },
+  barred: async () => { await start({ ...REC, debugged: true }); await rank(1); },
   hide: async () => { await start({ ...REC, profile: { ...REC.profile, hide: true } }); await rank(0); },
   fail: async () => { await start(); sh.server.down = 'unavailable'; await rank(0); },
   loading: async () => { await start(); app.go('home'); await run(2); sh.server.delay = 1e6; app.go('rank'); await run(6); },

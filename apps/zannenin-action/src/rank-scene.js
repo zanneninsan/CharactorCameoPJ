@@ -14,6 +14,7 @@ import { TOUCH_CAPABLE } from './input.js';
 import { CHARACTERS, charById } from './characters.js';
 import { save } from './save.js';
 import { cloud } from './cloud.js';
+import { BARRED } from './account-scene.js';
 import { BOARDS, fieldOf } from './rank-score.js';
 import { showName } from './profile.js';
 import { drawIcon, drawFace, faceNote, iconOf, iconNote } from './icons.js';
@@ -58,9 +59,9 @@ export function createRankScene(app) {
   // 自分のこと（右の札）。返り値：[字, 色]
   function about() {
     const s = cloud.rank.state;
+    if (cloud.rank.barred) return [BARRED, RED]; // ログインしていなくても、先に知らせる
     if (s === 'out') return ['アカウント連携をすると、あなたも自動で載る。載りたくないときは、設定の「アカウント」で外せる', PALE];
     if (s === 'hide') return ['いまは「ランキングに載る：いいえ」。設定の「アカウント」で変えられる', PALE];
-    if (s === 'debug') return ['デバッグで書きかえた記録は、ランキングに載らない', PALE];
     if (cloud.due() === 'ask') return ['どちらの記録を使うか、設定の「アカウント」で選ぶと載る', RED];
     if (s === 'wait') return ['あなたの順位を用意している…', DIM];
     if (cloud.rank.note) return ['いまは、あなたの成績を送れていない。あとで、もう一度ためす', RED];
@@ -68,9 +69,10 @@ export function createRankScene(app) {
     return ['名前とアイコンは「プロフィール」で変えられる', DIM];
   }
   function rows() {
-    const out = cloud.rank.state === 'out';
+    const barred = cloud.rank.barred, out = cloud.rank.state === 'out' && !barred; // 載らない記録なら、つなぐ前に、初期化をすすめる
     return [
       ...(state === 'fail' ? [{ label: 'もう一度読む', onPick: () => { opened = false; load(true); } }] : []),
+      ...(barred ? [{ label: '記録を初期化する', onPick: () => app.go('account', { back: 'rank', wipe: true }) }] : []),
       ...(out ? [{ label: 'ログイン・連携', onPick: () => app.go('account', { back: 'rank' }) }] : []),
       { label: 'プロフィール', onPick: profile },
       { label: 'もどる', onPick: back },
