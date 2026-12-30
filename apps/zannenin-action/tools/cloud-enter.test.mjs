@@ -236,6 +236,46 @@ test('2つのアカウントに入らない：始めたばかりで、目じる�
   // ログアウトのあとに、まっさらから遊んだ物は、だれの物でもない
   const s = createServer(), a = await phoneOf(s, NEW).use(); await go('link'); await pass(20); await w(cloud.logout()); a.m.set(K, JSON.stringify(cleanRecord({ coins: 5, total: { kills: 2, coins: 5 } }))); await a.use(); assert.equal(cloud.locked, ''); assert.equal(save.data.coins, 5);
 });
+// 公開ずみの古い版（0.28.4 まで）のタブが、端末に残っていた記録を、id のアカウントへ連携・ログインし直した跡を作る。古い版は、だれの物かの印も、しまった分も書かない
+const BASED = 'zanact.cloud.base', METAS = 'zanact.cloud.v1';
+function oldLink(s, a, id, text, rev = 1) { s.docs[id] = { data: text, rev, v: '0.28.1', dbg: false, sum: {}, at: 1 }; s.users[id] = true; a.m.set(K, text); a.m.set(BASED, JSON.stringify({ uid: id, rev, text })); a.m.set(METAS, JSON.stringify({ on: true, uid: id, rev, all: '', prog: '', sent: '', at: 1, no: 0, removing: false, wiped: false })); a.dev.uid = id; }
+const more = (t, fn) => { const r = JSON.parse(t); fn(r); return JSON.stringify(cleanRecord(r)); };
+test('2つのアカウントに入らない：古いタブがアカウントを替えたあとの記録は、だれでも持つ印の数でなく、前に合わせた記録から、だれの物か分かる', async () => {
+  // user-a は、終えた話が多い（だれでも持つ印が、たくさん重なる）。user-b の記録は、連携したあとに、大きく進んでいる
+  const many = Object.fromEntries(['s1', 's2', 's3', 's4', 's5', 's6', 's7'].map((k) => [k, true])), s = createServer(), a = await phoneOf(s, { ...ANI, cleared: many, best: { ...run('s1', 61), ...run('s7', 90) } }).use(); assert.equal(await go('link'), ''); await pass(20); await w(cloud.logout());
+  const b0 = JSON.stringify(cleanRecord({ ...OTO, medals: { [MARK]: true } })); oldLink(s, a, 'user-b', b0); await a.use(); await pass(5); assert.equal(cloud.on, true);
+  const b1 = more(b0, (r) => { r.by.zannenin.cleared = { ...many }; r.by.zannenin.best = { ...run('s1', 50), ...run('s2', 71), ...run('s3', 72), ...run('s4', 73), ...run('s5', 74), ...run('s6', 75) }; r.coins = 500; r.total.clears = 9; r.total.kills = 200; });
+  oldLink(s, a, 'user-b', b1, 3);
+  // 古いタブが、ログアウトして、記録を端末に残したまま、user-a でログインした
+  a.m.set(METAS, JSON.stringify({ on: true, uid: 'user-a', rev: 0, all: '', prog: '', sent: '', at: 0, no: 0, removing: false, wiped: false })); a.dev.uid = 'user-a'; a.m.set(K, more(b1, (r) => { r.coins = 510; r.total.kills = 210; }));
+  await a.use(); await pass(60); assert.equal(cloud.due(), 'take', '別の人の記録を、この人の物と取りちがえた'); cloud.take(); await pass(60); assert.deepEqual([save.data.coins, owners(s)], [300, ['user-b']]);
+});
+test('2つのアカウントに入らない：しまった分・控えと同じ記録を、古いタブが別のアカウントに連携していたら、元の人では戻さない', async () => {
+  const text = JSON.stringify(cleanRecord({ ...OTO, medals: { [MARK]: true } })), BACK = 'zanact.cloud.backup', on = more(text, (r) => { r.coins = 60; r.total.clears = 2; r.total.kills = 29; });
+  const shelve = (a, t, base = '') => a.m.set(SHELF, JSON.stringify([{ uid: 'user-a', at: 1, text: t, base, meta: { uid: 'user-a', rev: base ? 7 : 0 }, sent: false }]));
+  for (const b of [text, on]) { // 連携したときのまま・そのあと遊んだ
+    const s = createServer(); put(s, 'user-a', {}); const a = phoneOf(s); shelve(a, text); a.m.set(BACK, JSON.stringify({ from: 'local', at: 1, text, uid: 'user-a' })); oldLink(s, a, 'user-b', b);
+    await a.use(); await pass(30); assert.equal(cloud.stowed, false, 'しまった分に残っている'); assert.equal(JSON.parse(a.m.get(BACK)).uid, 'user-b'); await w(cloud.logout()); a.dev.account = 'user-a'; await go('login'); await pass(60);
+    assert.deepEqual([save.data.coins, cloud.keep(), cloud.restore()], [0, null, false]); assert.deepEqual(owners(s), ['user-b']);
+  }
+  // さわらない物：本人のクラウドの続き・たまたま中身が小さいだけの、別の遊び
+  const other = JSON.stringify(cleanRecord({ cleared: { s1: true }, best: run('s1', 58), total: { kills: 3, coins: 4, clears: 1, daily: 0 }, coins: 4 }));
+  for (const [t, base] of [[text, more(text, (r) => { r.coins = 20; r.total.kills = 9; })], [other, '']]) { const s = createServer(); put(s, 'user-a', base ? JSON.parse(base) : {}); const a = phoneOf(s); shelve(a, t, base); oldLink(s, a, 'user-b', on); await a.use(); await pass(30); assert.equal(cloud.stowed, true, 'まだ上げていない分が消えた'); await w(cloud.logout()); a.dev.account = 'user-a'; await go('login'); await pass(60); assert.equal(save.data.coins, JSON.parse(t).coins); }
+});
+test('しまってあった分の、前に合わせた記録が分からないとき：続きなら端末に戻し、はじめて合わせるときと同じに見くらべる（聞かずには上げない）', async () => { for (const here of [OTO, {}]) { // 端末にあるのは、しまう前の記録・まっさら
+  const s = createServer(), a = await phoneOf(s, OTO).use(); assert.equal(await go('link'), ''); await pass(20); s.down = 'unavailable'; play((d) => { d.medals.offline = true; d.coins = 80; d.total.coins = 90; }); assert.equal((await w(cloud.logout())).kept, true); s.down = '';
+  const e = JSON.parse(a.m.get(SHELF)); e[0].base = ''; a.m.set(SHELF, JSON.stringify(e)); put(s, 'user-a', ANI, e[0].meta.rev); // クラウドは、番号は同じでも、中身がちがう（番号だけを信じると、上書きする）
+  // 古い版のタブで、同じ人がログインした。前に合わせた記録は、端末に置けていない
+  a.m.set(K, JSON.stringify(cleanRecord(here))); a.m.set(METAS, JSON.stringify({ ...e[0].meta, on: true })); a.m.delete(BASED); a.m.delete(OWNER); a.dev.uid = 'user-a';
+  await a.use(); await pass(60); assert.deepEqual([save.data.medals.offline, save.data.coins, cloud.stowed], [true, 80, false], 'しまってあった分が、戻っていない'); assert.deepEqual([cloud.due(), coins(s, 'user-a')], ['ask', 300]);
+  cloud.pick('local'); await pass(30); assert.equal(coins(s, 'user-a'), 80);
+} });
+test('前に合わせた記録が端末に無いのに、番号だけが進んでいる：持ち主の印が合っていても、番号を信じて上書きせず、選んでもらう', async () => {
+  const s = createServer(), a = await phoneOf(s, OTO).use(); assert.equal(await go('link'), ''); await pass(20); put(s, 'user-a', ANI, 12);
+  // 古い版のタブが、クラウドの番号と要約だけを書いた。端末の記録と、持ち主の印は、そのまま
+  a.m.set(METAS, JSON.stringify({ ...JSON.parse(a.m.get(METAS)), rev: 12, all: 'x', prog: 'x', sent: '' })); a.m.delete(BASED); assert.ok(a.m.get(OWNER));
+  await a.use(); await pass(90); assert.deepEqual([coins(s, 'user-a'), cloud.due(), save.data.coins], [300, 'ask', 40]); cloud.pick('cloud'); await pass(30); assert.deepEqual([save.data.coins, cloud.keep().sum.coins], [300, 40]);
+});
 test('しまう：別々に進んだ分がもうしまってあって、控えかしまう所の空きが無ければ、何も変えない（まだ上げていない分が消えない）', async () => {
   const BACK = 'zanact.cloud.backup';
   for (const k of [BACK, SHELF, K]) {
