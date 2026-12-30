@@ -12,13 +12,16 @@
 
 ## 決まり
 
-- **不具合を直す PR には、その不具合を見つける検査を1つ足す。** 足したら、直しを一時的に外して、落ちる事まで見る。検査にできない物（実機・耳・見た目の好み）は、理由を PR に書く
+- **不具合を直す PR には、その不具合を見つける検査を1つ足す。** 足したら、直しを一時的に外して、**ねらった理由で**落ちる事まで見る（落ちた行と文を読む。直した後も落ちるなら、直しでなく検査を疑う）。検査にできない物（実機・耳・見た目の好み）は、理由を PR に書く
 - **PR の前に担当が手で回すのは、触った所に関わる検査だけでよい**（下の表で引く）。全部は、公開のあとに GitHub が回す。例外は `src/save.js`・`src/records.js`・`src/cloud.js`・`src/debug.js`・`src/tutorial-flag.js`・`src/userlevels.js` など記録に触った PR で、`node tools/run-checks.mjs --group save`（約15秒）を通してから出す
 - **外から PR を出す人（提供してくれる人）に回してもらう物**：キャラクターを足す PR は、`node tools/run-checks.mjs`（全部）を1回。足した1体が、ほとんどの検査に関わるため。ストーリー・ステージの PR は、[提供の手引き](contributor-guide.md)の6章の表にある、渡す物の行の検査と `node tools/check-coverage.mjs`。並べる数は指定しなくてよい（`run-checks.mjs` が1本ずつ回す）
 - **うその失敗を残さない。** 同じ物で通ったり落ちたりする検査は、`tools/run-checks.mjs` の `SKIP` へ理由つきで移し、下の表に「不安定」と書く。直ったら戻す
 - 並べるのは、`load-check`（README「重い作業の前に」）が空いていると言うときに、2本まで。`node --test tools/*.test.mjs` は PC のコアの数だけ並ぶので、じかに使わず `run-checks.mjs` で回す
 - 新しい検査は `tools/` に `*.test.mjs` か `check-*.mjs` の名前で置けば、見回りが自動で拾う。下の表に1行足す（足し忘れると `patrol.test.mjs` が落ちる）
 - 記録の形を変えた版では、その版で書いた記録の見本を `tools/old-saves/` に1つ足す（前の見本は消さない）。公開ずみの古い版とも、交互に動かして確かめる（`node tools/old-mix.mjs --runs 1500 --steps 40`。約35秒。README「記録の読み書きを点検する」）
+- `node:test` の外側の `describe` に付けた `concurrency` は、中の `describe` にも効く。同じページを使い回す組は、中の `describe` に `concurrency: 1` を書く（書かないと、同じページの上で検査どうしがぶつかる）
+- 表示なしのブラウザでも、1つのブラウザに2枚開くと、後ろのページの描くコマが止まる（話が進まずに時間切れになる）。並べる組ごとに、別のブラウザを開く（`tools/trouble-view.test.mjs`）
+- `tools/loading.test.mjs` は、`src/main.js` の `function loop` を文字で切り出して見る。関数の名前や形を変えたら、一緒に直す
 
 ## 手元での回し方
 
