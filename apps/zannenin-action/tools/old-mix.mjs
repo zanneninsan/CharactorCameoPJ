@@ -12,6 +12,8 @@
 //   減らない   … いまの版が書いたあと、前の印が消えていない（人が選んだ・消した時を除く）。端末から消えた印は、クラウドか控えか、しまった中にある
 //   写らない   … 同じ組の記録を、いまの版が、2つめのアカウントへ上げない（連携を切った端末から、つぎのアカウントへ移すのは、よい）
 // 古い版が自分で起こす事は数えるだけで、失敗にしない（合否は、いまの版が起こした事だけ）
+//   見分けられない組 … 古い版のタブの中だけで起きていて、いまの版が動いた時には、端末に跡が1つも無かった物。いまの版からは止められないので、
+//     失敗にせず、終わりの行に件数を出す（課題-138。2026-12-30 メインの決め）。跡が1度でもあった・いまの版がつないだ・いまの版が関わっていたなら、失敗のまま
 import { mock } from 'node:test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -66,7 +68,7 @@ const lost = (a, b) => [...a].filter((x) => !b.has(x));
 const before = (a, b) => { const [x, y] = [a, b].map((v) => v.split('.').map(Number)), i = x.findIndex((n, k) => n !== y[k]); return i >= 0 && x[i] < y[i]; }; // 版 a が b より前か
 const parse = (t) => { try { const r = JSON.parse(t); return r && typeof r === 'object' ? r : null; } catch { return null; } };
 
-const tally = { 回: 0, 手順: 0, 連携とログイン: 0, 確かめた: 0, 選んだ: 0, 戻した: 0, しまった: 0, 戻ってきた: 0, 古い版の組: 0, 古い版が混ぜた: 0, 古い版が減らした: 0 }, bad = [];
+const tally = { 回: 0, 手順: 0, 連携とログイン: 0, 確かめた: 0, 選んだ: 0, 戻した: 0, しまった: 0, 戻ってきた: 0, 古い版の組: 0, 見分けられない組: 0, 古い版が混ぜた: 0, 古い版が減らした: 0 }, bad = [];
 
 async function run(no) {
   let x = (no * 2654435761) >>> 0 || 1;
@@ -79,6 +81,9 @@ async function run(no) {
   const dropped = new Set(); // 人が決めて消した印（消した・控えの入れかえで押し出された）
   const born = { 'user-a': 1, 'user-b': 1 }, idOf = (n) => `${n}${born[n]}`; // アカウントを消して作り直すと、識別子は変わる（本物と同じ）
   const leaked = new Set(); // 古い版の中で起きた組（数えるだけ）
+  const wrote = new Set();   // いまの版が上げた「アカウント|組」
+  const handed = new Set();  // 古い版がつないだ時に、端末にあった「アカウント|組」。いまの版がつなぐときは、ぜんぶ外す
+  const saw = new Set();     // いまの版が動いた時に、端末に跡があった「アカウント|組」
   const belongs = new Map(); // 組 → いまの版で、ログインして遊んでいたアカウント（どちらの版で起きた事かを見分ける）
   let group = 0, count = 0; tally.回 += 1;
   const say = (s) => { history.push(s); if (SHOW) console.log(`  ${history.length}. ${s}`); };
@@ -97,7 +102,12 @@ async function run(no) {
       for (const g of groups(next)) {
         const at = Object.keys(server.docs).filter((x) => groups(cloudRec(x)).includes(g)); // いま、入っているアカウント（消した・選ばなかった分は、もう入っていない）
         if (tab.old && belongs.has(g) && belongs.get(g) !== id) leaked.add(g);
-        if (at.some((x) => x !== id) && !leaked.has(g)) { if (tab.old) { leaked.add(g); tally.古い版の組 += 1; } else wrong(`${id} に、ほかのアカウント（${at.filter((x) => x !== id)}）と同じ組 ${g} の記録が入った`); }
+        if (!tab.old) { notice(); wrote.add(`${id}|${g}`); }
+        if (at.some((x) => x !== id) && !leaked.has(g)) {
+          if (tab.old) { leaked.add(g); tally.古い版の組 += 1; }
+          else if (handed.has(`${id}|${g}`) && at.every((x) => x === id || !(wrote.has(`${x}|${g}`) || saw.has(`${x}|${g}`)))) { leaked.add(g); tally.見分けられない組 += 1; if (SHOW) console.log(`     （見分けられない組 ${g}：数えるだけ）`); }
+          else wrong(`${id} に、ほかのアカウント（${at.filter((x) => x !== id)}）と同じ組 ${g} の記録が入った`);
+        }
       }
       const gone = before ? lost(tags(before), tags(next)) : [], swap = before && groups(before).length && groups(next).some((g) => !groups(before).includes(g));
       if (groups(next).length > 1) { if (tab.old) tally.古い版が混ぜた += 1; else wrong(`クラウド（${id}）の記録に、2つの組が混ざった`); }
@@ -116,6 +126,12 @@ async function run(no) {
   const localRec = () => (disk.has(KEY) ? parse(disk.get(KEY)) : {});
   const kept = () => { const b = parse(disk.get(KEEP)); return b ? parse(b.text) : null; };
   const shelved = () => { try { return JSON.parse(disk.get(SHELF) || '[]').map((e) => parse(e.text) || {}); } catch { return []; } };
+  // 端末に残っている、どの組がどのアカウントの物かの跡：目じるし・前に合わせた記録・しまった中・控え
+  function notice() {
+    const add = (uid, rec) => { if (uid && rec) for (const g of groups(rec)) saw.add(`${uid}|${g}`); }, list = (k) => { try { return JSON.parse(disk.get(k) || '[]'); } catch { return []; } };
+    for (const e of list('zanact.cloud.known')) for (const s of e.signs) { const m = /^m(g\d+)-/.exec(s); if (m) saw.add(`${e.uid}|${m[1]}`); }
+    for (const e of [...list(SHELF), parse(disk.get('zanact.cloud.base')), parse(disk.get(KEEP))]) if (e) add(e.uid, parse(e.text));
+  }
   const uidOf = () => parse(disk.get('zanact.cloud.v1'))?.uid || '';
   const free = (id) => { if (id) chosen.set(id, (chosen.get(id) || 0) + 1); };
 
@@ -159,7 +175,10 @@ async function run(no) {
   for (let i = 0; i < STEPS && !fault.length; i += 1) {
     const tab = pick(tabs), name = pick(often), before = localRec(), mine = JSON.stringify(tab.save.data) === JSON.stringify(tab.cleanRecord(before));
     say(`${tab.name}：${name}`);
-    const r = await acts[name](tab); if (r === false) { history[history.length - 1] += '（しない）'; continue; }
+    if (!tab.old) { notice(); if (name === 'つなぐ' && !tab.cloud.on) handed.clear(); }
+    const r = await acts[name](tab);
+    if (!tab.old) notice(); else if (name === 'つなぐ' && r !== false && tab.cloud.on) for (const g of groups(localRec() || {})) handed.add(`${tab.uid()}|${g}`);
+    if (r === false) { history[history.length - 1] += '（しない）'; continue; }
     if (r) { history[history.length - 1] += `：${r}`; if (SHOW) console.log(`       ${r}`); }
     tally.手順 += 1; await settle();
     if (!tab.old && tab.cloud.on && !tab.cloud.moved) for (const g of groups(tab.save.data)) if (!belongs.has(g)) belongs.set(g, tab.uid());
