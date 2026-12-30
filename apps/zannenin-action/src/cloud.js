@@ -182,11 +182,11 @@ function claim(id) {
 // 端末に置いてある「前に合わせた記録」（BASE）。覚え（META）の番号や人と合わなくても、その人のクラウドにあった物だとは分かる
 const synced = () => { try { const b = JSON.parse(localStorage.getItem(BASE) || 'null'); return b && b.uid && typeof b.uid === 'string' && b.uid !== keepOwner.freed && weigh(b.text) ? [b] : []; } catch { return []; } };
 // ほかの人の物として取ってある記録（しまった分・控え）が、もう別の人のクラウドにある記録の、前の姿なら、その人の物にする。古い版のタブが、端末に残っていた記録を、別のアカウントに連携した跡。
-// 残すと、元の人でログインしたときに、同じ記録が2つめのアカウントに入る。本人のクラウドの続きなら、そのまま。話ごとの時間かガチャの種が1つも同じでなければ、別の遊びとみなして、さわらない
+// 残すと、元の人でログインしたときに、同じ記録が2つめのアカウントに入る。本人のクラウドの続きなら、そのまま。話ごとの時間かガチャの種が1つも同じでなければ、中身がぜんぶ同じでも（始めたばかりなら、たまたま同じになる）、別の遊びとみなして、さわらない
 function settled() {
   for (const { uid: id, text: t } of synced()) {
     const w = weigh(t), own = new Set(signs(w.rec).filter((s) => /^[bs]/.test(s)));
-    const moved = (e) => { const l = weigh(e.text), b = e.base && weigh(e.base); return !!l && l.prog !== BLANK && !(b && b.prog !== BLANK && !strange(l.rec, b.rec)) && (l.prog === w.prog || (behind(l.rec, w.rec) && signs(l.rec).some((s) => own.has(s)))); };
+    const moved = (e) => { const l = weigh(e.text), b = e.base && weigh(e.base); return !!l && l.prog !== BLANK && !(b && b.prog !== BLANK && !strange(l.rec, b.rec)) && (l.prog === w.prog || behind(l.rec, w.rec)) && signs(l.rec).some((s) => own.has(s)); };
     for (const e of shelf.all()) if (e.uid !== id && moved(e)) shelf.drop(e.uid);
     const k = readKeep(); if (k && keepOf(k) && keepOf(k) !== id && moved(k)) retag(k, id);
   }

@@ -258,9 +258,10 @@ test('2つのアカウントに入らない：しまった分・控えと同じ�
     await a.use(); await pass(30); assert.equal(cloud.stowed, false, 'しまった分に残っている'); assert.equal(JSON.parse(a.m.get(BACK)).uid, 'user-b'); await w(cloud.logout()); a.dev.account = 'user-a'; await go('login'); await pass(60);
     assert.deepEqual([save.data.coins, cloud.keep(), cloud.restore()], [0, null, false]); assert.deepEqual(owners(s), ['user-b']);
   }
-  // さわらない物：本人のクラウドの続き・たまたま中身が小さいだけの、別の遊び
+  // さわらない物：本人のクラウドの続き・たまたま中身が小さいだけの、別の遊び・消して始めたばかりで、たまたま中身が同じ、別の遊び
+  const young = JSON.stringify(cleanRecord({ coins: 5, total: { kills: 1, coins: 5, clears: 0, daily: 0 } }));
   const other = JSON.stringify(cleanRecord({ cleared: { s1: true }, best: run('s1', 58), total: { kills: 3, coins: 4, clears: 1, daily: 0 }, coins: 4 }));
-  for (const [t, base] of [[text, more(text, (r) => { r.coins = 20; r.total.kills = 9; })], [other, '']]) { const s = createServer(); put(s, 'user-a', base ? JSON.parse(base) : {}); const a = phoneOf(s); shelve(a, t, base); oldLink(s, a, 'user-b', on); await a.use(); await pass(30); assert.equal(cloud.stowed, true, 'まだ上げていない分が消えた'); await w(cloud.logout()); a.dev.account = 'user-a'; await go('login'); await pass(60); assert.equal(save.data.coins, JSON.parse(t).coins); }
+  for (const [t, base, theirs = on] of [[text, more(text, (r) => { r.coins = 20; r.total.kills = 9; })], [other, ''], [young, JSON.stringify(cleanRecord(ANI)), young]]) { const s = createServer(); put(s, 'user-a', base ? JSON.parse(base) : {}); const a = phoneOf(s); shelve(a, t, base); oldLink(s, a, 'user-b', theirs); await a.use(); await pass(30); assert.equal(cloud.stowed, true, 'まだ上げていない分が消えた'); await w(cloud.logout()); a.dev.account = 'user-a'; await go('login'); await pass(60); if (cloud.due() === 'ask') cloud.pick('local'); assert.equal(save.data.coins, JSON.parse(t).coins); }
 });
 test('しまってあった分の、前に合わせた記録が分からないとき：続きなら端末に戻し、はじめて合わせるときと同じに見くらべる（聞かずには上げない）', async () => { for (const here of [OTO, {}]) { // 端末にあるのは、しまう前の記録・まっさら
   const s = createServer(), a = await phoneOf(s, OTO).use(); assert.equal(await go('link'), ''); await pass(20); s.down = 'unavailable'; play((d) => { d.medals.offline = true; d.coins = 80; d.total.coins = 90; }); assert.equal((await w(cloud.logout())).kept, true); s.down = '';
