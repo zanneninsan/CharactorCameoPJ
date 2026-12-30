@@ -246,6 +246,14 @@ test('しまう：別々に進んだ分がもうしまってあって、控え�
     assert.equal(cloud.fresh(), true); assert.ok(a.m.get(BACK).includes('offline') && a.m.get(SHELF).includes('late'), '片方が消えた');
   }
 });
+test('話の途中でログインが切れ、エラーで立て直しても、持ち帰った分は持ち主の記録に入り、まっさらの記録・別のタブの記録に混ざらない', async () => {
+  const s = createServer(), a = await phoneOf(s, OTO).use(); await go('link'); await pass(20);
+  save.tripStart(); save.data.coins += 30; a.dev.uid = ''; cloud.visit(); await pass(61); cloud.visit(); await pass(5); assert.equal(cloud.on, false); assert.equal(save.data.coins, 70, '遊んでいる途中で替わった');
+  assert.equal(save.tripRescue(), true); save.store(); assert.equal(a.saved().coins, 70); assert.equal(cloud.locked, 'login'); assert.equal(cloud.fresh(), true); assert.deepEqual([save.data.coins, a.saved().coins], [0, 0]);
+  assert.equal(await go('login'), ''); await pass(60); assert.equal(save.data.coins, 70); assert.equal(coins(s, 'user-a'), 70);
+  // 片づけが途中で落ちて、控えが残っていた：別のタブの記録を読み直しても、当てはめない
+  save.tripStart(); const turn = a.m.get('zanact.cloud.turn'); a.m.set('zanact.cloud.turn', `${turn}x`); a.m.set(K, JSON.stringify(cleanRecord({ coins: 3, total: { kills: 1, coins: 3 } }))); assert.equal(cloud.look(true), true); save.store(); assert.equal(a.saved().coins, 3);
+});
 test('2つのアカウントに入らない：2台でログインして、1台で連携を切り、それぞれ別のアカウントで連携する', async () => {
   for (const seen of [true, false]) {
     const { s, a } = await first(), b = phoneOf(s, {}, 'user-a'); await b.use(); assert.equal(await go('login'), ''); await pass(20); assert.equal(save.data.medals[MARK], true);
