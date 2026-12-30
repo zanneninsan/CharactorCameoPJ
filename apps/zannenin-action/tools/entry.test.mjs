@@ -10,6 +10,7 @@ const { CHARACTERS, charById } = await import('../src/characters.js');
 const { STAGES } = await import('../src/levels.js');
 const { hasTale } = await import('../src/prologue-lines.js');
 const { save } = await import('../src/save.js');
+const { VEILS, veilAt } = await import('../src/movie-veil.js');
 const root = fileURLToPath(new URL('..', import.meta.url));
 const mahou = charById('mahou'), story = (stageId, o = {}) => ({ from: 'story', stageId, ...o });
 
@@ -61,6 +62,45 @@ test('ファイルがあり、大きさの目安に収まり、頭から流せ�
       const b = readFileSync(f); assert.ok(b.indexOf('moov') > 0 && b.indexOf('moov') < b.indexOf('mdat'), `${f} が faststart でない`);
     }
   }
+});
+// 幕（src/movie-veil.js）。明滅の回数は、動画を開かないと数えられないので python tools/flash-scan.py --check で見る
+const lengthOf = (b) => { const i = b.indexOf('mvhd') + 4, v1 = b[i] === 1; return (v1 ? Number(b.readBigUInt64BE(i + 24)) : b.readUInt32BE(i + 16)) / b.readUInt32BE(i + (v1 ? 20 : 12)); }; // 動画に書いてある長さ（秒）
+test('明滅をやわらげる幕：設定の形・区間が動画の長さに収まる・入りと抜けがなだらか', () => {
+  assert.ok(VEILS['assets/entry/erise-short.mp4'], 'エリセの登場のムービーの幕が無い');
+  for (const [f, spans] of Object.entries(VEILS)) {
+    assert.ok(existsSync(root + f), `${f} が無い（ファイルの名前が変わったら、VEILS も直す）`);
+    const len = lengthOf(readFileSync(root + f)); assert.ok(len > 1 && len < 3600, `${f} の長さが読めない`);
+    assert.ok(Array.isArray(spans) && spans.length, f);
+    for (const [i, s] of spans.entries()) {
+      const at = `${f} の ${i + 1}つめ`;
+      assert.deepEqual(Object.keys(s).sort(), ['a', 'fade', 'from', 'to'], at); assert.ok(Object.values(s).every(Number.isFinite), at);
+      assert.ok(s.from >= 0 && s.to <= len, `${at}：区間が動画（${len}秒）からはみ出す`); assert.ok(s.a > 0 && s.a <= 0.5, `${at}：濃さ`);
+      assert.ok(s.fade >= 0.2 && s.to - s.from >= s.fade * 2, `${at}：入りと抜けが急すぎる`); assert.ok(!i || s.from >= spans[i - 1].to, `${at}：前の区間と重なる`);
+      assert.equal(veilAt(spans, (s.from + s.to) / 2), s.a);
+    }
+    let last = 0; for (let t = 0; t <= len; t += 1 / 60) { const a = veilAt(spans, t); assert.ok(Math.abs(a - last) < 0.05, `${f} の ${t.toFixed(2)}秒で、幕が急に変わる`); last = a; }
+    assert.equal(veilAt(spans, 0), 0); assert.equal(veilAt(spans, len), 0);
+  }
+  assert.equal(veilAt(undefined, 1), 0);
+});
+test('幕は、キャラを選び替えたときのムービーに重なる（幕の無い動画には、何も重ねない）', async () => {
+  const keep = { document: globalThis.document, HTMLMediaElement: globalThis.HTMLMediaElement }, vids = [];
+  globalThis.HTMLMediaElement = class {};
+  globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {}, createElement: (n) => { if (n !== 'video') return { getContext: () => ({ drawImage() {} }) }; const v = { readyState: 4, videoWidth: 1280, videoHeight: 720, currentTime: 0, duration: 5.9, play: async () => {}, pause() {}, load() {}, removeAttribute() {} }; vids.push(v); return v; } };
+  try {
+    const { createEntryScene } = await import('../src/entry.js?real'); // 動画を扱えるふりで、読み直す
+    const app = { audio: { sfx() {}, duck() {}, getVolume: () => 1 }, input: { confirm: false, pressed: () => false, down: () => false }, pointer: {}, view: {} };
+    const seen = (char, t, wide = true) => {
+      const s = createEntryScene(app), log = []; s.enter({ char, onExit() {} }); const v = vids.at(-1); if (!wide) Object.assign(v, { videoWidth: 720, videoHeight: 960 });
+      s.update(1 / 60); s.update(1 / 60); v.currentTime = t;
+      const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'drawImage' ? (im) => { if (im === v) log.push('動画'); } : k === 'fillRect' ? (...r) => { if (/^rgba\(0,0,0,/.test(o.fillStyle)) log.push([o.fillStyle, ...r]); } : k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: (o, k, x) => { o[k] = x; return true; } });
+      s.draw(g); s.exit(); return log;
+    };
+    const [span] = VEILS['assets/entry/erise-short.mp4'], erise = charById('erise');
+    assert.deepEqual(seen(erise, (span.from + span.to) / 2), ['動画', [`rgba(0,0,0,${span.a.toFixed(4)})`, 0, 0, 1280, 720]], '動画のすぐ上に、設定の濃さで重ならない');
+    assert.deepEqual(seen(erise, span.from / 2), ['動画']);
+    assert.deepEqual(seen(mahou, 2, false), ['動画']);
+  } finally { Object.assign(globalThis, keep); }
 });
 test('動画を流せない所でも、止まらずに選んだキャラへ替わり、印が付く', () => {
   globalThis.document ??= { hidden: false };

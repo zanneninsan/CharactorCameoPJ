@@ -18,6 +18,7 @@ import { menuButton } from './ctltext.js';
 import { extMark } from './ui.js';
 import { coverImg } from './gacha-types.js';
 import { youtubeOf } from './gacha-prizes.js';
+import { drawVeil } from './movie-veil.js';
 
 const STALL = 20;      // 進まないとき、あきらめるまでの秒数（回線が遅くても待てるように長め。いつでも閉じられる）
 const DRIFT = 0.25;    // 絵と音のずれを直す、ずれの大きさ（秒）
@@ -139,7 +140,7 @@ export function createGalleryMovie(app, prize) {
       const im = assets.img(d.img), k = clamp01(o.t / 0.3);
       g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
       g.save(); g.globalAlpha = o.blocked || o.paused ? 1 : k;
-      if (v && v.readyState >= 2 && v.videoWidth) drawVideo(g, v);
+      if (v && v.readyState >= 2 && v.videoWidth) { drawVideo(g, v); drawVeil(g, d.video, v.currentTime); }
       else if (!v && im) drawSong(g, im, clock);
       g.restore();
       if (o.blocked) { g.font = `800 34px ${DISP}`; g.textAlign = 'center'; outlined(g, '▶ 決定・タップで再生', W / 2, H / 2 + 12, '#ffd84a', 6); } else if (wait > 0.5) { g.font = `700 20px ${BODY}`; g.textAlign = 'center'; outlined(g, 'よみこみ中', W / 2, H / 2 + 8, '#fff3c4', 4); }
