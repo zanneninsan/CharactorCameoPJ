@@ -94,8 +94,8 @@ const STAGE_NOTE = {
 
 export function createAccountScene(app) {
   // mode：main／wait（小窓を開いている）／gate（つなぐ前の確認）／ask（どちらを使うか）／keep（控えへ戻す確認）／erase・relogin（消す確認）／busy（待つだけ）
-  let mode = 'main', menu = null, sig = '', msg = '', bad = false, live = false, visit = 0, ready = null, busy = '', auto = false, later = false, turn = 0, retry = null, from = '';
-  const leave = () => (from ? app.go(from) : cloud.locked ? app.go('title') : app.go('home', auto ? { later: true } : { open: 'settings', at: 'アカウント' }));
+  let mode = 'main', menu = null, sig = '', msg = '', bad = false, live = false, visit = 0, ready = null, busy = '', auto = false, later = false, turn = 0, retry = null, from = '', onward = null;
+  const leave = () => (from ? app.go(from) : cloud.locked ? app.go('title') : onward ? onward() : app.go('home', auto ? { later: true } : { open: 'settings', at: 'アカウント' }));
   const tell = (t, isBad = false) => { msg = t; bad = isBad; };
   const set = (m) => { mode = m; sig = ''; };
   const ask = (m) => { tell(''); set(m); }; // 確かめる画面へ。前の知らせは消す
@@ -351,9 +351,10 @@ export function createAccountScene(app) {
 
   return {
     // p.back：もどる先の場面（ランキングから来たとき）
+    // p.next：済んだら進む先（遊び始める所で、ログインが切れていたとき。main.js の go）
     // p.auto：題名の画面から、別の端末で進んだ記録のことで来た（終わったら題名へ戻る）
     enter(p) {
-      live = true; visit += 1; auto = !!(p && p.auto); from = (p && p.back) || ''; later = false; menu = null; tell(''); next = 'main'; set('main'); ready = cloud.ready ? true : null;
+      live = true; visit += 1; auto = !!(p && p.auto); from = (p && p.back) || ''; onward = (p && p.next) || null; later = false; menu = null; tell(''); next = 'main'; set('main'); ready = cloud.ready ? true : null;
       prepare(); refresh(); app.audio.bgm('title');
     },
     exit() { live = false; cloud.refuse(); },

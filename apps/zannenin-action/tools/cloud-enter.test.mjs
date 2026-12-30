@@ -224,6 +224,18 @@ for (const [name, path] of Object.entries(PATHS)) test(`2つのアカウント�
   const rec = { ...OTO, medals: { [MARK]: true } }, s = createServer(), a = phoneOf(s, rec); const old0 = JSON.stringify(cleanRecord(rec)); a.m.set('zanact.save.before-by', old0); await a.use(); assert.equal(await go('link'), ''); await pass(20); assert.deepEqual(owners(s), ['user-a']);
   await path({ s, a, old: a.m.get(K) }); await a.use(); await pass(90); cloud.visit(); await pass(5); assert.deepEqual(owners(s).filter((id) => id !== 'user-a'), [], '2つめのアカウントに入った');
 });
+test('2つのアカウントに入らない：始めたばかりで、目じるしの無い記録でも、書き戻されたら、だれの物か分かる', async () => {
+  const NEW = { coins: 40, total: { kills: 20, coins: 40 }, time: { all: 60, by: {} } }, more = (t) => { const r = JSON.parse(t); r.coins = 55; r.total.kills += 9; return JSON.stringify(r); };
+  for (const change of [(t) => t, more]) for (const on of [false, true]) {
+    const s = createServer(), a = await phoneOf(s, NEW).use(); assert.equal(await go('link'), ''); await pass(20); const old = a.m.get(K);
+    await w(cloud.logout()); if (on) { a.dev.account = 'user-b'; assert.equal(await go('link'), ''); await pass(20); }
+    a.m.set(K, change(old)); await a.use(); await pass(60);
+    if (on) { assert.equal(cloud.due(), 'take'); cloud.take(); await pass(60); assert.equal(save.data.coins, 0); } else { assert.equal(cloud.locked, 'login'); await link(a, 'user-b'); }
+    assert.ok((coins(s, 'user-b') || 0) < 2, 'もう1人のアカウントにも入った'); assert.equal(coins(s, 'user-a'), 40);
+  }
+  // ログアウトのあとに、まっさらから遊んだ物は、だれの物でもない
+  const s = createServer(), a = await phoneOf(s, NEW).use(); await go('link'); await pass(20); await w(cloud.logout()); a.m.set(K, JSON.stringify(cleanRecord({ coins: 5, total: { kills: 2, coins: 5 } }))); await a.use(); assert.equal(cloud.locked, ''); assert.equal(save.data.coins, 5);
+});
 test('2つのアカウントに入らない：2台でログインして、1台で連携を切り、それぞれ別のアカウントで連携する', async () => {
   for (const seen of [true, false]) {
     const { s, a } = await first(), b = phoneOf(s, {}, 'user-a'); await b.use(); assert.equal(await go('login'), ''); await pass(20); assert.equal(save.data.medals[MARK], true);

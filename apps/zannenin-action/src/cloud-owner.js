@@ -16,8 +16,8 @@ export function writeOwner(raw, who, turn) {
   if (raw == null) return;
   try { localStorage.setItem(KEY, JSON.stringify({ sum: hash(raw), who, turn: turn || '' })); } catch { /* 置けなければ、つぎに開いたときに、中身から見分ける */ }
 }
-// 記録の見分けに使う、目じるしの並び：終えた話・称号・景品・名前と、話ごとのいちばん速い時間（人によって、まず同じにならない）
-export const signs = (rec) => [...Object.keys(whole(rec).cleared).map((k) => `c${k}`), ...Object.keys(rec.medals).map((k) => `m${k}`), ...Object.keys(rec.gacha.got).map((k) => `g${k}`), ...(rec.profile.name ? [`n${rec.profile.name}`] : []),
+// 記録の見分けに使う、目じるしの並び：終えた話・称号・景品・名前・ガチャの種と、話ごとのいちばん速い時間（人によって、まず同じにならない）。始めたばかりの記録では、空のことがある
+export const signs = (rec) => [...Object.keys(whole(rec).cleared).map((k) => `c${k}`), ...Object.keys(rec.medals).map((k) => `m${k}`), ...Object.keys(rec.gacha.got).map((k) => `g${k}`), ...(rec.profile.name ? [`n${rec.profile.name}`] : []), ...(rec.gacha.seed ? [`s${rec.gacha.seed}`] : []),
   ...Object.entries(rec.by).flatMap(([c, r]) => Object.entries(r.best).map(([k, v]) => `b${c}${k}${v.time}`))];
 // 2つの並びが、どれだけ似ているか（0〜1）と、同じ人の物に見えるか（少ないほうの4分の1より多くを、もう片方も持っている。迷ったら、同じ人の物とみなす側へ倒す）。印の無い記録が、だれの物の書き戻しかを見分けるときだけに使う
 export function near(a, b) {

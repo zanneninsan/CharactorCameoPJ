@@ -156,7 +156,9 @@ export function createHomeScene(app) {
       if (settings.active) { settings.update(); return; }
       // 別の端末で進んだ記録があるとき（src/cloud.js）は、アカウントの画面へ移る
       // 持ち主のいる記録なのに、ログインしていないとき（ログインが切れた、など）も、アカウントの画面で選んでもらう
-      if (t > 0.5 && !save.hold && ((!later && cloud.due()) || cloud.locked || cloud.moved)) { app.go('account', { auto: true }); return; }
+      const shut = !save.hold && (cloud.locked || cloud.moved);
+      if (t > 0.5 && !save.hold && ((!later && cloud.due()) || shut)) { app.go('account', { auto: true }); return; }
+      if (shut) { app.pointer.clicked = false; return; } // 移る前のわずかな間に、押して始められないように
       const input = app.input, p = app.pointer;
       if (told) { // 知らせの札：「引きつぎ先を えらぶ」のほかは、どこを押しても閉じる。出た直後の一押し（前の画面からの連打）は受けない
         toldT += dt;

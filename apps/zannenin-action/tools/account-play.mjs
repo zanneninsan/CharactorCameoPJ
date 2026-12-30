@@ -71,6 +71,10 @@ export default async function run(errors) {
   pick('ログイン'); await until(() => row('連携を切る'), '入り直せない'); assert.equal(save.data.coins, 700);
   const cut = async () => { dev.uid = ''; app.go('home'); cloud._use(dev.connect); await cloud.prepare(); tick(60); await until(() => app.sceneName === 'account' && row('ログインする') && !window.__menu.items[0].disabled, '札が出ない'); assert.equal(cloud.locked, 'login'); };
   await cut(); pick('ログインする'); await until(() => app.sceneName === 'home' || row('連携を切る'), '札から入れない'); assert.equal(cloud.locked, ''); assert.equal(save.data.coins, 700);
+  // ホームに来た直後の連打や、ホームを通らない入口からも、遊び始められない。ログインすると、行こうとしていた先へ進む
+  dev.uid = ''; app.go('title'); cloud._use(dev.connect); await cloud.prepare(); assert.equal(cloud.locked, 'login'); app.go('home', { hello: true });
+  for (let i = 0; i < 8; i += 1) { window.tapk('Enter'); assert.ok(['home', 'account'].includes(app.sceneName), app.sceneName); if (app.sceneName === 'account') break; Object.assign(app.pointer, { x: 1100, y: 250, clicked: true, moved: true }); tick(1); }
+  app.go('home'); tick(1); window.startS('s1', 5); assert.equal(app.sceneName, 'account'); await until(() => row('ログインする') && !window.__menu.items[0].disabled, '札が出ない'); pick('ログインする'); await until(() => app.sceneName === 'play', '行こうとしていた先へ進まない'); assert.equal(cloud.on, true); app.go('home'); ok('遊び始める入口');
   await cut(); pick('まっさらの記録で始める'); await until(() => save.data.coins === 0 && !cloud.locked, 'まっさらにならない'); assert.equal(cloud.on, false); app.go('home'); tick(60); assert.equal(app.sceneName, 'home', '札がまた出た');
   app.go('account'); await until(() => row('ログイン') && !window.__menu.items[1].disabled, 'つながらない'); pick('ログイン'); await until(() => row('連携を切る'), 'しまった記録へ戻れない'); assert.equal(save.data.coins, 700); ok('札');
   pick('連携を切る'); assert.equal(labels()[0], 'やめる'); assert.equal(window.__menu.index, 0); window.tapk('Enter'); tick(2); assert.ok(row('いま保存する')); assert.ok(server.docs['user-a']);
