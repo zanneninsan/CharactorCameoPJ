@@ -25,6 +25,7 @@ export default async function run(errors) {
   const { tabRect, tabHit } = await import('/src/gacha-scene.js');
   const { UI, timeAt, SEEK_STEP } = await import('/src/gallery-movie.js');
   const { STAGES } = await import('/src/levels.js');
+  const { VEILS } = await import('/src/movie-veil.js');
   const app = window.__app, list = app.scenes.gachalist, near = (a, b, d = 0.1) => Math.abs(a - b) <= d;
   globalThis.HTMLMediaElement = Media; globalThis.Audio = class extends Media { constructor() { super('audio'); } };
   const make = document.createElement.bind(document); document.createElement = (n) => (n === 'video' ? new Media('video') : make(n));
@@ -98,6 +99,11 @@ export default async function run(errors) {
   tap(...mid(UI.close)); assert.ok(list.mov, '見えていない「とじる」が効く'); assert.ok(m.bar > 0); tap(640, 200); assert.equal(m.bar, 0); tick(60); tap(640, 200); assert.ok(m.bar > 0 && list.mov);
   tap(...mid(UI.play)); assert.ok(m.paused); tick(60 * 6); assert.ok(m.bar > 0, '止めている間に、帯が引っこむ'); tap(...mid(UI.play)); assert.ok(!m.paused);
   tap(...mid(UI.close)); assert.equal(list.mov, null); m = open('mv-mahou'); key('Escape'); assert.equal(list.mov, null);
+  // 明滅をやわらげる幕（src/movie-veil.js）は、登場のムービーと同じ設定で、コレクションでも重なる
+  { const f = 'assets/entry/erise-short.mp4', [s] = VEILS[f], log = []; m = open('mv-erise'); assert.equal(m.video.src, f);
+    Object.assign(m.video, { videoWidth: 1280, videoHeight: 720 }); m.video._t = (s.from + s.to) / 2;
+    const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'drawImage' ? (im) => { if (im === m.video) log.push('動画'); } : k === 'fillRect' ? () => { if (/^rgba\(0,0,0,/.test(o.fillStyle)) log.push(o.fillStyle); } : k === 'measureText' ? () => ({ width: 10 }) : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}), set: (o, k, v2) => { o[k] = v2; return true; } });
+    m.draw(g); assert.deepEqual(log, ['動画', `rgba(0,0,0,${s.a.toFixed(4)})`], 'コレクションで、幕が重ならない'); key('Escape'); assert.equal(list.mov, null); ok('明滅をやわらげる幕'); }
   m = open('song-frame'); assert.equal(m.video, null); m.seek(50); tick(10); assert.ok(m.main._t > 50); m.seek(99); tick(90); assert.equal(list.mov, null, '終わっても、一覧へ戻らない'); ok('帯と閉じ方、曲');
 
   // 8. 再生を断られた端末：つぎの一押しで流れる。断られつづけても、「とじる」で出られる

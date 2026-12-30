@@ -68,7 +68,7 @@ if (viewer && typeof viewer.showModal === 'function') {
       const film = link.dataset.open === 'film';
       viewer.querySelector('img').hidden = film;
       video.hidden = !film;
-      viewer.querySelector('h2').textContent = film ? 'アニメの一幕' : '満足教の残念院さん';
+      viewer.querySelector('h2').textContent = film ? '番宣CM「教祖は必要？篇」' : '満足教の残念院さん';
       viewer.showModal();
       if (film) {
         video.currentTime = 0;
@@ -97,7 +97,7 @@ if (filmLink && window.matchMedia('(hover: hover)').matches) {
   function previewFilm() {
     if (viewer.open || navigator.connection?.saveData ||
         window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (!preview.src) preview.src = filmLink.href;
+    if (!preview.src) preview.src = filmLink.dataset.preview;
     preview.play().catch(stopPreview);
   }
   function stopPreview() {

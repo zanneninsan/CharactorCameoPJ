@@ -52,6 +52,9 @@ export async function buildAnimeTeaserCute(siteUrl = 'https://zanneninsan.github
   await Promise.all([...files.map(([input]) => stat(input)), stat(path.join(artwork, 'keyvisual-anime.png'))]);
   await mkdir(path.join(output, 'assets'), { recursive: true });
   await Promise.all(['styles.css', 'site.js'].map(name => cp(path.join(source, name), path.join(output, name))));
+  for (const name of ['kyoso-15s.mp4', 'kyoso-15s.webp', 'kyoso-preview.mp4', 'kyoso-15s.ja.vtt']) {
+    await cp(path.join(artwork, name), path.join(output, 'assets', name));
+  }
   const ogImage = new URL('anime/manzokukyo-zannenin-cute/assets/og-renewal.jpg', siteUrl);
   const html = (await readFile(path.join(source, 'index.html'), 'utf8'))
     .replace('{{TEASER_FAVICONS}}', teaserFaviconLinks('./assets/', '4'))

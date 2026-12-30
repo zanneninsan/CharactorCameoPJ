@@ -24,6 +24,7 @@ import { say } from './voice.js';
 import { charById, currentChar } from './characters.js';
 import { idleFrame, playerScale } from './player-look.js';
 import { hasTale } from './prologue-lines.js';
+import { drawVeil } from './movie-veil.js';
 
 const QUIET = 0.5;       // 飛ばす操作を受けるまでに、何も押さずにいる秒数
 const MASH = 1.5;        // 押しつづけ・連打のままでも、飛ばす操作を受けはじめる秒数
@@ -78,7 +79,7 @@ function createMovie(app, file, vol, tryAt = TRY) {
   const duck = () => { ducked = true; app.audio.duck(Math.max(0.1, (Number.isFinite(v.duration) ? v.duration : 60) - v.currentTime), 0); };
   const unduck = () => { if (ducked) app.audio.duck(0.05, 1); ducked = false; }; // 止めた BGM を戻す（終わり方によらず、必ず1回）
   const o = {
-    state: v.readyState >= 3 ? 'ready' : 'load', el: v,
+    state: v.readyState >= 3 ? 'ready' : 'load', el: v, src: `assets/entry/${file}`,
     start() {
       line = app.audio.media ? app.audio.media(v, 'sfx') : null;
       this.state = 'play'; this.volume(); this.run();
@@ -127,7 +128,8 @@ function createMovie(app, file, vol, tryAt = TRY) {
 // 横の空き：同じ動画を小さく描いて引きのばし（ぼけて見える）、暗くして敷く。まん中は、金の線で区切った黒い枠に入れる。
 // ぼかしの filter は使わない（Safari の Canvas に無い）
 let blur = null;
-function drawMovie(g, v, a) {
+function drawMovie(g, movie, a) {
+  const v = movie.el;
   g.save(); g.globalAlpha = a;
   g.fillStyle = '#0b0910'; g.fillRect(0, 0, W, H);
   if (v && v.readyState >= 2 && v.videoWidth) {
@@ -135,7 +137,7 @@ function drawMovie(g, v, a) {
     if (v.videoWidth > v.videoHeight && v.videoHeight > 0) {
       const scale = Math.min(W / v.videoWidth, H / v.videoHeight);
       const w = v.videoWidth * scale, h = v.videoHeight * scale;
-      g.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
+      g.drawImage(v, (W - w) / 2, (H - h) / 2, w, h); drawVeil(g, movie.src, v.currentTime);
       g.restore();
       return;
     }
@@ -148,7 +150,7 @@ function drawMovie(g, v, a) {
     g.drawImage(m.c, 0, 0, W, H);
     g.fillStyle = 'rgba(11,9,16,0.62)'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#0b0910'; g.fillRect(VX - 16, 0, VW + 32, H);
-    g.drawImage(v, VX, 0, VW, H);
+    g.drawImage(v, VX, 0, VW, H); drawVeil(g, movie.src, v.currentTime);
   } else { g.fillStyle = '#0b0910'; g.fillRect(VX - 16, 0, VW + 32, H); }
   for (const s of [-1, 1]) {
     const x = W / 2 + s * (VW / 2 + 16);
@@ -235,8 +237,8 @@ export function createEntry(app, w, params) {
     },
     // 画面いっぱいに描く分
     draw(g) {
-      if (phase === 'movie') drawMovie(g, movie.el, clamp01(t / FADE_IN));
-      else if (phase === 'out' && out > 0) drawMovie(g, movie.el, out / FADE_OUT);
+      if (phase === 'movie') drawMovie(g, movie, clamp01(t / FADE_IN));
+      else if (phase === 'out' && out > 0) drawMovie(g, movie, out / FADE_OUT);
       if (this.busy) drawHint(app, g, canSkip(quiet, all));
     },
     destroy() { movie.stop(); phase = 'done'; },
@@ -270,7 +272,7 @@ export function createEntryScene(app) {
     draw(g) {
       g.fillStyle = '#0b0910'; g.fillRect(0, 0, W, H);
       if (!movie || !playing) return;
-      drawMovie(g, movie.el, clamp01(t / 0.2));
+      drawMovie(g, movie, clamp01(t / 0.2));
       drawHint(app, g, canSkip(quiet, all));
     },
   };
