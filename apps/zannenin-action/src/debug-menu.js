@@ -27,6 +27,7 @@ import { openPrizes, ownedPrizes, rollPrize, ownedCount } from './gacha.js';
 import { RARITY, PRIZES, needFill } from './gacha-prizes.js';
 import { typeOf } from './gacha-types.js';
 import { fmtPlay, HOUR } from './playtime.js';
+import { trouble } from './trouble.js';
 
 // メニューの置き方（幅が要るので、ふつうの設定より広い）。y と maxRows は呼ぶ側で決める
 export const DEBUG_MENU = { w: 640, lineH: 44, nav: 'side' };
@@ -121,6 +122,7 @@ export function openDebug(host) {
       { label: '記録と解放', sub: `金貨 ${save.data.coins}`, onPick: () => records() },
       { label: '行き先', sub: '話・ボス・スペシャル・画面', onPick: () => goto() },
       { label: '画面の確認', sub: summary('view'), onPick: () => items('view') },
+      { label: 'エラーの記録', sub: `${trouble.total}回`, onPick: () => troubles() },
       ...(!w ? [{ label: '記録の控え', sub: debug.backup() ? `${stamp()} の控えあり` : 'まだ無い', onPick: () => backup() }] : []),
       { label: '効いている項目を ぜんぶ切る', sub: `${debug.marks().length}つ`, onPick: () => { debug.allOff(); root(i('効いて')); } },
       { label: 'デバッグの行を隠す', sub: '項目もぜんぶ切る', onPick: () => { debug.show(false); host.close(); } },
@@ -137,6 +139,18 @@ export function openDebug(host) {
       back(root, name),
       ...DEBUG_ITEMS.filter((it) => it.group === group).map((it) => ({ label: debug.label(it.id), sub: it.note, onPick: (r) => { debug.next(it.id); r.label = debug.label(it.id); } })),
     ], up(name));
+  }
+
+  // エラーの記録：遊ぶ人が送る「報告用の情報」と同じ物を見る・コピーする。わざと起こして、知らせの画面と立て直しを見る（ポーズから選ぶと、ポーズを解いてから起こす）
+  function troubles() {
+    const cause = (n) => () => { if (w) host.resume(); trouble.fakes = n; };
+    show([
+      back(root, 'エラーの記録'),
+      { label: '報告用の情報を 見る', sub: `${trouble.total}回　${trouble.list.length}種類`, onPick: () => app.showTrouble('view') },
+      { label: 'わざと 1回だけ 起こす', sub: '知らせは出ない', onPick: cause(1) },
+      { label: 'わざと 続けて起こす', sub: '知らせ → タイトルへ', onPick: cause(200) },
+      { label: 'わざと 戻っても続ける', sub: '2度めの知らせ', onPick: cause(Infinity) },
+    ], up('エラーの記録'));
   }
 
   function growth(cur = 0) {

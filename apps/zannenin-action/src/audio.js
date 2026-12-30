@@ -10,6 +10,7 @@
 // 注意：AudioContext へ触るのは unlock() の中（とその後）だけ。node で import しても例外を出さない。
 
 import { retry, QUICK } from './retry.js';
+import { trouble } from './trouble.js';
 
 const STORE_KEY = 'zanact.audio';
 const SFX_GAP = 0.03; // 同名SFXの連打を間引く間隔（秒）
@@ -900,6 +901,7 @@ function loadFile(entry) {
       // 失敗したら合成音に戻す（登録自体は残し、loading を消して再試行できるようにする）
       if (entry.loading === job) entry.loading = null;
       if (typeof console !== 'undefined') console.warn('[audio] 読み込み失敗:', entry.url, e);
+      if (e.message !== '読めない') trouble.note(`音 ${entry.url}`, e); // 読めないファイルは、retry.js が数える
       return null;
     });
   entry.loading = job;
@@ -1031,6 +1033,7 @@ export const audio = {
       }
     } catch (e) {
       if (typeof console !== 'undefined') console.warn('[audio] unlock 失敗', e);
+      trouble.note('音', e);
     }
   },
 
@@ -1062,6 +1065,7 @@ export const audio = {
       setTimeout(() => { try { g.disconnect(); } catch (_) { /* 既に外れていてもよい */ } }, (2.0 / rate) * 1000 + 300);
     } catch (e) {
       if (typeof console !== 'undefined') console.warn('[audio] sfx 失敗', name, e);
+      trouble.note(`音 ${name}`, e);
     }
   },
 
@@ -1075,6 +1079,7 @@ export const audio = {
       startWantedBgm(); // unlock 前なら名前だけ覚えておき、unlock 時に開始する
     } catch (e) {
       if (typeof console !== 'undefined') console.warn('[audio] bgm 失敗', name, e);
+      trouble.note(`音 ${name}`, e);
     }
   },
 
@@ -1224,6 +1229,7 @@ export const audio = {
       return true;
     } catch (e) {
       if (typeof console !== 'undefined') console.warn('[audio] voice 失敗', name, e);
+      trouble.note(`音 ${name}`, e);
       return false;
     }
   },
