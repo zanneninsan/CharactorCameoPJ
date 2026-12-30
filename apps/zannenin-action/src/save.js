@@ -545,6 +545,8 @@ export const save = {
   hold: false,
   // onStore：保存した中身（文字）を知らせる先（クラウド保存を使うときだけ、src/cloud.js が入れる。ふだんは null）
   onStore: null,
+  // 端末に置いてある、記録の本体の文字（無い・読めなければ null）。src/cloud.js が、だれの記録かの印と組にする
+  raw() { try { return localStorage.getItem(KEY); } catch { return null; } },
   // 返すのは、記録の本体を置けたか。保存できない環境でも、メモリの中の記録で遊べる（クラウドへは、置けなくても知らせる）
   store() {
     if (this.hold) return false;

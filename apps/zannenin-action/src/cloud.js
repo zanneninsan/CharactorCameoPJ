@@ -4,6 +4,9 @@
 // 決まり：
 //   ・設定（cloud-config.js）が空なら、enabled が false。行も出さず、通信も、記録の見張りもしない
 //   ・SDK を読むのは、アカウントの画面を開いたとき（prepare）と、ログイン済みの印があるとき（boot）だけ。読めなくても、ゲームは止めない
+//   ・「連携」（はじめてつなぐ。端末の記録を上げる）と「ログイン」（連携ずみの記録を、この端末で使う）は、別の入口。小窓のあとにクラウドを読み、
+//     人に確かめる事があれば、答えが出るまで何も書かない（gate）
+//   ・端末の記録が、だれの物か（who）を覚えておく。別のアカウントのクラウドへは上げない
 //   ・勝手に上書き・合成しない。両方に進んだ記録があれば、題名の画面かアカウントの画面で、人に選んでもらう
 //   ・記録しない回（デバッグ）の間は save.store が何もしないので、ここへも来ない。雲へ上げるのは、store が知らせてきた文字だけ
 //     （save.data をじかに読まない。記録しない回の途中の値が混じるため）
@@ -17,9 +20,10 @@ import { FIREBASE, configured } from './cloud-config.js';
 import { canon, hash } from './cloud-hash.js';
 import { createStageSync } from './cloud-stages.js';
 import { createRankSync, OPEN_TO_ALL } from './cloud-rank.js';
+import { readOwner, writeOwner, strange } from './cloud-owner.js';
 import { userStages } from './userlevels.js';
 
-const META = 'zanact.cloud.v1', KEEP = 'zanact.cloud.backup', BASE = 'zanact.cloud.base';
+const META = 'zanact.cloud.v1', KEEP = 'zanact.cloud.backup', BASE = 'zanact.cloud.base', DEBUG_KEEP = 'zanact.debug.backup';
 export const DATA_MAX = 200000;  // 上げる記録の文字の数の上限（firestore.rules と合わせる）
 const WAIT = 4000, GAP = 15000;  // 変わってから上げるまでの間と、上げる間の下限（ミリ秒）
 const RETRY = 60000, LOOK = 60000; // つながらなかったあとの間と、題名でクラウドを見に行く間の下限
@@ -76,7 +80,8 @@ export const newer = (a, b) => { const x = String(a).split('.').map(Number), y =
 // on：ログイン済みの印。uid：だれの記録か。rev・all・prog：もとになったクラウドの番号と中身。sent：最後に送ろうとした中身。
 // no：アカウントID（登録した順の番号。まだ分からなければ 0）。at：最後に保存した時刻。removing：アカウントを消している途中。wiped：ログイン中に、自分で「記録をすべて消す」を選んだ
 //   （印が無いのに端末がまっさらなら、消したつもりは無い＝クラウドの続きを使う。印があれば、クラウドも消す）
-const blankMeta = (uid = '') => ({ on: false, uid, rev: 0, all: '', prog: '', sent: '', at: 0, no: 0, removing: false, wiped: false });
+// mine：もとになった記録の続きでなくても、この端末の記録を使うと、人が選んだ（選ぶ画面・控えから戻す）
+const blankMeta = (uid = '') => ({ on: false, uid, rev: 0, all: '', prog: '', sent: '', at: 0, no: 0, removing: false, wiped: false, mine: false });
 function readMeta() {
   const m = blankMeta();
   try {
@@ -90,11 +95,12 @@ const keepMeta = () => { userStages.owner = enabled && meta.on ? meta.uid : ''; 
 // 起動のときに、いまの版で計算し直す。そうしないと、版が上がっただけの端末が「こちらでも進んでいる」と取りちがえて、要らない事を聞く
 const keepBase = (rec) => { try { localStorage.setItem(BASE, JSON.stringify({ uid: meta.uid, rev: meta.rev, text: JSON.stringify(rec) })); } catch { /* 置けなければ、要約だけで見くらべる */ } };
 let origin = null; // もとになった記録の、遊びの見分け（save.js の mark）。置いてある文字から求める。読めなければ null（消したかどうかは見分けられないので、プレイ時間は減らさない）
+let stem = null;   // もとになった記録（読めなければ null）
 function readBase() {
-  origin = null; shape = null;
+  origin = null; shape = null; stem = null;
   try {
     const b = JSON.parse(localStorage.getItem(BASE) || 'null'), w = b && meta.rev > 0 && b.uid === meta.uid && b.rev === meta.rev && typeof b.text === 'string' ? weigh(b.text) : null;
-    if (w) { meta.all = w.all; meta.prog = w.prog; origin = mark(w.rec); shape = w.rec.profile; }
+    if (w) { meta.all = w.all; meta.prog = w.prog; origin = mark(w.rec); shape = w.rec.profile; stem = w.rec; }
   } catch { /* 読めなければ、要約だけで見くらべる */ }
 }
 const limit = (p) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('時間切れ'), { code: 'timeout' })), TIMEOUT); })]).finally(() => clearTimeout(t)); };
@@ -124,6 +130,30 @@ let note = '';      // 気になる事：'net'・'denied'・'other'・'newer'・
 let running = null, again = false, timer = 0, looked = 0, wrote = 0, wired = false;
 
 const local = () => weigh(text);
+const bare = () => local().prog === BLANK; // 端末の記録が、まっさらか（失う物が無い）
+// ---- だれの記録か（src/cloud-owner.js） ----
+let who = '';      // 端末の記録の持ち主。どのアカウントの物でもなければ ''
+let seen = null;   // 端末にある文字のうち、このタブが読んだ・書いた物。ちがう文字があれば、別のタブが書いた物なので、印を付けない（つぎに開いたときに、中身から見分ける）
+const stamp = () => { if (save.raw() === seen) writeOwner(seen, who); };
+const setWho = (w) => { who = w; stamp(); };
+// 起動のとき：印が合えば、そのまま。合わなければ、印を知らない版（0.28.2 まで）が書いた物なので、中身から見分ける
+function whose() {
+  const m = readOwner(save.raw());
+  if (m !== null) return m;
+  if (!meta.uid || (!meta.rev && !meta.on)) return '';
+  const l = local(), k = readKeep();
+  if (!l) return '';
+  if (meta.wiped || l.prog === BLANK) return meta.uid;
+  if (stem && strange(l.rec, stem)) return '';                                                // 前に合わせた記録の続きではない
+  if (k && k.uid !== undefined && k.uid !== meta.uid && !strange(l.rec, weigh(k.text).rec)) return k.uid; // 入れかえる前の記録を、古いタブが書き戻した
+  return meta.uid;
+}
+// ログイン中なのに、端末にあるのが、この人の記録ではない（開いたままの古いタブが、入れかえる前の記録を書き戻した）。上げずに、クラウドと見くらべる
+const stray = () => meta.on && who !== meta.uid && !bare();
+// 端末の記録が、もとになった記録の続きではない（端末の保存が消えて、クラウドの続きを受け取る前に遊んだ、など）。聞かずには上げない
+const cut = () => meta.rev > 0 && !meta.wiped && !meta.mine && !!stem && !bare() && strange(local().rec, stem);
+// 覚えている番号・中身を捨てて、このアカウントのはじめからにする
+function become(id) { meta = blankMeta(id); origin = null; shape = null; stem = null; keepMeta(); }
 // 自作ステージ（記録とは別の文書。src/cloud-stages.js）。記録が「どちらを使うか」を待っている間も、ステージはそのまま合わせる
 const stages = createStageSync({ wake: async () => enabled && meta.on && wake(), limit, why, newer, link: () => (active() && !meta.removing ? { api, uid } : null), gone: () => lost() });
 // ランキング（src/cloud-rank.js）。載せるのは、保存した記録（text）から数えた値だけ
@@ -157,7 +187,7 @@ const dirty = () => { const l = local(); return !!l && l.all !== meta.all && !(l
 const stopped = () => note === 'newer' || note === 'broken' || meta.removing;
 const active = () => enabled && meta.on && !!api && !!uid;
 
-function base(doc, w) { meta.rev = doc.rev; meta.all = w.all; meta.prog = w.prog; origin = mark(w.rec); shape = w.rec.profile; meta.at = doc.at || meta.at; meta.sent = ''; if (w.prog === local().prog) meta.wiped = false; remote = null; keepMeta(); keepBase(w.rec); }
+function base(doc, w) { meta.rev = doc.rev; meta.all = w.all; meta.prog = w.prog; origin = mark(w.rec); shape = w.rec.profile; meta.at = doc.at || meta.at; meta.sent = ''; if (w.prog === local().prog) meta.wiped = meta.mine = false; remote = null; keepMeta(); keepBase(w.rec); }
 // プレイ時間は、多いほうを残す。これから上げる文字（text）の時間もそろえる（そろえないと、クラウドの長いほうを、短い時間で上書きする）
 const keepTime = (t) => { if (save.hold) return; save.raiseTime(t); save.keepTime(); try { text = JSON.stringify({ ...JSON.parse(text), time: save.data.time }); } catch { /* 読めない文字は、上げる前に止まる */ } };
 // 前に合わせたあとで「記録をすべて消す」をした記録か（そのあとに遊んだ物も）。前に合わせた記録もまっさらなら、消したのではない。その記録と、ほかの記録の時間は合わせない（消した時間が戻る）
@@ -168,11 +198,12 @@ function decide() {
   if (!remote) return '';
   const r = weigh(remote.data), l = local();
   const synced = meta.rev > 0;
+  if (stray()) { if (r.prog !== l.prog) return who ? 'take' : 'ask'; setWho(meta.uid); } // 別の人の物と分かっていれば聞かない（端末の物は控えへ）
   if (r.all === l.all) { base(remote, r); return ''; }
   if (synced && l.all === meta.all) return 'take'; // この端末は、前に上げたまま（設定も変えていない）
   if (r.prog !== BLANK && lostHere()) return 'take';
   // まっさらなクラウドに上げてよいのは、はじめて合わせるときだけ。合わせたあとでまっさらなら、別の端末で「記録をすべて消す」をしている（下で、受け取るか、聞く）
-  if (r.prog === l.prog || r.prog === (synced ? meta.prog : BLANK)) {
+  if (r.prog === l.prog || (r.prog === (synced ? meta.prog : BLANK) && !cut())) {
     const p = blend(r, true);
     if (save.hold && !same(p, l.rec.profile)) return 'take'; // 記録しない回の間は、プロフィールを直せない。終わってから合わせる（それまで上げない）
     if (!anewHere()) keepTime(r.rec.time);
@@ -183,13 +214,14 @@ function decide() {
   return 'ask';
 }
 function found(doc) {
-  if (!doc) { remote = null; if (meta.rev > 0) lost(); return; }
+  if (!doc) { remote = null; if (meta.rev > 0) lost(); else if (who !== meta.uid) setWho(meta.uid); return; }
   const r = typeof doc.data === 'string' && Number.isInteger(doc.rev) ? weigh(doc.data) : null;
   // 新しい版で保存された記録は、この版では知らない欄が落ちるので、読みも書きもしない（ページを読み直してもらう）
   if (newer(doc.v, VERSION)) { note = 'newer'; remote = null; return; }
   if (!r) { note = 'broken'; remote = null; return; }
   if (note === 'newer' || note === 'broken') note = '';
-  if (doc.rev === meta.rev && !(r.prog !== BLANK && lostHere())) { remote = null; return; }
+  if (stray()) { remote = doc; decide(); return; }
+  if (doc.rev === meta.rev && !(r.prog !== BLANK && (lostHere() || cut()))) { remote = null; return; }
   // 書けていたのに、返事だけ届かなかったとき：中身が、最後に送った物と同じなら、自分の書いた物
   if (meta.sent && r.all === meta.sent) { base(doc, r); return; }
   rank.again(); // 別の端末が書いている：ランキングも、その端末の物に替わっているかもしれない（「もう消した」とも限らない）
@@ -201,7 +233,8 @@ function found(doc) {
 function lost() {
   rank.forget();
   stages.forget(); // ステージの印も外す。残しておくと、つぎのログインで「端末で消した」「別の人の物」と取りちがえる
-  Object.assign(meta, blankMeta(meta.uid)); keepMeta(); uid = ''; note = 'gone';
+  freeKeep(meta.uid); setWho(''); // もう、だれの物でもない（つぎの連携で上げられる）
+  become(meta.uid); uid = ''; note = 'gone';
   if (api) api.logout().catch(() => {});
 }
 
@@ -269,22 +302,47 @@ async function wake() {
   await load();
   uid = api.uid();
   if (uid && uid === meta.uid) return true;
-  meta.on = false; uid = ''; note = 'expired'; keepMeta();
+  meta.on = false; uid = ''; note = 'expired';
+  if (readMeta().uid === meta.uid) keepMeta(); else userStages.owner = ''; // 別のタブが、別の人でログインしていたら、その覚えを上書きしない
   return false;
 }
 
-// ---- 控え（選ばなかったほうの記録。1つだけ） ----
+// ---- 控え（選ばなかったほう・ログインで入れかわった記録。1つだけ。uid：だれの物か） ----
 function readKeep() { try { const b = JSON.parse(localStorage.getItem(KEEP) || 'null'); return b && typeof b.text === 'string' && weigh(b.text) ? b : null; } catch { return null; } }
-function writeKeep(from, t) { try { localStorage.setItem(KEEP, JSON.stringify({ from, at: Date.now(), text: t })); return true; } catch { return false; } }
+function writeKeep(from, t, uid) { try { localStorage.setItem(KEEP, JSON.stringify({ from, at: Date.now(), text: t, uid })); return true; } catch { return false; } }
+const keepOf = (b) => (b.uid === undefined ? meta.uid : b.uid); // 持ち主の無い控えは、0.28.2 までの版が、最後にログインした人のときに置いた物
+function retag(b, id) { try { localStorage.setItem(KEEP, JSON.stringify({ ...b, uid: id })); } catch { /* 置けなければ、前のまま */ } }
+const freeKeep = (id) => { const b = readKeep(); if (b && keepOf(b) === id) retag(b, ''); };
 // 端末の記録を置きかえる。端末に置けなければ、何も変えずに false（置けないまま番号だけ進めると、つぎの起動で、古い記録がクラウドを上書きする。だから、base より先に呼ぶ）
-const put = (rec) => { if (!save.replace(plain(rec))) return false; meta.wiped = false; keepMeta(); return true; };
+const put = (rec) => { if (!save.replace(plain(rec))) return false; meta.wiped = meta.mine = false; keepMeta(); return true; };
 // いまの記録を控えに置いて、置きかえる。どちらかでも置けなければ、控えも元のまま false
 function swap(rec) {
   let old = null; try { old = localStorage.getItem(KEEP); } catch { /* 下の writeKeep も失敗する */ }
-  if (!writeKeep('local', text)) return false;
+  if (!writeKeep('local', text, who)) return false;
   if (put(rec)) return true;
   try { if (old == null) localStorage.removeItem(KEEP); else localStorage.setItem(KEEP, old); } catch { /* 戻せなければ、いまの記録の控えが残る */ }
   return false;
+}
+
+// ---- 小窓のあと、記録をどうするか ----
+// gate：人に確かめている間の覚え { id, doc, made, kind, say }。say：'lose' ＝ 端末の記録が失われる、'empty' ＝ ログインなのに、まだ記録が無い、'other' ＝ 端末の記録は別のアカウントの物。
+//   このあいだ、meta.on は false のまま（どこも、上げない・受け取らない・番号をもらわない）
+let gate = null, asking = 0, opened = 0, did = '';
+// やめる：ログインを外す。小窓でできたばかりのアカウントなら、残さずに消す（記録の無い、名前とメールアドレスだけの登録が残らないように）
+async function quit(made) {
+  try { if (made) { await limit(api.removeUser()); return; } } catch (e) { console.warn('ログインを外す:', (e && e.code) || e); }
+  await api.logout().catch(() => {});
+}
+// 端末の記録を、クラウドの記録（doc）か、まっさらな記録で置きかえる。前の記録は控えへ。端末に置けなければ、何も変えずに false
+function trade(id, doc) {
+  const old = meta, w = doc && weigh(doc.data);
+  become(''); // 先に、前の人の番号を外す（途中で止まっても、前の人の続きとして上がらないように）
+  const rec = w ? w.rec : cleanRecord(null);
+  if (!(bare() ? put(rec) : swap(rec))) { meta = old; keepMeta(); readBase(); return false; }
+  try { localStorage.removeItem(DEBUG_KEEP); } catch { /* 使えない環境では、もともと無い */ } // 入れかわる前の記録の物。残すと「デバッグ前へ戻す」で、この人のクラウドへ混ざる
+  become(id);
+  if (doc) base(doc, w);
+  return true;
 }
 
 export const cloud = {
@@ -298,6 +356,10 @@ export const cloud = {
   get note() { return note; },
   get busy() { return !!running; },
   get removing() { return meta.removing; },
+  // 端末の記録が、どこかのアカウントの物か（ログアウトしたあとも）
+  get owned() { return enabled && !!who; },
+  // 端末の記録が、まっさらか
+  get blank() { return bare(); },
   // まだクラウドへ上げていない分があるか
   get waiting() { return this.on && (!!remote || dirty() || stages.waiting); },
   // 自作ステージの様子：{ kept（クラウドにある数）, mine（この人が端末に持っている数）, note }
@@ -320,9 +382,11 @@ export const cloud = {
   // 起動のとき（記録を読んだあと）に1度
   init() {
     if (!enabled) return;
-    meta = readMeta(); readBase(); rank.start(); userStages.owner = meta.on ? meta.uid : ''; text = JSON.stringify(save.data);
+    meta = readMeta(); readBase(); rank.start(); userStages.owner = meta.on ? meta.uid : ''; text = JSON.stringify(save.data); seen = save.raw();
+    const b = readKeep(); if (b && b.uid === undefined) retag(b, meta.uid);
+    who = whose(); if (meta.on && bare()) who = meta.uid; stamp();
     stages.start();
-    save.onStore = (t) => { text = t; if (meta.on && !timer) plan(Math.max(WAIT, wrote + GAP - Date.now())); };
+    save.onStore = (t) => { text = t; if (save.raw() === t) { seen = t; stamp(); } if (meta.on && !timer) plan(Math.max(WAIT, wrote + GAP - Date.now())); };
     if (wired || typeof window === 'undefined' || !window.addEventListener) return;
     wired = true;
     const flush = () => { if (enabled && meta.on && !remote && dirty()) { clearTimeout(timer); timer = 0; sync(); } if (enabled && meta.on) { stages.flush(); rank.push(true); } };
@@ -336,19 +400,57 @@ export const cloud = {
   async prepare() {
     if (!enabled) return false;
     try { await load(); } catch (e) { console.warn('クラウド保存:', (e && e.code) || e); return false; }
-    if (meta.on) await both();
+    if (meta.on) await both(); else if (!gate && api.uid() && !readMeta().on) await api.logout().catch(() => {}); // 確かめている途中で、ページが閉じられていた
     return true;
   },
-  // Google でログイン。人が押した直後に、prepare が済んでから呼ぶ。返り値：'' ＝ できた、ほかは why のわけ
-  async login() {
+  // 小窓を開いて、つなぐ。kind：'link' ＝ 連携、'login' ＝ ログイン。人が押した直後に、prepare が済んでから呼ぶ。
+  // 返り値：'' ＝ できた（何をしたかは did）、'gate' ＝ 人に確かめる（gate を見せて、accept か refuse を呼ぶ）、'room' ＝ 端末に置けない、'newer'・'broken' ＝ クラウドの記録を読めない、ほかは why のわけ
+  async login(kind) {
     if (!api) return 'net';
-    let id;
-    try { id = await api.login(); } catch (e) { const r = why(e); if (r === 'other') console.warn('ログイン:', (e && e.code) || e); return r; }
+    if (gate) await this.refuse();
+    const no = asking += 1; let id, made;
+    opened = no; did = '';
+    try { ({ uid: id, made } = await api.login()); } catch (e) { const r = why(e); if (r === 'other') console.warn('ログイン:', (e && e.code) || e); return r; }
+    const stop = async (r) => { if (opened === no) await quit(made); return r; }; // あとの小窓が動いていれば、そちらに任せる
     if (running) await running;
-    if (meta.uid !== id) meta = blankMeta(id);
+    if (no !== asking) return stop('closed'); // 画面を離れた
+    let doc; try { doc = await limit(api.read(id)); } catch (e) { console.warn('ログイン:', (e && e.code) || e); return stop(why(e) === 'net' ? 'net' : 'other'); }
+    if (no !== asking) return stop('closed');
+    if (doc && newer(doc.v, VERSION)) return stop('newer');
+    const r = doc && typeof doc.data === 'string' && Number.isInteger(doc.rev) ? weigh(doc.data) : null, l = local();
+    if (doc && !r) return stop('broken');
+    made &&= !doc;
+    // 端末の記録が、このアカウントの物：続きとして合わせる（どちらも進んでいれば、いつもの「どちらの記録を使う？」）。クラウドの記録が消されていたら、だれの物でもない記録と同じ
+    if (who === id && (meta.wiped || !bare()) && (doc || (meta.uid === id && meta.rev === 0))) { if (meta.uid !== id) become(id); did = 'resume'; await this._enter(id); return ''; }
+    const full = !!r && r.prog !== BLANK, other = !!who && who !== id;
+    const say = bare() ? (full || kind === 'link' ? '' : 'empty') : full && (r.prog !== l.prog || other) ? 'lose' : !full && other ? 'other' : full || kind === 'link' ? '' : 'empty';
+    gate = { id, doc, made, kind, full, other, say };
+    if (say) return 'gate';
+    return (await this.accept()) ? '' : 'room';
+  },
+  // 確かめている事（画面に出す分）。local・cloud：2つのあらまし（クラウドに記録が無ければ null）。none：端末の記録がまっさら
+  get gate() { return gate && { kind: gate.kind, say: gate.say, none: bare(), local: outline(local().rec), cloud: gate.full ? outline(weigh(gate.doc.data).rec) : null, at: gate.doc ? gate.doc.at : 0 }; },
+  // 何をしたか：'link' ＝ 端末の記録を連携した、'login' ＝ クラウドの記録にした、'joined' ＝ 連携を選んだが、連携ずみだったのでログインした、'start' ＝ はじめから、'resume' ＝ この端末の続きから
+  get did() { return did; },
+  // 進む。端末に置けなければ、何も変えずにやめて false
+  async accept() {
+    const g = gate; gate = null;
+    if (!g) return false;
+    const same = g.full && !bare() && !g.other && weigh(g.doc.data).prog === local().prog; // 中身の進みが同じ：失う物が無い。ふだんの合わせ方に任せる
+    const swapIn = (g.full && !same) || g.other; // 別の人の物なら、名前やアイコンも持ちこまない
+    if (save.hold || (swapIn && !trade(g.id, g.full ? g.doc : null))) { await quit(g.made); return false; }
+    if (!swapIn) become(g.id);
+    rank.again();
+    did = g.full ? (g.kind === 'link' ? 'joined' : 'login') : swapIn ? 'start' : 'link';
+    await this._enter(g.id);
+    return true;
+  },
+  // やめる・画面を離れる：何も変えずに、ログインを外す
+  async refuse() { const g = gate; gate = null; asking += 1; if (g) await quit(g.made); },
+  async _enter(id) {
+    if (who !== id) setWho(id);
     uid = id; meta.on = true; note = ''; remote = null; keepMeta();
     await both();
-    return '';
   },
   // いま保存する（クラウドも見に行く）
   async saveNow() { clearTimeout(timer); timer = 0; if (running) await running; await both(); return note; },
@@ -381,7 +483,7 @@ export const cloud = {
       await limit(api.erase(uid)).catch((e) => { if (first && why(e) === 'denied') { meta.removing = false; keepMeta(); } throw e; });
       await limit(api.removeUser());
     } catch (e) { console.warn('アカウントを消す:', (e && e.code) || e); return why(e); }
-    rank.forget(); stages.forget(); meta = blankMeta(); uid = ''; note = ''; keepMeta();
+    rank.forget(); stages.forget(); freeKeep(meta.uid); setWho(''); become(''); uid = ''; note = '';
     try { localStorage.removeItem(BASE); } catch { /* 番号が合わないので、残っていても使われない */ }
     return '';
   },
@@ -401,8 +503,9 @@ export const cloud = {
   // クラウドの記録を、この端末で使う（端末がまっさらか、前に上げたままのとき）。端末に置けなければ、何も変えずに false
   take() {
     if (this.due() !== 'take') return false;
-    const doc = remote, r = weigh(doc.data), rec = dressed(r), time = save.data.time, both = !anew(r);
-    if (!put(rec)) return false;
+    const doc = remote, r = weigh(doc.data), other = stray(), time = save.data.time, both = !other && !anew(r);
+    if (!(other ? swap(r.rec) : put(dressed(r)))) return false; // 別の人の記録が置いてあった：混ぜずに、控えへ
+    if (other) setWho(meta.uid);
     base(doc, r); rank.again();
     if (both) keepTime(time);
     return true;
@@ -410,29 +513,35 @@ export const cloud = {
   // 選んだほうを使い、選ばなかったほうを控えに残す。端末に置けなければ、何も変えずに false
   pick(side) {
     if (this.due() !== 'ask') return false;
-    const doc = remote, r = weigh(doc.data), time = save.data.time, both = !anew(r) && !anewHere(); // both：どちらでも、記録を消していない（プレイ時間は、多いほうを残す）
-    if (side === 'cloud') { if (!swap(dressed(r))) return false; base(doc, r); rank.again(); if (both) keepTime(time); return true; }
-    if (!writeKeep('cloud', doc.data)) return false;
+    const doc = remote, r = weigh(doc.data), other = stray(), time = save.data.time, both = !other && !anew(r) && !anewHere(); // both：どちらでも、記録を消していない（プレイ時間は、多いほうを残す）
+    if (side === 'cloud') { if (!swap(other ? r.rec : dressed(r))) return false; if (other) setWho(meta.uid); base(doc, r); rank.again(); if (both) keepTime(time); return true; }
+    if (!writeKeep('cloud', doc.data, meta.uid)) return false;
+    if (other) setWho(meta.uid);
     const p = blend(r, true);
     if (both) keepTime(r.rec.time);
-    base(doc, r); rank.again(); wear(p); plan(0);
+    base(doc, r); rank.again(); wear(p); meta.mine = local().prog !== r.prog; keepMeta(); plan(0);
     return true;
   },
-  // 控え：{ from: 'local' | 'cloud', at, sum } か null
-  keep() { const b = enabled ? readKeep() : null; return b ? { from: b.from, at: b.at, sum: outline(weigh(b.text).rec) } : null; },
+  // 控え：{ from: 'local' | 'cloud', at, sum } か null。ログイン中は、この人の物だけ（ほかの物は、ログアウトすると出る）
+  keep() { const b = enabled ? readKeep() : null; return b && (!meta.on || keepOf(b) === meta.uid) ? { from: b.from, at: b.at, sum: outline(weigh(b.text).rec) } : null; },
   // 控えと、いまの記録を入れかえる（もう一度やると、元へ戻る）
   restore() {
     const b = readKeep();
-    if (!b || save.hold) return false;
-    const rec = plain(weigh(b.text).rec); rec.profile.hide ||= save.data.profile.hide;
+    if (!b || save.hold || !this.keep()) return false;
+    const to = keepOf(b), rec = plain(weigh(b.text).rec);
+    if (to === who) rec.profile.hide ||= save.data.profile.hide;
     if (!swap(rec)) return false;
-    if (local().prog === BLANK) this.wiped();
+    if (!meta.on) { if (to && to !== meta.uid) become(to); setWho(to); return true; }
+    if (bare()) this.wiped(); else { meta.mine = true; keepMeta(); }
     return true;
   },
   // 布教所の「記録をすべて消す」のあとに呼ぶ：クラウドの記録も消す（まっさらな記録で置きかえる）。
   // 選ぶのを待っていた記録は、もう画面で知らせてあるので、一緒に消える。まだ見つけていない別の端末の進みは、消さずに、選んでもらう
+  // ログインしていなければ、クラウドはそのまま。端末の記録は、だれの物でもなくなる
   wiped() {
-    if (!this.on) return;
+    if (!enabled) return;
+    if (!meta.on) { setWho(''); return; }
+    if (who !== meta.uid) setWho(meta.uid);
     if (remote) base(remote, weigh(remote.data));
     meta.wiped = true; keepMeta(); plan(0);
   },
@@ -443,7 +552,7 @@ export const cloud = {
     clearTimeout(timer);
     enabled = fake ? true : configured(config);
     connect = async () => (fake ? fake() : (await import('./cloud-firebase.js')).connect(config));
-    api = null; loading = null; uid = ''; remote = null; note = ''; running = null; naming = null; again = false; timer = 0; looked = 0; wrote = 0; shut = false; save.onStore = null; stages.stop(); rank.stop(); rank.clearBoards(); userStages.owner = ''; userStages.onChange = null; userStages.onDrop = null;
+    api = null; loading = null; uid = ''; remote = null; note = ''; running = null; naming = null; again = false; timer = 0; looked = 0; wrote = 0; shut = false; gate = null; asking = 0; opened = 0; did = ''; who = ''; save.onStore = null; stages.stop(); rank.stop(); rank.clearBoards(); userStages.owner = ''; userStages.onChange = null; userStages.onDrop = null;
     this.init();
   },
 };

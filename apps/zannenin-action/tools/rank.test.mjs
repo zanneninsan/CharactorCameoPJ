@@ -26,10 +26,19 @@ const settle = async () => { for (let i = 0; i < 12; i += 1) await new Promise((
 const pass = async (sec) => { for (let i = 0; i < sec; i += 1) { mock.timers.tick(1000); await settle(); } };
 function phoneOf(server, rec = {}, account) {
   const m = new Map([['zanact.save.v1', JSON.stringify(cleanRecord(rec))]]), dev = server.device(account);
-  return { m, dev, async use() { set('localStorage', phone(m)); save.load(); cloud._use(dev.connect); await settle(); return this; } };
+  return { m, dev, async use() { seat = this; set('localStorage', phone(m)); save.load(); cloud._use(dev.connect); await settle(); return this; } };
 }
 const play = (fn) => { fn(save.data); save.store(); };
-const login = async () => { assert.equal(await cloud.prepare(), true); const r = await cloud.login(); await settle(); await pass(20); return r; };
+// 連携する。もう連携ずみで、端末にも別の進みがあるときは、前の版（0.28.2 まで）で「どちらの記録を使うか」を選ばないままログインしていた端末にする（どの流れでそうなるかは、cloud-enter.test.mjs が見る）
+let seat = null;
+const login = async () => {
+  assert.equal(await cloud.prepare(), true); let r = await cloud.login('link');
+  if (r === 'gate') {
+    assert.equal(cloud.gate.say, 'lose'); await cloud.refuse();
+    seat.m.set('zanact.cloud.v1', JSON.stringify({ on: true, uid: seat.dev.account })); seat.m.delete('zanact.cloud.owner'); seat.dev.uid = seat.dev.account; cloud._use(seat.dev.connect); await cloud.prepare(); r = '';
+  }
+  await settle(); await pass(20); return r;
+};
 const row = (no, o = {}) => [no, { name: `人${no}`, icon: 'face-non', lvAll: 9, lv: {}, coins: 0, clears: 0, feats: 0, coll: 0, v: '0.25.0', at: 0, ...o }];
 const crowd = (n, f) => Object.fromEntries(Array.from({ length: n }, (_, i) => row(1000 + i, f(i))));
 

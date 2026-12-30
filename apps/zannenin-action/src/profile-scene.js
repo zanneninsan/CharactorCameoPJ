@@ -85,7 +85,7 @@ export function createProfileScene(app) {
       g.font = `800 16px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText('プレイヤー名', X + 180, TOP + 52);
       g.font = `700 28px ${BODY}`; g.fillStyle = '#fff'; g.fillText(d.profile.name ? showName(d.profile.name) : 'まだ決めていない', X + 180, TOP + 90, LEFT - 200);
       g.font = `800 16px ${DISP}`; g.fillStyle = '#d4a72c'; g.fillText('アカウントID', X + 180, TOP + 126);
-      g.font = `700 20px ${BODY}`; g.fillStyle = PALE; g.fillText(cloud.id || 'ログインすると付く', X + 180, TOP + 154, LEFT - 200);
+      g.font = `700 20px ${BODY}`; g.fillStyle = PALE; g.fillText(cloud.id || 'アカウント連携で付く', X + 180, TOP + 154, LEFT - 200);
       let y = TOP + 200;
       const put = (t, color, size) => { g.font = `700 ${size}px ${BODY}`; g.fillStyle = color; for (const l of wrapText(g, t, LEFT - 44)) { g.fillText(l, X + 22, y); y += Math.round(size * 1.45); } y += 8; };
       if (msg) put(msg, GREEN, 18);

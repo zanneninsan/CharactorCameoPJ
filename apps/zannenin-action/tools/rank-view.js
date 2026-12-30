@@ -26,7 +26,7 @@ async function start(rec = REC, { n = 44, login = true } = {}) {
   tutorialFlag.mark('skip'); app.go('home'); await fake.off(); for (const k of ['zanact.cloud.v1', 'zanact.cloud.backup', 'zanact.cloud.rank']) localStorage.removeItem(k);
   save.data = cleanRecord(rec); save.store(); sh = await fake.show(null, { delay: 1, gap: 0 }); Object.assign(sh.server.ranks, people(n)); sh.server.last = 5000;
   for (const c of CHARACTERS) await assets.loadLazy(`icon/face-${c.id}`, `assets/icons/face-${c.id}.webp`);
-  if (login) { await cloud.prepare(); await cloud.login(); await run(); await cloud.saveNow(); }
+  if (login) { await cloud.prepare(); await cloud.login('link'); await run(); await cloud.saveNow(); }
 }
 const ask = async () => { app.go('profile'); await run(4); window.__menu.index = 0; window.tapk('Enter'); await nap(150); tick(2); return askCard(); };
 const rank = async (board = 0) => { app.go('home'); await run(2); app.go('rank'); await run(20); for (let i = 0; i < 6 && app.scene.board !== ['lvAll', 'lv', 'coins', 'clears', 'feats', 'coll'][board]; i += 1) window.tapk('ArrowRight'); await run(20); };
