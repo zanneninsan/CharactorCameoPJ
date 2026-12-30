@@ -1,7 +1,8 @@
 // 公開ずみの古い版の本物のコードと、いまの版を、同じ端末の保存の上で、でたらめな順に動かす。記録がこわれない・混ざらない・減らない事を見る。
-// 使い方：node tools/old-mix.mjs [--runs 400] [--seed 1] [--steps 26] [--old 6d335511,f5667252] [--show <番号>]
+// 使い方：node tools/old-mix.mjs [--runs 400] [--seed 1] [--steps 26] [--old 6d335511,f5667252] [--show <番号> [--trace <段>]]
 //   --old：公開したコミット（git log --first-parent origin/main から選ぶ。版の番号だけで選ばない）。空の文字なら、いまの版どうしの2つのタブだけ
 //   --show：その番号の回だけを、手順を書き出しながら動かす。使い方の説明は docs/testing.md
+//   --trace：--show と一緒に。その段から先は、1段ごとに、端末・だれの記録かの印・しまった分・控え・クラウドのようすも書き出す（どの段で取りちがえたかを追うとき）
 //
 // 1回ぶん：1台の端末に、タブが2つ（片方は、いまの版。もう片方は、古い版か、いまの版の写し）。遊ぶ・消す・連携・ログイン・ログアウト・選ぶ・控えから戻す・
 // 開き直す・別の端末が進める、を混ぜる。雲は偽物（tools/cloud-fake.js）で、通信はしない。
@@ -22,7 +23,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
-const RUNS = Number(arg('runs', 400)), SEED = Number(arg('seed', 1)), STEPS = Number(arg('steps', 26)), SHOW = arg('show', '');
+const RUNS = Number(arg('runs', 400)), SEED = Number(arg('seed', 1)), STEPS = Number(arg('steps', 26)), SHOW = arg('show', ''), TRACE = SHOW ? Number(arg('trace', Infinity)) : Infinity;
 const OLD = arg('old', '6d335511,f5667252').split(',').filter(Boolean);
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -132,6 +133,13 @@ async function run(no) {
     for (const e of list('zanact.cloud.known')) for (const s of e.signs) { const m = /^m(g\d+)-/.exec(s); if (m) saw.add(`${e.uid}|${m[1]}`); }
     for (const e of [...list(SHELF), parse(disk.get('zanact.cloud.base')), parse(disk.get(KEEP))]) if (e) add(e.uid, parse(e.text));
   }
+  function trace() { // 見るだけ。cloud.due() など、呼ぶと中身が動く物は使わない
+    const at = (k) => parse(disk.get(k)) || {}, of = (t) => { const r = parse(t); return r ? `${groups(r).join('+') || '印なし'}(${tags(r).size})` : 'なし'; }, tell = (s) => console.log(`       ${s}`);
+    const m = at('zanact.cloud.v1'), b = at('zanact.cloud.base'), o = at('zanact.cloud.owner'), k = at(KEEP), known = Object.values(at('zanact.cloud.known'));
+    tell(`端末 ${of(disk.get(KEY))}　ログイン ${m.on ? m.uid : `なし（${m.uid || '-'}）`} 番号${m.rev} 消した${m.wiped} 選んだ${m.mine}　前に合わせた ${b.uid || '-'} 番号${b.rev} ${of(b.text)}　印 ${o.who || '-'}`);
+    tell(`目じるし ${known.map((e) => `${e.uid}(${[...new Set(e.signs.map((s) => /^m(g\d+)-/.exec(s)?.[1]).filter(Boolean))]})`).join(' ') || 'なし'}　しまった分 ${Object.values(at(SHELF)).map((e) => `${e.uid} ${of(e.text)}`).join('・') || 'なし'}　控え ${k.text ? `${k.uid || '-'} ${of(k.text)}` : 'なし'}`);
+    tell(`タブ ${tabs.map((t) => `${t.name} ${of(JSON.stringify(t.save.data))} ${t.cloud.on ? 'ログイン中' : '-'}`).join('｜')}　クラウド ${Object.keys(server.docs).map((id) => `${id} ${of(server.docs[id].data)} 番号${server.docs[id].rev}`).join('・') || 'なし'}`);
+  }
   const uidOf = () => parse(disk.get('zanact.cloud.v1'))?.uid || '';
   const free = (id) => { if (id) chosen.set(id, (chosen.get(id) || 0) + 1); };
 
@@ -180,7 +188,7 @@ async function run(no) {
     if (!tab.old) notice(); else if (name === 'つなぐ' && r !== false && tab.cloud.on) for (const g of groups(localRec() || {})) handed.add(`${tab.uid()}|${g}`);
     if (r === false) { history[history.length - 1] += '（しない）'; continue; }
     if (r) { history[history.length - 1] += `：${r}`; if (SHOW) console.log(`       ${r}`); }
-    tally.手順 += 1; await settle();
+    tally.手順 += 1; await settle(); if (history.length >= TRACE) trace();
     if (!tab.old && tab.cloud.on && !tab.cloud.moved) for (const g of groups(tab.save.data)) if (!belongs.has(g)) belongs.set(g, tab.uid());
     const after = localRec(), k = kept();
     if (!after) { wrong('端末の記録が読めない'); break; }
