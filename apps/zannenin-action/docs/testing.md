@@ -167,6 +167,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | 台本 | 呼んでいる検査 |
 | --- | --- |
 | `account-play.mjs` | `cloud.test.mjs` |
+| `barred-play.mjs` | `barred.test.mjs` |
 | `boot-play.mjs`・`art-play.mjs` | `boot.test.mjs` |
 | `bound-play.mjs` | `stage-check.test.mjs`（36面だけ。`src/stage-bound.js` を直したら `--n 100` を手で） |
 | `challenge-play.mjs` | `challenge.test.mjs` |
