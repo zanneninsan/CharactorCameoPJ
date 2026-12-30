@@ -22,7 +22,7 @@ import { FIREBASE, configured } from './cloud-config.js';
 import { canon, hash } from './cloud-hash.js';
 import { createStageSync } from './cloud-stages.js';
 import { createRankSync, OPEN_TO_ALL } from './cloud-rank.js';
-import { readOwner, writeOwner, strange, behind, signs, near } from './cloud-owner.js';
+import { readOwner, writeOwner, strange, behind, sameRun, signs, near } from './cloud-owner.js';
 import { keepOwner } from './keep-owner.js';
 import { shelf, known } from './cloud-shelf.js';
 import { userStages } from './userlevels.js';
@@ -182,11 +182,11 @@ function claim(id) {
 // 端末に置いてある「前に合わせた記録」（BASE）。覚え（META）の番号や人と合わなくても、その人のクラウドにあった物だとは分かる
 const synced = () => { try { const b = JSON.parse(localStorage.getItem(BASE) || 'null'); return b && b.uid && typeof b.uid === 'string' && b.uid !== keepOwner.freed && weigh(b.text) ? [b] : []; } catch { return []; } };
 // ほかの人の物として取ってある記録（しまった分・控え）が、もう別の人のクラウドにある記録の、前の姿なら、その人の物にする。古い版のタブが、端末に残っていた記録を、別のアカウントに連携した跡。
-// 残すと、元の人でログインしたときに、同じ記録が2つめのアカウントに入る。本人のクラウドの続きなら、そのまま。話ごとの時間かガチャの種が1つも同じでなければ、中身がぜんぶ同じでも（始めたばかりなら、たまたま同じになる）、別の遊びとみなして、さわらない
+// 残すと、元の人でログインしたときに、同じ記録が2つめのアカウントに入る。本人のクラウドの続きなら、そのまま。同じ遊びと言い切れなければ（sameRun）、中身がぜんぶ同じでも、さわらない
 function settled() {
   for (const { uid: id, text: t } of synced()) {
-    const w = weigh(t), own = new Set(signs(w.rec).filter((s) => /^[bs]/.test(s)));
-    const moved = (e) => { const l = weigh(e.text), b = e.base && weigh(e.base); return !!l && l.prog !== BLANK && !(b && b.prog !== BLANK && !strange(l.rec, b.rec)) && (l.prog === w.prog || behind(l.rec, w.rec)) && signs(l.rec).some((s) => own.has(s)); };
+    const w = weigh(t);
+    const moved = (e) => { const l = weigh(e.text), b = e.base && weigh(e.base); return !!l && l.prog !== BLANK && !(b && b.prog !== BLANK && !strange(l.rec, b.rec)) && (l.prog === w.prog || behind(l.rec, w.rec)) && sameRun(l.rec, w.rec); };
     for (const e of shelf.all()) if (e.uid !== id && moved(e)) shelf.drop(e.uid);
     const k = readKeep(); if (k && keepOf(k) && keepOf(k) !== id && moved(k)) retag(k, id);
   }
@@ -202,7 +202,7 @@ function whose() {
   const k = readKeep(), me = signs(l.rec), of = (e) => ({ uid: e.uid, s: weigh(e.text) ? signs(weigh(e.text).rec) : [], was: [e.text, e.base].filter(Boolean).map(weigh).filter(Boolean) });
   // 進みが同じなら、その人の物。始めたばかりで目じるしの無い記録は、減っている物が無ければ、その続き（いまの人の続きでもあるなら、いまの人の物）
   const alike = ({ s, was = [] }) => (was.some((o) => o.prog === l.prog) ? { n: stem && l.prog === meta.prog ? 0 : 1, kin: true } : !me.length && !(stem && !strange(l.rec, stem)) && was.some((o) => o.prog !== BLANK && !strange(l.rec, o.rec)) ? { n: 0.01, kin: true } : near(me, s));
-  const others = [...known.all().map((e) => ({ uid: e.uid, s: e.signs })), ...synced().map(of), ...shelf.all().map(of), ...(k && keepOf(k) !== null ? [of({ uid: keepOf(k), text: k.text })] : [])]
+  const others = [...known.all().map((e) => ({ uid: e.uid, s: e.signs })), ...synced().map((e) => ({ uid: e.uid, s: signs(weigh(e.text).rec) })), ...shelf.all().map(of), ...(k && keepOf(k) !== null ? [of({ uid: keepOf(k), text: k.text })] : [])]
     .filter((e) => e.uid !== mine && (!e.uid || e.uid !== keepOwner.freed)).map((e) => ({ uid: e.uid, ...alike(e) })).filter((e) => e.kin).sort((a, b) => b.n - a.n)[0];
   // own：この人の物と見たときの近さ。前に合わせた記録の、続きでも前の姿でもなく、似てもいなければ、消して遊び直した記録（-1）
   const w = stem ? near(me, signs(stem)) : null, was = near(me, known.of(mine)), own = !mine ? -1 : !w || meta.wiped ? was.n : !w.kin && !was.kin && strange(l.rec, stem) && strange(stem, l.rec) ? -1 : Math.max(w.n, was.n);
