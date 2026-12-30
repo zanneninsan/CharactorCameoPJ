@@ -130,6 +130,10 @@ const app = {
     return { x: ((evt.clientX - r.left) / r.width) * W, y: ((evt.clientY - r.top) / r.height) * H };
   },
   go(name, params = {}) {
+    // アカウントの記録なのに、ログインしていない：遊び始める前に、アカウントの画面で選んでもらう（続きから遊ぶなら、済んだら行こうとしていた先へ）。
+    // ホームも同じ事を見るが、ホームを通らない入口（共有コードの URL など）があるので、ここでも見る。遊んでいる最中の「もう一度」は、止めない
+    // 別のタブがログインの状態を変えていた（moved）・別の人の記録が置いてあった（foreign）ときは、記録が入れかわるので、行き先（前の記録で選んだ話）へは進めず、合わせてからホームへ戻る。もらったステージだけは、記録によらないので進む。おけいこへ回るときも、同じ
+    if ((name === 'play' || (name !== 'wait' && this.scenes.play && tutorialDue(name, params))) && this.sceneName !== 'play' && cloud.shut) { const to = name, dest = params; params = { auto: true, ...(cloud.locked || (dest && dest.from === 'share') ? { next: () => this.go(to, dest) } : {}) }; name = 'account'; }
     // 絵がまだ全部そろっていない間は、題名・ホームと設定の画面（LIGHT）より先へ進む前に、待ちの画面をはさむ。
     // そろったら、行こうとしていた先へ進む（チュートリアルへ回すかどうかは、そのときに下で決まる）。
     // キャラクターの画面だけは、選んでいるキャラの絵が無くても開く（ほかのキャラを選べるように）

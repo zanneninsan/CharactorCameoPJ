@@ -25,7 +25,7 @@ function phoneOf(server, account) {
   const m = new Map([['zanact.save.v1', JSON.stringify(cleanRecord({ cleared: { s1: true }, coins: 5 }))], ['zanact.userLevels', NONE], ['zanact.editorDraft', 'null']]), dev = server.device(account);
   return { m, dev, async use() { set('localStorage', phone(m)); save.load(); cloud._use(dev.connect); await settle(); return this; } };
 }
-const login = async () => { assert.equal(await cloud.prepare(), true); const r = cloud.login(); await pass(8); assert.equal(await r, ''); if (cloud.due() === 'take') cloud.take(); };
+const login = async () => { assert.equal(await cloud.prepare(), true); const r = cloud.login('link'); await pass(8); if ((await r) === 'gate') { const g = cloud.accept(); await pass(8); assert.equal(await g, true); } else assert.equal(await r, ''); if (cloud.due() === 'take') cloud.take(); };
 const look = async () => { const p = cloud.saveNow(); await pass(12); await p; };
 const stage = (name, extra = {}) => ({ version: 2, name, theme: 'cathedral', w: 20, h: 12, tiles: Array.from({ length: 12 }, () => '.'.repeat(20)), ents: [{ t: 'start', x: 2, y: 9 }], ...extra });
 const names = () => listUserLevels().map((l) => l.name).sort();

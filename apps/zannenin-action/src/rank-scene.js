@@ -58,7 +58,7 @@ export function createRankScene(app) {
   // 自分のこと（右の札）。返り値：[字, 色]
   function about() {
     const s = cloud.rank.state;
-    if (s === 'out') return ['ログインすると、あなたも自動で載る。載りたくないときは、設定の「アカウント」で外せる', PALE];
+    if (s === 'out') return ['アカウント連携をすると、あなたも自動で載る。載りたくないときは、設定の「アカウント」で外せる', PALE];
     if (s === 'hide') return ['いまは「ランキングに載る：いいえ」。設定の「アカウント」で変えられる', PALE];
     if (s === 'debug') return ['デバッグで書きかえた記録は、ランキングに載らない', PALE];
     if (cloud.due() === 'ask') return ['どちらの記録を使うか、設定の「アカウント」で選ぶと載る', RED];
@@ -71,7 +71,7 @@ export function createRankScene(app) {
     const out = cloud.rank.state === 'out';
     return [
       ...(state === 'fail' ? [{ label: 'もう一度読む', onPick: () => { opened = false; load(true); } }] : []),
-      ...(out ? [{ label: 'ログインする', onPick: () => app.go('account', { back: 'rank' }) }] : []),
+      ...(out ? [{ label: 'ログイン・連携', onPick: () => app.go('account', { back: 'rank' }) }] : []),
       { label: 'プロフィール', onPick: profile },
       { label: 'もどる', onPick: back },
     ];

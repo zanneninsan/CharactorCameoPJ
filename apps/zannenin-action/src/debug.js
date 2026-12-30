@@ -11,6 +11,7 @@
 // - レベル・金貨・解放は、押した人がわざとやる書きかえなので、debug.write で本当の記録へ書く。
 //   はじめて書くときに、書きかえる前の記録を zanact.debug.backup へ控える（「デバッグ前へ戻す」で戻る）。
 import { save, cleanRecord } from './save.js';
+import { keepOwner } from './keep-owner.js';
 import { W, H, TILE, tileAt } from './level.js';
 import { BODY } from './fonts.js';
 
@@ -128,12 +129,12 @@ export const debug = {
       fn();
     } else { fn(); save.store(); }
   },
-  // 書きかえる前の控え：{ at: 日時, data } か null
+  // 書きかえる前の控え：{ at: 日時, data } か null。別のアカウントの物なら、無いのと同じ（src/keep-owner.js）
   backup() {
-    try { const b = JSON.parse(localStorage.getItem(BACKUP) || 'null'); return b && b.data && typeof b.data === 'object' ? b : null; } catch { return null; }
+    try { const b = JSON.parse(localStorage.getItem(BACKUP) || 'null'); return b && b.data && typeof b.data === 'object' && keepOwner.mine(BACKUP) ? b : null; } catch { return null; }
   },
   saveBackup() {
-    try { localStorage.setItem(BACKUP, JSON.stringify({ at: Date.now(), data: run ? JSON.parse(run.snap) : save.data })); return true; } catch { return false; }
+    try { localStorage.setItem(BACKUP, JSON.stringify({ at: Date.now(), data: run ? JSON.parse(run.snap) : save.data })); keepOwner.mark(BACKUP); return true; } catch { return false; }
   },
   // 控えへ戻し、控えを片づける（遊んでいない間だけ）
   restore() {

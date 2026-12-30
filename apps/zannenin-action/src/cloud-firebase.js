@@ -39,8 +39,8 @@ export async function connect(config) {
     // 前のログインが残っているかを確かめ終わるまで待つ
     ready: () => auth.authStateReady(),
     uid: () => (auth.currentUser ? auth.currentUser.uid : ''),
-    // 小窓を開く。人が押した直後に呼ぶ
-    login: async () => (await U.signInWithPopup(auth, provider())).user.uid,
+    // 小窓を開く。人が押した直後に呼ぶ。made：この小窓で、はじめてできたアカウントか（やめたときに、作りかけの分を消すため）。getAdditionalUserInfo には名前なども入っているが、isNewUser だけを読む
+    login: async () => { const c = await U.signInWithPopup(auth, provider()), more = U.getAdditionalUserInfo(c); return { uid: c.user.uid, made: !!more && more.isNewUser === true }; },
     logout: () => U.signOut(auth),
     read: read(COLLECTION), write: write(COLLECTION),
     readStages: read(STAGES), writeStages: write(STAGES),

@@ -26,10 +26,19 @@ const settle = async () => { for (let i = 0; i < 12; i += 1) await new Promise((
 const pass = async (sec) => { for (let i = 0; i < sec; i += 1) { mock.timers.tick(1000); await settle(); } };
 function phoneOf(server, rec = {}, account) {
   const m = new Map([['zanact.save.v1', JSON.stringify(cleanRecord(rec))]]), dev = server.device(account);
-  return { m, dev, async use() { set('localStorage', phone(m)); save.load(); cloud._use(dev.connect); await settle(); return this; } };
+  return { m, dev, async use() { seat = this; set('localStorage', phone(m)); save.load(); cloud._use(dev.connect); await settle(); return this; } };
 }
 const play = (fn) => { fn(save.data); save.store(); };
-const login = async () => { assert.equal(await cloud.prepare(), true); const r = await cloud.login(); await settle(); await pass(20); return r; };
+// 連携する。もう連携ずみで、端末にも別の進みがあるときは、前の版（0.28.2 まで）で「どちらの記録を使うか」を選ばないままログインしていた端末にする（どの流れでそうなるかは、cloud-enter.test.mjs が見る）
+let seat = null;
+const login = async () => {
+  assert.equal(await cloud.prepare(), true); let r = await cloud.login('link');
+  if (r === 'gate') {
+    assert.equal(cloud.gate.say, 'lose'); await cloud.refuse();
+    seat.m.set('zanact.cloud.v1', JSON.stringify({ on: true, uid: seat.dev.account })); seat.m.delete('zanact.cloud.owner'); seat.dev.uid = seat.dev.account; cloud._use(seat.dev.connect); await cloud.prepare(); r = '';
+  }
+  await settle(); await pass(20); return r;
+};
 const row = (no, o = {}) => [no, { name: `人${no}`, icon: 'face-non', lvAll: 9, lv: {}, coins: 0, clears: 0, feats: 0, coll: 0, v: '0.25.0', at: 0, ...o }];
 const crowd = (n, f) => Object.fromEntries(Array.from({ length: n }, (_, i) => row(1000 + i, f(i))));
 
@@ -195,24 +204,24 @@ test('「載らない」にした直後のログアウト：消してからロ�
   const ready = async () => { const s = createServer(), a = phoneOf(s, { coins: 9 }); await a.use(); await login(); play((d) => { d.coins = 10; }); await cloud.rank.open(); await settle(); assert.equal(s.ranks[1].coins, 10); return { s, a }; };
   // 送ってから5秒たっていなくても、すぐ消える
   let { s, a } = await ready(); cloud.rank.show(false); await settle(); assert.deepEqual(s.ranks, {}, 'すぐ消えない');
-  ({ s, a } = await ready()); cloud.rank.show(false); let p = cloud.logout(); await pass(20); assert.equal(await p, false); assert.deepEqual(s.ranks, {}); assert.equal(s.log.at(-1), 'logout');
+  ({ s, a } = await ready()); cloud.rank.show(false); let p = cloud.logout(); await pass(20); assert.equal((await p).left, false); assert.deepEqual(s.ranks, {}); assert.equal(s.log.at(-1), 'logout');
   // 点を送っている途中に「載らない」にして、ログアウト
   ({ s, a } = await ready()); await pass(10); const w = a.dev.api.writeRank; let go; a.dev.api.writeRank = async (...x) => { await new Promise((r) => { go = r; }); return w(...x); };
-  play((d) => { d.coins = 11; }); cloud.rank.open(); await settle(); cloud.rank.show(false); p = cloud.logout(); await settle(); go(); await pass(20); assert.equal(await p, false); assert.deepEqual(s.ranks, {}, '送っていた分が残った');
+  play((d) => { d.coins = 11; }); cloud.rank.open(); await settle(); cloud.rank.show(false); p = cloud.logout(); await settle(); go(); await pass(20); assert.equal((await p).left, false); assert.deepEqual(s.ranks, {}, '送っていた分が残った');
   // 圏外などで消せない
   ({ s, a } = await ready()); const e = a.dev.api.eraseRank; a.dev.api.eraseRank = async () => { throw Object.assign(new Error('x'), { code: 'unavailable' }); }; cloud.rank.show(false); await settle();
-  p = cloud.logout(); await pass(20); assert.equal(await p, true, '消せなかったのに、知らせない'); assert.ok(s.ranks[1]); assert.equal(cloud.on, false);
+  p = cloud.logout(); await pass(20); assert.equal((await p).left, true, '消せなかったのに、知らせない'); assert.ok(s.ranks[1]); assert.equal(cloud.on, false);
   a.dev.api.eraseRank = e; await login(); await pass(10); assert.deepEqual(s.ranks, {}, 'つぎのログインで消えない');
   // 消せないまま開き直して、ログインを確かめる前に、ログアウト
   ({ s, a } = await ready()); a.dev.api.eraseRank = async () => { throw Object.assign(new Error('x'), { code: 'unavailable' }); }; cloud.rank.show(false); await settle(); assert.ok(s.ranks[1]); a.dev.api.eraseRank = async (no) => { s.log.push('eraseRank'); delete s.ranks[no]; };
-  await a.use(); p = cloud.logout(); await pass(20); assert.equal(await p, false); assert.deepEqual(s.ranks, {}, '開き直したあとに残った');
+  await a.use(); p = cloud.logout(); await pass(20); assert.equal((await p).left, false); assert.deepEqual(s.ranks, {}, '開き直したあとに残った');
   await login();
   // もう消えているときは、よけいな通信をしない
-  const n = s.log.filter((x) => x.startsWith('eraseRank')).length; p = cloud.logout(); await pass(20); assert.equal(await p, false); assert.equal(s.log.filter((x) => x.startsWith('eraseRank')).length, n);
+  const n = s.log.filter((x) => x.startsWith('eraseRank')).length; p = cloud.logout(); await pass(20); assert.equal((await p).left, false); assert.equal(s.log.filter((x) => x.startsWith('eraseRank')).length, n);
 });
 test('2台：最後に選んだほうになり、記録の印と、載っている物が食いちがわない。どちらの記録か聞かれないときも、ログアウトするときも', async () => {
   const hide = (s) => JSON.parse(s.docs['user-a'].data).profile.hide, two = async () => { const s = createServer(), a = phoneOf(s, { coins: 9 }), b = phoneOf(s, { coins: 9 }); await a.use(); await login(); await b.use(); await login(); if (cloud.due() === 'take') cloud.take(); await pass(60); await a.use(); await cloud.prepare(); await pass(200); assert.ok(s.ranks[1]); return { s, a, b }; };
-  const ends = [async () => { await cloud.prepare(); cloud.visit(); await pass(60); assert.equal(cloud.due(), ''); }, async () => { await cloud.prepare(); const p = cloud.logout(); await pass(60); assert.equal(await p, false); }];
+  const ends = [async () => { await cloud.prepare(); cloud.visit(); await pass(60); assert.equal(cloud.due(), ''); }, async () => { await cloud.prepare(); const p = cloud.logout(); await pass(60); assert.deepEqual(await p, { ok: true, left: false, kept: false }); assert.equal(save.data.coins, 0); await login(); await pass(60); }];
   for (const end of ends) {
     // こちらで載らない（保存も済み）→ あちらで載る → こちらで遊ぶ：載る
     let { s, a, b } = await two(); cloud.rank.show(false); await pass(60); assert.deepEqual(s.ranks, {}); assert.equal(hide(s), true);

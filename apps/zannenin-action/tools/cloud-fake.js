@@ -54,7 +54,7 @@ export function createServer({ open = true, docs = {}, stages = {}, members = {}
           gap,
           ready: async () => {},
           uid: () => st.uid,
-          login: async () => { await open('login'); st.uid = st.account; st.fresh = true; users[st.uid] = true; onChange(s); return st.uid; },
+          login: async () => { await open('login'); const made = !users[st.account]; st.uid = st.account; st.fresh = true; users[st.uid] = true; onChange(s); return { uid: st.uid, made }; },
           logout: async () => { s.log.push('logout'); st.uid = ''; onChange(s); },
           read: read('read', docs), write: write('write', docs, bodyOk),
           readStages: read('readStages', stages), writeStages: write('writeStages', stages, stagesOk),

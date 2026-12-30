@@ -22,6 +22,7 @@
 //   その形の記録は、by の中に seals が無いので見分けられる（isKept）。読むときに、金貨は全員の分を合わせて1つにし、金の印は引きつぎ先（いなければ、いま選んでいるキャラ）へ渡す（shareSeals）。
 //   書き出す文字は、開いたままの古い版が読んでも困らない形にする（toJSON）：頭の seals は全員の合わせ、by の coins は、いま選んでいるキャラに財布の全部（ほかは0）。
 import { rivalsFromOld } from './dex-rivals.js';
+import { keepOwner } from './keep-owner.js';
 
 const KEY = 'zanact.save.v1';
 
@@ -518,6 +519,7 @@ export const save = {
   // ただの入れ物（JSON から戻した記録など）を置かれても、確かめ直して、成長の窓が付いた形にする（撮影の道具が、控えた記録を戻すときに置く）。
   set data(v) { current = VIEWS.has(v) ? v : clean(v); played = playedAt(current); },
   load() {
+    trip = null; // 読み直した記録に、前の記録の「入ったときの値」を当てはめない（ふだん、話の中では来ない。エラーで片づけが途中のときの備え）
     let gone = false; const at = readJson(TIME_KEY), pf = readJson(PROFILE_KEY); // gone：時間を知らない版で「記録を消す」をしたあとの記録か（置き場の時間を戻さない）
     try {
       const raw = localStorage.getItem(KEY);
@@ -547,6 +549,8 @@ export const save = {
   unsaved: false,
   // onStore：保存した中身（文字）を知らせる先（クラウド保存を使うときだけ、src/cloud.js が入れる。ふだんは null）
   onStore: null,
+  // 端末に置いてある、記録の本体の文字（無い・読めなければ null）。src/cloud.js が、だれの記録かの印と組にする
+  raw() { try { return localStorage.getItem(KEY); } catch { return null; } },
   // 返すのは、記録の本体を置けたか。保存できない環境でも、メモリの中の記録で遊べる（クラウドへは、置けなくても知らせる）
   store() {
     if (this.hold) return false;
@@ -618,6 +622,7 @@ export const save = {
     trip = null;
     try { old = localStorage.getItem(BACKUP_KEY); kept = localStorage.getItem(KEY) != null; } catch { /* 下の put も失敗する */ }
     if (!put(BACKUP_KEY, text) && kept) return false;
+    keepOwner.mark(BACKUP_KEY);
     if (was.profile.hide) next.profile.hide = true; // ランキングに「載らない」は、入れかえても残す（知らないうちに、また載らないように）
     this.data = next; root = rootOf(next);
     const r = this.write();
@@ -663,10 +668,11 @@ export const save = {
   // 控えを取らずに入れかえて保存する（デバッグの控えへ戻すとき。src/debug.js）。ランキングに「載らない」は残す（swapIn と同じ）
   swap(next) { trip = null; if (this.data.profile.hide) next.profile.hide = true; this.data = next; this.store(); },
   // キャラごとに分ける前の記録の控え：あるか／戻す（いまの記録は、BACKUP_KEY へ移す。デバッグの「記録と解放」から）
-  hasBefore() { return isObj(readJson(BEFORE_KEY)); },
+  // 別のアカウントの物なら、無いのと同じ（src/keep-owner.js）
+  hasBefore() { return isObj(readJson(BEFORE_KEY)) && keepOwner.mine(BEFORE_KEY); },
   restoreBefore() {
     const b = readJson(BEFORE_KEY);
-    return isObj(b) && this.swapIn(clean(b));
+    return isObj(b) && keepOwner.mine(BEFORE_KEY) && this.swapIn(clean(b));
   },
   // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）と、プロフィールは残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
   reset() { trip = null; const { char, diff, profile, gacha: { mode, fast } } = this.data; this.data = fresh(); root = null; Object.assign(this.data, { char, diff, profile: { ...profile } }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },

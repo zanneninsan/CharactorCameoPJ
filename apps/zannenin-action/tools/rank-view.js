@@ -26,7 +26,7 @@ async function start(rec = REC, { n = 44, login = true } = {}) {
   tutorialFlag.mark('skip'); app.go('home'); await fake.off(); for (const k of ['zanact.cloud.v1', 'zanact.cloud.backup', 'zanact.cloud.rank']) localStorage.removeItem(k);
   save.data = cleanRecord(rec); save.store(); sh = await fake.show(null, { delay: 1, gap: 0 }); Object.assign(sh.server.ranks, people(n)); sh.server.last = 5000;
   for (const c of CHARACTERS) await assets.loadLazy(`icon/face-${c.id}`, `assets/icons/face-${c.id}.webp`);
-  if (login) { await cloud.prepare(); await cloud.login(); await run(); await cloud.saveNow(); }
+  if (login) { await cloud.prepare(); await cloud.login('link'); await run(); await cloud.saveNow(); }
 }
 const ask = async () => { app.go('profile'); await run(4); window.__menu.index = 0; window.tapk('Enter'); await nap(150); tick(2); return askCard(); };
 const rank = async (board = 0) => { app.go('home'); await run(2); app.go('rank'); await run(20); for (let i = 0; i < 6 && app.scene.board !== ['lvAll', 'lv', 'coins', 'clears', 'feats', 'coll'][board]; i += 1) window.tapk('ArrowRight'); await run(20); };
@@ -78,7 +78,7 @@ export const SHOTS = {
   longname: async () => { await start({ ...REC, profile: { name: '満足教信徒代表見習い', icon: 'face-nike' } }); app.go('profile'); await run(12); },
   account: async () => { await start(); app.go('account'); await run(20); },
   // 「載らない」にして、消せないままログアウトしたときの知らせ
-  left: async () => { await start(); app.go('account'); await run(20); sh.server.down = 'unavailable'; cloud.rank.show(false); await run(10); window.__menu.index = window.__menu.items.findIndex((x) => x.label === 'ログアウト'); window.tapk('Enter'); await run(60); },
+  left: async () => { await start(); app.go('account'); await run(20); sh.server.down = 'unavailable'; cloud.rank.show(false); await run(10); window.__menu.index = window.__menu.items.findIndex((x) => x.label === 'ログアウト'); window.tapk('Enter'); await run(4); window.__menu.index = 1; window.tapk('Enter'); await run(60); },
   login: async () => { await start(REC, { login: false }); app.go('account'); await run(20); },
 };
 export async function go(name) { await SHOTS[name](); tick(1); return `${app.sceneName} ${app.scene.state || ''} ${app.scene.focus || ''}`; }
