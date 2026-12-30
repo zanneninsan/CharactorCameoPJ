@@ -2,7 +2,7 @@
 #   python tools/flash-scan.py <動画>                          そのまま測る
 #   python tools/flash-scan.py <動画> --veil 1.0-2.8:0.3:0.3   幕（始まり-終わり:濃さ:入りと抜けの秒）を重ねたつもりで測る。いくつでも書ける
 #   python tools/flash-scan.py <動画> --game                   ゲームの設定（src/movie-veil.js）の幕を重ねて測る
-#   python tools/flash-scan.py --check                         幕の設定がある動画を全部、設定どおりに重ねて測る。測り方2通り・コマ落ち・幕だけも見る。1つでも超えたら、終わりの番号が 1
+#   python tools/flash-scan.py --check                         幕の設定がある動画を全部、設定どおりに重ねて測る。測り方2通り（灰色と --rgb）・コマ落ち・幕だけも見る。1つでも超えたら、終わりの番号が 1。長い動画があるので1分ほど。1本だけなら、後ろに動画を書く
 #   … --drop  コマ落ちのまね（下）でも数える。--rgb   灰色に直した明るさでなく、赤・緑・青から求めた相対輝度で測る。--short  1行だけ出す
 # 数え方：256×144 に縮め、相対輝度に直し、32×18 のますごとの平均を取る。輝度が 0.1 以上 上がった／下がった（暗いほうが 0.8 未満）所を、変わり目とする。
 #   画面全体の明滅：同じ向きに変わったますが、画面の 25% 以上になった変わり目（となりのコマをまとめる）を並べ、1秒の窓で「向きの入れかわり÷2」を1回とする
@@ -99,14 +99,36 @@ def scan(px, fps, spans):
     return {'n': n, 'fps': fps, 'ev': ev, 'best': float(best), 'at': at / fps, 'same': float(max(rows)), 'sameAt': int(np.argmax(rows)) / fps, 'mean': float(blk.mean()), 'blk': blk}
 
 
+# コマ落ちのまねを、とおり×ますの表でまとめて計算する（数え方は turns・events・busiest と同じ。0番は、落ちていない回）。返す物：とおりごとの、多い1秒の回数
 def dropped(r, tries=60):
-    n, fps, rng, out = r['n'], r['fps'], np.random.default_rng(1), []
+    n, fps, blk, rng, idx = r['n'], r['fps'], r['blk'].astype(np.float32), np.random.default_rng(1), [np.arange(r['n'])]
     for p in (0.1, 0.2, 0.3):
         for _ in range(tries):
             keep = rng.random(n) >= p; keep[0] = True
-            up, dn = turns(r['blk'][np.maximum.accumulate(np.where(keep, np.arange(n), 0))])
-            out.append(busiest([e[0] for e in events(up, dn, fps, AREA)], n, fps)[0])
-    return out
+            idx.append(np.maximum.accumulate(np.where(keep, np.arange(n), 0)))
+    idx = np.array(idx); k = max(1, round(fps / 30))
+    ref = blk[idx[:, 0]]; d = np.zeros(ref.shape, np.int8); hist = {0: (np.zeros(ref.shape, bool),) * 2}
+    one, near = np.zeros((2, n, len(idx)), np.float32), np.zeros((2, n, len(idx)), np.float32)  # 上・下：そのコマだけの広さ／前後をまとめた広さ
+    for i in range(1, n + k):
+        if i < n:
+            f = blk[idx[:, i]]; df = f - ref
+            u, w = (d <= 0) & (df > TH) & (ref < DARK), (d >= 0) & (df < -TH) & (f < DARK)
+            ref = np.where(u | w | ((d > 0) & (df > 0)) | ((d < 0) & (df < 0)), f, ref); d[u] = 1; d[w] = -1
+            hist[i] = (u, w); one[:, i] = u.mean(1), w.mean(1)
+        c = i - k
+        if c >= 0:
+            rows = [hist[j] for j in range(max(0, c - k), min(n - 1, c + k) + 1)]
+            for s in (0, 1): near[s, c] = np.logical_or.reduce([q[s] for q in rows]).mean(1)
+            hist.pop(c - k, None)
+    top = np.max([np.pad(one, ((0, 0), (k, k), (0, 0)))[:, j:j + n] for j in range(2 * k + 1)], 0)
+    up = (near[0] >= AREA) & (near[0] >= near[1]) & (one[0] > 0) & (one[0] == top[0])
+    dn = ~up & (near[1] >= AREA) & (one[1] > 0) & (one[1] == top[1])
+    out = []
+    for j in range(len(idx)):
+        t = [i for i in range(1, n) if up[i, j] or dn[i, j]]
+        out.append(busiest([x for q, x in enumerate(t) if q == 0 or up[x, j] != up[t[q - 1], j]], n, fps)[0])
+    assert out[0] == r['best'], '2つの数え方が合わない'
+    return out[1:]
 
 
 def report(name, r, short=False):
@@ -135,19 +157,17 @@ def main():
     for k in ('game', 'check', 'rgb', 'short', 'drop'): ap.add_argument(f'--{k}', action='store_true')
     o = ap.parse_args(); over = False
     veils = game_veils() if o.game or o.check else {}
-    for m in (list(veils) if o.check else o.movie):
+    for m in ([v for v in veils if not o.movie or Path(v).name in [Path(x).name for x in o.movie]] if o.check else o.movie):
         path = ROOT / m if o.check else Path(m)
         try: key = path.resolve().relative_to(ROOT).as_posix()
         except ValueError: key = ''
         spans = o.veil or veils.get(key, [])
-        r = scan(frames(path, o.rgb), probe_fps(path), spans); over |= r['best'] > LIMIT
-        report(f"{path.name}{'（幕あり）' if spans else ''}", r, o.short)
-        if o.check:
-            c = scan(frames(path, not o.rgb), r['fps'], spans); over |= c['best'] > LIMIT
-            report('  もう一つの測り方（--rgb の逆）', c, True)
-        if o.check or o.drop:
-            d = dropped(r); hit = sum(x > LIMIT for x in d); over |= hit > 0
-            print(f'  コマ落ち：{len(d)}とおりのうち、超えたのは {hit}。いちばん多い1秒で {max(d):g}回')
+        for rgb in ((False, True) if o.check else (o.rgb,)):
+            r = scan(frames(path, rgb), probe_fps(path), spans); over |= r['best'] > LIMIT
+            report(f"{path.name}{'（幕あり）' if spans else ''}{'（--rgb）' if rgb else ''}", r, o.short or o.check)
+            if o.check or o.drop:
+                d = dropped(r); hit = sum(x > LIMIT for x in d); over |= hit > 0
+                print(f'  コマ落ち：{len(d)}とおりのうち、超えたのは {hit}。いちばん多い1秒で {max(d):g}回', flush=True)
         if spans:
             bad, most, _ = veil_only(r['fps'], r['n'], spans); over |= bad > 0
             print(f'  幕だけ（明るさの変わらない画面に重ねる）：いちばん多い明るさで、変わり目は全体で {most} 回。1秒に1回を超える明るさは {bad} とおり')

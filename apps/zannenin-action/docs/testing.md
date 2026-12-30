@@ -220,7 +220,7 @@ node tools/run-checks.mjs           # 画面なしの検査を全部
 | `check-lash.py` | 残念院さんのまつ毛が黒くないか | 8 | 同じ |
 | `check-proportion.py` | ポーズごとの体の大きさ・頭身 | 1体1 | 同じ |
 | `character-art.test.py` | 絵の仕上げの道具そのもの | 20 | 同じ。道具を直したとき |
-| `flash-scan.py --check` | 幕（`src/movie-veil.js`）を重ねた動画の明滅が、1秒に3回までか | 4 | Python・numpy・ffmpeg が要る。幕の設定か、その動画を変えたとき |
+| `flash-scan.py --check` | 幕（`src/movie-veil.js`）を重ねた動画の明滅が、1秒に3回までか | 60 | Python・numpy・ffmpeg が要る。幕の設定か、その動画を変えたとき |
 
 不安定で外した検査：いまは無い（この PC で2回、GitHub で 3回、同じ結果）。
 

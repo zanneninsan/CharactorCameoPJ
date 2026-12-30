@@ -169,7 +169,7 @@ function claim(id) {
   if (who === '' && !bare()) { const b = readKeep(); if (b && keepOf(b) === '') retag(b, id); keepOwner.move('', id); }
   setWho(id);
 }
-// 起動のとき：印が合えば、そのまま。合わなければ、印を知らない版（0.28.3 まで）が書いた物なので、中身から見分ける
+// 起動のとき：印が合えば、そのまま。合わなければ、印を知らない版（0.28.4 まで）が書いた物なので、中身から見分ける
 function whose() {
   const m = readOwner(save.raw(), state());
   if (m !== null) return m && m === keepOwner.freed ? '' : m;
@@ -356,7 +356,7 @@ async function wake() {
 // ---- 控え（選ばなかったほう・ログインで入れかわった記録。1つだけ。uid：だれの物か） ----
 function readKeep() { try { const b = JSON.parse(localStorage.getItem(KEEP) || 'null'); return b && typeof b.text === 'string' && weigh(b.text) ? b : null; } catch { return null; } }
 function writeKeep(from, t, uid) { try { localStorage.setItem(KEEP, JSON.stringify({ from, at: Date.now(), text: t, uid })); return true; } catch { return false; } }
-const keepOf = (b) => (b.uid === undefined ? meta.uid || null : b.uid); // 持ち主の無い控えは、0.28.3 までの版が、最後にログインした人のときに置いた物。その人が分からなければ null（戻せない）
+const keepOf = (b) => (b.uid === undefined ? meta.uid || null : b.uid); // 持ち主の無い控えは、0.28.4 までの版が、最後にログインした人のときに置いた物。その人が分からなければ null（戻せない）
 function retag(b, id) { try { localStorage.setItem(KEEP, JSON.stringify({ ...b, uid: id })); } catch { /* 置けなければ、前のまま */ } }
 const freeKeep = (id) => { const b = readKeep(); if (b && keepOf(b) === id) retag(b, ''); };
 // 端末の記録を置きかえる。端末に置けなければ、何も変えずに false（置けないまま番号だけ進めると、つぎの起動で、古い記録がクラウドを上書きする。だから、base より先に呼ぶ）
