@@ -23,12 +23,15 @@ const og = await sharp(path.join(output, 'assets/og-renewal.jpg')).metadata();
 assert.deepEqual([og.width, og.height], [1200, 630]);
 assert.equal((html.match(/data-open="film"/g) ?? []).length, 2);
 assert.match(html, /<video [^>]*preload="none"/);
-const film = './assets/kyoso-15s.mp4';
+const film = './assets/kyoso-15s.mp4?v=trio';
 assert.deepEqual([...html.matchAll(/data-open="film"[^>]*href="([^"]+)"/g)].map(m => m[1]), [film, film]);
 assert.equal(html.match(/<video [^>]*src="([^"]+)"/)?.[1], film);
 assert.equal(html.match(/data-preview="([^"]+)"/)?.[1], './assets/kyoso-preview.mp4');
 assert.equal((html.match(/<time datetime="PT15S">0:15<\/time>/g) ?? []).length, 2);
-assert.match(html, /<track kind="captions" srclang="ja"/);
+const captions = html.match(/<track kind="captions" srclang="ja"[^>]*src="([^"]+)"/)?.[1];
+assert.equal(captions, './assets/kyoso-15s.ja.vtt?v=trio');
+const vtt = await readFile(path.join(output, captions.split('?')[0]), 'utf8');
+assert.match(vtt, /（信者F）ショートアニメ\s+00:00:11\.655 --> 00:00:13\.665\s+（3人）『満足教の残念院さん』！/);
 for (const name of ['zannenin-current.webp', 'believer-f.webp', 'believer-b.webp', 'title-logo.png', 'emblem.png']) {
   const metadata = await sharp(path.join(output, 'assets', name)).metadata();
   assert(metadata.hasAlpha, `${name} must preserve transparency`);
