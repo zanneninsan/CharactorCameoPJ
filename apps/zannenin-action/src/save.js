@@ -543,6 +543,8 @@ export const save = {
   },
   // hold：保存を止める（デバッグの「記録しない回」の間だけ。src/debug.js）
   hold: false,
+  // unsaved：さいごの保存で、記録の本体を置けなかった（エラーの報告に入れる印。src/trouble-facts.js）
+  unsaved: false,
   // onStore：保存した中身（文字）を知らせる先（クラウド保存を使うときだけ、src/cloud.js が入れる。ふだんは null）
   onStore: null,
   // 返すのは、記録の本体を置けたか。保存できない環境でも、メモリの中の記録で遊べる（クラウドへは、置けなくても知らせる）
@@ -559,6 +561,13 @@ export const save = {
   tripKeep() { trip = null; },
   // 途中でやめた：入ったとき（か、最後に確かにしたとき）の値へ戻す。記録しない回の間は、控えを残す（回の終わりに記録が戻ったあと、もう一度戻すため。src/debug.js の end）
   tripDrop() { if (!trip) return; tripTo(this.data, trip); if (!this.hold) trip = null; },
+  // エラーで立て直す（src/main.js の leave）：自分からやめたのではないので、手に入れた分は持ち帰る。数がこわれていたら、入ったときの値へ戻す。返すのは、持ち帰ったか
+  tripRescue() {
+    if (!trip) return false;
+    const n = tripOf(this.data, trip.id);
+    if ([n.coins, n.lv, n.exp, ...Object.values(n.seals)].every((v) => Number.isFinite(v) && v >= 0)) { this.tripKeep(); return true; }
+    this.tripDrop(); return false;
+  },
   // いまやめると失う分 { coins, seals, exp, from, to（レベル）}。何も無ければ null
   tripGain() {
     if (!trip) return null;
@@ -586,6 +595,7 @@ export const save = {
   writeNow() {
     signOwner(this.data);
     const heir = this.heirText(), text = JSON.stringify(this.data), { coins, by } = this.data.toJSON(), ok = put(KEY, text);
+    this.unsaved = !ok;
     if (ok && played.late) played.root = rootOf(this.data);
     const seals = Object.fromEntries(Object.entries(this.data.by).map(([k, r]) => [k, r.seals]));
     if (ok) for (const [k, v] of [[BY_KEY, JSON.stringify({ coins, by })], [HEIR_KEY, heir], [SEALS_KEY, JSON.stringify({ trail, root, by: seals })], [TIME_KEY, timeText(this.data)], [PROFILE_KEY, JSON.stringify(this.data.profile)]]) if (!put(k, v)) drop(k);

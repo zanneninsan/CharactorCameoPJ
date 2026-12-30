@@ -50,6 +50,9 @@ import { tutorialDue } from './tutorial-flag.js';
 import { tutorialParams } from './tutorial.js';
 import { createQuickMenu } from './quickmenu.js';
 import { createPadNotice } from './pad-notice.js';
+import { trouble } from './trouble.js'; // 遊んでいる途中のエラーの集め口（README「遊んでいる途中のエラー」）
+import { troubleFacts, troubleSecrets } from './trouble-facts.js';
+import { openTroubleCard, troubleCard, CONTACT } from './trouble-card.js';
 import { debug } from './debug.js'; // 確かめるための仕掛け。切のときは何もしない（README「デバッグ」）
 import { createTrickScene } from './trick-scene.js';
 import { createGachaScene, createGachaBoxScene, createGachaListScene } from './gacha-scene.js';
@@ -89,6 +92,8 @@ function measureBtns(el) {
   }
   return out.length ? out : null;
 }
+
+trouble.listen(window);
 
 const app = {
   // padZone：移動スティックがゲーム画面に重なっている範囲 { x, y, r, hit }。重ねていないとき（PC・縦持ち・スティックを隠した画面）は null。
@@ -138,7 +143,7 @@ const app = {
     }
     const next = this.scenes[name];
     if (!next) { console.warn('画面がありません:', name); return; }
-    if (this.scene && this.scene.exit) { try { this.scene.exit(); } catch (e) { console.error(e); } }
+    if (this.scene && this.scene.exit) { try { this.scene.exit(); } catch (e) { console.error(e); trouble.note(`${this.sceneName} の片づけ`, e); } }
     dismissAsk(); // 前の画面が出した、文字を打つ札
     input.step(); input.step(); // 押しっぱなしのキーが次の画面で「押した瞬間」にならないようにする
     this.pointer.clicked = false;
@@ -146,12 +151,15 @@ const app = {
     this.scene = next; this.sceneName = name;
     if (touchRoot) touchRoot.dataset.scene = name; // 全画面のボタンの置き場所を、ホームだけ左にする（css/game.css）
     input.setTouchVisible(name !== 'editor');
-    next.enter(params);
+    trouble.visit(name);
+    // 開けなかった画面は、途中までしか出来ていない。1回で知らせる（続きは、呼んだ所の扱いにまかせる）
+    try { next.enter(params); } catch (e) { trouble.stop(`${name} を開く`, e); throw e; }
     // 更新のお知らせ（題名とホームでだけ出す。来たときに、新しい版が出ていないか確かめる）
     if (this.update) { this.update.sync(); if (name === 'title' || name === 'home') this.update.check(); }
   },
 };
 window.__app = app; // 動作確認用
+app.trouble = trouble;
 // サブメニュー（キャラクター・難しさ・音量）。quick を書いた場面でだけ出る（src/quickmenu.js）
 const quick = createQuickMenu(app);
 // 「パッドが使えます」の知らせ（はじめてつながったときに1回だけ、ホームで。src/pad-notice.js）
@@ -316,7 +324,7 @@ function registerAudio(m) {
       audio.registerFile(kind, name, url, kind === 'voice' ? { lazy: lateVoice(name), gain: voiceGain(name) } : {});
     }
     warmVoice(charById(save.data.char));
-  } catch (e) { console.warn('音の一覧を読めません:', e); }
+  } catch (e) { console.warn('音の一覧を読めません:', e); trouble.note('音の一覧', e); }
 }
 
 // 読み込み
@@ -339,7 +347,7 @@ function loadHeavy() {
   app.heavyFailed = false;
   const who = () => { const c = charById(save.data.char), col = colorOf(c); return `${c.id}:${col ? col.id : ''}`; }, was = who();
   heavy = Promise.all([app.restOk || assets.loadRest(), assets.loadChar(charById(save.data.char).key), loadSkinNow()])
-    .then((r) => r.every(Boolean), (e) => { console.error(e); return false; })
+    .then((r) => r.every(Boolean), (e) => { console.error(e); trouble.note('絵の読みこみ', e); return false; })
     .then((ok) => {
       heavy = null;
       if (ok) app.restOk = true; else app.heavyFailed = true;
@@ -403,13 +411,53 @@ function shade() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') playtime.keep(); });
 window.addEventListener('pagehide', () => playtime.keep());
 
+// ---- エラーの知らせと、立て直し（README「遊んでいる途中のエラー」。文・秒数は仮） ----
+const AGAIN = 60000; // 立て直してから、この時間（ミリ秒）のうちにまた起きたら、「読みこみ直す」と「このまま 続ける」も出す（同じ画面がくり返すだけにならないように）
+let backAt = -1e9;
+trouble.facts = () => troubleFacts(app); trouble.hide = () => troubleSecrets(app);
+trouble.onRaise = (why) => { if (app.scene) showTrouble(why); }; // 題名が出る前の失敗は、index.html の頭の見張りが受ける
+app.showTrouble = showTrouble;
+function showTrouble(why) {
+  const sfx = (n) => audio.sfx(n), report = trouble.report(why);
+  if (why === 'view') { openTroubleCard({ id: 'view', title: '報告用の情報', notes: ['「コピーする」で、下の文を ぜんぶコピーします。'], report, show: true, cancel: 'close', sfx, buttons: [{ id: 'close', label: 'とじる', go: () => {} }] }); return; }
+  let gain = null; try { gain = save.hold ? null : save.tripGain(); } catch { /* 数えられなければ、書かない */ }
+  if (gain && ![gain.coins, gain.seals, gain.exp].every(Number.isFinite)) gain = null; // 数がこわれている：持ち帰れない（save.tripRescue）
+  const again = performance.now() - backAt < AGAIN, title = { id: 'title', label: 'タイトルへ戻る', go: toTitle };
+  const send = `よければ「コピーする」で 報告用の情報をコピーして、${CONTACT} へ 送ってください。入っているのは、版・画面・端末の種類・エラーの文などで、名前や アカウントの情報は 入りません。`;
+  const keep = gain ? 'この回で 手に入れた 金貨・金の印・経験値は、持ち帰れます。' : '保存してある記録は、そのままです。';
+  openTroubleCard(again ? {
+    id: 'again', title: 'まだ うまく 動きません', report, sfx,
+    notes: ['エラーが また 起きました。ページを 読みこみ直すと、直ることがあります。', keep, send],
+    buttons: [{ id: 'reload', label: '読みこみ直す', go: () => { leave(); location.reload(); } }, ...(app.sceneName === 'title' ? [] : [title]), { id: 'stay', label: 'このまま 続ける', go: () => { acc = 0; trouble.mute(); } }],
+  } : { id: 'first', title: 'うまく 動かなくなりました', report, sfx, notes: ['ゲームの中で、エラーが 続いています。ごめんなさい。タイトルへ戻ると、また 遊べます。', keep, send], buttons: [title] });
+}
+// 遊んでいる途中の状態を捨てる。自分からやめたのではないので、その回で手に入れた分は持ち帰る（ゲームオーバーと同じ）。保存してある記録には触らない
+function leave() {
+  for (const f of [() => save.tripRescue(), () => { if (app.scene && app.scene.exit) app.scene.exit(); }, () => save.store()]) { try { f(); } catch (e) { console.error(e); trouble.note('立て直し', e); } }
+  // 共有のステージを開くアドレスのままだと、読みこみ直したときに、また同じステージが始まる
+  if (/[#&]lv=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+}
+function toTitle() {
+  leave(); app.scene = null; // 片づけは済んだ。go に、もう一度させない
+  backAt = performance.now(); acc = 0; trouble.calm();
+  // 開けなければ、もう一度知らせる（こんどは「読みこみ直す」が出る）。go が知らせるのは enter で落ちたときだけなので、その前（入力など）で落ちた物は、ここで知らせる
+  try { app.go('title'); } catch (e) { console.error(e); app.scene = app.scenes.title; app.sceneName = 'title'; trouble.stop('title を開く', e); }
+}
+
 const STEP = 1 / 60;
 let last = 0, acc = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  trouble.tick();
+  // ここまで上がってくるのは、下の try の外（入力・時間の計算など）で起きた物。投げっぱなしだと、画面が止まったまま、知らせも出ない
+  try { loop(now); } catch (e) { console.error(e); acc = 0; trouble.loop('入力など', e, !busy()); }
+}
+const busy = () => { try { return playing(); } catch { return true; } };
+function loop(now) {
   const real = (now - last) / 1000 || 0, dt = Math.min(0.1, real);
   last = now;
   if (!app.scene) return;
+  if (troubleCard()) { try { input.step(); } catch { /* 入力がこわれていても、知らせは押せるように */ } troubleCard().step(); return; } // エラーの知らせが出ている間は、場面を進めも描きもしない
   if (window.__freeze) return; // 動作確認用：__tick だけで進める
   uiIdle.pass(real); playtime.step(real, uiIdle.away, playing() ? charById(save.data.char).id : '');
   acc += debug.time(dt, playing(), STEP);
@@ -419,16 +467,17 @@ function frame(now) {
     input.setContext(playing() ? 'play' : 'menu'); input.setTouchHide(touchHide());
     input.step();
     stepIdle(STEP);
-    try { if (!quick.update()) app.scene.update(STEP); padNotice.update(STEP, quick.open); } catch (e) { console.error(e); }
+    try { trouble.fake(); if (!quick.update()) app.scene.update(STEP); padNotice.update(STEP, quick.open); } catch (e) { console.error(e); trouble.loop(`${app.sceneName} を進める`, e, !busy()); }
     app.pointer.clicked = false; app.pointer.moved = false;
     acc -= STEP; n += 1;
+    if (troubleCard()) return; // いま知らせが出た：こわれた場面を、これ以上進めも描きもしない
   }
   if (acc > STEP * 4) acc = 0;
   debug.toc('step', n);
   g.setTransform(app.renderScale, 0, 0, app.renderScale, 0, 0);
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  try { app.scene.draw(g); padNotice.draw(g); quick.draw(g); debug.toc('draw'); debug.draw(g, app); } catch (e) { console.error(e); }
+  try { app.scene.draw(g); padNotice.draw(g); quick.draw(g); debug.toc('draw'); debug.draw(g, app); } catch (e) { console.error(e); trouble.loop(`${app.sceneName} を描く`, e, !busy()); }
   shade();
 }
 
@@ -458,7 +507,7 @@ const boot = window.__boot; // index.html の頭の見張り（読めないと�
   loadAll = FIRST.length + FACES.length + 3;
   const first = Promise.all([assets.loadFirst(loaded), ownKv.then(loaded)]);
   // その中でも、ホームに要る絵（選んであるキャラの待機の絵と、うしろの舞台の絵）を先に読む。
-  first.then(() => assets.loadHome(homeSheets(sel)[0], homeBg(), [])).catch((e) => console.error(e)).then(loadHeavy);
+  first.then(() => assets.loadHome(homeSheets(sel)[0], homeBg(), [])).catch((e) => { console.error(e); trouble.note('絵の読みこみ', e); }).then(loadHeavy);
   // 書体は css/game.css の中で決めているので、CSS のやり直しが済んでから読む
   await Promise.all([first, loadCutinVideos().then(loaded), loadAudioFiles().then(loaded), Promise.resolve(boot && boot.css()).then(() => loadFonts(undefined, loaded)), bootCheck()]);
   gameStarted();

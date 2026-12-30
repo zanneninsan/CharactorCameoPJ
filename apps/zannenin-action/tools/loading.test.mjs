@@ -81,7 +81,7 @@ test('しまい方：CSS の動きに頼らず、時間で外す。次の画面�
   L.off(true); assert.match(p.el.className, / off fly/); assert.ok(p.el.parentNode);
   L.off(); assert.equal(p.timers.length, 1); assert.ok(p.timers[0].ms <= 600); p.timers[0].f(); assert.equal(p.el.parentNode, null);
   const q = page({ reduced: true }); q.win.__load.off(true); assert.match(q.el.className, / off$/);
-  const frame = main.match(/function frame\(now\) \{[\s\S]*?\n\}/)[0];
+  const frame = main.match(/function loop\(now\) \{[\s\S]*?\n\}/)[0];
   assert.ok(frame.indexOf('app.scene.draw(g)') > 0 && frame.indexOf('app.scene.draw(g)') < frame.indexOf('shade()')); assert.match(main, /setTimeout\(shade, \d+\)/);
 });
 
