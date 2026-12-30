@@ -177,9 +177,11 @@ function whose() {
   if (!l) return '';
   if (l.prog === BLANK) return mine;
   // 古いタブが、入れかえる前・しまう前の記録を書き戻した物か：この端末で使ったアカウントと控えのうち、いちばん似ている記録の持ち主にする
-  const k = readKeep(), me = signs(l.rec), of = (e) => ({ uid: e.uid, s: weigh(e.text) ? signs(weigh(e.text).rec) : [] });
+  const k = readKeep(), me = signs(l.rec), of = (e) => ({ uid: e.uid, s: weigh(e.text) ? signs(weigh(e.text).rec) : [], was: [e.text, e.base].filter(Boolean).map(weigh).filter(Boolean) });
+  // 進みが同じなら、その人の物。始めたばかりで目じるしの無い記録は、減っている物が無ければ、その続き（いまの人の続きでもあるなら、いまの人の物）
+  const alike = ({ s, was = [] }) => (was.some((o) => o.prog === l.prog) ? { n: stem && l.prog === meta.prog ? 0 : 1, kin: true } : !me.length && !(stem && !strange(l.rec, stem)) && was.some((o) => o.prog !== BLANK && !strange(l.rec, o.rec)) ? { n: 0.01, kin: true } : near(me, s));
   const others = [...known.all().map((e) => ({ uid: e.uid, s: e.signs })), ...shelf.all().map(of), ...(k && keepOf(k) !== null ? [of({ uid: keepOf(k), text: k.text })] : [])]
-    .filter((e) => e.uid !== mine && (!e.uid || e.uid !== keepOwner.freed)).map((e) => ({ uid: e.uid, ...near(me, e.s) })).filter((e) => e.kin).sort((a, b) => b.n - a.n)[0];
+    .filter((e) => e.uid !== mine && (!e.uid || e.uid !== keepOwner.freed)).map((e) => ({ uid: e.uid, ...alike(e) })).filter((e) => e.kin).sort((a, b) => b.n - a.n)[0];
   // own：この人の物と見たときの近さ。前に合わせた記録の、続きでも前の姿でもなく、似てもいなければ、消して遊び直した記録（-1）
   const w = stem ? near(me, signs(stem)) : null, was = near(me, known.of(mine)), own = !mine ? -1 : !w || meta.wiped ? was.n : !w.kin && !was.kin && strange(l.rec, stem) && strange(stem, l.rec) ? -1 : Math.max(w.n, was.n);
   if (others && others.n > own) return others.uid;

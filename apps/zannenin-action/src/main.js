@@ -130,6 +130,9 @@ const app = {
     return { x: ((evt.clientX - r.left) / r.width) * W, y: ((evt.clientY - r.top) / r.height) * H };
   },
   go(name, params = {}) {
+    // アカウントの記録なのに、ログインしていない：遊び始める前に、アカウントの画面で選んでもらう（続きから遊ぶなら、済んだら行こうとしていた先へ）。
+    // ホームも同じ事を見るが、ホームを通らない入口（共有コードの URL など）があるので、ここでも見る。遊んでいる最中の「もう一度」は、止めない
+    if (name === 'play' && this.sceneName !== 'play' && cloud.locked && !save.hold) { const dest = params; params = { auto: true, next: () => this.go('play', dest) }; name = 'account'; }
     // 絵がまだ全部そろっていない間は、題名・ホームと設定の画面（LIGHT）より先へ進む前に、待ちの画面をはさむ。
     // そろったら、行こうとしていた先へ進む（チュートリアルへ回すかどうかは、そのときに下で決まる）。
     // キャラクターの画面だけは、選んでいるキャラの絵が無くても開く（ほかのキャラを選べるように）
