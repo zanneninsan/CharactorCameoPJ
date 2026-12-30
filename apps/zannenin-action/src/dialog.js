@@ -49,6 +49,7 @@ export const asking = () => !!card;
 // 値を返さずに閉じる（やめたのと同じ）。画面が変わるときに、main.js の app.go が呼ぶ
 export const dismissAsk = () => { if (card) card.finish(null); };
 export const askCard = () => card; // 動作確認用
+export const heldKeys = () => keys; // いま押しているキー（エラーの知らせ trouble-card.js も、しまうときに使う）
 
 // 文字を入れてもらう。入れた文字（やめたら null）を返す。
 //   title 見出し／value はじめの文字／notes 注意の文（1つ1行）／hint 空のときの扱いなど、うすい字の1行
