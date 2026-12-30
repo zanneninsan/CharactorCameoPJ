@@ -2,12 +2,13 @@
 //   const v = await import('/tools/account-view.js'); await v.start(); await v.go('ask');
 // 名前：settings / link / login / wait / blocked / net / inapp / empty / lose / joined / on / erase / relogin / erased / ask / kept / keep / before（前の記録へ戻す）
 //   out（ログアウトの確認）/ outwait（まだ上げていない分がある）/ loggedout / outkept（上げられずにしまった）/ stowed（しまってあるときの「ログイン」）/ back（ログインで戻った）
-//   lock（ログインが切れた札）/ locknet / fresh（まっさらで始めた）/ gone（別の端末で連携を切った札）。雲は偽物（tools/cloud-fake.js）。このブラウザの記録は、書きかわる。
+//   lock（ログインが切れた札）/ locknet / fresh（まっさらで始めた）/ gone（別の端末で連携を切った札）/ barred ほか（載らない記録の人。下の go）。雲は偽物（tools/cloud-fake.js）。このブラウザの記録は、書きかわる。
 // 枠が隠れてコマが間引かれるときも進むように、コマを自分で送る。
 import '/tools/test-helper.js';
 import * as fake from '/tools/cloud-fake.js';
 import { cloud } from '/src/cloud.js';
 import { save, cleanRecord } from '/src/save.js';
+import { debug } from '/src/debug.js';
 import { tutorialFlag } from '/src/tutorial-flag.js';
 
 // スクリプトからの操作は「人が押した」と数えられず、小窓の口が（正しく）断る。この道具の中だけ、押したことにする
@@ -38,6 +39,13 @@ export async function go(name) {
   if (name === 'net') { await start(); sh.server.down = 'unavailable'; await pick('アカウント'); await run(20); return labels(); }
   if (name === 'blocked') { await go('link'); sh.server.popup = 'popup-blocked'; await pick('アカウント連携'); await run(20); return labels(); }
   if (name === 'inapp') { const ua = navigator.userAgent; Object.defineProperty(navigator, 'userAgent', { value: `${ua} Line/15.0`, configurable: true }); return go('link'); }
+  // デバッグで書きかえた記録の人。barred：ログインしていない、barredon：ログイン中、wipe・wipebefore：初期化の確認（初期化・デバッグ前へ戻す）、wiped：初期化したあと、losebarred：アカウントの記録に印
+  if (name === 'losebarred') { await go('link'); sh.server.docs['user-a'] = { data: JSON.stringify(cleanRecord({ ...THERE, debugged: true })), rev: 3, v: '0.24.0', at: Date.now() - 86400000 }; await pick('アカウント連携'); await run(20); window.__menu.index = 1; await run(); return labels(); }
+  if (/^(barred|barredon|wipe|wipebefore|wiped)$/.test(name)) {
+    await go('link'); localStorage.removeItem('zanact.debug.backup'); if (name === 'barredon') { await pick('アカウント連携'); await run(30); }
+    debug.write(() => { save.data.coins = 99999; }); await run(); if (name.startsWith('barred')) { await run(20); return labels(); }
+    await pick('記録を初期化する'); window.__menu.index = name === 'wipebefore' ? 1 : 2; await run(); if (name === 'wiped') { window.tapk('Enter'); await run(); } return labels();
+  }
   await go('link'); await pick('アカウント連携'); await run(30);
   const out = async () => { await pick('ログアウト'); await pick('ログアウトする'); await run(20); }, cut = async () => { sh.dev.uid = ''; app.go('home'); cloud._use(sh.dev.connect); await cloud.prepare(); await run(30); };
   if (name === 'out') { await pick('ログアウト'); return labels(); }
@@ -60,4 +68,4 @@ export async function go(name) {
   await pick('選ばなかった記録へ戻す'); return labels();
 }
 // まとめて写すとき（node tools/rank-look.mjs --view account）の名前。inapp は、ブラウザの名乗りを替えたままになるので、最後に置く
-export const SHOTS = Object.fromEntries('settings link login wait blocked net empty lose joined on out outwait loggedout outkept stowed back lock locknet fresh gone erase relogin erased ask kept keep before inapp'.split(' ').map((n) => [n, true]));
+export const SHOTS = Object.fromEntries('settings link login wait blocked net empty lose joined on out outwait loggedout outkept stowed back lock locknet fresh gone erase relogin erased ask kept keep before barred barredon wipe wipebefore wiped losebarred inapp'.split(' ').map((n) => [n, true]));

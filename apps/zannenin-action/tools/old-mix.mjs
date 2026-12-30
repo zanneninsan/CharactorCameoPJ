@@ -63,6 +63,7 @@ const KEY = 'zanact.save.v1', KEEP = 'zanact.cloud.backup', SHELF = 'zanact.clou
 const tags = (rec) => new Set(Object.keys(rec.medals || {}).filter((k) => /^g\d+-/.test(k)));
 const groups = (rec) => [...new Set([...tags(rec)].map((k) => k.split('-')[0]))];
 const lost = (a, b) => [...a].filter((x) => !b.has(x));
+const before = (a, b) => { const [x, y] = [a, b].map((v) => v.split('.').map(Number)), i = x.findIndex((n, k) => n !== y[k]); return i >= 0 && x[i] < y[i]; }; // 版 a が b より前か
 const parse = (t) => { try { const r = JSON.parse(t); return r && typeof r === 'object' ? r : null; } catch { return null; } };
 
 const tally = { 回: 0, 手順: 0, 連携とログイン: 0, 確かめた: 0, 選んだ: 0, 戻した: 0, しまった: 0, 戻ってきた: 0, 古い版の組: 0, 古い版が混ぜた: 0, 古い版が減らした: 0 }, bad = [];
@@ -104,7 +105,9 @@ async function run(no) {
       if (gone.length) { const n = (chosen.get(id) || 0) - 1; if (n > 0) chosen.set(id, n); else chosen.delete(id); }
       return r;
     };
-    if (tab.old) { api.login = async () => (await real.login()).uid; if (tab.VERSION < '0.25') api.erase = real.erase0240; }
+    // 雲の口の形は、版で替わっている（合わない形を渡すと、だれのログインか分からないまま動き、にせの失敗が出る）
+    if (tab.old && before(tab.VERSION, '0.28.5')) api.login = async () => (await real.login()).uid;
+    if (tab.old && before(tab.VERSION, '0.25.0')) api.erase = real.erase0240;
     return async () => { await dev.connect(); return api; };
   }
   // 途中の通信は、ページと一緒に消える物。ここではモジュールが生き残るので、終わらせてから開き直す（残すと、つぎの回へ漏れる）

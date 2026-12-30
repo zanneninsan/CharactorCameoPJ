@@ -467,6 +467,7 @@ function reread(loaded = false) {
 }
 
 // 別のタブが、アカウントの状態を変えていたら、読み直す。読み直したら true。rec：記録だけが書きかわっているときも
+const stale = () => look(true) || (enabled && (elsewhere() || rewritten())); // 別のタブが変えていたか（読み直せたら読み直す）。画面に見せた物が古いので、置きかえる前に見る
 function look(rec = false) { if (save.hold || running || !(elsewhere() || (rec === true && rewritten()))) return false; reread(); stages.start(); return true; }
 
 export const cloud = {
@@ -507,6 +508,8 @@ export const cloud = {
     get closed() { return closed(); },
     // 自分が載るか：'' ＝ 載る、'out' ＝ ログインしていない、'hide' ＝ 載らないにしている、'debug' ＝ デバッグで書きかえた記録、'wait' ＝ まだ番号をもらっていない・記録を選ぶのを待っている
     get state() { return !cloud.on ? 'out' : save.data.profile.hide ? 'hide' : save.data.debugged ? 'debug' : !meta.no || remote ? 'wait' : ''; },
+    // デバッグで書きかえた記録か（ログインしていなくても分かる）。記録を初期化すると外れる
+    get barred() { return save.data.debugged === true && !cloud.shut; }, // ログインが切れている・別の人の記録が置いてある間は、先にそちらを片づける
     get note() { return rank.note; },
     // 画面を開いたとき：いまの記録を、待たずに送る。読めたら true
     async open() { if (closed()) return false; try { await load(); } catch { return false; } if (meta.on) { try { await wake(); } catch { return false; } if (closed()) return false; if (!looked || !meta.no) both(); else rank.push(true); } return true; },
@@ -535,7 +538,7 @@ export const cloud = {
   async prepare() {
     if (!enabled) return false;
     try { await load(); } catch (e) { console.warn('クラウド保存:', (e && e.code) || e); return false; }
-    if (meta.on) await both(); else if (!gate && api.uid() && !readMeta().on) await api.logout().catch(() => {}); // 確かめている途中で、ページが閉じられていた
+    if (meta.on) await both(); else if (api && !gate && api.uid() && !readMeta().on) await api.logout().catch(() => {}); // 確かめている途中で、ページが閉じられていた
     return true;
   },
   // 小窓を開いて、つなぐ。kind：'link' ＝ 連携、'login' ＝ ログイン。人が押した直後に、prepare が済んでから呼ぶ。
@@ -569,8 +572,8 @@ export const cloud = {
     if (say) return 'gate';
     return (await this.accept()) ? '' : 'room';
   },
-  // 確かめている事（画面に出す分）。local・cloud：2つのあらまし（クラウドに記録が無ければ null）。none：端末の記録がまっさら
-  get gate() { return gate && { kind: gate.kind, say: gate.say, none: gate.none, local: outline(local().rec), cloud: gate.full ? outline(weigh(gate.back ? gate.back.text : gate.doc.data).rec) : null, at: gate.back ? gate.back.at : gate.doc ? gate.doc.at : 0 }; },
+  // 確かめている事（画面に出す分）。local・cloud：2つのあらまし（クラウドに記録が無ければ null）。none：端末の記録がまっさら。barred：アカウントの記録が、デバッグで書きかえた物（ランキングに載らない）
+  get gate() { return gate && { kind: gate.kind, say: gate.say, none: gate.none, barred: gate.full && weigh(gate.back ? gate.back.text : gate.doc.data).rec.debugged === true, local: outline(local().rec), cloud: gate.full ? outline(weigh(gate.back ? gate.back.text : gate.doc.data).rec) : null, at: gate.back ? gate.back.at : gate.doc ? gate.doc.at : 0 }; },
   // 何をしたか：'link' ＝ 端末の記録を連携した、'login' ＝ クラウドの記録にした、'joined' ＝ 連携を選んだが、連携ずみだったのでログインした、'start' ＝ はじめから、'resume' ＝ この端末の続きから、'back' ＝ この端末にしまってあった記録の続きから
   get did() { return did; },
   // 進む。端末に置けなければ、何も変えずにやめて false
@@ -681,7 +684,7 @@ export const cloud = {
   keep() { const b = enabled ? readKeep() : null; return b && (meta.on || !who) && keepOf(b) === (meta.on ? meta.uid : '') ? { from: b.from, at: b.at, sum: outline(weigh(b.text).rec) } : null; },
   // 控えと、いまの記録を入れかえる（もう一度やると、元へ戻る）
   restore() {
-    if (look(true)) return false;
+    if (stale()) return false;
     const b = readKeep();
     if (!b || save.hold || !this.keep()) return false;
     const to = keepOf(b), rec = plain(weigh(b.text).rec);
@@ -689,10 +692,16 @@ export const cloud = {
     const none = bare();
     if (!swap(rec, to)) return false;
     if (none && !meta.on) try { localStorage.removeItem(KEEP); } catch { /* まっさらの控えが残るだけ */ }
-    if (!meta.on) return true;
-    if (bare()) this.wiped(); else { meta.mine = true; keepMeta(); }
+    this._chose();
     return true;
   },
+  // 人が選んだ記録を、端末に置いたあと：ログイン中なら、もとの記録の続きでなくても、聞かずに上げる
+  _chose() { if (meta.on) { if (bare()) this.wiped(); else { meta.mine = true; keepMeta(); plan(0); } } },
+  // 記録を消して、はじめから（布教所・アカウントの画面）。確かめている間に、別のタブが記録やログインの状態を変えていたら、見せた物とちがうので、何もしない。
+  // 返り値：'' ＝ できた、'moved' ＝ 別のタブが変えていた、'room' ＝ 端末に置けない（どちらも、何も変えていない）
+  erase() { if (enabled && stale()) return 'moved'; if (!save.reset()) return 'room'; this.wiped(); return ''; },
+  // クラウドを通らない控え（デバッグ前など）へ戻す。go：戻す（置けなければ false）。返り値は erase と同じ
+  revert(go) { if (enabled && stale()) return 'moved'; if (!go()) return 'room'; if (enabled) this._chose(); return ''; },
   // 布教所の「記録をすべて消す」のあとに呼ぶ：クラウドの記録も消す（まっさらな記録で置きかえる）。
   // 選ぶのを待っていた記録は、もう画面で知らせてあるので、一緒に消える。まだ見つけていない別の端末の進みは、消さずに、選んでもらう
   // ログインしていなければ、クラウドはそのまま。端末の記録は、だれの物でもなくなる

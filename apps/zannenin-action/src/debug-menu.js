@@ -8,6 +8,7 @@
 //     refresh … 記録が変わった（題名の達成率などを数え直す）
 import { debug, DEBUG_ITEMS, warpTo, bossSpot, goalSpot, spotBefore } from './debug.js';
 import { save, skillsOf, LV_MAX } from './save.js';
+import { cloud } from './cloud.js';
 import { assets } from './assets.js';
 import { TILE, normalizeLevel } from './level.js';
 import { STAGES, stageLevel, stagePar, trainingLevel, rushLevel, survivalLevel, dailyLevel, dailySeed, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from './levels.js';
@@ -340,7 +341,7 @@ export function openDebug(host) {
   }
   function backup(cur = 0) {
     const have = !!debug.backup();
-    const restore = () => putBack(() => debug.restore(), backup);
+    const restore = () => putBack(() => !cloud.revert(() => debug.restore()), backup);
     show([
       back(root, '記録の控え'),
       { label: 'デバッグ前へ戻す', sub: have ? `${stamp()} の記録へ` : '控えが無い', disabled: !have, onPick: () => ask(`${stamp()} の記録へ戻す`, 'いまの記録は消える', restore, backup, 1) },
