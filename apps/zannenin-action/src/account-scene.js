@@ -95,8 +95,8 @@ const STAGE_NOTE = {
 
 // ランキングに載らない人への知らせ（ランキングの画面でも出す）。2026-12-30 ユーザー指定
 export const BARRED = 'デバッグで書きかえた記録なので、ランキングに載らない。記録を初期化すると、載るようになる';
-// 確かめている間に、別のタブが記録を変えていた（端末に置けなかったときも）
-const NOT_DONE = '別のタブで記録が変わっていたので、何も変えていない。もう一度、画面を見てください';
+// 初期化・デバッグ前へ戻すのが、できなかったわけ（cloud.erase・cloud.revert の返り値）
+const NOT_DONE = { moved: '別のタブで記録が変わっていたので、何も変えていない。もう一度、画面を見てください', room: LOGIN.room };
 // デバッグで書きかえる前の控え。前の版が、もう印の付いた記録を控えていることがあるので、印の無い物だけ
 const clean = () => { const b = debug.backup(); return b && b.data.debugged !== true ? b : null; };
 
@@ -211,8 +211,8 @@ export function createAccountScene(app) {
       const b = clean();
       return [
         { label: 'やめる', sub: '記録を残す', onPick: () => (straight ? leave() : set('main')) },
-        ...(b ? [{ label: 'デバッグ前の記録へ戻す', sub: when(b.at), side: 'before', onPick: () => { straight = false; if (cloud.revert(() => debug.restore())) swapped(`デバッグ前の記録へ戻した。${ranked()}`); else { tell(NOT_DONE, true); set('main'); } } }] : []),
-        { label: '記録を初期化する', sub: '元に戻せない', side: 'wipe', onPick: () => { straight = false; if (cloud.erase()) tell(`記録を初期化した。${ranked()}`); else tell(NOT_DONE, true); set('main'); } },
+        ...(b ? [{ label: 'デバッグ前の記録へ戻す', sub: when(b.at), side: 'before', onPick: () => { straight = false; const r = cloud.revert(() => debug.restore()); if (!r) swapped(`デバッグ前の記録へ戻した。${ranked()}`); else { tell(NOT_DONE[r], true); set('main'); } } }] : []),
+        { label: '記録を初期化する', sub: '元に戻せない', side: 'wipe', onPick: () => { straight = false; const r = cloud.erase(); if (!r) tell(`記録を初期化した。${ranked()}`); else tell(NOT_DONE[r], true); set('main'); } },
       ];
     }
     const page = new URL('privacy.html', location.href).href;

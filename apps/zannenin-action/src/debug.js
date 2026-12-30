@@ -140,7 +140,7 @@ export const debug = {
   restore() {
     const b = this.backup();
     if (!b || run) return false;
-    save.swap(cleanRecord(b.data)); // 前の版で置いた控えには、いまの版の欄が無いことがある
+    if (!save.swap(cleanRecord(b.data))) return false; // 置けなければ、控えも残す。 前の版で置いた控えには、いまの版の欄が無いことがある
     try { localStorage.removeItem(BACKUP); } catch { /* 残っても困らない */ }
     return true;
   },

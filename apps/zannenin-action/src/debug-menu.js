@@ -341,7 +341,7 @@ export function openDebug(host) {
   }
   function backup(cur = 0) {
     const have = !!debug.backup();
-    const restore = () => putBack(() => cloud.revert(() => debug.restore()), backup);
+    const restore = () => putBack(() => !cloud.revert(() => debug.restore()), backup);
     show([
       back(root, '記録の控え'),
       { label: 'デバッグ前へ戻す', sub: have ? `${stamp()} の記録へ` : '控えが無い', disabled: !have, onPick: () => ask(`${stamp()} の記録へ戻す`, 'いまの記録は消える', restore, backup, 1) },

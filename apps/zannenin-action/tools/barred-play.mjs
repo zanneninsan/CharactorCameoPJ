@@ -68,5 +68,19 @@ export default async function run(errors) {
   }
   ok('別のタブが替えていたら、消さない');
 
+  // 8. 端末に保存できない（空きが無い）：できたとは言わず、記録も、デバッグ前の控えも、そのまま。空けば、もう一度できる（2026-12-30、PR 287 の指摘）
+  const put = localStorage.setItem, KEY = 'zanact.save.v1', room = (on) => { localStorage.setItem = on ? put : (k, v) => { if (k === KEY) throw new Error('いっぱい'); put(k, v); }; };
+  for (const [head, coins] of [['記録を初期化する', 0], ['デバッグ前の記録へ戻す', 40]]) for (const on of [false, true]) {
+    const s = await sit(REC); if (on) { app.go('account'); await until(() => row('アカウント連携') && !window.__menu.items[0].disabled, 'つながらない'); pick('アカウント連携'); await until(() => Object.keys(s.server.ranks).length === 1 && !cloud.waiting, '載らない'); }
+    debug.write(() => { save.data.coins = 9999; }); if (on) { await cloud.saveNow(); } app.go('account', { back: 'rank', wipe: true }); assert.equal(app.scene.mode, 'wipe'); const was = localStorage.getItem(KEY);
+    room(false); try { pick(head); } finally { room(true); }
+    assert.ok(said().includes('端末に保存できなかった') && !said().includes('初期化した。') && !said().includes('戻した。'), head); assert.deepEqual([localStorage.getItem(KEY), save.data.coins, cloud.rank.barred, !!debug.backup()], [was, 9999, true, true], head);
+    if (on) { await cloud.saveNow(); assert.equal(JSON.parse(s.server.docs['user-a'].data).coins, 9999, 'クラウドだけ替わった'); }
+    pick('記録を初期化する'); pick(head); assert.deepEqual([JSON.parse(localStorage.getItem(KEY)).coins, cloud.rank.barred], [coins, false], head);
+    if (on) await until(() => JSON.parse(s.server.docs['user-a'].data).coins === coins, 'クラウドが替わらない');
+  }
+  { await sit(REC); debug.write(() => { save.data.coins = 9999; }); app.go('shop'); tick(2); const i = labels().findIndex((l) => l.startsWith('さいしょから')); assert.ok(i >= 0, labels().join()); window.__menu.index = i; window.tapk('Enter'); room(false); try { pick('記録をすべて消す'); } finally { room(true); } assert.ok(said().includes('端末に保存できないので、消さなかった')); assert.equal(save.data.coins, 9999); }
+  ok('端末に置けなければ、何も変えず、できたと言わない');
+
   await fake.off(); assert.deepEqual(errors, []); ok('エラーなし');
 }

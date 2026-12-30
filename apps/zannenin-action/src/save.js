@@ -514,6 +514,9 @@ let trip = null;
 const tripOf = (d, id = growKey(d)) => { const g = growOf(d, id); return { id, coins: d.coins, lv: g.lv, exp: g.exp, seals: { ...runOf(d, id).seals } }; };
 const tripTo = (d, t) => { d.coins = t.coins; Object.assign(growOf(d, t.id), { lv: t.lv, exp: t.exp }); runOf(d, t.id).seals = { ...t.seals }; };
 
+// いまの記録と、遊びの見分けを覚える。返り値を呼ぶと、元へ戻す
+const snap = () => { const was = { current, root, trail, played, trip }; return () => { ({ current, root, trail, played, trip } = was); }; };
+
 export const save = {
   get data() { return current; },
   // ただの入れ物（JSON から戻した記録など）を置かれても、確かめ直して、成長の窓が付いた形にする（撮影の道具が、控えた記録を戻すときに置く）。
@@ -634,15 +637,20 @@ export const save = {
   // 新しいほうへ進めると、受け取る前から開いていた古い版のタブが書き戻したときに、別の遊びと取りちがえて、金の印とプレイ時間を戻せない
   // 本体を置けなければ、何も変えずに false（端末に記録が何も無い＝保存がまるごと使えないときは、メモリの中だけ替える）
   replace(rec) {
-    const was = this.data, old = [root, trail, played];
     if (this.hold) return false;
+    const old = [root, trail, played], undo = snap();
     trip = null; // 記録を丸ごと替える（話の中では来ない）
     this.data = clean(rec);
     if (!root || differs(this.data, root)) root = rootOf(this.data);
     if (old[2].root && !differs(this.data, old[2].root)) played = { ...old[2] };
+    return this.settle(undo);
+  },
+  // 置きかえた記録を書く。本体を置けなければ、undo で元へ戻して false（replace・swap・reset）。
+  // 書けたかを見ないで「できた」と出すと、読み直したときに前の記録へ戻り、片づけた控えも無い
+  settle(undo) {
     const r = this.write(); let kept = false;
     try { kept = localStorage.getItem(KEY) != null; } catch { /* 使えない環境では、もともと無い */ }
-    if (!r.ok && kept) { this.data = was; [root, trail, played] = old; return false; }
+    if (!r.ok && kept) { undo(); return false; }
     if (this.onStore) this.onStore(r.text);
     return true;
   },
@@ -665,8 +673,8 @@ export const save = {
     this.store();
     return true;
   },
-  // 控えを取らずに入れかえて保存する（デバッグの控えへ戻すとき。src/debug.js）。ランキングに「載らない」は残す（swapIn と同じ）
-  swap(next) { trip = null; if (this.data.profile.hide) next.profile.hide = true; this.data = next; this.store(); },
+  // 控えを取らずに入れかえて保存する（デバッグの控えへ戻すとき。src/debug.js）。ランキングに「載らない」は残す（swapIn と同じ）。置けなければ、何も変えずに false
+  swap(next) { if (this.hold) return false; const undo = snap(); trip = null; if (this.data.profile.hide) next.profile.hide = true; this.data = next; return this.settle(undo); },
   // キャラごとに分ける前の記録の控え：あるか／戻す（いまの記録は、BACKUP_KEY へ移す。デバッグの「記録と解放」から）
   // 別のアカウントの物なら、無いのと同じ（src/keep-owner.js）
   hasBefore() { return isObj(readJson(BEFORE_KEY)) && keepOwner.mine(BEFORE_KEY); },
@@ -674,8 +682,8 @@ export const save = {
     const b = readJson(BEFORE_KEY);
     return isObj(b) && keepOwner.mine(BEFORE_KEY) && this.swapIn(clean(b));
   },
-  // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）と、プロフィールは残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
-  reset() { trip = null; const { char, diff, profile, gacha: { mode, fast } } = this.data; this.data = fresh(); root = null; Object.assign(this.data, { char, diff, profile: { ...profile } }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },
+  // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）と、プロフィールは残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。置けなければ、何も変えずに false
+  reset() { if (this.hold) return false; const undo = snap(); trip = null; const { char, diff, profile, gacha: { mode, fast } } = this.data; this.data = fresh(); root = null; Object.assign(this.data, { char, diff, profile: { ...profile } }); Object.assign(this.data.gacha, { mode, fast }); return this.settle(undo); },
   diff() { return DIFFS.find((x) => x.id === this.data.diff) || DIFFS[1]; },
   // いま選んでいるキャラが覚えている技の数（全キャラ共通の技は、だれか1人が覚えていれば 1）。
   skill(id) { return skillIn(this.data, this.data, id); },

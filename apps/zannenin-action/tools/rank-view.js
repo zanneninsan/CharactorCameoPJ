@@ -23,7 +23,7 @@ const people = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => {
 const REC = { coins: 40000, cleared: { s1: true }, total: { clears: 31 }, grow: { zannenin: { lv: 21 }, erise: { lv: 7 } }, profile: { name: 'ためしの名前', icon: 'face-oto' } };
 let sh = null;
 async function start(rec = REC, { n = 44, login = true } = {}) {
-  tutorialFlag.mark('skip'); app.go('home'); await fake.off(); for (const k of ['zanact.cloud.v1', 'zanact.cloud.backup', 'zanact.cloud.rank']) localStorage.removeItem(k);
+  tutorialFlag.mark('skip'); app.go('home'); await fake.off(); for (const k of ['v1', 'backup', 'owner', 'base', 'rank', 'turn', 'tags', 'shelf', 'known']) localStorage.removeItem(`zanact.cloud.${k}`); // 前の場面のログインの印を残さない
   save.data = cleanRecord(rec); save.store(); sh = await fake.show(null, { delay: 1, gap: 0 }); Object.assign(sh.server.ranks, people(n)); sh.server.last = 5000;
   for (const c of CHARACTERS) await assets.loadLazy(`icon/face-${c.id}`, `assets/icons/face-${c.id}.webp`);
   if (login) { await cloud.prepare(); await cloud.login('link'); await run(); await cloud.saveNow(); }

@@ -19,7 +19,7 @@ const memoryStorage = {
   removeItem: (k) => { store.delete(k); },
 };
 globalThis.localStorage = memoryStorage;
-const { save, setGrowChars, growAll, skillIn, SKILLS, whole } = await import('../src/save.js');
+const { save, cleanRecord, setGrowChars, growAll, skillIn, SKILLS, whole } = await import('../src/save.js');
 
 const KEY = 'zanact.save.v1', BACKUP = 'zanact.save.backup', BEFORE = 'zanact.save.before-by';
 const bad = [];
@@ -765,6 +765,14 @@ store.set(BEFORE, '{こわれた');
     ok(`${what}だけ書けないときは、メモリの記録も、置いてある物も、もとのまま`, now() === mem && JSON.stringify([...store].sort()) === disk);
     globalThis.localStorage = memoryStorage;
   }
+  // 消す・デバッグ前の控えへ戻す・受け取るも、本体を置けなければ、何も変えずに false（できたと知らせると、読み直したときに前の記録へ戻る。2026-12-30）
+  for (const [what, go] of [['記録を消す', () => save.reset()], ['控えを取らずに入れかえる', () => save.swap(cleanRecord(JSON.parse(text)))], ['受け取る', () => take(text)]]) {
+    save.reset(); save.data.coins = 123; save.data.debugged = true; save.store(); const mem = now(), disk = JSON.stringify([...store].sort());
+    deny(KEY); ok(`本体を書けないとき：${what}は、false で、メモリの記録も、置いてある物も、もとのまま`, go() === false && now() === mem && JSON.stringify([...store].sort()) === disk);
+    globalThis.localStorage = memoryStorage; save.data.coins = 124; save.store(); save.load(); ok(`本体を書けないとき：${what}のあとも、続きを保存できる`, save.data.coins === 124 && save.data.debugged === true);
+    ok(`${what}：置ければ true で、読み直しても、その記録`, go() === true && !save.data.debugged && (save.load(), !save.data.debugged && save.data.coins !== 124)); delete save.data.debugged;
+  }
+  save.reset(); save.data.coins = 123; save.store(); store.set(BACKUP, B);
   { const was = now(); ok('分ける前の控えへ戻すと、その記録になり、前の記録は控えに残る', save.restoreBefore() === true && now() === A && store.get(KEY) === A && store.get(BACKUP) === was); }
   // 写しだけ書けない：前の記録の写しは残さない（残ると、読み直しで、ちがう記録に当たる）
   save.data.seals = { s4: 7 }; save.store(); deny(...COPIES); save.restoreBefore(); save.load();

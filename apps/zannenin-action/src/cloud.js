@@ -697,10 +697,11 @@ export const cloud = {
   },
   // 人が選んだ記録を、端末に置いたあと：ログイン中なら、もとの記録の続きでなくても、聞かずに上げる
   _chose() { if (meta.on) { if (bare()) this.wiped(); else { meta.mine = true; keepMeta(); plan(0); } } },
-  // 記録を消して、はじめから（布教所・アカウントの画面）。確かめている間に、別のタブが記録やログインの状態を変えていたら、見せた物とちがうので、何もせずに false
-  erase() { if (enabled && stale()) return false; save.reset(); this.wiped(); return true; },
-  // クラウドを通らない控え（デバッグ前など）へ戻す。go：戻す（できなければ false）。別のタブが変えていたら、何もせずに false
-  revert(go) { if (enabled && stale()) return false; if (!go()) return false; if (enabled) this._chose(); return true; },
+  // 記録を消して、はじめから（布教所・アカウントの画面）。確かめている間に、別のタブが記録やログインの状態を変えていたら、見せた物とちがうので、何もしない。
+  // 返り値：'' ＝ できた、'moved' ＝ 別のタブが変えていた、'room' ＝ 端末に置けない（どちらも、何も変えていない）
+  erase() { if (enabled && stale()) return 'moved'; if (!save.reset()) return 'room'; this.wiped(); return ''; },
+  // クラウドを通らない控え（デバッグ前など）へ戻す。go：戻す（置けなければ false）。返り値は erase と同じ
+  revert(go) { if (enabled && stale()) return 'moved'; if (!go()) return 'room'; if (enabled) this._chose(); return ''; },
   // 布教所の「記録をすべて消す」のあとに呼ぶ：クラウドの記録も消す（まっさらな記録で置きかえる）。
   // 選ぶのを待っていた記録は、もう画面で知らせてあるので、一緒に消える。まだ見つけていない別の端末の進みは、消さずに、選んでもらう
   // ログインしていなければ、クラウドはそのまま。端末の記録は、だれの物でもなくなる
