@@ -102,6 +102,32 @@ test('幕は、キャラを選び替えたときのムービーに重なる（�
     assert.deepEqual(seen(mahou, 2, false), ['動画']);
   } finally { Object.assign(globalThis, keep); }
 });
+test('幕は、ガチャの演出と、対バンのMV（全画面・戦いの中）にも重なる', async () => {
+  const names = ['document', 'HTMLMediaElement', 'Audio', 'window'], keep = Object.fromEntries(names.map((n) => [n, globalThis[n]])), vids = [];
+  const media = () => ({ readyState: 4, videoWidth: 1280, videoHeight: 720, currentTime: 0, duration: 300, paused: false, volume: 1, play: async () => {}, pause() {}, load() {}, removeAttribute() {} });
+  globalThis.HTMLMediaElement = class {}; globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  globalThis.Audio = function A() { return media(); };
+  globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {}, createElement: () => { const v = media(); vids.push(v); return v; } };
+  const veils = (draw, v, alpha = 1) => { // 動画のあとに重ねた幕と、そのときの濃さの倍率
+    const log = [], g = new Proxy({ globalAlpha: 1 }, { get: (o, k) => (k in o ? o[k] : k === 'drawImage' ? (im) => { if (im === v) log.push('動画'); } : k === 'fillRect' ? (...r) => { if (/^rgba\(0,0,0,/.test(o.fillStyle)) { log.push([o.fillStyle, ...r]); assert.equal(o.globalAlpha, alpha); } } : k === 'measureText' ? () => ({ width: 10 }) : /Gradient$/.test(k) ? () => ({ addColorStop() {} }) : () => {}), set: (o, k, x) => { o[k] = x; return true; } });
+    draw(g); return log;
+  };
+  const black = (s) => `rgba(0,0,0,${s.a.toFixed(4)})`, mid = (s) => (s.from + s.to) / 2;
+  try {
+    const { createGachaVideo, pickGachaVideo } = await import('../src/gacha-video.js'), { createEriseLive } = await import('../src/erise-live.js');
+    const map = JSON.parse(readFileSync(`${root}/assets/gacha/videos.json`, 'utf8')), ent = pickGachaVideo(3, false, map), app = { audio: { duck() {}, getVolume: () => 1 } };
+    const f = `assets/gacha/${ent.file}`, last = VEILS[f].at(-1), gv = createGachaVideo(app, ent);
+    gv.el.currentTime = mid(last); assert.deepEqual(veils((g) => gv.draw(g), gv.el), ['動画', [black(last), 0, 0, 1280, 720]]);
+    gv.el.currentTime = ent.at; assert.deepEqual(veils((g) => gv.draw(g), gv.el), ['動画'], '景品の画面へ替わる時刻に、幕が残っている'); gv.stop();
+    const span = VEILS['assets/erise-live/encore.mp4'].find((s) => s.a > 0.4), sound = new Proxy({}, { get: (o, k) => (k === 'media' ? undefined : k === 'getVolume' ? () => 1 : () => false) });
+    const live = createEriseLive(sound, () => null, mahou), mv = vids.at(-1); assert.equal(mv.src, 'assets/erise-live/encore.mp4');
+    live.begin(3); live.skipTalk(); for (let i = 0; i < 400 && live.talking; i += 1) live.update(0.1); live.update(0.1);
+    mv.currentTime = mid(span); assert.deepEqual(veils((g) => live.draw(g), mv).slice(0, 2), ['動画', [black(span), 0, 0, 1280, 720]], '全画面のMVに、幕が重ならない');
+    for (let i = 0; i < 300 && live.busy; i += 1) live.update(0.1); assert.ok(!live.busy, 'MV が終わらない');
+    mv.currentTime = mid(span); assert.deepEqual(veils((g) => live.backdrop(g), mv, 0.74), ['動画', [black(span), 307, 68, 666, 374]], '戦いの中のMVに、映像の四角だけの幕が重ならない');
+    live.destroy();
+  } finally { Object.assign(globalThis, keep); }
+});
 test('動画を流せない所でも、止まらずに選んだキャラへ替わり、印が付く', () => {
   globalThis.document ??= { hidden: false };
   const calls = [], fx = { flash() { calls.push('flash'); }, ring() {}, gems() {} };

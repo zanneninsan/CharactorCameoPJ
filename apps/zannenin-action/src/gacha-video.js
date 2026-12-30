@@ -5,6 +5,7 @@
 //   値   ファイル名だけか、{ file, at：景品を出す時刻（秒。省くと、動画の終わり）, volume：音量（0〜1）, se：false で、景品が出た瞬間の効果音を鳴らさない, hot：[出す, 消す]（秒）。機械の両わきに、ゲームの側で「激熱」の字を出す（字は gacha-scene.js の drawHot）, cues：[[秒, 効果音の名前], …]。動画の動き（つまみ・カプセル）に合わせて、ゲームの効果音を鳴らす }
 import { W, H } from './level.js';
 import { fetchJson } from './retry.js';
+import { drawVeil } from './movie-veil.js';
 
 let map = {};
 export async function loadGachaVideos() {
@@ -84,7 +85,7 @@ export function createGachaVideo(app, ent) {
       // 横長の動画は画面いっぱいに。縦長・正方形の動画は、切れないように全体を入れる
       const a = W / v.videoWidth, b = H / v.videoHeight, s = v.videoWidth / v.videoHeight < 1.3 ? Math.min(a, b) : Math.max(a, b);
       const w = v.videoWidth * s, h = v.videoHeight * s;
-      g.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
+      g.drawImage(v, (W - w) / 2, (H - h) / 2, w, h); drawVeil(g, `assets/gacha/${ent.file}`, v.currentTime);
     },
   };
   // 画面が隠れている間は止める（ゲームの側も止まっているので、見ないうちに終わらないように）

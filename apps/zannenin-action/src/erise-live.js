@@ -2,6 +2,7 @@
 import { W } from './level.js';
 import { POP, BODY } from './fonts.js';
 import { VOICED } from './prologue-lines.js';
+import { drawVeil } from './movie-veil.js';
 import { TALK_HEAD, TALK_HINT, QUIET, createTalk, skipBox, drawTalkFoot, talkName, talkFace } from './talk.js';
 
 // 対バンの相手エリセの返事を、まだ録っていないキャラの id。掛け合い全体を文だけで出す。
@@ -11,6 +12,7 @@ export const LIVE_VOICE_LATER = ['fio'];
 const songs = ['FRAME011', '薄明Refrain', 'ワガママナアンコール'];
 const tint = ['#6bfff2', '#d6afff', '#ffb5d4'];
 const files = ['frame', 'refrain', 'encore'];
+const MV = 'assets/erise-live/encore.mp4';
 const clamp = x => Math.max(0, Math.min(1, x));
 // 曲ごとの音量の倍率。曲は、ゲームの音の経路へつないで鳴らす（audio.media）。つながないと、最後のコンプレッサーを通らず、
 // ゲームの曲よりずっと小さく聞こえる（2026-12-25 ユーザーの指摘）。数字は、音量をぜんぶ 100% にして audio.meter で測って決めた：
@@ -239,7 +241,7 @@ export function createEriseLive(audio, img, player) {
   const real = typeof Audio === 'function' && typeof HTMLMediaElement === 'function';
   const video = real ? document.createElement('video') : dummy();
   video.muted = true; video.playsInline = true; video.loop = true;
-  video.preload = 'none'; video.src = 'assets/erise-live/encore.mp4';
+  video.preload = 'none'; video.src = MV;
   // 同じ要素を使い続け、曲の切替時にもユーザー操作による再生許可を保つ。
   const track = real ? new Audio() : dummy();
   track.loop = true;
@@ -357,7 +359,7 @@ export function createEriseLive(audio, img, player) {
     g.save();
     if (phase === 3 && video.readyState >= 2) {
       g.fillStyle = '#10132d'; g.fillRect(303,64,674,382);
-      g.globalAlpha = .74; g.drawImage(video,307,68,666,374); g.globalAlpha = 1;
+      g.globalAlpha = .74; g.drawImage(video,307,68,666,374); drawVeil(g,MV,video.currentTime,307,68,666,374); g.globalAlpha = 1;
     }
     for (let i=0;i<5;i++) {
       const x = i*320, end = x+230*Math.sin(elapsed*1.3+i);
@@ -409,7 +411,7 @@ export function createEriseLive(audio, img, player) {
       drawTalkFoot(g, { box: skipBox(W), pointer, ready: talk.ready, hint: TALK_HINT, n: talk.n, i: Math.max(0, talk.i) });
     } else if (mode === 'movie') {
       g.fillStyle='#070815'; g.fillRect(0,0,1280,720);
-      if (video.readyState>=2) cover(g,video);
+      if (video.readyState>=2) { cover(g,video); drawVeil(g,MV,video.currentTime); }
       else { cover(g,img('erise/cutin-ultimate')); lights(g,t,1); }
     } else if (active) {
       if (phase===3) lights(g,elapsed,.65);
