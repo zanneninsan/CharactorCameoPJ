@@ -155,7 +155,16 @@ function elsewhere() {
   let t = null; try { t = localStorage.getItem(META); } catch { /* 使えない環境では、いつも同じ */ }
   if (t === null || t === noted) return false;
   const m = readMeta(); if (m.on !== meta.on || m.uid !== meta.uid) return true;
-  noted = t; return false;
+  noted = t; if (m.rev > meta.rev) follow(m); return false;
+}
+// 同じ人のまま、別のタブがクラウドと合わせて、番号を進めていた：番号と、もとの記録だけ引きつぐ。「この端末の記録を使う」と人が選んだ・消した印は、前の番号のときの答えなので、持ちこさない
+// （持ちこすと、このタブの古い記録が、あとで選び直した・控えから戻した記録を、聞かずに上書きする）。このタブの記録が、もとの記録の続きでなければ、つぎに上げる前に聞く（cut）
+function follow(m) {
+  meta.mine = false; meta.wiped = m.wiped && bare();
+  let b = null; try { b = JSON.parse(localStorage.getItem(BASE) || 'null'); } catch { /* 下で、引きつがない */ }
+  if (!b || b.uid !== m.uid || b.rev !== m.rev || typeof b.text !== 'string') return; // もとの記録が分からない：番号は古いままにする（上げると断られて、見くらべる）
+  Object.assign(meta, { rev: m.rev, all: m.all, prog: m.prog, at: m.at, sent: '' }); readBase();
+  if (remote && remote.rev <= meta.rev) { remote = null; plan(0); }
 }
 function step() {
   const s = `${meta.on}|${meta.uid}|${who}`;
@@ -434,7 +443,7 @@ function unstow(e) {
 function reread(loaded = false) {
   if (!loaded) save.load();
   const was = meta.on ? meta.uid : '';
-  turn = turnNow(); meta = readMeta(); readBase(); if (!meta.on || meta.uid !== was) { remote = null; looked = 0; uid = ''; note = ''; }
+  turn = turnNow(); try { noted = localStorage.getItem(META); } catch { noted = null; } meta = readMeta(); readBase(); if (!meta.on || meta.uid !== was) { remote = null; looked = 0; uid = ''; note = ''; }
   if (stem) known.put(meta.uid, signs(stem));
   userStages.owner = meta.on ? meta.uid : ''; text = JSON.stringify(save.data); seen = save.raw();
   const b = readKeep(); if (b && b.uid === undefined) retag(b, meta.uid || (shelf.all().length ? '?' : ''));

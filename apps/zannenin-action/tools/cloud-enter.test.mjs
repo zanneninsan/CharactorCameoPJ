@@ -266,6 +266,19 @@ test('2つのアカウントに入らない：連携を切った端末の控え�
   const { s, a } = await first(); debug.write(() => { save.data.coins = 999; }); await pass(30); put(s, 'user-a', { ...ANI, medals: { [MARK]: true } }, 20); await pass(61); cloud.visit(); await pass(5); play((d) => { d.coins = 998; }); assert.equal(cloud.due(), 'ask'); cloud.pick('cloud'); await pass(30); assert.ok(cloud.keep());
   assert.equal(await w(cloud.remove()), ''); assert.ok(cloud.keep()); assert.ok(debug.backup()); await link(a, 'user-b'); assert.deepEqual(owners(s), ['user-b']); assert.ok(cloud.keep(), 'つないだ人は、戻せる'); await w(cloud.logout()); assert.deepEqual([cloud.keep(), cloud.restore(), debug.backup(), debug.restore()], [null, false, null, false]); await link(a, 'user-c'); assert.deepEqual(owners(s), ['user-b']);
 });
+test('同じ人の2つのタブ：「この端末の記録を使う」と選んだ・消した印は、別のタブが合わせ直したあとには使わない（聞かずに上書きしない）', async () => {
+  const META = 'zanact.cloud.v1', BASE = 'zanact.cloud.base';
+  for (const wipe of [false, true]) for (const known of [true, false]) {
+    const at = `${wipe ? '消した' : '選んだ'}・もとの記録が${known ? 'ある' : '無い'}`, { s, a } = await first(); await pass(30); let back = s.docs['user-a'].data;
+    if (wipe) { save.reset(); cloud.wiped(); } else { put(s, 'user-a', { ...JSON.parse(back), coins: 41 }, 20); await pass(61); cloud.visit(); await pass(5); play((d) => { d.medals = { other: true }; d.coins = 7; }); assert.equal(cloud.due(), 'ask', at); cloud.pick('local'); back = s.docs['user-a'].data; }
+    // 別のタブ：いまの答えのとおりに上げたあと、控えから前の記録に戻して、また上げた
+    const rev = s.docs['user-a'].rev + 2, m = JSON.parse(a.m.get(META)); assert.equal(m[wipe ? 'wiped' : 'mine'], true, at);
+    s.docs['user-a'] = { ...s.docs['user-a'], data: back, rev, at: Date.now() }; a.m.set(K, back); a.m.set(META, JSON.stringify({ ...m, rev, mine: false, wiped: false })); if (known) a.m.set(BASE, JSON.stringify({ uid: 'user-a', rev, text: back }));
+    play((d) => { d.medals.late = true; d.coins += 3; }); await pass(90); cloud.visit(); await pass(5);
+    assert.equal(s.docs['user-a'].data, back, `${at}：聞かずに上書きした`); assert.equal(cloud.due(), 'ask', at);
+    assert.equal(cloud.pick('cloud'), true); await pass(30); assert.equal(save.data.medals[MARK], true, at);
+  }
+});
 test('控えは、持ち主なら、いままでどおり戻せる（デバッグ前・分ける前）', async () => {
   const s = createServer(), a = phoneOf(s, OTO); a.m.set('zanact.save.before-by', JSON.stringify(cleanRecord({ ...OTO, coins: 11 }))); await a.use(); await go('link'); await pass(20); debug.write(() => { save.data.coins = 999; }); await a.use(); assert.equal(debug.restore(), true); assert.equal(save.data.coins, 40);
   await w(cloud.logout()); assert.equal(await go('login'), ''); await pass(20); assert.equal(save.hasBefore(), true); assert.equal(save.restoreBefore(), true); assert.equal(save.data.coins, 11);
