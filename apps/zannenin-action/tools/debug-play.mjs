@@ -72,7 +72,7 @@ export default async function run(errors) {
     pick('このキャラの記録を'); pick('やめる'); assert.equal(disk().by.hanabi.ending, true); pick('このキャラの記録を'); pick('夜桜はなび'); assert.ok(!disk().by.hanabi); assert.equal(keep(disk()), mine);
     pick('もどる'); pick('もどる'); pick('キャラごとになった知らせ'); assert.deepEqual([disk().told, disk().moved], ['', 'zannenin']); save.data.moved = ''; save.store();
     const all = localStorage.getItem('zanact.save.v1');
-    localStorage.setItem('zanact.save.before-by', JSON.stringify({ lv: 3, coins: 12, cleared: { s1: true }, char: '' })); pick('もどる'); pick('記録と解放');
+    localStorage.setItem('zanact.save.before-by', JSON.stringify({ lv: 3, coins: 12, cleared: { s1: true }, char: '' })); (await import('/src/keep-owner.js')).keepOwner.mark('zanact.save.before-by'); pick('もどる'); pick('記録と解放');
     pick('キャラごとに分ける前'); pick('分ける前の記録へ戻す'); assert.deepEqual([disk().coins, disk().told, storiesOf('zannenin')], [12, 'zannenin', 1]);
     save.data = JSON.parse(all); save.store(); localStorage.removeItem('zanact.save.before-by'); pick('記録と解放');
   }

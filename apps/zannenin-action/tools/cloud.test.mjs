@@ -366,14 +366,14 @@ test('大きすぎる記録は上げない', async () => {
   await phoneOf(s, { ...NEAR, dex }).use(); await login(); await pass(30);
   assert.ok(JSON.stringify(save.data).length > DATA_MAX); assert.equal(cloud.note, 'big'); assert.deepEqual(s.docs, {});
 });
-test('ログアウト：先に上げきり、端末の記録は残し、あとは通信しない。別のアカウントへは、混ざらない', async () => {
+test('ログアウト：先に上げきり、端末はまっさらになり、あとは通信しない。別のアカウントへは、混ざらない', async () => {
   const s = createServer(); const a = phoneOf(s, NEAR); await a.use(); await login(); await pass(20);
   play((d) => { d.coins = 88; }); await cloud.logout();
-  assert.equal(inCloud(s).coins, 88); assert.equal(cloud.on, false); assert.equal(a.saved().coins, 88);
-  const n = s.log.length; play((d) => { d.coins = 99; }); await pass(90); cloud.visit(); await settle(); assert.equal(s.log.length, n);
+  assert.equal(inCloud(s).coins, 88); assert.equal(cloud.on, false); assert.equal(a.saved().coins, 0);
+  const n = s.log.length; play((d) => { d.coins = 3; }); await pass(90); cloud.visit(); await settle(); assert.equal(s.log.length, n);
   s.docs['user-b'] = { data: JSON.stringify(cleanRecord(FAR)), rev: 7, v: VERSION, at: 1 };
-  a.dev.account = 'user-b'; await login(); await pass(30);
-  assert.equal(cloud.due(), 'ask'); assert.equal(inCloud(s, 'user-b').coins, 300); assert.equal(inCloud(s).coins, 88);
+  a.dev.account = 'user-b'; await cloud.prepare(); assert.equal(await cloud.login('link'), 'gate'); assert.equal(cloud.gate.say, 'lose'); assert.equal(await cloud.accept(), true); await pass(30);
+  assert.equal(cloud.due(), ''); assert.equal(save.data.coins, 300); assert.equal(inCloud(s, 'user-b').coins, 300); assert.equal(inCloud(s).coins, 88);
 });
 test('記録をすべて消す：ログイン中ならクラウドも消える（選ぶのを待っている間でも、続きが戻ってこない）', async () => {
   const wipe = () => { save.reset(); cloud.wiped(); };
@@ -391,13 +391,13 @@ test('ログアウト中に消した・端末の記録が無くなった：ロ�
   assert.equal(inCloud(s).coins, 300); assert.equal(cloud.due(), ''); assert.equal(save.data.coins, 300);
   await pass(20); a.m.delete('zanact.save.v1'); save.data = cleanRecord(null); cloud._use(a.dev.connect); cloud.visit(); await pass(60); assert.equal(inCloud(s).coins, 300); assert.equal(cloud.due(), 'take');
 });
-test('ガチャ：引いてから、クラウド・控えで前の記録へ戻しても、同じ物が出る', async () => {
+test('ガチャ：引いても、クラウドの同じ記録から始めれば、同じ物が出る', async () => {
   const { useTickets } = await import('../src/gacha.js');
   const s = createServer(); await phoneOf(s, { ...NEAR, gacha: { tickets: 1 } }).use(); await login(); await pass(20);
   const got = new Set();
-  for (let i = 0; i < 6; i += 1) { await cloud.logout(); got.add(useTickets(1)[0].id); save.reset(); cloud.wiped(); await login(); await pass(10); assert.equal(cloud.due(), ''); assert.equal(save.data.gacha.tickets, 1); }
+  for (let i = 0; i < 6; i += 1) { await phoneOf(s, {}).use(); await login(); await pass(10); assert.equal(cloud.due(), ''); assert.equal(save.data.gacha.tickets, 1); assert.equal(cloud.waiting, false, '種だけの違いで、上げ直している'); got.add(useTickets(1)[0].id); } // 引いた分は、上がる前に、つぎの端末へ
   assert.equal(got.size, 1, [...got].join());
-  assert.equal(Object.keys(cleanRecord(null).gacha).includes('seed'), true); assert.equal(cloud.waiting, false, '種だけの違いで、上げ直している');
+  assert.equal(Object.keys(cleanRecord(null).gacha).includes('seed'), true);
 });
 test('ログインが切れていた：印を消して、端末の記録で続ける。もう一度ログインすると続きから', async () => {
   const s = createServer(); const a = phoneOf(s, NEAR); await a.use(); await login(); await pass(20);
@@ -531,5 +531,5 @@ test('メールアドレス・名前・アイコンを、読まない・出さ�
 for (const more of [[], ['--touch']]) test(`画面：本物のゲームで、ログインから消すまで${more.length ? '（タッチ）' : ''}`, async () => {
   const { execFile } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
   const out = await new Promise((done) => { execFile(process.execPath, ['tools/headless-duel.mjs', '--run', 'tools/account-play.mjs', ...more], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }, (e, a, b) => done(e ? `${a}\n${b}` : a)); });
-  assert.equal((out.match(/^ok /gm) || []).length, 15, out);
+  assert.equal((out.match(/^ok /gm) || []).length, 16, out);
 });

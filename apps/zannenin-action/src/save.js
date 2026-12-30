@@ -22,6 +22,7 @@
 //   その形の記録は、by の中に seals が無いので見分けられる（isKept）。読むときに、金貨は全員の分を合わせて1つにし、金の印は引きつぎ先（いなければ、いま選んでいるキャラ）へ渡す（shareSeals）。
 //   書き出す文字は、開いたままの古い版が読んでも困らない形にする（toJSON）：頭の seals は全員の合わせ、by の coins は、いま選んでいるキャラに財布の全部（ほかは0）。
 import { rivalsFromOld } from './dex-rivals.js';
+import { keepOwner } from './keep-owner.js';
 
 const KEY = 'zanact.save.v1';
 
@@ -620,6 +621,7 @@ export const save = {
     trip = null;
     try { old = localStorage.getItem(BACKUP_KEY); kept = localStorage.getItem(KEY) != null; } catch { /* 下の put も失敗する */ }
     if (!put(BACKUP_KEY, text) && kept) return false;
+    keepOwner.mark(BACKUP_KEY);
     if (was.profile.hide) next.profile.hide = true; // ランキングに「載らない」は、入れかえても残す（知らないうちに、また載らないように）
     this.data = next; root = rootOf(next);
     const r = this.write();
@@ -665,10 +667,11 @@ export const save = {
   // 控えを取らずに入れかえて保存する（デバッグの控えへ戻すとき。src/debug.js）。ランキングに「載らない」は残す（swapIn と同じ）
   swap(next) { trip = null; if (this.data.profile.hide) next.profile.hide = true; this.data = next; this.store(); },
   // キャラごとに分ける前の記録の控え：あるか／戻す（いまの記録は、BACKUP_KEY へ移す。デバッグの「記録と解放」から）
-  hasBefore() { return isObj(readJson(BEFORE_KEY)); },
+  // 別のアカウントの物なら、無いのと同じ（src/keep-owner.js）
+  hasBefore() { return isObj(readJson(BEFORE_KEY)) && keepOwner.mine(BEFORE_KEY); },
   restoreBefore() {
     const b = readJson(BEFORE_KEY);
-    return isObj(b) && this.swapIn(clean(b));
+    return isObj(b) && keepOwner.mine(BEFORE_KEY) && this.swapIn(clean(b));
   },
   // 記録を消す。使うキャラ・難しさ・ガチャの出し方（遊び方の設定）と、プロフィールは残す。全キャラの成長も、キャラ別の実績も、ガチャのチケットと景品も消える（色ちがいは元の色へ戻る）。
   reset() { trip = null; const { char, diff, profile, gacha: { mode, fast } } = this.data; this.data = fresh(); root = null; Object.assign(this.data, { char, diff, profile: { ...profile } }); Object.assign(this.data.gacha, { mode, fast }); this.store(); },

@@ -9,8 +9,9 @@
 // 見分け方：まっさらから遊びはじめるたびに、新しい「組」の番号を作り、遊ぶたびに、組の番号の入った印を1つ足す（称号の欄に置く。どの版も、知らない称号を残す）。
 //   こわれない … 端末・クラウド・控えの記録が、いつも読める
 //   混ざらない … 1つの記録に、2つの組の印が入らない。ログインで、前の人のプレイ時間が混ざらない。人が選んでいないのに、アカウントの記録が、ほかの組に替わらない
-//   減らない   … いまの版が書いたあと、前の印が消えていない（人が選んだ・消した時を除く）。端末から消えた印は、クラウドか控えにある
-// 古い版が自分で起こす事（公開ずみなので、もう直せない）は数えるだけで、失敗にしない
+//   減らない   … いまの版が書いたあと、前の印が消えていない（人が選んだ・消した時を除く）。端末から消えた印は、クラウドか控えか、しまった中にある
+//   写らない   … 同じ組の記録を、いまの版が、2つめのアカウントへ上げない（連携を切った端末から、つぎのアカウントへ移すのは、よい）
+// 古い版が自分で起こす事は数えるだけで、失敗にしない（合否は、いまの版が起こした事だけ）
 import { mock } from 'node:test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -58,13 +59,13 @@ const settle = async () => { for (let i = 0; i < 5; i += 1) await new Promise((r
 const pass = async (sec) => { for (let i = 0; i < sec; i += 1) { mock.timers.tick(1000); await settle(); } };
 const w = async (p) => { let end = false; const q = Promise.resolve(p).finally(() => { end = true; }); q.catch(() => {}); await settle(); for (let i = 0; i < 90 && !end; i += 1) await pass(1); if (!end) throw new Error('終わらない'); return q; };
 
-const KEY = 'zanact.save.v1', KEEP = 'zanact.cloud.backup';
+const KEY = 'zanact.save.v1', KEEP = 'zanact.cloud.backup', SHELF = 'zanact.cloud.shelf';
 const tags = (rec) => new Set(Object.keys(rec.medals || {}).filter((k) => /^g\d+-/.test(k)));
 const groups = (rec) => [...new Set([...tags(rec)].map((k) => k.split('-')[0]))];
 const lost = (a, b) => [...a].filter((x) => !b.has(x));
 const parse = (t) => { try { const r = JSON.parse(t); return r && typeof r === 'object' ? r : null; } catch { return null; } };
 
-const tally = { 回: 0, 手順: 0, 連携とログイン: 0, 確かめた: 0, 選んだ: 0, 戻した: 0, 古い版が混ぜた: 0, 古い版が減らした: 0 }, bad = [];
+const tally = { 回: 0, 手順: 0, 連携とログイン: 0, 確かめた: 0, 選んだ: 0, 戻した: 0, しまった: 0, 戻ってきた: 0, 古い版の組: 0, 古い版が混ぜた: 0, 古い版が減らした: 0 }, bad = [];
 
 async function run(no) {
   let x = (no * 2654435761) >>> 0 || 1;
@@ -73,9 +74,11 @@ async function run(no) {
   disk = new Map();
   const server = createServer(), other = others[no % others.length], tabs = [now, other], history = [], fault = [];
   const ever = new Set();    // 一度でもクラウドに上がった印
-  const chosen = new Set();  // このアカウントの記録を置きかえてよいと、人が決めた（選んだ・消した・控えから戻した）
+  const chosen = new Map();  // このアカウントの記録を置きかえてよいと、人が決めた回数（選んだ・消した・控えから戻した）。2つのタブが続けて決めることがある
   const dropped = new Set(); // 人が決めて消した印（消した・控えの入れかえで押し出された）
   const born = { 'user-a': 1, 'user-b': 1 }, idOf = (n) => `${n}${born[n]}`; // アカウントを消して作り直すと、識別子は変わる（本物と同じ）
+  const leaked = new Set(); // 古い版の中で起きた組（数えるだけ）
+  const belongs = new Map(); // 組 → いまの版で、ログインして遊んでいたアカウント（どちらの版で起きた事かを見分ける）
   let group = 0, count = 0; tally.回 += 1;
   const say = (s) => { history.push(s); if (SHOW) console.log(`  ${history.length}. ${s}`); };
   const wrong = (s) => { fault.push(`${s}（手順 ${history.length}：${history.at(-1)}）`); if (SHOW) console.log(`     ✖ ${s}`); };
@@ -90,10 +93,15 @@ async function run(no) {
       if (!r.rev) return r;
       if (!next) { wrong(`${tab.name}：クラウドに、読めない記録を書いた`); return r; }
       for (const t of tags(next)) ever.add(t);
+      for (const g of groups(next)) {
+        const at = Object.keys(server.docs).filter((x) => groups(cloudRec(x)).includes(g)); // いま、入っているアカウント（消した・選ばなかった分は、もう入っていない）
+        if (tab.old && belongs.has(g) && belongs.get(g) !== id) leaked.add(g);
+        if (at.some((x) => x !== id) && !leaked.has(g)) { if (tab.old) { leaked.add(g); tally.古い版の組 += 1; } else wrong(`${id} に、ほかのアカウント（${at.filter((x) => x !== id)}）と同じ組 ${g} の記録が入った`); }
+      }
       const gone = before ? lost(tags(before), tags(next)) : [], swap = before && groups(before).length && groups(next).some((g) => !groups(before).includes(g));
       if (groups(next).length > 1) { if (tab.old) tally.古い版が混ぜた += 1; else wrong(`クラウド（${id}）の記録に、2つの組が混ざった`); }
       if (gone.length && !chosen.has(id)) { if (tab.old) tally[swap ? '古い版が混ぜた' : '古い版が減らした'] += 1; else wrong(swap ? `選んでいないのに、${id} の記録が、別の組に替わった` : `選んでいないのに、${id} の記録が減った：${gone}`); }
-      if (gone.length) chosen.delete(id);
+      if (gone.length) { const n = (chosen.get(id) || 0) - 1; if (n > 0) chosen.set(id, n); else chosen.delete(id); }
       return r;
     };
     if (tab.old) { api.login = async () => (await real.login()).uid; if (tab.VERSION < '0.25') api.erase = real.erase0240; }
@@ -104,8 +112,9 @@ async function run(no) {
   const start = async (tab) => { await still(tab); if (!disk.has(KEY)) tab.save.data = tab.cleanRecord(null); tab.save.load(); tab.cloud._use(mouth(tab)); await w(tab.cloud.prepare()); };
   const localRec = () => (disk.has(KEY) ? parse(disk.get(KEY)) : {});
   const kept = () => { const b = parse(disk.get(KEEP)); return b ? parse(b.text) : null; };
+  const shelved = () => { try { return JSON.parse(disk.get(SHELF) || '[]').map((e) => parse(e.text) || {}); } catch { return []; } };
   const uidOf = () => parse(disk.get('zanact.cloud.v1'))?.uid || '';
-  const free = (id) => { if (id) chosen.add(id); };
+  const free = (id) => { if (id) chosen.set(id, (chosen.get(id) || 0) + 1); };
 
   const acts = {
     async 遊ぶ(tab) {
@@ -124,22 +133,24 @@ async function run(no) {
       if (old && !g.none) for (const t of tags(old)) dropped.add(t); const own = Number(before?.time?.all) || 0; await w(tab.cloud.accept());
       // 入れかわったあとの時間は、そのアカウントの物だけ（同じ人の2つの記録では、多いほうを残す決まりなので、ここだけで見る）
       if (['login', 'joined', 'start'].includes(tab.cloud.did) && groups(before || {})[0] !== mine && Number(localRec().time?.all) !== own) wrong(`プレイ時間が、前の人の物と混ざった：${localRec().time?.all}（アカウントの物は ${own}）`);
+      if (tab.cloud.did === 'back') tally.戻ってきた += 1;
       return `${kind} ${dev.account} → ${g.say} → 進む（${tab.cloud.did}）`;
     },
-    async ログアウト(tab) { if (!tab.cloud.on) return false; await w(tab.cloud.logout()); return uidOf(); },
+    async ログアウト(tab) { if (!tab.cloud.on) return false; const id = uidOf(), r = await w(tab.cloud.logout()); if (!tab.old && r.ok === false && !r.moved) wrong('ログアウトできなかった'); if (shelved().length) tally.しまった += 1; return id; },
+    async 札(tab) { if (tab.cloud.moved) { tab.cloud.look(); return '別のタブに合わせた'; } if (!tab.cloud.locked) return false; tally.しまった += 1; if (!tab.cloud.fresh()) wrong('まっさらで始められなかった'); return ''; },
     async 選ぶ(tab) {
       const due = tab.cloud.due(); if (!due) return false;
       tally.選んだ += 1; const old = kept(); if (old) for (const t of tags(old)) dropped.add(t);
       if (due === 'take') { tab.cloud.take(); return 'クラウドの続き'; }
       const side = pick(['cloud', 'local']); if (side === 'local') { free(tab.uid()); for (const t of tags(cloudRec(tab.uid()) || {})) ever.add(t); } tab.cloud.pick(side); return side;
     },
-    async 戻す(tab) { if (!tab.cloud.keep()) return false; free(tab.uid()); tally.戻した += 1; tab.cloud.restore(); free(tab.uid()); return ''; },
+    async 戻す(tab) { if (!tab.cloud.keep()) return false; tally.戻した += 1; tab.cloud.restore(); free(tab.uid()); return ''; },
     async 消す(tab) { for (const t of tags(localRec())) dropped.add(t); for (const t of tags(tab.save.data)) dropped.add(t); if (tab.cloud.on) free(tab.uid()); tab.save.reset(); tab.cloud.wiped(); return ''; },
     // 別の端末が、このアカウントの続きを進めた
     async 別の端末() { const id = idOf(pick(['user-a', 'user-b'])), r = cloudRec(id); if (!r || !groups(r).length || !server.users[id]) return false; const g = groups(r)[0], t = `${g}-${count += 1}`; r.medals[t] = true; r.total.clears += 1; r.coins += 10; ever.add(t); server.docs[id] = { ...server.docs[id], data: JSON.stringify(r), rev: server.docs[id].rev + 1, at: Date.now() }; return `${id} ${g}`; },
     async アカウントを消す(tab) { if (!tab.cloud.on) return false; const id = uidOf(), had = tags(cloudRec(id) || {}); const r = await w(tab.cloud.remove()); if (!server.docs[id]) for (const t of had) dropped.add(t); if (!server.users[id]) for (const n of Object.keys(born)) if (idOf(n) === id) born[n] += 1; return `${id} ${r || '消えた'}`; },
   };
-  const often = ['遊ぶ', '遊ぶ', '遊ぶ', '遊ぶ', '待つ', '待つ', '待つ', '開き直す', '開き直す', 'つなぐ', 'つなぐ', 'つなぐ', 'ログアウト', '選ぶ', '選ぶ', '選ぶ', '戻す', '消す', '別の端末', 'アカウントを消す'];
+  const often = ['遊ぶ', '遊ぶ', '遊ぶ', '遊ぶ', '待つ', '待つ', '待つ', '開き直す', '開き直す', 'つなぐ', 'つなぐ', 'つなぐ', 'ログアウト', 'ログアウト', '札', '札', '選ぶ', '選ぶ', '選ぶ', '戻す', '消す', '別の端末', 'アカウントを消す'];
 
   for (const t of tabs) await start(t);
   for (let i = 0; i < STEPS && !fault.length; i += 1) {
@@ -148,14 +159,15 @@ async function run(no) {
     const r = await acts[name](tab); if (r === false) { history[history.length - 1] += '（しない）'; continue; }
     if (r) { history[history.length - 1] += `：${r}`; if (SHOW) console.log(`       ${r}`); }
     tally.手順 += 1; await settle();
+    if (!tab.old && tab.cloud.on && !tab.cloud.moved) for (const g of groups(tab.save.data)) if (!belongs.has(g)) belongs.set(g, tab.uid());
     const after = localRec(), k = kept();
     if (!after) { wrong('端末の記録が読めない'); break; }
-    for (const [label, rec] of [['端末', after], ['控え', k || {}], ...Object.keys(born).map((n) => [`クラウド ${idOf(n)}`, cloudRec(idOf(n)) || {}])]) {
+    for (const [label, rec] of [['端末', after], ['控え', k || {}], ...shelved().map((r) => ['しまった中', r]), ...Object.keys(born).map((n) => [`クラウド ${idOf(n)}`, cloudRec(idOf(n)) || {}])]) {
       if (groups(rec).length > 1) { if (tab.old) { tally.古い版が混ぜた += 1; i = STEPS; break; } wrong(`${label}の記録に、2つの組が混ざった：${groups(rec)}`); }
     }
     if (tab.old || !mine) continue; // 古い版か、開いたままの前の中身を持つタブ：遊べば、その中身で上書きする（いまの版どうしでも前からある事）
-    const gone = lost(tags(before), tags(after)).filter((t) => !ever.has(t) && !dropped.has(t) && !(k && tags(k).has(t)));
-    if (gone.length) wrong(`端末の印が、クラウドにも控えにも無いまま消えた：${gone}`);
+    const gone = lost(tags(before), tags(after)).filter((t) => !ever.has(t) && !dropped.has(t) && !(k && tags(k).has(t)) && !shelved().some((r) => tags(r).has(t)));
+    if (gone.length) wrong(`端末の印が、クラウドにも控えにも、しまった中にも無いまま消えた：${gone}`);
   }
   for (const t of tabs) { t.cloud._use(null, {}); await still(t); }
   if (fault.length) bad.push({ no, with: other.name, fault, history });
