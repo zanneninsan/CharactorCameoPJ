@@ -405,16 +405,17 @@ function stow() {
   if (!bare() || (same && meta.wiped)) {
     // 前に合わせた記録より古い（開いたままのタブが書き戻した）なら、合わせたほうをしまう
     let e = { uid: id, at: Date.now(), text: same && stem && !meta.wiped && behind(local().rec, stem) ? JSON.stringify(stem) : text, base: same && stem ? JSON.stringify(stem) : '', meta: { ...(same ? meta : blankMeta(id)), on: false } };
-    const old = shelf.of(id), o = old && weigh(old.text);
+    const old = shelf.of(id), o = old && weigh(old.text); let kept = null; try { kept = localStorage.getItem(KEEP); } catch { /* 下の writeKeep も失敗する */ }
+    const undo = () => { try { if (kept == null) localStorage.removeItem(KEEP); else localStorage.setItem(KEEP, kept); } catch { /* 戻せなければ、しまってあった分の控えが残る */ } return false; };
     if (o) { // 前にしまった分がある（古いタブが書き戻した、など）：続きのほうを残す。別々に進んでいて、まだ上げていない分は、控えへ
       const l = weigh(e.text).rec;
-      if (behind(l, o.rec)) e = old; else { if (e.meta.rev < old.meta.rev) { e.meta = old.meta; e.base = old.base; } if (!old.sent && strange(l, o.rec)) writeKeep('local', old.text, id); }
+      if (behind(l, o.rec)) e = old; else { if (e.meta.rev < old.meta.rev) { e.meta = old.meta; e.base = old.base; } if (!old.sent && strange(l, o.rec) && !writeKeep('local', old.text, id)) return false; }
     }
     e.sent = sentAll(e);
-    if (!shelf.put(e) && !e.sent) return false;
+    if (!shelf.put(e) && !e.sent) return undo();
     known.put(id, signs(weigh(e.text).rec));
     who = '';
-    if (!put(cleanRecord(null))) { if (old) shelf.put(old); else shelf.drop(id); setWho(id); return false; }
+    if (!put(cleanRecord(null))) { if (old) shelf.put(old); else shelf.drop(id); setWho(id); return undo(); }
   }
   become(''); setWho('');
   return true;

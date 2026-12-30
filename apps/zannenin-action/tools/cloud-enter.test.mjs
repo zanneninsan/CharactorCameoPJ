@@ -236,6 +236,16 @@ test('2つのアカウントに入らない：始めたばかりで、目じる�
   // ログアウトのあとに、まっさらから遊んだ物は、だれの物でもない
   const s = createServer(), a = await phoneOf(s, NEW).use(); await go('link'); await pass(20); await w(cloud.logout()); a.m.set(K, JSON.stringify(cleanRecord({ coins: 5, total: { kills: 2, coins: 5 } }))); await a.use(); assert.equal(cloud.locked, ''); assert.equal(save.data.coins, 5);
 });
+test('しまう：別々に進んだ分がもうしまってあって、控えかしまう所の空きが無ければ、何も変えない（まだ上げていない分が消えない）', async () => {
+  const BACK = 'zanact.cloud.backup';
+  for (const k of [BACK, SHELF, K]) {
+    const s = createServer(), a = await phoneOf(s, OTO).use(); await go('link'); await pass(20); const old = JSON.parse(a.m.get(K));
+    s.down = 'unavailable'; play((d) => { d.medals.offline = true; d.coins = 80; }); assert.equal((await w(cloud.logout())).kept, true); s.down = '';
+    old.coins = 60; old.medals.late = true; a.m.set(K, JSON.stringify(old)); await a.use(); assert.equal(cloud.locked, 'login'); const was = [a.m.get(SHELF), a.m.get(BACK)];
+    full = k; assert.equal(cloud.fresh(), false, k); full = ''; assert.deepEqual([a.m.get(BACK), save.data.medals.late, cloud.locked], [was[1], true, 'login'], k); assert.deepEqual(JSON.parse(a.m.get(SHELF)).map((e) => e.text), JSON.parse(was[0]).map((e) => e.text), k);
+    assert.equal(cloud.fresh(), true); assert.ok(a.m.get(BACK).includes('offline') && a.m.get(SHELF).includes('late'), '片方が消えた');
+  }
+});
 test('2つのアカウントに入らない：2台でログインして、1台で連携を切り、それぞれ別のアカウントで連携する', async () => {
   for (const seen of [true, false]) {
     const { s, a } = await first(), b = phoneOf(s, {}, 'user-a'); await b.use(); assert.equal(await go('login'), ''); await pass(20); assert.equal(save.data.medals[MARK], true);
