@@ -122,7 +122,7 @@ async function run(no) {
   const acts = {
     async 遊ぶ(tab) {
       const d = tab.save.data, g = groups(d)[0] || `g${group += 1}`;
-      d.medals[`${g}-${count += 1}`] = true; d.coins += 10; d.total.clears += 1; d.total.kills += 9; d.total.coins += 10; d.cleared[`s${1 + (count % 9)}`] = true;
+      d.medals[`${g}-${count += 1}`] = true; d.coins += 10; d.total.clears += 1; d.total.kills += 9; d.total.coins += 10; const s = `s${1 + (count % 9)}`; d.cleared[s] = true; d.best[s] ??= { time: 40 + count / 7, maxCombo: count, rank: 'A' }; // 本物と同じに、話ごとの時間も残す
       d.time.all = Number(g.slice(1)) * 1e5 + count * 60; if (d.profile) d.profile.name ||= g; tab.save.store(); return g;
     },
     async 待つ() { await pass(pick([3, 20, 70])); },

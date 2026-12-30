@@ -24,6 +24,9 @@ export function near(a, b) {
   const x = new Set(a), y = new Set(b), both = [...x].filter((k) => y.has(k)).length, all = x.size + y.size - both;
   return { n: all ? both / all : 0, kin: both > 0 && both * 4 >= Math.min(x.size, y.size) };
 }
+// 2つの記録が、同じ遊びから出た物と言い切れるか：同じキャラの同じ話で、いちばん速い時間（丸めていない）と連撃が、どちらも同じ。
+// 数の合計や、ガチャの種（引く前は、中身の数から決まる）は、始めたばかりなら別の人でも同じになるので、根拠にしない。記録を外す・持ち主を付けかえるときに使う
+export const sameRun = (a, b) => Object.entries(a.by).some(([c, r]) => Object.entries(r.best).some(([k, v]) => { const o = b.by[c] && b.by[c].best[k]; return !!o && o.time === v.time && o.maxCombo === v.maxCombo; }));
 // 記録 a が、b の前の姿か（b は a の続きで、数もぜんぶ同じか進んでいる）
 export function behind(a, b) {
   const less = Object.keys(b.total).map((k) => (b.total[k] || 0) - (a.total[k] || 0));
