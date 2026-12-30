@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>納品台帳 | CharactorCameoPJ</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<header>
+  <button id="menu" class="icon" aria-label="メニュー" data-icon="menu"></button>
+  <div class="brand"><span data-icon="layers"></span>納品台帳</div>
+  <span class="project">CharactorCameoPJ</span>
+  <span class="grow"></span>
+  <div class="switch" aria-label="データの取得元">
+    <button id="local" data-icon="pc" aria-pressed="true">ローカル</button>
+    <button id="sheet" data-icon="cloud" aria-pressed="false">スプレッドシート</button>
+  </div>
+  <span class="safe" data-icon="lock">読み取り専用</span>
+</header>
+<div class="workspace">
+<div id="shade" hidden></div>
+<aside>
+  <h2>ライブラリ</h2>
+  <nav id="groups"></nav>
+  <div class="section"><h2>クイック検索</h2></div>
+  <nav id="quick"></nav>
+  <div class="section"><h2>保存した検索</h2></div>
+  <nav id="saved"></nav>
+  <div class="grow"></div>
+  <button id="tips" class="plain" data-icon="help">検索の使い方</button>
+</aside>
+<main>
+  <div class="title">
+    <h1 id="heading">すべての納品</h1><span id="count"></span>
+    <span class="grow"></span>
+    <span id="stamp"></span>
+    <button id="refresh" class="icon" data-icon="refresh" title="台帳を再読み込み" aria-label="再読み込み"></button>
+    <button id="export" data-icon="download" class="accent">CSV出力</button>
+  </div>
+  <div id="message" role="status" hidden></div>
+  <div class="tools">
+    <label class="search" data-icon="search">
+      <input type="search" id="query" aria-label="台帳を検索" placeholder="内容、ファイル名、セッションなどで検索" autocomplete="off">
+      <kbd>/</kbd>
+    </label>
+    <button id="save" data-icon="bookmark">検索を保存</button>
+  </div>
+  <div class="filters">
+    <button id="period" data-icon="calendar" aria-haspopup="dialog">期間</button>
+    <select id="type" aria-label="ファイル形式"></select>
+    <select id="agent" aria-label="実行環境"></select>
+    <select id="model" aria-label="モデル・ツール"></select>
+    <button id="clear" class="plain" data-icon="close" hidden>条件をクリア</button>
+    <span class="grow"></span>
+    <label class="sort" data-icon="sort"><select id="sort" aria-label="並び順">
+      <option value="new">新しい順</option><option value="old">古い順</option>
+      <option value="large">サイズが大きい順</option><option value="small">サイズが小さい順</option>
+      <option value="name">ファイル名順</option>
+    </select></label>
+  </div>
+  <section class="results">
+    <div id="scroll">
+      <table>
+        <thead><tr><th>納品内容 / ファイル名</th><th>実行環境 / セッション</th><th>納品日時 <small>JST</small></th><th>サイズ</th><th>操作</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" role="status">台帳を読み込み中…</div>
+    </div>
+    <footer><span id="range"></span><div class="grow"></div>
+      <select id="limit" aria-label="ページあたりの件数"><option value="25">25件ずつ</option><option value="50" selected>50件ずつ</option><option value="100">100件ずつ</option></select>
+      <nav id="pages" aria-label="ページ"></nav>
+    </footer>
+  </section>
+</main>
+</div>
+<dialog id="dates"><h3>納品期間 <small>日本時間</small></h3>
+  <form id="dateform"><div class="pair"><label>開始日<input type="date" id="from"></label><label>終了日<input type="date" id="to"></label></div>
+    <div class="actions"><button type="button" id="resetDates">全期間</button><span class="grow"></span><button type="button" data-close>キャンセル</button><button class="accent">適用</button></div>
+  </form>
+</dialog>
+<dialog id="naming"><h3>検索を保存</h3><form id="saveform"><label>検索名<input required id="name" maxlength="48" placeholder="例　動画の採用版"></label>
+  <p>検索条件と並び順をこのブラウザに保存します。</p>
+  <div class="actions"><span class="grow"></span><button type="button" data-close>キャンセル</button><button class="accent">保存</button></div></form>
+</dialog>
+<dialog id="guide"><div class="title"><h3>検索の使い方</h3><span class="grow"></span><button class="icon" data-close aria-label="閉じる" data-icon="close"></button></div>
+  <p>スペースで区切るとすべての条件に一致する納品を表示します。例を押すと検索できます。</p>
+  <div id="samples"></div>
+  <p>指定できる列は、内容、ファイル、パス、環境、セッション、モデル、フォルダ、種類、日付、IDです。半角と全角は区別しません。</p>
+  <p>ローカルはこのPCの納品記録です。「前回同期後の追加」は、直近の同期完了時に記録されたDrive IDとの差分です。スプレッドシートは選択時と更新時に読み込みます。検索や並べ替えはシートに書き込みません。</p>
+</dialog>
+<dialog id="detail"><div class="title"><h3>納品の詳細</h3><span class="grow"></span><button class="icon" data-close data-icon="close" aria-label="閉じる"></button></div><div id="detailBody"></div></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>
