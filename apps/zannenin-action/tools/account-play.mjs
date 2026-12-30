@@ -77,6 +77,17 @@ export default async function run(errors) {
   app.go('home'); tick(1); window.startS('s1', 5); assert.equal(app.sceneName, 'account'); await until(() => row('ログインする') && !window.__menu.items[0].disabled, '札が出ない'); pick('ログインする'); await until(() => app.sceneName === 'play', '行こうとしていた先へ進まない'); assert.equal(cloud.on, true); app.go('home'); ok('遊び始める入口');
   // うでだめしなど、ホームを通らずに遊び始める画面にいる間に、別のタブがログインの状態を変えた：遊び始めずに、合わせてからホームへ
   app.go('challenge'); tick(5); localStorage.setItem('zanact.cloud.turn', 'other-tab'); assert.deepEqual([cloud.locked, cloud.moved], ['', true]); window.startS('s1', 0); assert.equal(app.sceneName, 'account', '古い記録のまま、遊び始めた'); await until(() => app.sceneName === 'home', 'ホームへ戻らない'); assert.equal(cloud.moved, false); assert.equal(save.data.coins, 700); ok('別のタブが変えたあとの入口');
+  // 別の人の記録が置いてある（古いタブが書き戻した）まま、もらったステージの URL で開いた：いまの人の記録に替えてから、そのステージへ。つながらない間は、遊び始めない
+  for (const down of ['', 'unavailable']) {
+    const { stageLevel } = await import('/src/levels.js'), other = JSON.stringify(cleanRecord({ cleared: { s1: true }, medals: { other: true }, coins: 333, total: { kills: 50, coins: 333, clears: 1 } }));
+    localStorage.setItem('zanact.cloud.known', JSON.stringify([...JSON.parse(localStorage.getItem('zanact.cloud.known') || '[]'), { uid: 'user-z', signs: ['cs1', 'mother'] }]));
+    localStorage.setItem('zanact.save.v1', other); save.load(); app.go('title'); server.down = down; cloud._use(dev.connect); assert.deepEqual([cloud.on, cloud.locked, cloud.moved, cloud.foreign, cloud.shut], [true, '', false, true, true]);
+    app.go('play', { level: stageLevel('s1'), from: 'share', onExit: () => app.go('home') }); assert.equal(app.sceneName, 'account', '別の人の記録で、遊び始めた');
+    if (down) { for (let i = 0; i < 40; i += 1) { tick(2); await new Promise((r) => setTimeout(r, 5)); } assert.equal(app.sceneName, 'account'); assert.equal(save.data.coins, 333); window.tapk('Escape'); assert.equal(app.sceneName, 'title'); server.down = ''; app.go('home'); await until(() => save.data.coins === 700 && app.sceneName === 'home', 'つながったのに、替わらない'); }
+    else { await until(() => app.sceneName === 'play', 'もらったステージへ進まない'); assert.equal(save.data.coins, 700); app.go('home'); tick(2); }
+    assert.equal(cloud.shut, false);
+  }
+  ok('別の人の記録が置いてあるときの入口');
   await cut(); pick('まっさらの記録で始める'); await until(() => save.data.coins === 0 && !cloud.locked, 'まっさらにならない'); assert.equal(cloud.on, false); app.go('home'); tick(60); assert.equal(app.sceneName, 'home', '札がまた出た');
   app.go('account'); await until(() => row('ログイン') && !window.__menu.items[1].disabled, 'つながらない'); pick('ログイン'); await until(() => row('連携を切る'), 'しまった記録へ戻れない'); assert.equal(save.data.coins, 700); ok('札');
   pick('連携を切る'); assert.equal(labels()[0], 'やめる'); assert.equal(window.__menu.index, 0); window.tapk('Enter'); tick(2); assert.ok(row('いま保存する')); assert.ok(server.docs['user-a']);

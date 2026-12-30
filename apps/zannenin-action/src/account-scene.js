@@ -95,7 +95,7 @@ const STAGE_NOTE = {
 export function createAccountScene(app) {
   // mode：main／wait（小窓を開いている）／gate（つなぐ前の確認）／ask（どちらを使うか）／keep（控えへ戻す確認）／erase・relogin（消す確認）／busy（待つだけ）
   let mode = 'main', menu = null, sig = '', msg = '', bad = false, live = false, visit = 0, ready = null, busy = '', auto = false, later = false, turn = 0, retry = null, from = '', onward = null;
-  const leave = () => (from ? app.go(from) : cloud.locked ? app.go('title') : onward ? onward() : app.go('home', auto ? { later: true } : { open: 'settings', at: 'アカウント' }));
+  const leave = () => (from ? app.go(from) : cloud.shut ? app.go('title') : onward ? onward() : app.go('home', auto ? { later: true } : { open: 'settings', at: 'アカウント' }));
   const tell = (t, isBad = false) => { msg = t; bad = isBad; };
   const set = (m) => { mode = m; sig = ''; };
   const ask = (m) => { tell(''); set(m); }; // 確かめる画面へ。前の知らせは消す
@@ -318,6 +318,7 @@ export function createAccountScene(app) {
       const o = cloud.outline(), s = cloud.stages;
       list.push([cloud.id ? `● ログイン中　ID ${cloud.id}` : '● ログイン中', GREEN, 24], [cloud.at ? `最後に保存した時刻：${when(cloud.at)}` : 'ゲームの記録は、まだ保存していない'], [`いまの記録：${o.stages}話・レベル ${o.lv}・金貨 ${o.coins}`], [`作ったステージ：${s.kept} / ${STAGE_MAX}本を保存${s.mine > s.kept ? `（この端末だけの物 ${s.mine - s.kept}本）` : ''}`]);
       if (cloud.removing) list.push(['消している途中で止まっている。「連携を切る」を、もう一度押してください', RED, 18]);
+      else if (cloud.foreign && !['newer', 'broken'].includes(cloud.note)) list.push(['この端末にあるのは、別のアカウントの記録。つながると、このアカウントの記録に替わる', RED, 18]);
       else if (NOTE[cloud.note]) list.push([NOTE[cloud.note], RED, 18]);
       else if (cloud.due() === 'ask') list.push(['別の端末で進んだ記録がある。どちらを使うか選ぶまで、保存を止めている', RED, 18]);
       else if (STAGE_NOTE[s.note]) list.push([STAGE_NOTE[s.note], RED, 18]);
@@ -365,7 +366,7 @@ export function createAccountScene(app) {
         const d = cloud.due();
         if (d === 'take' && !later) { if (cloud.take()) swapped('クラウドの記録の、つづきから'); else { later = true; tell(NO_ROOM, true); } }
         else if (d === 'ask' && !later) set('ask');
-        else if (auto && !d && !cloud.locked) { leave(); return; }
+        else if (auto && !d && !cloud.shut) { leave(); return; }
       } else if (mode === 'ask' && cloud.due() !== 'ask') set('main');
       else if (mode === 'gate' && !cloud.gate) set('main');
       if (!live) return;

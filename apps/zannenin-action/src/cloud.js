@@ -487,6 +487,10 @@ export const cloud = {
   look,
   // 端末の記録に持ち主がいるのに、ログインしていない（ログインが切れた・前の版でログアウトしていた・古いタブが書き戻した）。'' か、'login'（ログインすれば続きを遊べる）か 'gone'（アカウントが消されている）
   get locked() { return !enabled || meta.on || !who || bare() ? '' : meta.gone ? 'gone' : 'login'; },
+  // ログイン中なのに、端末にあるのが、別のアカウントの記録（古いタブが書き戻した）。クラウドとつながれば、いまの人の記録に替わる（due が 'take'）
+  get foreign() { return enabled && foreign(); },
+  // いまの端末の記録では、遊び始められない（記録しない回は、別）。ホーム・main.js の go・アカウントの画面は、どれもこれを見る。条件を足すときは、ここへ
+  get shut() { return !save.hold && (!!this.locked || this.moved || this.foreign); },
   // しまって、まっさらの記録で始める。端末に置けなければ、何も変えずに false
   fresh() { if (look() || !this.locked || !stow()) return false; note = ''; return true; },
   // この端末に、しまってある記録があるか（ログインすると戻る）

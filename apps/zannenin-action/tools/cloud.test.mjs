@@ -531,5 +531,5 @@ test('メールアドレス・名前・アイコンを、読まない・出さ�
 for (const more of [[], ['--touch']]) test(`画面：本物のゲームで、ログインから消すまで${more.length ? '（タッチ）' : ''}`, async () => {
   const { execFile } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
   const out = await new Promise((done) => { execFile(process.execPath, ['tools/headless-duel.mjs', '--run', 'tools/account-play.mjs', ...more], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' }, (e, a, b) => done(e ? `${a}\n${b}` : a)); });
-  assert.equal((out.match(/^ok /gm) || []).length, 18, out);
+  assert.equal((out.match(/^ok /gm) || []).length, 19, out);
 });
