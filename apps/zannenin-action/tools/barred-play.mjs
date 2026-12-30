@@ -19,7 +19,7 @@ export default async function run(errors) {
   const said = () => { const out = [], keep = {}; app.scene.draw(new Proxy(keep, { get: (o, k) => (k === 'fillText' ? (s) => out.push(String(s)) : k in o ? o[k] : k === 'measureText' ? (s) => ({ width: String(s).length * 12 }) : () => ({ addColorStop() {} })), set: (o, k, v) => { o[k] = v; return true; } })); return out.join(''); };
   const REC = { coins: 40, cleared: { s1: true }, total: { clears: 3 }, profile: { name: 'ためし', icon: '', hide: false } };
   const sit = async (rec, docs) => {
-    app.go('home'); for (const k of ['v1', 'backup', 'owner', 'base', 'rank']) localStorage.removeItem(`zanact.cloud.${k}`); localStorage.removeItem('zanact.debug.backup'); await fake.off();
+    app.go('home'); for (const k of ['v1', 'backup', 'owner', 'base', 'rank', 'turn', 'tags', 'shelf', 'known']) localStorage.removeItem(`zanact.cloud.${k}`); localStorage.removeItem('zanact.debug.backup'); await fake.off();
     save.data = cleanRecord(rec); save.store(); const s = await fake.show(null, { delay: 1, gap: 0 }); Object.assign(s.server.docs, docs); return s;
   };
   const home = () => { app.go('home'); tick(2); return said(); };
@@ -50,8 +50,10 @@ export default async function run(errors) {
   pick('記録を初期化する'); assert.ok(said().includes('ログイン中なので、クラウドの記録も入れかわる')); pick('記録を初期化する'); assert.ok(said().includes('「ランキングに載る」を「はい」にすると')); await until(() => { const r = JSON.parse(d.server.docs['user-a'].data); return r.coins === 0 && !r.debugged && !cloud.waiting; }, 'クラウドが替わらない'); assert.equal(Object.keys(d.server.ranks).length, 0);
   pick('ランキングに載る：いいえ'); await until(() => Object.keys(d.server.ranks).length === 1, '載らない'); ok('ログイン中の初期化 → 載る');
 
-  // 5. ログアウト中（前に連携した記録）：クラウドはそのままなので、先にログインをすすめる
-  save.data.debugged = true; save.store(); pick('いま保存する'); await until(() => !cloud.waiting, '保存できない'); pick('ログアウト'); await until(() => row('アカウント連携'), 'ログアウトできない'); pick('記録を初期化する'); assert.ok(said().includes('先にログインしてから')); ok('ログアウト中は、先にログインをすすめる');
+  // 5. 載らない記録のまま、ログアウト → まっさらなので出ない。ログインが切れているとき（札）も、初期化はすすめない。ログインすると、また出る
+  save.data.debugged = true; save.store(); pick('いま保存する'); await until(() => !cloud.waiting, '保存できない'); pick('ログアウト'); pick('ログアウトする'); await until(() => row('アカウント連携') && !window.__menu.items[1].disabled, 'ログアウトできない'); assert.ok(!cloud.rank.barred && !row('記録を初期化する')); assert.ok(!home().includes('載らない'));
+  app.go('account'); await until(() => row('ログイン') && !window.__menu.items[1].disabled, 'つながらない'); pick('ログイン'); await until(() => row('いま保存する'), 'ログインできない'); assert.ok(said().includes(BARRED) && row('記録を初期化する'));
+  d.dev.uid = ''; app.go('home'); cloud._use(d.dev.connect); await cloud.prepare(); await until(() => app.sceneName === 'account' && row('ログインする'), '札が出ない'); assert.ok(!row('記録を初期化する')); ok('ログアウト中・札では、出さない');
 
   await fake.off(); assert.deepEqual(errors, []); ok('エラーなし');
 }

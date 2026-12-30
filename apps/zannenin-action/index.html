@@ -13,7 +13,7 @@
   <meta property="og:title" content="残念院さんアクション（仮）" />
   <meta property="og:description" content="残念院さんが主役の横スクロールアクション。ブラウザでそのまま遊べる、開発中の試作。" />
   <meta property="og:url" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/" />
-  <meta property="og:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.28.5" />
+  <meta property="og:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.28.6" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:type" content="image/jpeg" />
@@ -21,7 +21,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="残念院さんアクション（仮）" />
   <meta name="twitter:description" content="残念院さんが主役の横スクロールアクション。ブラウザでそのまま遊べる、開発中の試作。" />
-  <meta name="twitter:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.28.5" />
+  <meta name="twitter:image" content="https://zanneninsan.github.io/CharactorCameoPJ/zannenin/action/assets/ui/ogp.jpg?v=0.28.6" />
   <link rel="icon" href="data:," />
   <!-- 読みこみの見張り（README「読み込みの失敗」）。CSS かゲーム本体（モジュール）が1つでも読めないと、本体は何も動かせず真っ暗のままになる。
        それをここで受けて、間をあけて読み直し、だめなら文と「もう一度」を出す。ほかのファイルに頼らないように、見た目も ここに直に書く。
@@ -166,7 +166,7 @@ html{background:#000;touch-action:none}
   <script>
     (function () {
       var el = document.getElementById('load'), home = el.parentNode, lit = el.querySelectorAll('.glow,.lit,.lit svg'), k = 0, files = 0, gone = false, line = '', timer = 0, text = null;
-      var MODULES = 151; // ゲーム本体のファイルの数（だいたい。tools/loading.test.mjs が、実の数と離れたら知らせる）
+      var MODULES = 154; // ゲーム本体のファイルの数（だいたい。tools/loading.test.mjs が、実の数と離れたら知らせる）
       var L = window.__load = {
         HEAD: 0.25, // 棒のうち、ゲーム本体のファイルが届くまでの分。残りは src/main.js が進める
         // 進み（0〜1）。戻らない

@@ -179,6 +179,7 @@ function contentType(filePath) {
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
     ".mp4": "video/mp4",
+    ".vtt": "text/vtt; charset=utf-8",
     ".m4a": "audio/mp4"
   };
 

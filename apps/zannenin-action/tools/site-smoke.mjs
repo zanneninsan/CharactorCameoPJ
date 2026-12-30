@@ -139,7 +139,7 @@ if (!todo.length) { console.error('当てはまる項目が無い'); process.exi
 
 const siteVersion = async () => { const r = await fetch(`${url}version.json?t=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw new Error(`version.json が ${r.status}`); return r.json(); };
 const mainMoved = () => { try { return execFileSync('git', ['ls-remote', 'origin', 'refs/heads/main'], { cwd: path.dirname(fileURLToPath(import.meta.url)), encoding: 'utf8' }).split(/\s/)[0] !== args.sha; } catch (e) { console.log(`main の先頭を確かめられない：${e.message}`); return false; } };
-const results = [], t00 = Date.now();
+const results = [], t00 = Date.now(), caught = new Map(); // caught：ゲームの集め口（src/trouble.js）に入ったエラーの、種類ごとの回数。画面に出なかった、害の無い物も数える
 let site = null, overtaken = false;
 function record(name, t0, error, extra = {}) { const r = { name, ok: !error, ms: Date.now() - t0, detail: error ? String(error.message || error) : '', ...extra }; results.push(r); console.log(`${r.ok ? '○' : '×'} ${(r.ms / 1000).toFixed(1).padStart(6)}秒  ${name}${r.first ? `　（1回目は失敗：${r.first}）` : ''}${r.detail ? `\n${r.detail}` : ''}`); }
 
@@ -175,12 +175,14 @@ if (!overtaken) {
         if (p.errors.length) throw new Error('コンソールにエラーが出た');
       } catch (e) { error = new Error([e.message, ...(p ? [...new Set(p.errors)].slice(0, 5) : [])].join('\n')); }
       if (p && args.shots) { shot = `${s.name.replace(/[^\p{L}\p{N}.-]+/gu, '_')}.jpg`; await p.shot(path.join(String(args.shots), shot)).catch(() => { shot = ''; }); }
+      if (p) for (const x of await p.ev('(window.__app?.trouble?.list || []).map((x) => ({ k: `[${x.where}] ${x.text}${x.at[0] ? ` ${x.at[0]}` : ""}`, n: x.n }))').catch(() => [])) caught.set(x.k, (caught.get(x.k) || 0) + x.n);
       if (p) await p.close();
       if (!error) break;
       if (n === 1) { first = error.message.split('\n').slice(0, 2).join('／').slice(0, 300); error = null; await sleep(3000); }
     }
     record(s.name, t0, error, { ...(first ? { first } : {}), ...(shot ? { shot } : {}) });
   }
+  console.log(`集め口に入ったエラー ${[...caught.values()].reduce((a, b) => a + b, 0)}回　${caught.size}種類${[...caught].map(([k, n]) => `\n  ${n}回 ${k}`).join('')}`);
   console.log(`落とした量 ${(br.bytes() / 1e6).toFixed(1)}MB`);
   await br.close();
   // 見ている間に公開が進んでいたら、途中の失敗は当てにならない。次の見回りにまかせる
@@ -189,5 +191,5 @@ if (!overtaken) {
 const bad = results.filter((r) => !r.ok);
 console.log(`\n${results.length}項目 ${((Date.now() - t00) / 1000).toFixed(0)}秒　失敗 ${bad.length}件${overtaken ? '（途中で次の公開に追いこされたので、当てにしない）' : ''}`);
 if (args.out) fs.mkdirSync(path.dirname(path.resolve(String(args.out))), { recursive: true }); // 追いこされて何も見なかった回は、写しのフォルダも出来ていない
-if (args.out) fs.writeFileSync(String(args.out), JSON.stringify({ kind: 'smoke', url, v: site && site.v, build: site && site.build, overtaken, results }, null, 1));
+if (args.out) fs.writeFileSync(String(args.out), JSON.stringify({ kind: 'smoke', url, v: site && site.v, build: site && site.build, overtaken, caught: Object.fromEntries(caught), results }, null, 1));
 process.exit(bad.length && !overtaken ? 1 : 0);

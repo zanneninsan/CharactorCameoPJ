@@ -82,7 +82,7 @@ export const SHOTS = {
   longname: async () => { await start({ ...REC, profile: { name: '満足教信徒代表見習い', icon: 'face-nike' } }); app.go('profile'); await run(12); },
   account: async () => { await start(); app.go('account'); await run(20); },
   // 「載らない」にして、消せないままログアウトしたときの知らせ
-  left: async () => { await start(); app.go('account'); await run(20); sh.server.down = 'unavailable'; cloud.rank.show(false); await run(10); window.__menu.index = window.__menu.items.findIndex((x) => x.label === 'ログアウト'); window.tapk('Enter'); await run(60); },
+  left: async () => { await start(); app.go('account'); await run(20); sh.server.down = 'unavailable'; cloud.rank.show(false); await run(10); window.__menu.index = window.__menu.items.findIndex((x) => x.label === 'ログアウト'); window.tapk('Enter'); await run(4); window.__menu.index = 1; window.tapk('Enter'); await run(60); },
   login: async () => { await start(REC, { login: false }); app.go('account'); await run(20); },
 };
 export async function go(name) { await SHOTS[name](); tick(1); return `${app.sceneName} ${app.scene.state || ''} ${app.scene.focus || ''}`; }

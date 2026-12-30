@@ -13,7 +13,7 @@ export default async function run(errors) {
   const until = async (f, what) => { for (let i = 0; i < 300; i += 1) { tick(2); if (f()) return; await new Promise((r) => setTimeout(r, 5)); } assert.fail(`${what}（${app.sceneName}：${labels().join(' / ')}）`); };
   const row = (head) => labels().some((l) => l.startsWith(head));
   const settings = () => app.go('home', { open: 'settings' });
-  const sit = (rec) => { save.data = cleanRecord(rec); save.store(); for (const k of ['v1', 'backup', 'owner']) localStorage.removeItem(`zanact.cloud.${k}`); };
+  const sit = (rec) => { save.data = cleanRecord(rec); save.store(); for (const k of ['v1', 'backup', 'owner', 'base', 'turn', 'tags', 'shelf', 'known']) localStorage.removeItem(`zanact.cloud.${k}`); };
 
 
   // 1. 設定が空のとき：行が無い
@@ -56,16 +56,25 @@ export default async function run(errors) {
   await cloud.saveNow(); tick(2); assert.ok(row('別の端末から'), '届いたのに、一覧に出ない'); assert.equal(labels()[window.__menu.index], 'ステージをつくる', '選んでいた行がずれた');
   for (let i = 0; i < 8; i += 1) assert.ok(lv.saveUserLevel(stage(`数${i}`))); assert.equal(lv.saveUserLevel(stage('11本目')), ''); await cloud.saveNow(); assert.equal(cloud.stages.kept, 10); ok('自作ステージ');
 
-  // 5. ログアウト → 端末の記録は残る。もう一度ログインして、消す（古いログインなら、先に確かめる）
-  app.go('account'); await until(() => row('ログアウト'), 'ログアウトの行'); pick('ログアウト'); await until(() => row('ログイン') && !window.__menu.items[0].disabled, 'ログアウトできない'); assert.equal(save.data.coins, 700); ok('ログアウト');
-  // 別のアカウント（記録あり）へ：連携を選んでも、ログインになる事と、失われる事を伝える → やめる → 進む → 前の記録へ戻す
+  // 5. ログアウト → 確かめる → 端末はまっさら（記録はしまってある）
+  const logout = async () => { app.go('account'); await until(() => row('ログアウト'), 'ログアウトの行'); pick('ログアウト'); assert.equal(labels()[0], 'やめる'); assert.equal(window.__menu.index, 0); pick('ログアウトする'); await until(() => row('ログイン') && !window.__menu.items[0].disabled, 'ログアウトできない'); assert.equal(save.data.coins, 0); };
+  app.go('account'); await until(() => row('ログアウト'), 'ログアウトの行'); pick('ログアウト'); window.tapk('Enter'); await until(() => row('いま保存する'), 'やめられない'); assert.equal(cloud.on, true); assert.equal(save.data.coins, 700);
+  await logout(); assert.equal(lv.listUserLevels().length, 10, '自作ステージが消えた'); assert.equal(labels()[window.__menu.index], 'ログイン', 'しまってあるのに、ログインの行に置かれない'); ok('ログアウト');
+  // まっさらで少し遊んでから、別のアカウント（記録あり）へ：連携を選んでも、ログインになる事と、失われる事を伝える → やめる → 進む。前の人の記録へは戻せない
+  save.data.coins = 7; save.store();
   server.docs['user-b'] = { ...server.docs['user-a'], data: JSON.stringify(cleanRecord({ cleared: { s1: true }, coins: 11 })), rev: 2 }; dev.account = 'user-b';
   app.go('home'); app.go('account'); await until(() => row('ログイン') && !window.__menu.items[1].disabled, 'つながらない'); assert.equal(labels()[window.__menu.index], 'ログイン', '前にログインしていた端末で、ログインの行に置かれない');
-  pick('アカウント連携'); await until(() => row('ログインする'), '確かめの画面が出ない'); assert.equal(window.__menu.index, 0); assert.equal(cloud.gate.kind, 'link'); assert.equal(cloud.gate.say, 'lose'); window.tapk('Escape'); await until(() => row('アカウント連携') && !window.__menu.items[0].disabled, 'やめられない'); assert.equal(save.data.coins, 700); assert.ok(server.docs['user-b']);
+  pick('アカウント連携'); await until(() => row('ログインする'), '確かめの画面が出ない'); assert.equal(window.__menu.index, 0); assert.equal(cloud.gate.kind, 'link'); assert.equal(cloud.gate.say, 'lose'); window.tapk('Escape'); await until(() => row('アカウント連携') && !window.__menu.items[0].disabled, 'やめられない'); assert.equal(save.data.coins, 7); assert.ok(server.docs['user-b']);
   pick('アカウント連携'); await until(() => row('ログインする'), '確かめの画面が出ない'); pick('ログインする'); await until(() => row('ログアウト'), 'ログインできない'); assert.equal(save.data.coins, 11); assert.ok(!row('選ばなかった記録へ戻す'), 'ほかの人の控えが出ている');
-  pick('ログアウト'); await until(() => row('前の記録へ戻す'), '前の記録へ戻す行が無い'); pick('前の記録へ戻す'); pick('控えの記録へ戻す'); await until(() => save.data.coins === 700 && row('ログイン') && !window.__menu.items[1].disabled, '戻らない'); assert.equal(JSON.parse(server.docs['user-b'].data).coins, 11); dev.account = 'user-a'; ok('連携を選んで、ログインになる');
-  pick('ログイン'); await until(() => row('アカウントと記録を消す'), '入り直せない'); assert.equal(save.data.coins, 700); pick('アカウントと記録を消す'); assert.equal(labels()[0], 'やめる'); assert.equal(window.__menu.index, 0); window.tapk('Enter'); tick(2); assert.ok(row('いま保存する')); assert.ok(server.docs['user-a']);
-  dev.fresh = false; pick('アカウントと記録を消す'); tick(1); pick('アカウントと記録を消す'); await until(() => row('Google でログインし直して消す'), '確かめの画面が出ない'); assert.ok(server.docs['user-a']);
+  await logout(); assert.equal(JSON.parse(server.docs['user-b'].data).coins, 11); assert.equal(JSON.parse(server.docs['user-a'].data).coins, 700); dev.account = 'user-a'; ok('連携を選んで、ログインになる');
+  // 同じアカウントで入り直すと、聞かずに続き。ログインが切れると、ホームから札へ → ログインで続き → 切れる → まっさらで始める → ログインで戻る
+  pick('ログイン'); await until(() => row('連携を切る'), '入り直せない'); assert.equal(save.data.coins, 700);
+  const cut = async () => { dev.uid = ''; app.go('home'); cloud._use(dev.connect); await cloud.prepare(); tick(60); await until(() => app.sceneName === 'account' && row('ログインする') && !window.__menu.items[0].disabled, '札が出ない'); assert.equal(cloud.locked, 'login'); };
+  await cut(); pick('ログインする'); await until(() => app.sceneName === 'home' || row('連携を切る'), '札から入れない'); assert.equal(cloud.locked, ''); assert.equal(save.data.coins, 700);
+  await cut(); pick('まっさらの記録で始める'); await until(() => save.data.coins === 0 && !cloud.locked, 'まっさらにならない'); assert.equal(cloud.on, false); app.go('home'); tick(60); assert.equal(app.sceneName, 'home', '札がまた出た');
+  app.go('account'); await until(() => row('ログイン') && !window.__menu.items[1].disabled, 'つながらない'); pick('ログイン'); await until(() => row('連携を切る'), 'しまった記録へ戻れない'); assert.equal(save.data.coins, 700); ok('札');
+  pick('連携を切る'); assert.equal(labels()[0], 'やめる'); assert.equal(window.__menu.index, 0); window.tapk('Enter'); tick(2); assert.ok(row('いま保存する')); assert.ok(server.docs['user-a']);
+  dev.fresh = false; pick('連携を切る'); tick(1); pick('連携を切って、消す'); await until(() => row('Google でログインし直して消す'), '確かめの画面が出ない'); assert.ok(server.docs['user-a']);
   pick('Google でログインし直して消す'); await until(() => row('アカウント連携'), '消し終わらない'); assert.deepEqual([Object.keys(server.docs), server.stages], [['user-b'], {}]); assert.equal(lv.listUserLevels().length, 10); assert.equal(save.data.coins, 700); assert.equal(cloud.on, false); ok('消す');
 
   // 6. つながらないとき：遊べて、もう一度ためせる
