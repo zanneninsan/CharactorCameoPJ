@@ -34,14 +34,14 @@ sealed partial class Player : Form
 
     public Player(string? initial)
     {
-        Text = "コマ再生";
+        Text = "コマ再生  1.1";
         BackColor = Canvas;
         DoubleBuffered = true;
         ResizeRedraw = true;
         AllowDrop = true;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new(S(960), S(686));
-        MinimumSize = new(S(720), S(400));
+        ClientSize = new(S(960), S(752));
+        MinimumSize = new(S(732), S(466));
         tick.Tick += (_, _) => UpdateFrame();
         DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ?
             DragDropEffects.Copy : DragDropEffects.None;
@@ -56,6 +56,7 @@ sealed partial class Player : Form
         FormClosed += (_, _) => {
             tick.Dispose();
             lifetime.Cancel();
+            ResetCadence();
             loading?.Cancel();
             Pause();
             view?.Dispose();
@@ -99,11 +100,12 @@ sealed partial class Player : Form
             var next = await Task.Run(() => Movie.Open(file, request.Token));
             if (request.IsCancellationRequested) return;
             var player = new Preview(next);
+            ResetCadence();
             view?.Dispose();
             movie = next;
             view = player;
             output = null;
-            Text = Path.GetFileName(file) + "   —   コマ再生";
+            Text = Path.GetFileName(file) + "   —   コマ再生  1.1";
             tick.Start();
         }
         catch (Exception ex)
@@ -164,7 +166,11 @@ sealed partial class Player : Form
         }
         try
         {
-            if (view.Present()) Invalidate();
+            if (view.Present())
+            {
+                if (cadence == null && !scanFailed && sensitivity >= 0) _ = Analyze(movie);
+                Invalidate();
+            }
             if (playing && !clock.IsRunning && view.Current == anchor)
             {
                 if (movie.Sound && !muted) sound ??= new Sound(movie, anchor);
@@ -196,6 +202,7 @@ sealed partial class Player : Form
         catch (Exception ex)
         {
             Pause();
+            ResetCadence();
             view.Dispose();
             view = null;
             movie = null;
@@ -279,6 +286,9 @@ sealed partial class Player : Form
         switch (k)
         {
             case Keys.G: Jump(); break;
+            case Keys.H: ChangeSensitivity(); break;
+            case Keys.Oemcomma: JumpDrawing(-1); break;
+            case Keys.OemPeriod: JumpDrawing(1); break;
             case Keys.S: _ = CaptureFrame(shift); break;
             case Keys.M: Mute(); break;
             case Keys.Space: Toggle(); break;

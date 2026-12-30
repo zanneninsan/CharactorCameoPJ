@@ -47,7 +47,44 @@ sealed partial class Player
         var preview = view!;
         await Until(() => preview.Current == 0 || view == null);
         if (view == null) throw new Exception(notice);
+        muted = true;
         log.WriteLine($"{Path.GetFileName(path)} {source.Width}x{source.Height} frames={source.Last + 1} first={load.ElapsedMilliseconds}ms audio={source.Sound}");
+        await Until(() => scanning == null);
+        if (scanFailed || cadence == null) throw new Exception(notice);
+        log.WriteLine($"scan done {load.ElapsedMilliseconds}ms");
+        for (int mode = 0; mode < 3; ++mode)
+        {
+            if (sensitivity != mode || cadence.Ready(mode) != source.Last + 1) throw new Exception("scan incomplete");
+            List<int> runs = [];
+            for (int n = 0; n <= source.Last;)
+            {
+                var span = SpanAt(n)!.Value;
+                if (span.First != n || span.Last < n || span.Last > source.Last) throw new Exception("invalid span");
+                for (; n <= span.Last; n++)
+                    if (SpanAt(n) != span) throw new Exception("inconsistent span");
+                runs.Add(span.Length);
+            }
+            log.WriteLine($"mode={mode} lengths={string.Join(',', runs)}");
+            if (mode == 0)
+            {
+                using var image = new Bitmap(ClientSize.Width, ClientSize.Height);
+                DrawToBitmap(image, ClientRectangle);
+                if (nearbyCount == 0 || NearbyFrame(nearby.Left) != 0 || NearbyFrame(nearby.Right - 1) != nearbyCount - 1)
+                    throw new Exception("detail strip");
+                if (runs.Count > 1)
+                {
+                    KeyPressTest(Keys.OemPeriod);
+                    await Until(() => preview.Current == runs[0]);
+                    KeyPressTest(Keys.Oemcomma);
+                    await Until(() => preview.Current == 0);
+                }
+            }
+            KeyPressTest(Keys.H);
+        }
+        if (sensitivity != -1 || cadence != null) throw new Exception("scan off");
+        KeyPressTest(Keys.H);
+        await Until(() => scanning == null);
+        if (SpanAt(source.Last) == null) throw new Exception("scan restart");
         await Task.Delay(2200);
         log.WriteLine($"idle before playback {Environment.WorkingSet / 1048576} MiB");
         int mid = source.Last / 2;
@@ -56,7 +93,7 @@ sealed partial class Player
         KeyPressTest(Keys.Space);
         await Until(() => preview.Current > 0);
         await Task.Delay(550);
-        log.WriteLine($"playing frame={preview.Current}, audio fallback={muted}, {notice}");
+        log.WriteLine($"playing frame={preview.Current}, {notice}");
         KeyPressTest(Keys.Space);
         if (playing) throw new Exception("pause");
         KeyPressTest(Keys.G);
