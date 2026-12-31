@@ -8,6 +8,11 @@
     "displayName": { "type": "string" },
     "catchphrase": { "type": "string" },
     "summary": { "type": "string" },
+    "publishPrompts": {
+      "type": "boolean",
+      "default": true,
+      "description": "false の場合は生成AI向けMarkdownを出力せず、公式サイトの一覧・ナビ・メタデータからも除外します。"
+    },
     "siteIntroduction": {
       "type": "object",
       "description": "公式サイト用の挨拶と任意の一問一答。設定やAI向け指示には転載しない。",
@@ -118,6 +123,7 @@
           "type": { "type": "string" },
           "category": { "type": "string" },
           "icon": { "type": "string" },
+          "iconAlt": { "type": "string" },
           "displayUrl": { "type": "string" },
           "description": { "type": "string" },
           "feature": {

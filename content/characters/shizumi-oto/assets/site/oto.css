@@ -1,0 +1,484 @@
+/* Loaded only by the Shizumi Oto page override. */
+body.oto {
+  --ink: #102751;
+  --muted: #415778;
+  --line: #d5e1f1;
+  --accent-dark: #27509a;
+  --sky: #a1e4ff;
+  --night: #071633;
+  --serif: Georgia, "Shippori Mincho B1", "Yu Mincho", serif;
+  --width: min(88%, 1140px);
+  color: var(--ink);
+  background: radial-gradient(ellipse 70% 560px at 13% 830px, #d7eeff, transparent),
+              linear-gradient(#f4f8ff, #fff 36%, #eef4ff);
+  font-feature-settings: normal;
+}
+
+.oto .shell { width: var(--width); }
+.oto a { text-underline-offset: 4px; }
+.oto :focus-visible { outline: 3px solid #ea60a6; outline-offset: 4px; }
+.oto :is(a, button, summary) { touch-action: manipulation; }
+.oto-page { position: relative; }
+.oto-mast, .oto-mast nav, .oto-brand, .oto-actions, .oto-actions a {
+  display: flex;
+  align-items: center;
+}
+.oto-mast {
+  padding-inline: 5%;
+  min-height: 64px;
+  justify-content: space-between;
+  background: #061a43;
+  color: white;
+  text-shadow: 0 2px 8px #00133d94;
+}
+.oto-mast a, .oto-actions a { text-decoration: none; color: inherit; }
+.oto-brand { gap: 10px; font: 1.25rem var(--serif); }
+.oto-mast nav { gap: clamp(18px, 3vw, 50px); font-size: .92rem; font-weight: 700; }
+.oto-archive { border-bottom: 1px solid #bce5ff88; padding: 6px 0; }
+.oto-archive span { margin-left: 5px; }
+.oto-mast a:hover { color: var(--sky); }
+
+/* Keep the face on the right and the bridge visible below the type. */
+.oto .character-hero {
+  isolation: isolate;
+  padding: 0;
+  display: grid;
+  align-items: center;
+  min-height: clamp(560px, 47vw, 880px);
+  background: var(--night);
+  border: 0;
+  color: white;
+}
+.oto .brand-banner-shell, .oto .character-hero::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  z-index: -2;
+}
+.oto .brand-banner {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  object-position: 55% 44%;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.oto .character-hero::before {
+  z-index: -1;
+  background: linear-gradient(180deg,#061a43,transparent 13%,transparent 82%,#051938d6),
+              linear-gradient(90deg,#020e32a1, #031c533f 42%, transparent 64%);
+}
+.oto .character-hero .shell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 32px 0 clamp(112px,10vw,184px) 1%;
+  width: min(86%, 1460px);
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.oto .character-hero :is(.eyebrow,.back-link,.lead) { display: none; }
+.oto .character-hero h1 {
+  margin: 0;
+  font: 600 clamp(4rem, 7vw, 8.4rem)/1.24 var(--serif);
+  letter-spacing: .07em;
+  word-spacing: -.18em;
+  color: white;
+  text-shadow: 0 2px 24px #000e434d;
+}
+.oto-roman {
+  display: flex;
+  align-items: center;
+  gap: 1.1em;
+  order: -1;
+  font: 500 clamp(.84rem, 1.12vw, 1.25rem) var(--serif);
+  letter-spacing: .32em;
+  text-transform: uppercase;
+  color: #d5f5ff;
+  margin: 0 0 1.2em .32em;
+}
+.oto-roman::before, .oto .section-title::before {
+  content: "";
+  width: 1.24em;
+  height: 1.24em;
+  background: currentColor;
+  clip-path: polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);
+}
+.oto .catchphrase {
+  margin: 1.1em 0 1.7em;
+  color: white;
+  font: 600 clamp(1.05rem, 1.55vw, 1.8rem)/1.65 var(--serif);
+  letter-spacing: .08em;
+  text-shadow: 0 2px 12px #041539aa;
+}
+.oto-actions { gap: 14px; }
+.oto-actions a {
+  justify-content: center;
+  gap: 10px;
+  padding: 0 1.6em;
+  min-height: 50px;
+  background: #fff;
+  color: #0a2557;
+  font-size: .96rem;
+  font-weight: 700;
+  border-radius: 28px;
+  border: 1px solid #e1f1ffb8;
+}
+.oto-actions a + a { background: #09275b8c; color: white; backdrop-filter: blur(12px); }
+.oto-actions a:hover { background: #a6e7ff; color: var(--night); }
+
+/* Two outfits from the archive, selected with native keyboard controls. */
+.oto-about {
+  width: var(--width);
+  scroll-margin-top: 60px;
+  display: grid;
+  grid-template-columns: 42% 1fr;
+  align-items: center;
+  gap: 5%;
+  margin: clamp(40px, 5vw, 86px) auto 0;
+}
+.oto-introduction { grid-area: 1 / 2; }
+.oto-introduction p { line-height: 2.15; margin: 0; color: var(--muted); }
+.oto-poses {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  height: clamp(438px, 39vw, 538px);
+}
+.oto-poses::before, .oto-poses::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  width: 85%;
+  aspect-ratio: 1;
+  top: 44%;
+  left: 50%;
+  transform: translate(-50%,-50%);
+  background: linear-gradient(145deg,#8ad9ff80,#dcdcff77 56%,#f8c5eb88);
+  border: 1px solid #fff;
+  box-shadow: inset 0 0 45px #fff9;
+}
+.oto-poses::after {
+  width: 105%;
+  aspect-ratio: 2.6;
+  background: none;
+  transform: translate(-50%,-50%) rotate(-28deg);
+  border-color: #7a9fda80;
+  box-shadow: none;
+}
+.oto-poses legend, .oto-poses input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.oto-poses label {
+  padding: 12px 1.45em;
+  cursor: pointer;
+  background: #fff;
+  border: 1px solid #bfd4ed;
+  border-radius: 30px 0 0 30px;
+  font-size: .88rem;
+  font-weight: 700;
+}
+.oto-poses label:last-of-type { border-radius: 0 30px 30px 0; }
+.oto-poses input:checked + label { background: var(--ink); border-color: var(--ink); color: white; }
+.oto-poses input:focus-visible + label { outline: 3px solid #e867aa; outline-offset: 3px; }
+.oto-poses img {
+  display: none;
+  position: absolute;
+  top: 0;
+  width: 100%;
+  height: calc(100% - 64px);
+  object-fit: contain;
+  filter: drop-shadow(0 14px 10px #11388026);
+}
+.oto-poses input:checked + label + img { display: block; }
+
+.oto .site-intro {
+  width: var(--width);
+  background: linear-gradient(120deg,#0a204c,#163875 60%,#30337b);
+  color: #f4f9ff;
+  border-radius: 20px;
+  padding: clamp(22px,3.6vw,52px);
+  gap: 28px 6%;
+}
+.oto .site-intro .site-intro-message h2 {
+  font: 600 clamp(1.32rem,1.8vw,1.7rem) var(--serif);
+  color: #fff;
+  margin-bottom: 14px;
+}
+.oto .site-intro-message h2::before { content: none; }
+.oto .site-intro-message p { color: #ebf1ff; font-size: 1rem; font-weight: 500; line-height: 2; }
+.oto .site-intro details { background: transparent; border-radius: 0; border-bottom: 1px solid #bddaf84f; }
+.oto .site-intro summary { padding: 13px 0; color: white; }
+.oto .site-intro details p { color: #bbebff; padding-left: 0; }
+.oto .page-menu { border-block: 1px solid var(--line); background: #f9fcfff5; }
+.oto .page-menu-inner { padding-block: 0; }
+.oto .page-menu-scroll { flex: 1; justify-content: space-between; }
+.oto .page-menu-label, .oto .panel > .eyebrow, .oto .panel::before,
+.oto .link-group-social > h3 { display: none; }
+.oto .page-menu a {
+  background: transparent;
+  color: #3a5176;
+  min-height: 55px;
+  padding: 0 9px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-size: .9rem;
+  font-weight: 700;
+  box-shadow: none;
+}
+.oto .page-menu a:is(:hover,:focus-visible,.is-active,[aria-current="true"]) {
+  color: #1959ad;
+  border-color: #4a94ea;
+}
+.oto .section-title {
+  gap: 8px 16px;
+  color: var(--ink);
+  font: 500 clamp(1.85rem,3vw,2.8rem)/1.24 var(--serif);
+  margin: 0 0 24px;
+  align-items: center;
+}
+.oto .section-title::before {
+  width: .66em;
+  height: .88em;
+  background: linear-gradient(165deg,#18acec,#8960d7);
+}
+.oto .section-title small { color: #4c6590; font-size: .88rem; letter-spacing: .06em; }
+.oto .section-title small::before { content: none; }
+.oto .content-layout { width: var(--width); gap: 0 32px; padding: 0 0 50px; }
+.oto .panel {
+  min-width: 0;
+  padding: clamp(32px,4vw,56px) 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  border-bottom: 1px solid var(--line);
+  scroll-margin-top: 55px;
+}
+.oto .panel p, .oto .stack article p { color: var(--muted); line-height: 1.9; }
+.oto .official-links { margin: 0; }
+.oto .link-icon-link { background: #305cb0; color: white; }
+.oto .link-list { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 14px; }
+.oto .link-card {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--ink);
+  gap: 2px 12px;
+  box-shadow: 0 6px 18px #243d7010;
+}
+.oto .link-card:hover { border-color: #74a6e7; }
+.oto .link-card small { color: var(--muted); }
+
+/* The archive uses the shared content link's image at its full 2:1 ratio. */
+.oto .link-group-contents > h3 { display: none; }
+.oto .link-card[href^="https://shizumi-oto-archive.pages.dev/"] {
+  grid-column: 1 / -1;
+  grid-template-columns: 66% minmax(0,1fr);
+  grid-template-rows: 1fr auto auto auto 1fr;
+  grid-template-areas: "art ." "art title" "art summary" "art action" "art .";
+  justify-items: center;
+  align-content: stretch;
+  text-align: center;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 20px;
+  color: #fff;
+  background: radial-gradient(ellipse at 100% 110%, #583575, transparent 40%),
+              linear-gradient(145deg, #10264a 54%, #1d4280);
+  box-shadow: 0 12px 32px #162f6026;
+
+  & .link-icon-image {
+    grid-area: art;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 2;
+  }
+  & .link-icon-image img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 0; }
+  & .link-icon-image + span {
+    grid-area: title;
+    font: 600 clamp(1.25rem,2.06vw,1.75rem)/1.45 var(--serif);
+    letter-spacing: .04em;
+  }
+  & .link-icon-image + span::before {
+    content: "";
+    display: block;
+    width: 1.15em;
+    height: 1.15em;
+    margin: 0 auto .6em;
+    background: #ffdea1;
+    clip-path: polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
+  }
+  & small {
+    grid-area: summary;
+    color: #d8edff;
+    margin: .65em 0 1.8em;
+    font-size: clamp(.8rem,1.12vw,.92rem);
+  }
+  & em {
+    grid-area: action;
+    background: #fff;
+    color: #173369;
+    padding: .8em 1.8em;
+    border-radius: 99px;
+    font-size: .94rem;
+    letter-spacing: .04em;
+  }
+  &:is(:hover,:focus-visible) em { background: var(--sky); }
+
+  @media (max-width: 920px) {
+    & {
+      grid-template-columns: minmax(0,1fr);
+      grid-template-rows: repeat(4,auto);
+      grid-template-areas: "art" "title" "summary" "action";
+      padding-bottom: 22px;
+      border-radius: 15px;
+    }
+    & .link-icon-image + span { margin-top: 19px; }
+    & .link-icon-image + span::before { display: none; }
+    & small { margin: .4em 0 1.1em; }
+    & em { font-size: .86rem; }
+  }
+}
+
+.oto .links a, .oto .source-links a, .oto .visual-guide nav a {
+  padding: 11px 18px;
+  border: 1px solid #c4d8f1;
+  color: #224e8a;
+  background: white;
+  font-weight: 700;
+  box-shadow: none;
+}
+.oto :is(.links,.source-links,.visual-guide nav) a:hover { background: #daeeff; }
+.oto .visual-guide details { color: var(--ink); background: #eaf2fe; border: 0; }
+.oto .visual-guide nav { flex-wrap: wrap; }
+.oto .visual-base {
+  display: grid;
+  grid-template-columns: minmax(0,.75fr) minmax(0,1fr);
+  gap: 32px;
+  margin-bottom: 0;
+}
+.oto .visual-card { align-self: start; }
+.oto .visual-base .visual-link { aspect-ratio: auto; }
+.oto .visual-base .visual-link img { height: auto; border-radius: 14px; box-shadow: none; }
+.oto .visual-card figcaption { color: var(--muted); font-size: .94rem; }
+.oto .visual-card strong { color: var(--ink); }
+.oto .official-video-layout {
+  grid-template-columns: minmax(0,1.45fr) minmax(280px,1fr);
+  padding: clamp(12px,2.3vw,36px);
+  background: #0b1f48;
+  border-radius: 20px;
+  align-items: center;
+}
+.oto .music-video-frame { border: none; }
+.oto .music-video-frame[data-video-orientation="portrait"] { width: min(100%,310px); }
+.oto .music-video-meta { background: none; border: 0; padding: 6px; }
+.oto .music-video-meta .eyebrow { color: #9cdfff; letter-spacing: .14em; }
+.oto .music-track-card { display: block; padding: 0; border: 0; background: none; }
+.oto .music-track-card img { width: 100%; height: auto; border-radius: 10px; }
+.oto .music-track-card p { color: #ecf3ff; }
+.oto .official-video-actions button {
+  background: #224783;
+  border-color: #91c1f277;
+  min-height: 42px;
+  box-shadow: none;
+}
+.oto .official-video-actions button:hover { background: #345da2; }
+.oto .official-video-toggle { background: #253c68; border-color: #abc9ff55; }
+.oto .official-video-toggle button { color: white; min-height: 40px; }
+.oto .official-video-toggle button[aria-pressed="true"] { background: #def5ff; color: #102450; }
+.oto .content-layout .detail-layout { grid-template-columns: minmax(0,.9fr) minmax(0,1fr); gap: 6%; }
+.oto .profile-list dd, .oto .rights-list dd { font-weight: 500; }
+.oto .stack { gap: 20px; }
+.oto .detail-settings .stack { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 28px 6%; }
+.oto .stack article { border: 0; background: none; padding: 0; }
+.oto .stack h3 { color: #244987; }
+.oto .stack p { margin: 0; }
+/* Keep a real scroll position for the shared menu's section tracker. */
+.oto #timeline:not(:has(.timeline)) { visibility: hidden; height: 0; padding: 0; border: none; overflow: hidden; }
+.oto:not(:has(#timeline .timeline)) .page-menu a[href="#timeline"] { display: none; }
+.oto .rights-list a { color: #194a90; }
+.oto .source-callout h2 { color: var(--ink); }
+.oto .site-build-version { position: static; display: block; padding: 10px; color: #bdd9ff; text-align: center; background: var(--night); }
+
+@media (max-width: 920px) {
+  .oto .link-list { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .oto .character-hero { min-height: 520px; }
+  .oto .character-hero .shell { width: 90%; padding-inline: 0; }
+  .oto .brand-banner { object-position: 48% 50%; }
+  .oto .catchphrase { font-size: 1rem; letter-spacing: .02em; }
+  .oto .content-layout .detail-layout, .oto .detail-settings .stack { grid-template-columns: 1fr; gap: 0; }
+  .oto .detail-settings .stack { gap: 22px; }
+  .oto .visual-base { gap: 18px; }
+}
+
+@media (max-width: 740px) {
+  body.oto { --width: 90%; }
+  .oto-mast { min-height: 54px; }
+  .oto-mast nav a:not(.oto-archive) { display: none; }
+  .oto-mast nav { font-size: .8rem; }
+  .oto-brand { font-size: 1rem; gap: 7px; }
+  .oto-brand svg { width: 31px; height: 31px; }
+  .oto .character-hero {
+    --picture: clamp(328px, 93vw, 510px);
+    min-height: auto;
+    background: #061a43;
+  }
+  .oto .brand-banner-shell { height: var(--picture); }
+  .oto .brand-banner { object-position: 71% 50%; }
+  .oto .character-hero::before {
+    height: var(--picture);
+    background: linear-gradient(#061a43,transparent 12%,transparent 54%,#061a43);
+  }
+  .oto .character-hero .shell { padding: calc(var(--picture) - 100px) 0 32px; }
+  .oto .character-hero h1 { font-size: clamp(3rem,13vw,4.4rem); }
+  .oto-roman { font-size: .75rem; margin-bottom: 12px; }
+  .oto .catchphrase { margin: 14px 0 22px; font-size: clamp(.86rem,3.94vw,1.13rem); }
+  .oto-actions { gap: 10px; }
+  .oto-actions a { font-size: clamp(.8rem,3.6vw,.94rem); min-height: 46px; padding: 0 1.18em; gap: 7px; }
+  .oto-about { grid-template-columns: 1fr; gap: 25px; margin-top: 32px; }
+  .oto-introduction { grid-area: auto; }
+  .oto-introduction p { line-height: 1.95; font-size: .96rem; }
+  .oto-poses { height: 395px; width: min(95%,360px); margin: auto; }
+  .oto .section-title { gap: 8px; font-size: 1.66rem; margin-bottom: 18px; }
+  .oto .visual-references h2 { padding-inline: 0; }
+  .oto .section-title small { font-size: .77rem; letter-spacing: 0; }
+  .oto .link-list { gap: 9px; }
+  .oto .link-card { gap: 4px; padding: 10px; font-size: .9rem; }
+  .oto .link-card small { font-size: .74rem; }
+  .oto .official-video-layout, .oto .visual-base { grid-template-columns: minmax(0,1fr); }
+  .oto .music-track-card img { width: min(100%,260px); }
+  .oto .visual-guide nav a { padding: 9px; }
+  .oto .visual-base .visual-card figcaption { display: grid; }
+  .oto .visual-base .visual-link span { display: block; }
+}
+
+@media (max-width: 385px) {
+  .oto-mast { padding-inline: 4%; }
+  .oto-brand { font-size: .88rem; gap: 4px; }
+  .oto-brand svg { width: 24px; height: 24px; }
+  .oto-mast nav { font-size: .75rem; }
+  .oto-archive span { margin-left: 0; }
+  .oto .link-card { grid-template-columns: 1fr; text-align: center; justify-items: center; }
+  .oto .link-card .link-icon { grid-row: auto; }
+  .oto-actions a { padding-inline: .9em; }
+}

@@ -1,6 +1,8 @@
 import { createEriseVoogaPageOverride } from "./erise-vooga.mjs";
+import { createShizumiOtoPageOverride } from "./shizumi-oto.mjs";
 
 const overrideFactories = new Map([
+  ["shizumi-oto", createShizumiOtoPageOverride],
   ["erise-vooga", createEriseVoogaPageOverride]
 ]);
 
