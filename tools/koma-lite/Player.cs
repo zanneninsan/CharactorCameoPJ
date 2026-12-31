@@ -34,7 +34,8 @@ sealed partial class Player : Form
 
     public Player(string? initial)
     {
-        Text = "コマ再生  1.1";
+        Text = "コマ再生  1.2";
+        SetupVideoMenu();
         BackColor = Canvas;
         DoubleBuffered = true;
         ResizeRedraw = true;
@@ -54,6 +55,7 @@ sealed partial class Player : Form
             if (initial != null) await Open(initial);
         };
         FormClosed += (_, _) => {
+            videoMenu.Dispose();
             tick.Dispose();
             lifetime.Cancel();
             ResetCadence();
@@ -87,6 +89,7 @@ sealed partial class Player : Form
 
     async Task Open(string file)
     {
+        videoMenu.Close();
         Pause();
         typed = null;
         dragging = false;
@@ -105,7 +108,7 @@ sealed partial class Player : Form
             movie = next;
             view = player;
             output = null;
-            Text = Path.GetFileName(file) + "   —   コマ再生  1.1";
+            Text = Path.GetFileName(file) + "   —   コマ再生  1.2";
             tick.Start();
         }
         catch (Exception ex)
@@ -202,6 +205,8 @@ sealed partial class Player : Form
         catch (Exception ex)
         {
             Pause();
+            videoMenu.Close();
+            if (fullScreen) ToggleScreen();
             ResetCadence();
             view.Dispose();
             view = null;
@@ -260,11 +265,14 @@ sealed partial class Player : Form
         if (key == (Keys.Control | Keys.O)) { Choose(); return true; }
         if (key == Keys.Escape)
         {
-            loading?.Cancel();
-            typed = null;
+            if (typed != null) typed = null;
+            else if (loading != null) loading.Cancel();
+            else if (fullScreen) ToggleScreen();
             Invalidate();
             return true;
         }
+        if (key == Keys.F11 && (fullScreen || CanUseVideo)) { ToggleScreen(); return true; }
+        if (key == (Keys.Control | Keys.C) && CanUseVideo) { CopyVideoPath(); return true; }
         if (view == null || movie == null || loading != null || key.HasFlag(Keys.Alt)) return base.ProcessCmdKey(ref msg, key);
         var k = key & Keys.KeyCode;
         bool shift = key.HasFlag(Keys.Shift);

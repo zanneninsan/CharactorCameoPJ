@@ -19,7 +19,7 @@ sealed partial class Player
         g.SmoothingMode = SmoothingMode.AntiAlias;
         actions.Clear();
         int w = ClientSize.Width, h = ClientSize.Height, m = S(20), top = S(54), bar = h - S(206);
-        screen = new(0, top, w, bar - top);
+        screen = fullScreen ? ClientRectangle : new(0, top, w, bar - top);
         void Box(Rectangle r, Color color, int radius = 0)
         {
             using var b = new SolidBrush(color);
@@ -42,14 +42,9 @@ sealed partial class Player
             if (active) actions.Add((r, action));
         }
 
-        Box(screen, C(0x080B10));
-        Box(new(0, bar, w, h - bar), Panel);
-        Key(new(m, S(10), S(112), S(34)), "動画を開く", Choose);
+        Box(screen, fullScreen ? Color.Black : C(0x080B10));
         bool loaded = movie != null && view != null && view.Current >= 0;
         bool ready = loaded && loading == null;
-        Label(new(S(146), 0, w - S(392), top), movie == null ? "コマ再生" : Path.GetFileName(movie.Path), Ink, 15, true);
-        if (movie != null)
-            Label(new(w - S(244), 0, S(224), top), $"{movie.Width} × {movie.Height}     {movie.Fps:0.###} fps", Muted, 14, false, 2);
 
         if (loaded)
         {
@@ -57,16 +52,39 @@ sealed partial class Player
             int iw = (int)Math.Round(movie.Width * k), ih = (int)Math.Round(movie.Height * k);
             g.InterpolationMode = InterpolationMode.Bilinear;
             g.PixelOffsetMode = PixelOffsetMode.Half;
-            g.DrawImage(view!.Image, new Rectangle((w - iw) / 2, top + (screen.Height - ih) / 2, iw, ih));
+            g.DrawImage(view!.Image, new Rectangle((w - iw) / 2, screen.Top + (screen.Height - ih) / 2, iw, ih));
         }
         else
         {
-            int mid = (top + bar) / 2;
+            int mid = screen.Top + screen.Height / 2;
             Label(new(0, mid - S(48), w, S(40)), loading == null && movie == null ? "動画をここにドロップ" : "動画を読み込み中…", Ink, 23, true, 1);
             Label(new(0, mid - S(4), w, S(30)), loading == null && movie == null ? "または  Ctrl + O  でファイルを選択" : "Esc  でキャンセル", Muted, 15, false, 1);
         }
 
         int index = loaded ? view!.Current : 0;
+        if (fullScreen)
+        {
+            track = nearby = Rectangle.Empty;
+            nearbyCount = 0;
+            string status = loading != null ? "読み込み中…　Esc で取消" :
+                typed != null ? $"コマ番号   {typed}│　Enter で移動" :
+                notice != "" ? notice : !playing && loaded ? $"一時停止    {index} / {movie!.Last}" : "";
+            if (status != "")
+            {
+                int width = Math.Min(w - 2 * m, S(50 + status.Length * 16));
+                Rectangle badge = new((w - width) / 2, h - m - S(40), width, S(40));
+                Box(badge, Color.FromArgb(218, Canvas), 7);
+                Label(badge, status, Ink, 15, true, 1);
+            }
+            return;
+        }
+
+        Box(new(0, bar, w, h - bar), Panel);
+        Key(new(m, S(10), S(112), S(34)), "動画を開く", Choose);
+        Label(new(S(146), 0, w - S(392), top), movie == null ? "コマ再生" : Path.GetFileName(movie.Path), Ink, 15, true);
+        if (movie != null)
+            Label(new(w - S(244), 0, S(224), top), $"{movie.Width} × {movie.Height}     {movie.Fps:0.###} fps", Muted, 14, false, 2);
+
         var number = new Rectangle(m, bar + S(6), S(128), S(36));
         Box(number, number.Contains(pointer) && ready ? Hover : Canvas, 6);
         Label(number, typed != null ? typed + "│" : loaded ? $"{index:D4}" : "—", Mint, 23, true, 1);
@@ -143,7 +161,7 @@ sealed partial class Player
             typed != null ? "0 から始まるコマ番号を入力　　Enter で移動　　Esc で取消" :
             notice != "" ? notice :
             !playing && loaded && view!.Target != index ? $"コマ {view.Target} を読み込み中…" :
-            "Space  再生 / 停止　　 ← →  1コマ　　 ,  .  前後の絵　　 H  判定切替　　 G  番号指定　　 Shift + S  保存先を指定";
+            "右クリック  パスをコピー / 全画面再生　　 Space  再生・停止　　 ← →  1コマ　　 ,  .  前後の絵　　 G  番号指定";
         Label(new(m, bar + S(174), w - m * 2, S(30)), hint, notice != "" ? Mint : Muted, 13);
     }
 

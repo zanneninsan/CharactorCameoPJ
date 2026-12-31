@@ -39,6 +39,66 @@ sealed partial class Player
         if (!ProcessCmdKey(ref msg, key)) throw new Exception($"key {key}");
     }
 
+    async Task TestVideoMenu(string path, TextWriter log)
+    {
+        string? copied = null;
+        writeClipboard = value => copied = value;
+        bool opened = false;
+        // Exercise the menu opening logic without displaying a popup or taking the clipboard.
+        void CheckMenu(object? sender, System.ComponentModel.CancelEventArgs e)
+        {
+            opened = !e.Cancel;
+            e.Cancel = true;
+        }
+        videoMenu.Opening += CheckMenu;
+        void Draw()
+        {
+            using var image = new Bitmap(ClientSize.Width, ClientSize.Height);
+            DrawToBitmap(image, ClientRectangle);
+        }
+        void MenuAt(int x, int y, bool expected)
+        {
+            opened = false;
+            OnMouseUp(new MouseEventArgs(MouseButtons.Right, 1, x, y, 0));
+            if (expected != opened) throw new Exception("right click region");
+        }
+        Draw();
+        MenuAt(8, 8, false);
+        MenuAt(screen.Left + 10, screen.Top + 10, true);
+        videoMenu.Items[0].PerformClick();
+        if (copied != Path.GetFullPath(path) || playing) throw new Exception("copy video path");
+        Rectangle before = Bounds;
+        var monitor = Screen.FromControl(this).Bounds;
+        screenItem.PerformClick();
+        Draw();
+        if (!playing || !fullScreen || screen != ClientRectangle || Bounds != monitor ||
+            !track.IsEmpty || nearbyCount != 0 || actions.Count != 0) throw new Exception($"fullscreen {Bounds} / {monitor}");
+        await Until(() => view!.Current > 0);
+        copied = null;
+        KeyPressTest(Keys.Control | Keys.C);
+        if (copied != Path.GetFullPath(path) || !playing) throw new Exception("copy during playback");
+        KeyPressTest(Keys.Escape);
+        if (!playing || fullScreen || Bounds != before) throw new Exception($"restore {before} / {Bounds}");
+        KeyPressTest(Keys.Space);
+        int n = view!.Current;
+        KeyPressTest(Keys.F11);
+        Draw();
+        MenuAt(8, 8, true);
+        if (screenItem.Text != "全画面を終了" || playing || view.Current != n) throw new Exception("paused fullscreen");
+        screenItem.PerformClick();
+        if (fullScreen || Bounds != before || playing) throw new Exception("menu exit");
+        WindowState = FormWindowState.Maximized;
+        KeyPressTest(Keys.F11);
+        KeyPressTest(Keys.F11);
+        if (WindowState != FormWindowState.Maximized) throw new Exception("maximized");
+        WindowState = FormWindowState.Normal;
+        if (Bounds != before) throw new Exception($"normal after maximize {before} / {Bounds}");
+        videoMenu.Opening -= CheckMenu;
+        Seek(0);
+        await Until(() => view.Current == 0);
+        log.WriteLine("right click, copy payload, playback, F11/Esc, window restore OK");
+    }
+
     async Task Test(string path, TextWriter log)
     {
         var load = Stopwatch.StartNew();
@@ -85,6 +145,7 @@ sealed partial class Player
         KeyPressTest(Keys.H);
         await Until(() => scanning == null);
         if (SpanAt(source.Last) == null) throw new Exception("scan restart");
+        await TestVideoMenu(path, log);
         await Task.Delay(2200);
         log.WriteLine($"idle before playback {Environment.WorkingSet / 1048576} MiB");
         int mid = source.Last / 2;
