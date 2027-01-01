@@ -8,18 +8,19 @@
 //
 // お代の決め方：
 //   チケット …… 全部持っている人が引いたときに戻る金貨は、1回およそ26枚、多くて80枚（src/gacha-prizes.js の RARITY）。お代はそれより高いので、もらう→引く→戻った金貨でまたもらう、で金貨は増えない。
-//                1話で手に入る金貨はおよそ100枚なので、1枚が2〜3話ぶん。10枚まとめても、1枚あたりは同じ
+//                1話で手に入る金貨はおよそ100枚なので、1枚が3話ぶん。10枚まとめると、1枚あたり250枚で、少し得になる
+//                （2027-01-02 ユーザー指定：「ガチャの値段１回３００に値上げして、１０連だけ２５００にして」。0.28.8 までは、1枚250枚・10枚2,500枚だった）
 //   アイコン …… 狙って手に入る分、チケット数枚ぶんより高くする。段が上がると、高くなる
 // もらったアイコンは、ガチャで出た物と同じ「持っている」扱い（あとでガチャから出たら、かぶりで金貨に替わる）。
 import { save } from './save.js';
 import { openPrizes, ownedCount, addTickets, givePrize, TICKET_MAX } from './gacha.js';
 import { comma } from './rank-score.js';
 
-export const TICKET_COST = 250;
+export const TICKET_COST = 300;
 export const ICON_COST = [1000, 2000]; // 段（レア度）ごと
 export const GOODS = [
   { tickets: 1 },
-  { tickets: 10 },
+  { tickets: 10, cost: 2500 },
   { icon: 'zan-down' },
   { icon: 'zan-point' },
   { icon: 'zan-moon' },
