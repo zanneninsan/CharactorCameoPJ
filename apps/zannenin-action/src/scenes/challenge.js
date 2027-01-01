@@ -7,12 +7,16 @@ import { MODE_POWER } from '../balance.js';
 import { GOAL_WAVE, survivalNote } from '../survival.js';
 import { bestNote, shortNote } from '../records.js';
 import { rushLevel, survivalLevel, dailyLevel, dailySeed, randomLevel, specialLevel, SPECIAL_PAR, special2Level, SPECIAL2_PAR } from '../levels.js';
-import { playerScale, idleFrame, lookReady, loadLook, menuFit } from '../player-look.js';
+import { playerScale, idleFrame, lookReady, loadLook, menuFit, drawMenuStand } from '../player-look.js';
 import { currentChar, charById } from '../characters.js';
 import { createAhead } from '../char-queue.js';
 import { TRICKS } from '../trick-levels.js';
-import { backdrop, heading } from '../ui/screen.js';
+import { backdrop, heading, wrapText } from '../ui/screen.js';
+import { W } from '../level.js';
 import { fmtTime } from '../playtime.js';
+
+// 立ち絵の左の限り：相手と向かい合うとき（一覧の右端 813 の手前まで）と、1人のとき（下の説明の文が長いので、もう少し右）
+const DUEL_LEFT = 824, SOLO_LEFT = 902;
 
 // うでだめし（ボス連戦・生き残り戦）。
 export function createChallengeScene(app) {
@@ -113,15 +117,17 @@ export function createChallengeScene(app) {
       // 説明の文は、横持ちのスマホで移動スティックに掛かるときは、その分だけ右へ寄せる（2行そろえて）
       const nx = Math.max(96, Math.round(padEdge(app, 512, 568)));
       if (wait) g.fillStyle = '#ffd84a';
-      (wait || NOTES[menu.index] || '').split('\n').forEach((ln, i) => g.fillText(ln, nx, 530 + i * 30));
+      // 立ち絵の手前まで。1割までのはみ出しは字を詰め、それより長い行は折り返す
+      const room = (sp ? DUEL_LEFT : SOLO_LEFT) - 10 - nx;
+      (wait || NOTES[menu.index] || '').split('\n').flatMap((ln) => (g.measureText(ln).width > room * 1.1 ? wrapText(g, ln, room) : [ln])).forEach((ln, i) => g.fillText(ln, nx, 530 + i * 30, room));
       const C = currentChar(assets);
       if (sp) {
         // スペシャルステージを選んでいる間は、相手と向かい合わせに立たせる
         const GUEST = sp.guest;
-        drawFrame(g, `${C.skey}p-special`, 7, 930, 660, playerScale('p-special', C, 7) * 2.1 * menuFit(C));
+        drawMenuStand(g, C, 'p-special', 7, { x: 930, y: 660, zoom: 2.1, left: DUEL_LEFT, top: 106 });
         if (lookReady(GUEST)) { const f = idleFrame(GUEST, t); drawFrame(g, GUEST.key + f.sheet, f.frame, 1150, 660, playerScale(f.sheet, GUEST, f.frame) * 2.1 * menuFit(GUEST), true); }
         else if (!loadNote) { g.fillStyle = '#fff3c4'; g.font = `700 20px ${BODY}`; g.textAlign = 'center'; g.fillText('読み込み中…', 1150, 420); g.textAlign = 'left'; }
-      } else drawFrame(g, `${C.skey}p-special`, 7, 1040, 660, playerScale('p-special', C, 7) * 2.4 * menuFit(C));
+      } else drawMenuStand(g, C, 'p-special', 7, { x: 1040, y: 660, zoom: 2.4, left: SOLO_LEFT, top: 106, right: W - 16 });
     },
   };
 }

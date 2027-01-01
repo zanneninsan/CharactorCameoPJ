@@ -1,11 +1,12 @@
 // 布教所（技と強化を授かる、記録を消す）の画面。文言はすべて仮。
-import { assets, drawFrame } from '../assets.js';
+import { W } from '../level.js';
+import { assets } from '../assets.js';
 import { DISP, BODY, tracking } from '../fonts.js';
 import { createMenu } from '../ui.js';
 import { save, skillsOf, priceOf } from '../save.js';
 import { comma } from '../rank-score.js';
 import { checkMedals } from '../records.js';
-import { playerScale, menuFit } from '../player-look.js';
+import { drawMenuStand } from '../player-look.js';
 import { currentChar, skillName, skillDesc } from '../characters.js';
 import { say } from '../voice.js';
 import { cloud } from '../cloud.js';
@@ -76,11 +77,8 @@ export function createShopScene(app) {
       // 技の説明（キャラごとに中身が違う技は、そのキャラの説明。\n で2行）
       (it && it.sk ? skillDesc(currentChar(assets), it.sk) : '').split('\n').forEach((ln, i) => g.fillText(ln, 794, 214 + i * 27));
       g.fillStyle = asking ? '#ff9d8a' : '#9dffb0'; g.fillText(note, 794, 300, 408); // 称号も一緒に出ると長いので、札に収まるまで縮める
-      // 立ち絵。頭が説明の札（下のへりは y=330）にかかるキャラは、かからない大きさまで詰める（札の下の行に、知らせの文が出るため）
-      const C = currentChar(assets), sh = assets.sheet(`${C.skey}p-special`), bb = sh && sh.bbox && sh.bbox[6];
-      let sc = playerScale('p-special', C, 6) * 1.9 * menuFit(C);
-      if (bb && sh.ay - bb.y > 0) sc = Math.min(sc, (690 - 338) / (sh.ay - bb.y));
-      drawFrame(g, `${C.skey}p-special`, 6, 1000, 690, sc);
+      // 立ち絵。頭が説明の札（下のへりは y=330）に、髪が一覧（右端 730）に掛からないように収める
+      drawMenuStand(g, currentChar(assets), 'p-special', 6, { x: 1000, y: 690, zoom: 1.9, left: 746, top: 338, right: W - 16 });
     },
   };
 }
