@@ -38,7 +38,7 @@ test('引いたら、プロフィールで選べる。うーぱは、第十九�
     const d = cleanRecord({ char: 'erise' }), base = ownedIcons(d).length;
     for (const p of prizes) d.gacha.got[p.id] = 1;
     assert.equal(ownedIcons(d).length, base + prizes.length - upa.length); d.profile.icon = upa[0].id; assert.equal(iconOf(d), 'face-erise', '終える前に、選んだ事になっている');
-    save.data = cleanRecord({}); assert.equal(iconName(upa[0].id), '？', 'ほかの人の板で、名前が先に見える'); assert.ok(!openPrizes().some((p) => p.data.icon === upa[0].id), '終える前に引ける');
+    save.data = cleanRecord({}); assert.equal(iconName(upa[0].id), '？', 'ほかの人の板で、名前が先に見える'); assert.ok(!openPrizes().some((p) => p.data.icon === upa[0].id), '終える前に見られる');
     d.cleared.s19 = true; assert.equal(ownedIcons(d).length, base + prizes.length); assert.equal(iconOf(d), upa[0].id);
     save.data = cleanRecord({ cleared: { s19: true } }); assert.equal(iconName(upa[0].id), upa[0].name); assert.ok(openPrizes().some((p) => p.data.icon === upa[0].id));
   } finally { setIconNeed(() => false); save.data = cleanRecord({}); }

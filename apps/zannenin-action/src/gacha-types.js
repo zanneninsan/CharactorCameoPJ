@@ -34,6 +34,14 @@ function blank(g, { x, y, w, h }, text) {
   g.fillText(text, x + w / 2, y + h / 2, w - 8);
   g.restore();
 }
+// 錠の印（暗い丸と、金の南京錠）。r は丸の半径
+export function padlock(g, x, y, r) {
+  g.save(); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = 'rgba(12,8,14,0.78)'; g.fill(); g.lineWidth = Math.max(1.5, r * 0.08); g.strokeStyle = '#ffd84a'; g.stroke();
+  g.lineWidth = r * 0.17; g.beginPath(); g.moveTo(x - r * 0.27, y - r * 0.02); g.lineTo(x - r * 0.27, y - r * 0.26); g.arc(x, y - r * 0.26, r * 0.27, Math.PI, 0); g.lineTo(x + r * 0.27, y - r * 0.02); g.stroke();
+  g.fillStyle = '#ffd84a'; g.beginPath(); g.roundRect(x - r * 0.45, y - r * 0.08, r * 0.9, r * 0.62, r * 0.1); g.fill();
+  g.fillStyle = '#17131d'; g.beginPath(); g.arc(x, y + r * 0.15, r * 0.1, 0, Math.PI * 2); g.fill(); g.fillRect(x - r * 0.045, y + r * 0.15, r * 0.09, r * 0.22);
+  g.restore();
+}
 const thumbName = (p) => `gacha-th/${p.id}`;
 
 // 小さい絵を読む。読めなかったとき（回線が切れたなど）は、3秒あけてから、もう一度試す（描くたびに読みにいかない）
@@ -112,10 +120,10 @@ const playable = (label, genre, sign) => ({
   size: (p) => (p.data.img ? TYPES.still.size(p) : { w: 16, h: 9 }),
   loadThumb: (p) => (p.data.img ? loadThumb(p) : Promise.resolve(true)),
   thumbReady: (p) => !p.data.img || TYPES.still.thumbReady(p),
-  draw(g, p, box, t) { if (p.data.img) TYPES.still.draw(g, p, box, t); else titleCard(g, p, box); if (canPlay(p)) mark(g, box, sign, 46); else away(g, box, 26); },
+  draw(g, p, box, t) { if (p.data.img) TYPES.still.draw(g, p, box, t); else titleCard(g, p, box); if (p.lock) return; if (canPlay(p)) mark(g, box, sign, 46); else away(g, box, 26); },
   thumb(g, p, box, known) {
     if (p.data.img) TYPES.still.thumb(g, p, box, known); else if (known) titleCard(g, p, box); else blank(g, box, '');
-    if (known) { if (canPlay(p)) mark(g, box, sign, Math.min(24, box.h * 0.22)); else away(g, box, Math.min(17, box.h * 0.16)); }
+    if (known && !p.lock) { if (canPlay(p)) mark(g, box, sign, Math.min(24, box.h * 0.22)); else away(g, box, Math.min(17, box.h * 0.16)); }
   },
 });
 // プレイヤーのアイコン。絵は1枚（assets/icons/<id>.webp）だけで、一覧用の小さい絵は作らない。持っていれば、プロフィールで選べる（src/icons.js の ownedIcons）
@@ -148,4 +156,26 @@ TYPES.icon.card = (g, p, box) => TYPES.icon.thumb(g, p, box, true); // 「ホー
 TYPES.movie = playable('ムービー', 'movie', '▶');
 TYPES.song = playable('曲', 'music', '♪');
 const UNKNOWN = { label: '？', load: () => Promise.resolve(true), ready: () => true, size: () => ({ w: 3, h: 2 }), draw: (g, p, box) => blank(g, box, '？'), loadThumb: () => Promise.resolve(true), thumbReady: () => true, thumb: (g, p, box) => blank(g, box, '？') };
-export const typeOf = (p) => (p && Object.prototype.hasOwnProperty.call(TYPES, p.type) && TYPES[p.type]) || UNKNOWN;
+// 錠つきの写し（src/gacha-lock.js の viewOf。lock が 'show' か 'hide'）の描き方。もとの種類の上に重ねるので、種類を足しても、ここは直さなくてよい。
+//   show …… もとの絵に暗い幕と錠を重ねる（▶・♪ は出さない）。hide …… 絵を読まず、「？」の札と錠だけ。どちらも、流せない・シェアのカードには使わない
+const veil = (g, b, a) => { g.save(); g.fillStyle = `rgba(10,8,14,${a})`; g.fillRect(b.x, b.y, b.w, b.h); g.restore(); };
+function sealCard(g, b) { // 伏せる物の札。錠は、字に重ねず、下に置く
+  const bg = g.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h); bg.addColorStop(0, '#2c2436'); bg.addColorStop(1, '#120d17');
+  g.save(); g.fillStyle = bg; g.fillRect(b.x, b.y, b.w, b.h);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${Math.round(b.h * 0.4)}px ${DISP}`; g.fillStyle = 'rgba(255,243,196,0.5)'; g.fillText('？', b.x + b.w / 2, b.y + b.h * 0.32);
+  g.restore(); padlock(g, b.x + b.w / 2, b.y + b.h * 0.72, b.h * 0.18);
+}
+const SEALED = new Map();
+function sealed(ty, lock) {
+  const key = SEALED.get(ty) || {}; SEALED.set(ty, key);
+  const base = { label: ty.label, genre: ty.genre, play: false, note: (p) => p.hint };
+  return (key[lock] ||= lock === 'show' ? {
+    ...ty, ...base, card: undefined,
+    draw(g, p, b, t) { ty.draw(g, p, b, t); veil(g, b, 0.62); padlock(g, b.x + b.w / 2, b.y + b.h / 2, Math.min(64, b.h * 0.2)); },
+    thumb(g, p, b, known) { ty.thumb(g, p, b, known); if (known) { veil(g, b, 0.5); padlock(g, b.x + b.w / 2, b.y + b.h / 2, Math.min(26, b.h * 0.24)); } },
+  } : {
+    ...base, load: () => Promise.resolve(true), ready: () => true, loadThumb: () => Promise.resolve(true), thumbReady: () => true, size: () => ({ w: 3, h: 2 }),
+    draw: (g, p, b) => sealCard(g, b), thumb: (g, p, b, known) => { if (known) sealCard(g, b); else blank(g, b, ''); },
+  });
+}
+export const typeOf = (p) => { const ty = (p && Object.prototype.hasOwnProperty.call(TYPES, p.type) && TYPES[p.type]) || UNKNOWN; return p && p.lock ? sealed(ty, p.lock) : ty; };

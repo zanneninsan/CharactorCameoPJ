@@ -17,7 +17,7 @@ globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null)
 globalThis.window ??= {};
 const { save, cleanRecord } = await import('../src/save.js');
 const { GOODS, openGoods, whyNot, buy, lacking, askLine, TICKET_COST, ICON_COST } = await import('../src/coin-shop.js');
-const { useTickets, openPrizes, ownedCount, drawnTimes, addTickets, givePrize, setGachaRng, TICKET_MAX } = await import('../src/gacha.js');
+const { useTickets, ownedCount, drawnTimes, addTickets, givePrize, setGachaRng, TICKET_MAX } = await import('../src/gacha.js');
 const { PRIZES, RARITY, needMet } = await import('../src/gacha-prizes.js');
 const { TYPES } = await import('../src/gacha-types.js');
 const { GACHA_ICONS } = await import('../src/icons-gacha.js');
@@ -96,7 +96,7 @@ test('もらったアイコン：ガチャで出た物と同じ「持ってい�
     assert.equal(ownedCount(q.id), 1); assert.ok(ownedIcons().some((i) => i.id === q.icon), q.id);
     save.data.profile.icon = q.icon; assert.equal(iconOf(), q.icon);
     // その品が出るまで引く：1回目から、かぶり（金貨が戻る）
-    save.data.gacha.tickets = 1; const list = openPrizes().filter((p) => p.r === q.prize.r), i = list.indexOf(q.prize);
+    save.data.gacha.tickets = 1; const list = PRIZES.filter((p) => p.r === q.prize.r), i = list.indexOf(q.prize);
     const w = (p) => p.w ?? 1, all = list.reduce((a, p) => a + w(p), 0), before = list.slice(0, i).reduce((a, p) => a + w(p), 0);
     const total = RARITY.reduce((a, v) => a + v.rate, 0), low = RARITY.slice(0, q.prize.r).reduce((a, v) => a + v.rate, 0);
     const seq = [(low + 1) / total, (before + w(q.prize) / 2) / all]; setGachaRng(() => seq.shift());
@@ -114,7 +114,7 @@ test('ガチャで先に出たアイコンは、店では「入手ずみ」', ()
 test('回り道：全部持っている人が、もらう→引く→戻った金貨でまたもらう、を続けても、金貨は増えない', () => {
   assert.ok(!Object.entries(TYPES).some(([, t]) => t.repeat), '何度でももらえる種類（金貨など）ができたら、下の見こみに入れて、お代を見なおす');
   for (const seed of [1, 777, 0xfffffff]) for (const id of ['ticket-1', 'ticket-10']) {
-    start(100000, seed); for (const p of openPrizes()) save.data.gacha.got[p.id] = 1;
+    start(100000, seed); for (const p of PRIZES) save.data.gacha.got[p.id] = 1;
     const q = good(id); let last = save.data.coins, times = 0, back = 0;
     while (buy(q)) {
       const spent = save.data.coins; useTickets(q.n); back += save.data.coins - spent; times += q.n;

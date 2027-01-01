@@ -13,7 +13,9 @@ import { nextStory, chapterOf, doneIn } from './chapters.js';
 import { CHARACTERS, charById, colorOf } from './characters.js';
 import { animFrame, sheetScale } from './player-look.js';
 import { talkName, createSpeaker } from './talk.js';
-import { openPrizes, ownedPrizes } from './gacha.js';
+import { ownedPrizes } from './gacha.js';
+import { PRIZES } from './gacha-prizes.js';
+import { lockNews } from './gacha-lock.js';
 import { startStory } from './prologue.js';
 import { storyParams, nearLast, loadLastBoss } from './story-params.js';
 import { DIFF_COLOR } from './quickmenu.js';
@@ -76,8 +78,8 @@ export function createHomeScene(app) {
       c, next, mine, any, // mine・any：終えた話の数（このキャラ・だれか1人でも。出ている章ぜんぶ）
       done: ch ? doneIn(ch, save.data) : mine, all: ch ? doneIn(ch, whole(save.data)) : any, total: ch ? ch.stages.length : storyTotal(), // カードの棒：つぎの話のある章の数。全部終えたら、出ている章ぜんぶ
       no: cut < 0 ? '' : name.slice(0, cut), title: cut < 0 ? name : name.slice(cut + 1), bg: homeBg(),
-      tickets: save.data.gacha.tickets, pct: completion().pct, goal: nextGoal(), daily, buy, unread: news.unread,
-      sub: { chars: `${CHARACTERS.length}体`, gacha: `チケット ${save.data.gacha.tickets}`, list: `${ownedPrizes()} / ${openPrizes().length}`, dex: `${dexCount()} / ${DEX.length}`, medals: `${medalCount()} / ${MEDALS.length}`, prologue: '小話', editor: 'つくる', user: 'あそぶ' },
+      tickets: save.data.gacha.tickets, pct: completion().pct, goal: nextGoal(), daily, buy, unread: news.unread, opened: lockNews.check() > 0, // opened：錠が外れて、見られるようになった景品がある
+      sub: { chars: `${CHARACTERS.length}体`, gacha: `チケット ${save.data.gacha.tickets}`, list: `${ownedPrizes()} / ${PRIZES.length}`, dex: `${dexCount()} / ${DEX.length}`, medals: `${medalCount()} / ${MEDALS.length}`, prologue: '小話', editor: 'つくる', user: 'あそぶ' },
     };
     items = homeLayout({ allDone: !next, ranks: cloud.enabled });
     if (!items.some((i) => i.key === cur)) cur = 'story';
@@ -443,6 +445,7 @@ export function createHomeScene(app) {
     g.fillText(info.sub[r.key], b.x + b.w - 12, b.y + 30, b.w - 72);
     g.textAlign = 'center'; g.font = `800 19px ${DISP}`; g.fillStyle = on ? '#ffd84a' : '#fff'; g.fillText(NAME[r.key], b.x + b.w / 2, b.y + 63, b.w - 14);
     edge(g, b, on);
+    if (r.key === 'list' && info.opened) badge(g, b.x + b.w + 2, b.y - 10, 'NEW');
     if (r.key === 'gacha' && info.tickets > 0) badge(g, b.x + b.w + 2, b.y - 10, info.tickets > 99 ? '99+' : String(info.tickets));
   }
   // 上の角のボタン（題名へ・クレジット・更新履歴・設定）

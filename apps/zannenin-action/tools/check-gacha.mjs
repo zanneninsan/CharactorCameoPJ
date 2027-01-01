@@ -4,16 +4,16 @@
 //   景品の表（src/gacha-prizes.js）…… id の重なりと長さ（記録は32字まで）、種類の受け持ちがあるか、レア度・出やすさの値、
 //                                    絵のファイルと一覧用の小さい絵があるか（アイコンは、絵そのもの）、ムービーと曲のファイルがあるか・公開用のフォルダへ写しているか、使っていない小さい絵が残っていないか、エンディングの絵が入っていないか
 //   レア度 ………… 確率の合計が100か、どの段にも景品があるか、上の段ほど出にくく、かぶりの金貨が多いか
-//   引いた結果 …… 確率どおりに出るか（乱数を決めて数える）、条件（need）つきの景品が、満たす前に出ない・数に入らないか、かぶり→金貨、チケット、引けるステージ・引けないステージ、
+//   引いた結果 …… 確率どおりに出るか（乱数を決めて数える）、条件（need）つきの景品も、満たす前から出て、数に入るか（錠の中身は tools/gacha-lock.test.mjs）、かぶり→金貨、チケット、引けるステージ・引けないステージ、
 //                  くり返しもらう種類、知らない種類・知らない id でも落ちないか
-//   コレクションのジャンル …… どの種類にも genre があるか、数え方（条件つきの物を数えない・どれか1つにだけ入る・未所持の残り）、YouTube の欄（data.youtube）の形、YouTube にだけある物の書き方
+//   コレクションのジャンル …… どの種類にも genre があるか、数え方（条件つきの物も数える・どれか1つにだけ入る・未所持の残り）、YouTube の欄（data.youtube）の形、YouTube にだけある物の書き方
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
-const { PRIZES, RARITY, NEEDS, needMet, needFill, prizeById, youtubeOf } = await import('../src/gacha-prizes.js');
+const { PRIZES, RARITY, NEEDS, needMet, needFill, needHides, needHint, prizeById, youtubeOf } = await import('../src/gacha-prizes.js');
 const { TYPES, GENRES, typeOf, canPlay } = await import('../src/gacha-types.js');
 const { MODES, gachaMode, nextGachaMode, setGachaRng, rollPrize, gachaForClear, goResult, useTickets, openPrizes, ownedPrizes, genrePrizes, genreCount } = await import('../src/gacha.js');
 const { save, cleanRecord } = await import('../src/save.js');
@@ -48,6 +48,12 @@ for (const p of PRIZES) {
   ok(!!RARITY[p.r], `${p.id}: レア度が違う: ${p.r}`);
   ok(p.w == null || (Number.isFinite(p.w) && p.w > 0), `${p.id}: 出やすさ w が違う: ${p.w}`);
   ok(p.need === undefined || Object.hasOwn(NEEDS, p.need) || STAGES.some((x) => x.id === p.need), `${p.id}: need の話・条件が無い: ${p.need}`);
+  if (p.need) { // 条件の文は、表に書く。伏せる物の文に、その物の名前・だれの物かを出さない。アイコンは、伏せる側だけ（プロフィールの側が、絵を出さないため）
+    const hint = Object.hasOwn(NEEDS, p.need) ? NEEDS[p.need].hint : '';
+    ok(!!hint && [...hint].length <= 30, `${p.id}: 条件「${p.need}」の文 hint（30字まで）が、NEEDS に無い`);
+    ok(!needHides(p.need) || ![p.name, p.who].some((x) => needHint(p.need).includes(x)), `${p.id}: 伏せる物の条件の文に、名前が出ている: ${hint}`);
+    ok(p.type !== 'icon' || needHides(p.need), `${p.id}: 条件つきのアイコンは、伏せる側だけ（NEEDS の of を書かない条件にする）`);
+  }
   ok(!!p.name && !!p.who, `${p.id}: 名前か、添え字が無い`);
   ok(p.data.youtube === undefined || !!youtubeOf(p), `${p.id}: YouTube の欄は、https の youtube.com か youtu.be だけ: ${p.data.youtube}`);
   // ムービーと曲：流すファイルがそろっていて、公開用のフォルダへ写す場所にあるか
@@ -97,39 +103,35 @@ RARITY.forEach((q, r) => {
   if (r) ok(q.rate < RARITY[r - 1].rate && q.coins > RARITY[r - 1].coins, `「${q.name}」が、下の段より出やすいか、かぶりの金貨が少ない`);
 });
 
-// 確率どおりに出るか（決めた並びの乱数で数える）。条件（need）つきの景品は、記録が無い間は1度も出ない・数にも入らない
+// 確率どおりに出るか（決めた並びの乱数で数える）。条件（need）つきの景品も、満たす前から、同じ出やすさで出て、数に入る
 const SECRET = PRIZES.filter((p) => p.need), clearAll = () => { for (const x of STAGES) save.data.cleared[x.id] = true; for (const k of Object.keys(NEEDS)) needFill(k, save.data); };
 for (const done of [false, true]) {
   save.reset();
   if (done) clearAll();
-  // 終えていないときは、need の話のほかを全部終え、景品の記録だけ残っていても（記録の書きかえなど）、出ない・見せない
-  else { clearAll(); for (const p of SECRET) { delete save.data.cleared[p.need]; save.data.gacha.got[p.id] = 1; } for (const k of ['met', 'entry', 'feats']) save.data[k] = {}; }
-  const open = openPrizes();
-  ok(open.length === PRIZES.length - (done ? 0 : SECRET.length), `出す景品の数が違う（${done ? '終えたあと' : '終える前'}）: ${open.length}`);
-  ok(ownedPrizes() === 0, 'まだ見せない景品が、持っている数に入っている');
-  // ジャンル：まだ見せない物は、どの札の数にも一覧にも入らない。見せる物は、どれか1つのジャンルにだけ入る
-  ok(GENRES.every((q) => genrePrizes(q.id).every((p) => open.includes(p))) && genrePrizes('all').length === open.length && genrePrizes('rest').length === open.length && KINDS.reduce((n, k) => n + genrePrizes(k).length, 0) === open.length, `ジャンルの数え方が違う（${done ? '終えたあと' : '終える前'}）`);
+  const open = PRIZES, see = openPrizes();
+  ok(see.length === PRIZES.length - (done ? 0 : SECRET.length) && see.every((p) => done || !p.need), `いま見られる景品の数が違う（${done ? '満たしたあと' : '満たす前'}）: ${see.length}`);
+  // ジャンル：錠つきの物も、札の数と一覧に入る。どれか1つのジャンルにだけ入る
+  ok(GENRES.every((q) => genrePrizes(q.id).every((p) => open.includes(p))) && KINDS.every((k) => genrePrizes(k).length > 0) && genrePrizes('all').length === open.length && genrePrizes('rest').length === open.length && KINDS.reduce((n, k) => n + genrePrizes(k).length, 0) === open.length, `ジャンルの数え方が違う（${done ? '終えたあと' : '終える前'}）`);
   ok(genreCount('all') === `0 / ${open.length}` && genreCount('rest') === `残り ${open.length}`, `札の数が違う: ${genreCount('all')}・${genreCount('rest')}`);
   { const p = open[0], keep = p.type; save.data.gacha.got[p.id] = 2; ok(genreCount('all') === `1 / ${open.length}` && genreCount('rest') === `残り ${open.length - 1}` && !genrePrizes('rest').includes(p), '1つ持ったときの、札の数が違う'); delete save.data.gacha.got[p.id]; p.type = 'nashi'; ok(GENRES.filter((q) => genrePrizes(q.id).includes(p)).map((q) => q.id).join() === 'all,rest', '知らない種類は、「全部」と「未所持」にだけ出す'); p.type = keep; }
   let s = 12345; setGachaRng(() => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return (s >>> 8) / 0x1000000; });
   const N = 200000, hit = RARITY.map(() => 0), each = new Map();
   for (let i = 0; i < N; i += 1) { const p = rollPrize(); hit[p.r] += 1; each.set(p.id, (each.get(p.id) || 0) + 1); }
   hit.forEach((n, r) => ok(Math.abs((n / N) * 100 - RARITY[r].rate) < 0.7, `「${RARITY[r].name}」の出方が、確率と違う: ${((n / N) * 100).toFixed(2)}%`));
-  ok(done || !SECRET.some((p) => each.has(p.id)), `話を終える前に出てしまう: ${SECRET.filter((p) => each.has(p.id)).map((p) => p.id).join(' ')}`);
   // 段の中では、w のとおりの割合で出る（重い物が、軽い物の w 倍くらい）
   RARITY.forEach((q, r) => { const l = open.filter((p) => p.r === r), sumW = l.reduce((a, p) => a + (p.w ?? 1), 0); for (const p of l) { const want = hit[r] * (p.w ?? 1) / sumW; ok(Math.abs((each.get(p.id) || 0) - want) < 5 * Math.sqrt(want) + 5, `${p.id}: 出やすさが w と違う（${each.get(p.id)} 回。めやす ${want.toFixed(0)} 回）`); } });
   ok(each.size === open.length, `出ない景品がある: ${open.filter((p) => !each.has(p.id)).map((p) => p.id).join(' ')}`);
   for (const v of [0, 1, -1, 2, NaN, undefined, 0.9999999999]) { setGachaRng(() => v); ok(!!rollPrize(), `乱数が ${v} のとき、景品が出ない`); }
 }
 
-// 条件ごとに：満たすと、その条件の景品だけが増える。古い記録（印の欄が無い）でも、わかる物は出る
+// 条件ごとに：満たすと、その条件の景品だけが見られるようになる。古い記録（印の欄が無い）でも、わかる物は出る
 for (const k of Object.keys(NEEDS)) {
   save.reset(); ok(!needMet(k, save.data), `条件「${k}」が、はじめから満たされている`);
   const before = openPrizes().length; needFill(k, save.data);
-  ok(needMet(k, save.data) && openPrizes().length === before + PRIZES.filter((p) => p.need === k).length && PRIZES.some((p) => p.need === k), `条件「${k}」を満たしても、その景品だけが増えない`);
+  ok(needMet(k, save.data) && openPrizes().length === before + PRIZES.filter((p) => p.need === k).length && PRIZES.some((p) => p.need === k), `条件「${k}」を満たしても、その景品だけが見られるようにならない`);
 }
-save.reset(); save.data.best.special1 = { time: 100 }; ok(needMet('taiban', save.data), '対バンに勝った記録があるのに、曲と MV が出ない');
-for (const k of ['mahou', 'vanilla', 'erise', 'oto', 'niku', 'non']) { save.reset(); save.data.feats[k] = { st: {}, kills: 1, combo: 0, boss: 0 }; ok(needMet(k, save.data), `${k} で終えた記録があるのに、そのキャラのムービーが出ない`); }
+save.reset(); save.data.best.special1 = { time: 100 }; ok(needMet('taiban', save.data), '対バンに勝った記録があるのに、曲と MV が見られない');
+for (const k of ['mahou', 'vanilla', 'erise', 'oto', 'niku', 'non']) { save.reset(); save.data.feats[k] = { st: {}, kills: 1, combo: 0, boss: 0 }; ok(needMet(k, save.data), `${k} で終えた記録があるのに、そのキャラのムービーが見られない`); }
 for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data), `知らない条件「${k}」が満たされている`);
 
 // 引き直し：記録を前へ戻しても、同じ物が同じ順に出る（種は save.data.gacha.seed）
@@ -182,7 +184,7 @@ for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data)
     const h = gachaForClear({ from: 'survival' }, 5, 3, 2);
     ok(h.add === 2 && h.results.length === 3 && h.results.every((x) => prizeById(x.id).r >= 2), '確定の分が、決めた枚数・段で出ない');
     ok(!gachaForClear({ from: 'story' }, 5, 3, 2).results, '話のクリアに、確定が付いてしまう');
-    setGachaRng(null); const list = openPrizes(), N2 = 40000; let top = 0, low = 0;
+    setGachaRng(null); const list = PRIZES, N2 = 40000; let top = 0, low = 0;
     for (let i = 0; i < N2; i += 1) { const { r } = rollPrize(list, 2); if (r === 3) top += 1; if (r < 2) low += 1; }
     ok(low === 0 && Math.abs(top / N2 * 100 - RARITY[3].rate) < 1, `確定の1回で、いちばん上の段が ${(top / N2 * 100).toFixed(1)}%（ふつうの1回は ${RARITY[3].rate}%）`);
     setGachaRng(() => 0);
@@ -256,7 +258,7 @@ for (const k of ['__proto__', 'constructor', 'nashi']) ok(!needMet(k, save.data)
   ok(pickGachaVideo(3, true, t).file === 'm.mp4' && pickGachaVideo(0, false, t).file === 'a.mp4' && pickGachaVideo(0, false, {}) === null && pickGachaVideo(0, false, { all: 5 }) === null, '動画の選び方が違う（まとめて・ほか・なし）');
 }
 
-console.log(`景品 ${PRIZES.length} 件を見た（うち ${SECRET.length} 件は、条件を満たした人にだけ出る。ムービーと曲 ${PRIZES.filter((p) => typeOf(p).play).length} 件）。`);
+console.log(`景品 ${PRIZES.length} 件を見た（うち ${SECRET.length} 件は、条件を満たすまで錠つき（名前も絵も伏せる ${SECRET.filter((p) => needHides(p.need)).length} 件・見せる ${SECRET.filter((p) => !needHides(p.need)).length} 件）。ムービーと曲 ${PRIZES.filter((p) => typeOf(p).play).length} 件）。`);
 RARITY.forEach((q, r) => { const l = PRIZES.filter((p) => p.r === r); console.log(`  ${'★'.repeat(r + 1)} ${q.name}：${l.length}件、${q.rate}%（1件あたり ${(q.rate / l.reduce((a, p) => a + (p.w ?? 1), 0)).toFixed(2)}%${l.some((p) => p.w > 1) ? `。ムービーと曲は ${(q.rate * Math.max(...l.map((p) => p.w ?? 1)) / l.reduce((a, p) => a + (p.w ?? 1), 0)).toFixed(2)}%` : ''}）、かぶりは金貨 ${q.coins}`); });
 if (bad.length) { console.log(`だめな所 ${bad.length} 件:`); for (const b of bad) console.log(`  ${b}`); process.exit(1); }
 console.log('だめな所は無い。');
