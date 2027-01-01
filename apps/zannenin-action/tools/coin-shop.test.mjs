@@ -45,7 +45,7 @@ test('品の表：チケットは1枚と10枚。アイコンは6〜8個で、残
   assert.equal(new Set(openGoods().map((q) => q.id)).size, GOODS.length, '同じ品が2つある・はじめから全部は並ばない');
 });
 
-test('お代：チケットは、戻る金貨の見こみの3倍以上で、1話ぶんの金貨の2〜3話ぶん。アイコンは、チケット数枚ぶんより高く、段ごとに上がる', () => {
+test('お代：チケットは、戻る金貨の見こみの3倍以上で、1話ぶんの金貨の2〜3話ぶん。10枚まとめると得。アイコンは、チケット数枚ぶんより高く、段ごとに上がる', () => {
   start();
   const STAGE = 100; // 1話で手に入る金貨の平均（README「コインショップ」）
   assert.ok(TICKET_COST >= EXPECT * 3, `${TICKET_COST} / ${EXPECT}`);
@@ -53,10 +53,15 @@ test('お代：チケットは、戻る金貨の見こみの3倍以上で、1話
   assert.ok(TICKET_COST >= STAGE * 2 && TICKET_COST <= STAGE * 3);
   for (const q of openGoods()) {
     assert.ok(Number.isInteger(q.cost) && q.cost > 0, q.id);
-    if (q.kind === 'ticket') assert.ok(q.cost / q.n >= TICKET_COST * 0.9, `${q.id}：まとめても、おまけは1枚まで`);
+    if (q.kind === 'ticket') { // まとめ買いで安くなっても、1枚あたりは、上と同じ決まりを守る
+      const one = q.cost / q.n;
+      assert.ok(one <= TICKET_COST, `${q.id}：まとめると損をする`);
+      assert.ok(one >= EXPECT * 3 && one > Math.max(...RARITY.map((v) => v.coins)) && one >= STAGE * 2, `${q.id}：1枚あたり ${one} は安すぎる`);
+    }
     else assert.ok(q.cost > TICKET_COST * 3 && q.cost === ICON_COST[q.prize.r], q.id);
   }
   assert.ok(ICON_COST[1] > ICON_COST[0]);
+  assert.deepEqual([good('ticket-1').cost, good('ticket-10').cost], [300, 2500]); // 2027-01-02 ユーザー指定
 });
 
 test('チケットをもらう：お代だけ減って、枚数だけ増える。すぐ記録される。ぴったりでも足りる', () => {
@@ -115,7 +120,7 @@ test('回り道：全部持っている人が、もらう→引く→戻った�
       const spent = save.data.coins; useTickets(q.n); back += save.data.coins - spent; times += q.n;
       assert.ok(save.data.coins < last, `${id} 種${seed}：${last} → ${save.data.coins}`); last = save.data.coins;
     }
-    assert.ok(back / times < TICKET_COST / 3, `戻りの平均 ${back / times}`);
+    assert.ok(back / times < q.cost / q.n / 3, `戻りの平均 ${back / times}`);
     assert.ok(times > 350, `${times}回`);
   }
 });
@@ -185,6 +190,7 @@ test('クラウドの引き継ぎ：控えにした文字を別の端末で読�
 
 test('文：現実のお金を思わせる印・字を出さない', () => {
   start(99999); for (const q of openGoods()) assert.doesNotMatch(q.name + askLine(q), /[¥￥$＄]|円|購入|課金/, q.id);
+  assert.equal(askLine(good('ticket-1')), '金貨 300枚で、ガチャチケ 1枚を もらいますか');
   assert.equal(askLine(good('ticket-10')), '金貨 2,500枚で、ガチャチケ 10枚を もらいますか');
   assert.ok(PRIZES.length > 0);
 });
