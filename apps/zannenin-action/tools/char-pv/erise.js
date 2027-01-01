@@ -14,6 +14,8 @@ const MV = 'assets/entry/erise-short.mp4';
 const FULL = [[0, 1, 640, 360]];
 // 登場のムービー（1280×720・30コマ）。ゲームと同じ幕を重ねて、明滅を弱める（動画は変えない）
 const movie = (g, P, sec, o = {}) => { P.cover(P.video('mv', sec), o); const a = veilAt(VEILS[MV], sec); if (a > 0) { g.fillStyle = `rgba(0,0,0,${a})`; g.fillRect(0, 0, P.W, P.H); } };
+// PVの幕（動画の秒）：コマ落ちをまねて測ると1秒に3回を超えた所（声の輪のあいだ・奥義がボスへ当たる所）へ重ねる。字より下、コメント欄より上。濃さは flash-scan.py --drop で決めた
+const DIM = [{ from: 11.2, to: 12.25, a: 0.2, fade: 0.25 }, { from: 20.3, to: 21.4, a: 0.28, fade: 0.3 }];
 // どのショットでも：連撃のことばは出さない（下の字と重なって読めないため）
 const bare = (shots) => shots.map((s) => (s.game ? { ...s, game: { ...s.game, setup: (G) => { G.C.fx.comboWords = []; s.game.setup(G); } } } : s));
 
@@ -67,7 +69,8 @@ export default {
     { id: 'z1', at: 19, len: 3, draw: (g, t, P) => end(g, t, P) },
   ]),
   over(g, T, P) {
-    const s = P.bar, at = (a) => (T - a) * s;
+    const s = P.bar, at = (a) => (T - a) * s, dim = veilAt(DIM, T * s);
+    if (dim > 0) { g.fillStyle = `rgba(0,0,0,${dim.toFixed(4)})`; g.fillRect(0, 0, P.W, P.H); }
     if (T < 2) {
       const t = at(0), sh = t < 0.5 ? Math.sin(t * 70) * 10 * (1 - t / 0.5) : 0, q = { edge: INK, rim: WH, rot: -0.03, k: 1, font: P.F.disp };
       P.text('エリセ・ヴーガ', { ...q, x: 650 + sh, y: 1025, size: 178, fill: MI, lw: 32, rimW: 10 });
