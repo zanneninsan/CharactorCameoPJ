@@ -24,7 +24,8 @@ import { startStory } from './prologue.js';
 import { TRICKS, trickParams } from './trick-levels.js';
 import { ALL_STAGES } from './chapters.js';
 import { hasTale } from './prologue-lines.js';
-import { openPrizes, ownedPrizes, rollPrize, ownedCount } from './gacha.js';
+import { ownedPrizes, rollPrize, ownedCount } from './gacha.js';
+import { lockOf } from './gacha-lock.js';
 import { RARITY, PRIZES, needFill } from './gacha-prizes.js';
 import { typeOf } from './gacha-types.js';
 import { fmtPlay, HOUR } from './playtime.js';
@@ -75,10 +76,10 @@ const SETS = [
   { name: 'このキャラの実績（色ちがい）', have: () => featCount(me().id), all: () => FEATS.length,
     fill: () => { save.data.feats[me().id] = { st: each(ALL_STAGES, true), kills: 300, combo: 30, boss: 1, s: true, nd: true, hard: true, sp: true }; },
     drop: () => { delete save.data.feats[me().id]; delete save.data.colors[me().id]; } },
-  { name: 'ガチャのコレクション', have: () => ownedPrizes(), all: () => openPrizes().length,
-    fill: () => { for (const p of openPrizes()) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; save.data.gacha.bought = {}; } },
-  // ムービーと曲：出る条件（対バンを始めた・変身を見た など）も満たした記録にする。消すのは、持っている印だけ
-  { name: 'ガチャのムービーと曲', have: () => MEDIA().filter((p) => openPrizes().includes(p) && ownedCount(p.id)).length, all: () => MEDIA().length,
+  { name: 'ガチャのコレクション', have: () => ownedPrizes(), all: () => PRIZES.length, // 条件は満たさない（錠つきの見え方を確かめられる）
+    fill: () => { for (const p of PRIZES) save.data.gacha.got[p.id] = ownedCount(p.id) || 1; }, drop: () => { save.data.gacha.got = {}; save.data.gacha.bought = {}; } },
+  // ムービーと曲：見るための条件（対バンを始めた・変身を見た など）も満たした記録にする。数えるのは、持っていて、見られる物。消すのは、持っている印だけ
+  { name: 'ガチャのムービーと曲', have: () => MEDIA().filter((p) => ownedCount(p.id) && !lockOf(p)).length, all: () => MEDIA().length,
     fill: () => { for (const p of MEDIA()) { needFill(p.need, save.data); save.data.gacha.got[p.id] = ownedCount(p.id) || 1; } }, drop: () => { for (const p of MEDIA()) delete save.data.gacha.got[p.id]; } },
 ];
 const me = () => charById(save.data.char);
@@ -299,7 +300,7 @@ export function openDebug(host) {
     };
     show([
       back(goto, 99),
-      ...RARITY.map((q, r) => ({ q, list: openPrizes().filter((p) => p.r === r) })).filter((x) => x.list.length)
+      ...RARITY.map((q, r) => ({ q, list: PRIZES.filter((p) => p.r === r) })).filter((x) => x.list.length)
         .map((x) => ({ label: `1回：${x.q.name}`, sub: '記録しない', onPick: () => see([rollPrize(x.list)])() })),
       { label: '10回まとめて', sub: '記録しない', onPick: () => see(Array.from({ length: 10 }, () => rollPrize()))() },
     ], () => goto(99));

@@ -7,8 +7,9 @@
 //   r    …… レア度（RARITY の番号。0〜3）
 //   w    …… 同じレア度の中での出やすさ（省くと 1。2 なら2倍）
 //   name / who …… 見出しと、その下の小さい字
-//   need …… 話のID（その話を終えた記録がある人にだけ出る）か、下の NEEDS の名前。省くと、だれにでも出る。満たすまでは、抽選に入らず、一覧・数・「出るもの」にも出さない。
-//             先に見せたくない絵に使う。画面に出す表は、PRIZES でなく openPrizes()（src/gacha.js）を使う
+//   need …… 見るための条件。下の NEEDS の名前か、話のID（その話を終えた記録がある）。省くと、引けばすぐ見られる。
+//             条件つきの物も、抽選・一覧・数には、はじめから入る。引けば持ち物になるが、満たすまでは錠がつき、見る・流す・アイコンに使う、はできない（2027-01-02 ユーザー指定）。
+//             錠の間に、名前と絵を見せるか伏せるかは、NEEDS の of だけで決まる。画面に出すときは、景品をそのまま使わず viewOf()（src/gacha-lock.js）を通す
 //   hush …… true なら、シェアのカード・投稿の文で伏せる（need つきは、書かなくても伏せる。下の shareSecret）
 //   data …… 種類ごとの中身。icon：{ icon: アイコンの id, note: 明記 }（行は src/icons-gacha.js から、自動で入る）。still：{ img: assets の名前, url }。movie・song：それに { video, audio, gain, frame }（src/gallery-movie.js）。
 //             url は一覧と結果に出す絵。frame（秒）を書くと、動画のその時刻から、tools/make-gacha-art.py が作る
@@ -21,6 +22,8 @@ import { THEMES } from './level.js';
 import { HISTORY } from './version.js';
 import { liveSong } from './erise-live.js';
 import { ICONS, OFF_ICONS } from './icons.js';
+
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 // レア度。rate：出る確率（％。合計 100）。coins：かぶったときに替わる金貨。
 // 金貨の相場：布教所の値段は、1回きりの技が 30〜240枚、段で上がる強化が 100枚から 1段ごとに約3倍（save.js の prices）。話に置いてある金貨は 3〜27枚（ほかに、宝箱と、敵が落とす分）。
@@ -51,7 +54,7 @@ const chars = CHARACTERS.flatMap((c) => CHAR_ART.map(([n, r, name]) => still(`${
 const places = ['shimokita', 'neosaitama', 'cathedral', 'harbor', 'aquarium', 'livehouse', 'waterway']
   .map((t) => still(`bg-${t}`, 0, THEMES[t].name, '舞台の背景', `bg-${t}`, `assets/bg/bg-${t}.jpg`));
 
-// 選べないキャラの絵（src/characters-hidden.js）。第一章のラスボス「うーぱ」は、第十九話を終えた人にだけ出す（段の割り当ては仮）。
+// 選べないキャラの絵（src/characters-hidden.js）。第一章のラスボス「うーぱ」は、第十九話を終えた人にだけ見せる（それまでは、引いても「？？？」。段の割り当ては仮）。
 // 自機にするときは、cutin- の行を消す（CHAR_ART のほうから、同じ id で入る。残すと check-gacha.mjs が、id の重なりで知らせる）。
 const upa = hiddenChar('upa');
 const secret = [
@@ -82,7 +85,7 @@ const news = HISTORY.filter((h) => h.headline).reverse()
 // 変身は、もとの動画の全編（tools/make-gallery-video.sh）。ゲームの中で流れるのは、これを短く切った物（assets/entry/）
 const MEDIA_W = 3; // 同じ段の、ほかの景品の何倍出やすいか
 const live = (id, type, r, i, who, data) => { const { name, audio, gain } = liveSong(i); return { id, type, r, w: MEDIA_W, need: 'taiban', name, who, data: { audio, gain, ...data } }; };
-// 参戦PV（2026-12-29 追加、ユーザー指定「キャラの参戦PVもガチャに入れて」）。紹介動画を縮めた物（tools/make-pv-video.sh）。そのキャラでステージを終えた人にだけ出る。gain は、ほかのムービーと同じくらいに聞こえる値
+// 参戦PV（2026-12-29 追加、ユーザー指定「キャラの参戦PVもガチャに入れて」）。紹介動画を縮めた物（tools/make-pv-video.sh）。そのキャラでステージを終えた人だけが見られる。gain は、ほかのムービーと同じくらいに聞こえる値
 const pv = (id, gain, frame) => ({ id: `pv-${id}`, type: 'movie', r: 2, w: MEDIA_W, need: id, name: '参戦PV', who: CHARACTERS.find((c) => c.id === id).name, data: { video: `assets/gallery/pv-${id}.mp4`, gain, frame, img: `gallery/pv-${id}`, url: `assets/gallery/pv-${id}.jpg` } });
 const media = [
   live('mv-encore', 'movie', 3, 2, 'エリセ・ヴーガのMV', { video: 'assets/erise-live/encore.mp4', frame: 74, img: 'gallery/mv-encore', url: 'assets/gallery/mv-encore.jpg' }),
@@ -103,20 +106,29 @@ const media = [
 const icons = ICONS.filter((i) => i.get === 'gacha' && !OFF_ICONS.includes(i.id))
   .map((i) => ({ id: `icon-${i.id}`, type: 'icon', r: i.r, name: i.name, who: i.who, need: i.need, data: { icon: i.id, img: i.img, note: i.note || '' } }));
 
-// 話のクリアのほかの条件（need）。ok(d)：満たしているか、fill(d)：満たした記録にする（デバッグと点検用）。d は save.data
+// 見るための条件（need）。ok(d)：満たしているか、fill(d)：満たした記録にする（デバッグと点検用）。d は save.data
+//   hint …… 錠のついた景品をえらんだときに出す、条件の文。伏せる物（of を書かない物）の文には、名前を出さない
+//   of   …… だれの物か（キャラの id）。書くと、錠の間も、名前と止め絵を見せる。見せるのは、そのキャラが、キャラを選ぶ画面に出ているとき（CHARACTERS にいるとき）だけ。
+//            書かない条件・話のID・かくしキャラの物は、錠の間、名前も絵も伏せる（先に知られたくない物は、of を書かない）
+// 見せる・伏せるを決めるのは、ここだけ（needHides）。画面ごとに書かない
+const played = (id) => ({ of: id, hint: `${CHARACTERS.find((c) => c.id === id).name}でステージを終えると見られる` });
 export const NEEDS = {
+  // 第十九話（第一章のラスボス）を終えた。うーぱの絵とアイコン。of は書かない（先に見せない）
+  s19: { hint: '第十九話を終えると見られる', ok: (d) => own(d.cleared, 's19') && !!d.cleared.s19, fill: (d) => { d.cleared.s19 = true; } },
   // 「対バン！」で、エリセとの戦いを始めたことがある（勝ち負けは問わない）
-  taiban: { ok: (d) => d.met.boss5 === true || !!d.best.special1, fill: (d) => { d.met.boss5 = true; } },
+  taiban: { of: 'erise', hint: '「対バン！」でエリセ・ヴーガと戦うと見られる', ok: (d) => d.met.boss5 === true || !!d.best.special1, fill: (d) => { d.met.boss5 = true; } },
   // 魔法少女の変身を見たか、魔法少女でステージを終えたことがある
-  mahou: { ok: (d) => d.entry.mahou === true || !!d.feats.mahou, fill: (d) => { d.entry.mahou = true; } },
-  // 短い版だけ（キャラを選び替えたときに流れる）なので、見た印は付かない。エリセでステージを終えたら出る
-  erise: { ok: (d) => d.entry.erise === true || !!d.feats.erise, fill: (d) => { d.entry.erise = true; } },
-  vanilla: { ok: (d) => d.entry.vanilla === true || !!d.feats.vanilla, fill: (d) => { d.entry.vanilla = true; } },
-  // 登場のムービーが無いキャラ。そのキャラでステージを終えたら出る（entry の印は、デバッグと点検で満たすときだけに使う）
-  ...Object.fromEntries(['oto', 'niku', 'non'].map((id) => [id, { ok: (d) => d.entry[id] === true || !!d.feats[id], fill: (d) => { d.entry[id] = true; } }])),
+  mahou: { ...played('mahou'), ok: (d) => d.entry.mahou === true || !!d.feats.mahou, fill: (d) => { d.entry.mahou = true; } },
+  // 短い版だけ（キャラを選び替えたときに流れる）なので、見た印は付かない。エリセでステージを終えたら見られる
+  erise: { ...played('erise'), ok: (d) => d.entry.erise === true || !!d.feats.erise, fill: (d) => { d.entry.erise = true; } },
+  vanilla: { ...played('vanilla'), ok: (d) => d.entry.vanilla === true || !!d.feats.vanilla, fill: (d) => { d.entry.vanilla = true; } },
+  // 登場のムービーが無いキャラ。そのキャラでステージを終えたら見られる（entry の印は、デバッグと点検で満たすときだけに使う）
+  ...Object.fromEntries(['oto', 'niku', 'non'].map((id) => [id, { ...played(id), ok: (d) => d.entry[id] === true || !!d.feats[id], fill: (d) => { d.entry[id] = true; } }])),
 };
-const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export const needMet = (need, d) => !need || (own(NEEDS, need) ? NEEDS[need].ok(d) : own(d.cleared, need) && !!d.cleared[need]);
+export const needHint = (need) => (own(NEEDS, need) && NEEDS[need].hint) || 'ものがたりを進めると見られる';
+// 錠の間、名前も絵も伏せるか
+export const needHides = (need) => !(own(NEEDS, need) && !!NEEDS[need].of && CHARACTERS.some((c) => c.id === NEEDS[need].of));
 export const needFill = (need, d) => { if (own(NEEDS, need)) NEEDS[need].fill(d); else if (need) d.cleared[need] = true; };
 
 // YouTube のボタンの行き先。https の youtube.com か youtu.be だけを受ける。ほかの物・書いていない物は ''（何も出さない）
@@ -128,6 +140,7 @@ export function youtubeOf(p) {
 // シェアのカード・投稿の文で、絵も名前も伏せる景品か（条件つきの物と、うーぱを描いた告知の絵）。外へ出すと、まだの人に先に知れるため
 export const shareSecret = (p) => !!(p.need || p.hush);
 
+// 景品のぜんぶ。抽選・一覧・数・「出るもの」は、いつもこれを使う（条件で減らさない）。いま見られる物だけが要るときは openPrizes()（src/gacha.js）
 export const PRIZES = [...chars, ...secret, ...places, ...news, ...media, ...icons];
 const BY_ID = new Map(PRIZES.map((p) => [p.id, p]));
 export const prizeById = (id) => BY_ID.get(id) || null;

@@ -21,7 +21,7 @@ export default async function run(errors) {
   const { save } = await import('/src/save.js');
   const { PRIZES, NEEDS, needFill, prizeById } = await import('/src/gacha-prizes.js');
   const { typeOf, GENRES } = await import('/src/gacha-types.js');
-  const { openPrizes, ownedCount, genrePrizes, genreCount } = await import('/src/gacha.js');
+  const { ownedCount, genrePrizes, genreCount } = await import('/src/gacha.js');
   const { tabRect, tabHit } = await import('/src/gacha-scene.js');
   const { UI, timeAt, SEEK_STEP } = await import('/src/gallery-movie.js');
   const { STAGES } = await import('/src/levels.js');
@@ -39,13 +39,12 @@ export default async function run(errors) {
   for (let i = 0; i < 600 && !app.heavyReady; i += 1) await new Promise((r) => { setTimeout(r, 10); });
   const media = PRIZES.filter((p) => typeOf(p).play).map((p) => p.id);
 
-  // 1. 何も持たず、条件も満たしていない人：映像と音楽は 0件（条件つきの物は、数にも一覧にも出ない）
+  // 1. 何も持たず、条件も満たしていない人：条件つきの物も、数と一覧に入る（錠の中身は gacha-lock-play.mjs）。持っていない物は開かない
   app.go('gachalist', {}); tick(2);
-  assert.equal(list.genre, 'all'); assert.equal(list.order.length, openPrizes().length);
-  assert.equal(genreCount('movie'), '0 / 0'); assert.equal(genreCount('rest'), `残り ${openPrizes().length}`);
-  tap(...mid(tabHit(2))); assert.equal(list.genre, 'movie'); assert.equal(list.order.length, 0); assert.equal(list.focus, 'tabs', '中身が無いのに、カーソルが一覧にある');
-  key('Enter'); assert.equal(list.big, null); assert.equal(list.mov, null); key('ArrowDown'); assert.equal(list.focus, 'menu'); key('ArrowUp'); assert.equal(list.focus, 'tabs');
-  tap(640, 400); assert.equal(app.sceneName, 'gachalist'); ok('0件のジャンル');
+  assert.equal(list.genre, 'all'); assert.equal(list.order.length, PRIZES.length);
+  const movies0 = PRIZES.filter((p) => p.type === 'movie').length; assert.equal(genreCount('movie'), `0 / ${movies0}`); assert.equal(genreCount('rest'), `残り ${PRIZES.length}`);
+  tap(...mid(tabHit(2))); assert.equal(list.genre, 'movie'); assert.equal(list.order.length, movies0); assert.equal(list.focus, 'list');
+  key('Enter'); assert.equal(list.big, null); assert.equal(list.mov, null); assert.equal(list.shut, null); ok('まっさらな記録');
 
   // 2. 持っている物と、持っていない物がまざった人
   for (const s of STAGES) save.data.cleared[s.id] = true; for (const k of Object.keys(NEEDS)) needFill(k, save.data);
@@ -58,7 +57,7 @@ export default async function run(errors) {
     assert.deepEqual(new Set(list.order), new Set(genrePrizes(q.id))); assert.ok(list.order.every((p, k, l) => !k || l[k - 1].r >= p.r), '上の段からの並びが崩れた');
     if (!['all', 'rest'].includes(q.id)) seen.push(...list.order);
   }
-  assert.equal(seen.length, openPrizes().length, 'どのジャンルにも入らない景品か、2つに入る景品がある');
+  assert.equal(seen.length, PRIZES.length, 'どのジャンルにも入らない景品か、2つに入る景品がある');
   assert.ok(list.order.length && list.order.every((p) => !ownedCount(p.id)), '未所持に、持っている物がある');
   key('Enter'); assert.equal(list.big, null, '未所持の物が、開いてしまう'); ok('5つのジャンル');
 
@@ -154,6 +153,7 @@ export default async function run(errors) {
 
   // 10. 全部集めた人：未所持は 0件
   for (const p of PRIZES) save.data.gacha.got[p.id] = 1; app.go('gachalist', {}); tap(...mid(tabHit(4))); assert.equal(list.order.length, 0); assert.equal(genreCount('rest'), '残り 0'); tick(5);
+  assert.equal(list.focus, 'tabs', '中身が無いのに、カーソルが一覧にある'); key('Enter'); assert.equal(list.big, null); assert.equal(list.mov, null); key('ArrowDown'); assert.equal(list.focus, 'menu'); key('ArrowUp'); assert.equal(list.focus, 'tabs'); tap(640, 400); assert.equal(app.sceneName, 'gachalist');
   assert.ok(tabRect(0).y >= 98); key('Escape'); assert.equal(app.sceneName, 'home'); ok('全部集めた人');
   assert.deepEqual(errors, []);
 }
