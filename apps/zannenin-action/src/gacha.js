@@ -43,12 +43,14 @@ function pick(list, weight) {
   for (const v of list) { x -= weight(v); if (x < 0) return v; }
   return list[list.length - 1];
 }
-// いま出る景品。need のある物は、その条件（話を終えた・対バンを始めた など）を満たす記録がある間だけ入る。抽選も、画面に出す一覧・数も、これを使う。
-// 話を終えたかは、全キャラを合わせて見る（だれか1人でも終えていれば、出る）。
+// 景品の表には、2つの意味がある。取りちがえない：
+//   PRIZES（src/gacha-prizes.js）…… 出る物のぜんぶ。抽選・一覧・数・「出るもの」。条件（need）を満たしていない物も入る
+//   openPrizes() …… いま見られる物。条件を満たした記録がある物だけ。コインショップに並べるか、先に言ってよい文か、を決めるのに使う
+// 話を終えたかは、全キャラを合わせて見る（だれか1人でも終えていれば、見られる）。1つの景品の錠は、src/gacha-lock.js の lockOf
 export const openPrizes = () => { const d = whole(save.data); return PRIZES.filter((p) => needMet(p.need, d)); };
 // 景品を1つ選ぶ：先にレア度、つぎに、その中から。景品の無いレア度は飛ばす。
 // min：この段いじょうが確定（生き残り戦のごほうび）。下の段が出るはずの分は、すべて min の段になる。それより上の段の出やすさは、変わらない
-export function rollPrize(prizes = openPrizes(), min = 0) {
+export function rollPrize(prizes = PRIZES, min = 0) {
   const tiers = RARITY.map((q, r) => ({ rate: r === min ? RARITY.slice(0, min + 1).reduce((a, v) => a + v.rate, 0) : q.rate, list: r < min ? [] : prizes.filter((p) => p.r === r) })).filter((x) => x.list.length);
   return pick(pick(tiers, (x) => x.rate).list, (p) => p.w ?? 1);
 }
@@ -56,9 +58,9 @@ export function rollPrize(prizes = openPrizes(), min = 0) {
 // いままでに引いた回数。コインショップでもらった物は、got に入っていても数えない（数えると、もらうたびに番号がずれて、つぎに出る物を選びなおせる）
 export const drawnTimes = (g = save.data.gacha) => Object.keys(g.got).reduce((a, id) => a + g.got[id] - (g.bought[id] ? 1 : 0), 0);
 export const ownedCount = (id) => save.data.gacha.got[id] || 0;
-export const ownedPrizes = (list = openPrizes()) => list.filter((p) => ownedCount(p.id) > 0).length;
-// コレクションのジャンル（src/gacha-types.js の GENRES）ごとの景品。まだ見せない物（need）は、どのジャンルにも、数にも入らない
-export const genrePrizes = (id) => openPrizes().filter((p) => id === 'all' || (id === 'rest' ? !ownedCount(p.id) : typeOf(p).genre === id));
+export const ownedPrizes = (list = PRIZES) => list.filter((p) => ownedCount(p.id) > 0).length;
+// コレクションのジャンル（src/gacha-types.js の GENRES）ごとの景品。錠つきの物も入る
+export const genrePrizes = (id) => PRIZES.filter((p) => id === 'all' || (id === 'rest' ? !ownedCount(p.id) : typeOf(p).genre === id));
 // 札に出す数：持っている数 / 出る数。未所持は、残りの数
 export const genreCount = (id) => { const l = genrePrizes(id); return id === 'rest' ? `残り ${l.length}` : `${ownedPrizes(l)} / ${l.length}`; };
 
@@ -66,7 +68,7 @@ export const genreCount = (id) => { const l = genrePrizes(id); return id === 're
 function drawOne(min = 0) {
   const g = save.data.gacha;
   turn = seeded(ensureSeed(), drawnTimes(g));
-  let prize; try { prize = rollPrize(openPrizes(), min); } finally { turn = null; }
+  let prize; try { prize = rollPrize(PRIZES, min); } finally { turn = null; }
   const type = typeOf(prize);
   const isNew = !ownedCount(prize.id), dup = !isNew && !type.repeat;
   const coins = dup ? RARITY[prize.r].coins : 0;

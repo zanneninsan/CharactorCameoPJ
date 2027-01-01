@@ -335,14 +335,14 @@ ok('レベルの上限は 999', take('{"lv":1e9}') === true && save.data.lv === 
 
   // ガチャ：だれかが終えた話の景品は、どのキャラでも出る
   boot(SAMPLES.all());
-  { const k = openPrizes().length; save.data.char = 'hanabi'; ok('全部終えたあとキャラを替えても、ガチャの中身は減らない', openPrizes().length === k); save.reset(); ok('（見本の確かめ）まっさらなら、出る景品は少ない', openPrizes().length < k); }
+  { const k = openPrizes().length; save.data.char = 'hanabi'; ok('全部終えたあとキャラを替えても、見られる景品は減らない', openPrizes().length === k); save.reset(); ok('（見本の確かめ）まっさらなら、見られる景品は少ない', openPrizes().length < k); }
 
   // キャラを替えると、窓の先が替わる。片方で増やしても、もう片方は動かない
   boot(SAMPLES.upTo3());
   const pct = completion().pct, prizes = openPrizes().length;
   save.data.char = 'hanabi';
   ok('キャラを替えると、終えた話と金の印がそのキャラの物になり、金貨は同じ財布のまま', save.data.coins === 85 && !n(save.data.seals) && !save.data.cleared.s1 && !save.data.best.s1);
-  ok('キャラを替えても、全体の達成率・ガチャの中身は変わらない', completion().pct === pct && openPrizes().length === prizes && storiesWhole() === 3);
+  ok('キャラを替えても、全体の達成率・見られる景品は変わらない', completion().pct === pct && openPrizes().length === prizes && storiesWhole() === 3);
   save.data.coins += 5; save.data.seals.s1 = 4; save.data.seals.s2 = 1; save.data.cleared.s1 = true; save.data.best.s1 = { time: 40, maxCombo: 3, rank: 'S', hard: true };
   ok('遊んだ分は、選んでいるキャラだけに入る', same(save.runOf('zannenin').seals, { s1: 3 }) && same(save.runOf('hanabi').seals, { s1: 4, s2: 1 }) && save.runOf('zannenin').best.s1.rank === 'A');
   ok('金の印の数：キャラごとと全体。称号・達成率・つぎの目標は、全体で数える', sealCount() === 2 && sealCount(save.runOf('zannenin')) === 2 && sealCount(whole(save.data)) === 4 && completion().pct >= pct && (() => {
