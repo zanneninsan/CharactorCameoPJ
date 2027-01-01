@@ -27,15 +27,15 @@ export default async function run(errors) {
   // 1. ホームから、キーで：チケットをもらう
   save.data.coins = 4000; app.go('home', { at: 'coinshop' }); tick(60); assert.equal(app.scene.cur, 'coinshop'); tapk('Enter'); assert.equal(app.sceneName, 'coinshop'); tick(40);
   const t0 = save.data.gacha.tickets;
-  tapk('Enter'); assert.equal(S.phase, 'ask'); assert.ok(texts().includes('金貨 250枚で、ガチャチケ 1枚を もらいますか'));
+  tapk('Enter'); assert.equal(S.phase, 'ask'); assert.ok(texts().includes('金貨 300枚で、ガチャチケ 1枚を もらいますか'));
   tapk('Escape'); assert.equal(S.phase, 'ask', '出た直後の一押しで閉じた'); tick(30); tapk('Escape'); assert.equal(S.phase, 'list'); assert.deepEqual(disk(), [4000, t0, 0], 'やめたのに動いた');
-  tapk('Enter'); tick(30); tapk('Enter'); assert.equal(S.phase, 'got'); assert.deepEqual(disk(), [3750, t0 + 1, 0]); assert.ok(sfx.includes('coin') && sfx.includes('gacha_get'), '音が無い');
+  tapk('Enter'); tick(30); tapk('Enter'); assert.equal(S.phase, 'got'); assert.deepEqual(disk(), [3700, t0 + 1, 0]); assert.ok(sfx.includes('coin') && sfx.includes('gacha_get'), '音が無い');
   assert.ok(texts().includes('ガチャチケ 1枚を もらいました'));
-  save.load(); assert.deepEqual(disk(), [3750, t0 + 1, 0], '記録されていない');
+  save.load(); assert.deepEqual(disk(), [3700, t0 + 1, 0], '記録されていない');
   tick(30); assert.equal(S.buttons[S.btn].label, 'つづける'); tapk('Enter'); assert.equal(S.phase, 'list'); ok('チケットをもらって、記録される');
 
   // 2. アイコンをもらう → プロフィールで選べる → 店では「入手ずみ」
-  assert.ok(!ownedIcons().some((i) => i.id === 'foe-slime')); go('icon-foe-slime'); tapk('Enter'); tick(30); tapk('Enter'); assert.deepEqual(disk(), [2750, t0 + 1, 1]);
+  assert.ok(!ownedIcons().some((i) => i.id === 'foe-slime')); go('icon-foe-slime'); tapk('Enter'); tick(30); tapk('Enter'); assert.deepEqual(disk(), [2700, t0 + 1, 1]);
   tick(30); tapk('Enter'); assert.equal(S.phase, 'list'); assert.equal(cell('icon-foe-slime').why, 'have'); assert.ok(texts().includes('入手ずみ'));
   sfx.length = 0; tapk('Enter'); assert.equal(S.phase, 'list', '持っている物が、もう一度もらえる'); assert.ok(sfx.includes('ui_cancel'));
   tapk('Escape'); assert.equal(app.sceneName, 'home'); assert.equal(app.scene.cur, 'coinshop');
@@ -43,12 +43,12 @@ export default async function run(errors) {
 
   // 3. 連打：何十回押しても、手を止めないかぎり、1回ももらわない。もらったあとの連打でも、2回目が走らない
   enter(100000); tapk('Enter'); for (let i = 0; i < 60; i += 1) { tapk('Enter'); tick(3); } assert.equal(S.phase, 'ask'); assert.deepEqual(disk(), [100000, 0, 0], '連打で、もらった');
-  tick(30); for (let i = 0; i < 60; i += 1) { tapk('Enter'); tick(3); } assert.equal(S.phase, 'got'); assert.deepEqual(disk(), [99750, 1, 0], '連打で、2回もらった'); ok('連打で、2回もらわない');
+  tick(30); for (let i = 0; i < 60; i += 1) { tapk('Enter'); tick(3); } assert.equal(S.phase, 'got'); assert.deepEqual(disk(), [99700, 1, 0], '連打で、2回もらった'); ok('連打で、2回もらわない');
 
   // 4. 足りないとき：確かめの札が出ない。お代の字は、赤
-  enter(249); tapk('Enter'); assert.equal(S.phase, 'list'); assert.ok(texts().includes('金貨が あと 1枚 足りません。')); assert.deepEqual(disk(), [249, 0, 0]); assert.ok(S.cells.every((c) => c.why === 'short'));
+  enter(299); tapk('Enter'); assert.equal(S.phase, 'list'); assert.ok(texts().includes('金貨が あと 1枚 足りません。')); assert.deepEqual(disk(), [299, 0, 0]); assert.ok(S.cells.every((c) => c.why === 'short'));
   // 札を出している間に、別の所で使って足りなくなった：もらえず、一覧へ戻る
-  enter(250); tapk('Enter'); assert.equal(S.phase, 'ask'); save.data.coins = 0; tick(30); tapk('Enter'); assert.equal(S.phase, 'list'); assert.deepEqual(disk(), [0, 0, 0]); ok('足りないときは、もらえない');
+  enter(300); tapk('Enter'); assert.equal(S.phase, 'ask'); save.data.coins = 0; tick(30); tapk('Enter'); assert.equal(S.phase, 'list'); assert.deepEqual(disk(), [0, 0, 0]); ok('足りないときは、もらえない');
 
   // 5. ガチャへ：もらったチケットで、そのまま引ける
   enter(2500); go('ticket-10'); tapk('Enter'); tick(30); tapk('Enter'); assert.deepEqual(disk(), [0, 10, 0]); tick(30); tapk('ArrowLeft'); assert.equal(S.buttons[S.btn].label, 'ガチャへ'); tapk('Enter'); assert.equal(app.sceneName, 'gachabox');
