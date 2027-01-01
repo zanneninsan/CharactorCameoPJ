@@ -1,6 +1,6 @@
 // 自機の見た目：絵のコマ選びと、大きさ合わせ。遊ぶ画面のほか、メニュー・ホーム・エンディングなど、キャラを出す画面が使う。
 // 動き・技・当たりは player.js。ここから player.js と、画面のファイルは読みこまない（互いに読みこむ輪になる）。
-import { assets } from './assets.js';
+import { assets, drawFrame } from './assets.js';
 import { currentChar, BASE_STAND_H } from './characters.js';
 
 // 走りの1周期（2歩）で進む距離(px)と、走り始めに入るコマ番号。
@@ -61,4 +61,20 @@ export function transFrame(c, name) {
 
 // メニューに大きく出す立ち絵の倍率。背の高いキャラが見出しにかからないよう、少しだけ詰める。
 // これも絵の大きさ合わせなので、playerScale と同じ、ここに置く（掛けて使う）。
-export function menuFit(c) { return Math.sqrt(BASE_STAND_H / c.standH); }
+export const menuFit = (c) => Math.sqrt(BASE_STAND_H / c.standH);
+// メニューに大きく出す立ち絵の、置き方（足もとの位置 x・y と倍率 k）。札・印・字に体が掛からない範囲（box の left・top・right。画面の座標）を渡すと、
+// 絵の外わくが収まるように、先に大きさを詰め、それから横へずらす。足もとの高さは変えない。上げた手や広がった髪は、キャラごと・絵ごとにちがうので、
+// 画面の側で数字を足さずに、ここを通す（2027-01-02、0.28.9。点検：tools/stand.test.mjs）。
+export function menuStand(c, sheet, frame, { x, y, zoom, left = -Infinity, top = -Infinity, right = Infinity }) {
+  const sh = assets.sheet(c.skey + sheet), b = sh && sh.bbox && sh.bbox[frame];
+  let k = playerScale(sheet, c, frame) * zoom * menuFit(c);
+  if (!b) return { x, y, k };
+  if (sh.ay > b.y) k = Math.min(k, (y - top) / (sh.ay - b.y));
+  k = Math.min(k, (right - left) / b.w);
+  const l = (b.x - sh.ax) * k, r = l + b.w * k;
+  return { x: Math.max(left - l, Math.min(right - r, x)), y, k };
+}
+export function drawMenuStand(g, c, sheet, frame, at) {
+  const p = menuStand(c, sheet, frame, at);
+  return drawFrame(g, c.skey + sheet, frame, p.x, p.y, p.k);
+}

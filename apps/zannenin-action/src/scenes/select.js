@@ -3,14 +3,14 @@
 import { W } from '../level.js';
 import { DISP } from '../fonts.js';
 import { TOUCH_CAPABLE } from '../input.js';
-import { assets, drawFrame } from '../assets.js';
+import { assets } from '../assets.js';
 import { createMenu } from '../ui.js';
 import { save, whole } from '../save.js';
 import { sealsOf, sealCount } from '../records.js';
 import { drawSealPip } from '../seals.js';
 import { trainingLevel } from '../levels.js';
 import { CHAPTERS, chapterOpen, chapterOf, currentChapter, doneIn, LOCKED_NOTE } from '../chapters.js';
-import { playerScale, menuFit } from '../player-look.js';
+import { drawMenuStand } from '../player-look.js';
 import { currentChar } from '../characters.js';
 import { tutorialParams } from '../tutorial.js';
 import { tutorialFlag } from '../tutorial-flag.js';
@@ -99,8 +99,7 @@ export function createSelectScene(app) {
         const y = menu.y + (i - menu.scroll) * menu.lineH + (menu.lineH - 8) / 2;
         for (let k = 0; k < 3; k += 1) drawSealPip(g, menu.x + menu.w + 26 + k * 24, y, 8, k < it.seals);
       }
-      const C = currentChar(assets);
-      drawFrame(g, `${C.skey}p-special`, 7, 1040, 660, playerScale('p-special', C, 7) * 2.4 * menuFit(C));
+      drawMenuStand(g, currentChar(assets), 'p-special', 7, { x: 1040, y: 660, zoom: 2.4, left: 902, top: 168, right: W - 16 }); // 金の印（右端 892）と章の札（下端 158）に掛けない
     },
   };
 }
