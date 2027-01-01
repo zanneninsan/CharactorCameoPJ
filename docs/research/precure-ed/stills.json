@@ -1,0 +1,499 @@
+{
+  "measured": "2026-12-27",
+  "note": "記事の掲載図。放送素材の値ではない。番号は記事内を探す目印。",
+  "items": [
+    {
+      "source": "H13",
+      "filename": "2019.06.30_tuinkurupurikyuaED_01.jpg",
+      "subject": "横一列の5人",
+      "width": 800,
+      "height": 450,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 93,
+        "highPct": 8.8,
+        "edgePct": 18.9
+      },
+      "left": {
+        "p50": 42.3,
+        "highPct": 4.6,
+        "edgePct": 13.4
+      },
+      "middle": {
+        "p50": 93.4,
+        "highPct": 7.4,
+        "edgePct": 21.8
+      },
+      "right": {
+        "p50": 157.3,
+        "highPct": 16,
+        "edgePct": 18.6
+      }
+    },
+    {
+      "source": "H13",
+      "filename": "2019.06.30_tuinkurupurikyuaED_02.jpg",
+      "subject": "手で顔を囲む",
+      "width": 800,
+      "height": 450,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 82.9,
+        "highPct": 3.2,
+        "edgePct": 10.6
+      },
+      "left": {
+        "p50": 56.6,
+        "highPct": 3.4,
+        "edgePct": 6.6
+      },
+      "middle": {
+        "p50": 111.8,
+        "highPct": 2.6,
+        "edgePct": 13.9
+      },
+      "right": {
+        "p50": 52.5,
+        "highPct": 4,
+        "edgePct": 7.8
+      }
+    },
+    {
+      "source": "H13",
+      "filename": "2019.06.30_tuinkurupurikyuaED_03.jpg",
+      "subject": "同心円と大小",
+      "width": 800,
+      "height": 450,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 106.9,
+        "highPct": 12.6,
+        "edgePct": 21.4
+      },
+      "left": {
+        "p50": 83.4,
+        "highPct": 4,
+        "edgePct": 18
+      },
+      "middle": {
+        "p50": 107.2,
+        "highPct": 15.9,
+        "edgePct": 23.8
+      },
+      "right": {
+        "p50": 123.5,
+        "highPct": 14.7,
+        "edgePct": 20.1
+      }
+    },
+    {
+      "source": "H13",
+      "filename": "2019.06.30_tuinkurupurikyuaED_04.jpg",
+      "subject": "4面モニター",
+      "width": 800,
+      "height": 450,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 153.1,
+        "highPct": 5.7,
+        "edgePct": 21
+      },
+      "left": {
+        "p50": 141.1,
+        "highPct": 3.3,
+        "edgePct": 18.3
+      },
+      "middle": {
+        "p50": 157.4,
+        "highPct": 8.2,
+        "edgePct": 21.3
+      },
+      "right": {
+        "p50": 148.9,
+        "highPct": 2.8,
+        "edgePct": 23
+      }
+    },
+    {
+      "source": "H12",
+      "filename": "2018063001-1.jpg",
+      "subject": "二人と対角線",
+      "width": 640,
+      "height": 360,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 192.4,
+        "highPct": 18.6,
+        "edgePct": 16.3
+      },
+      "left": {
+        "p50": 169.1,
+        "highPct": 5.8,
+        "edgePct": 18
+      },
+      "middle": {
+        "p50": 207.7,
+        "highPct": 27.7,
+        "edgePct": 15.2
+      },
+      "right": {
+        "p50": 187.6,
+        "highPct": 13.1,
+        "edgePct": 16.8
+      }
+    },
+    {
+      "source": "H12",
+      "filename": "2018063002.jpg",
+      "subject": "階段状の群像",
+      "width": 640,
+      "height": 360,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 162.9,
+        "highPct": 3.8,
+        "edgePct": 24.2
+      },
+      "left": {
+        "p50": 148.1,
+        "highPct": 1.3,
+        "edgePct": 24.4
+      },
+      "middle": {
+        "p50": 175.1,
+        "highPct": 6.2,
+        "edgePct": 25.2
+      },
+      "right": {
+        "p50": 151.5,
+        "highPct": 1.6,
+        "edgePct": 22.2
+      }
+    },
+    {
+      "source": "H12",
+      "filename": "2018063003.jpg",
+      "subject": "斜めの光",
+      "width": 640,
+      "height": 360,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 168.1,
+        "highPct": 16,
+        "edgePct": 19.6
+      },
+      "left": {
+        "p50": 173.6,
+        "highPct": 18.2,
+        "edgePct": 27.3
+      },
+      "middle": {
+        "p50": 170.7,
+        "highPct": 16,
+        "edgePct": 15.9
+      },
+      "right": {
+        "p50": 159.9,
+        "highPct": 13.7,
+        "edgePct": 19.4
+      }
+    },
+    {
+      "source": "T09",
+      "filename": "335_AnimeCG_A01_a.jpg",
+      "subject": "導入の閉眼",
+      "width": 1000,
+      "height": 561,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 176.3,
+        "highPct": 8.8,
+        "edgePct": 10.1
+      },
+      "left": {
+        "p50": 162.8,
+        "highPct": 4.8,
+        "edgePct": 8.6
+      },
+      "middle": {
+        "p50": 183.6,
+        "highPct": 10.6,
+        "edgePct": 12.2
+      },
+      "right": {
+        "p50": 194.6,
+        "highPct": 9.3,
+        "edgePct": 7.5
+      }
+    },
+    {
+      "source": "T09",
+      "filename": "335_AnimeCG_A01_b.jpg",
+      "subject": "街路の3人",
+      "width": 1000,
+      "height": 559,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 159,
+        "highPct": 0.9,
+        "edgePct": 13
+      },
+      "left": {
+        "p50": 154.5,
+        "highPct": 1.1,
+        "edgePct": 13.6
+      },
+      "middle": {
+        "p50": 151.2,
+        "highPct": 0.9,
+        "edgePct": 12.6
+      },
+      "right": {
+        "p50": 170.1,
+        "highPct": 0.9,
+        "edgePct": 13.1
+      }
+    },
+    {
+      "source": "T09",
+      "filename": "335_AnimeCG_A02_a.jpg",
+      "subject": "机上の写真",
+      "width": 1000,
+      "height": 563,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 191.4,
+        "highPct": 11.9,
+        "edgePct": 16.2
+      },
+      "left": {
+        "p50": 175.3,
+        "highPct": 6.8,
+        "edgePct": 18.2
+      },
+      "middle": {
+        "p50": 191.3,
+        "highPct": 8.7,
+        "edgePct": 16
+      },
+      "right": {
+        "p50": 205.6,
+        "highPct": 23.5,
+        "edgePct": 14.4
+      }
+    },
+    {
+      "source": "T11",
+      "filename": "335_AnimeCG_C02_01.jpg",
+      "subject": "①顎に手",
+      "width": 1000,
+      "height": 562,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 243.5,
+        "highPct": 65.1,
+        "edgePct": 9.3
+      },
+      "left": {
+        "p50": 243.5,
+        "highPct": 80.4,
+        "edgePct": 3.5
+      },
+      "middle": {
+        "p50": 228.7,
+        "highPct": 48.8,
+        "edgePct": 15.4
+      },
+      "right": {
+        "p50": 243.5,
+        "highPct": 82.5,
+        "edgePct": 2.8
+      }
+    },
+    {
+      "source": "T11",
+      "filename": "335_AnimeCG_C02_02.jpg",
+      "subject": "②片手を出す",
+      "width": 1000,
+      "height": 562,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 243.5,
+        "highPct": 59.6,
+        "edgePct": 10.2
+      },
+      "left": {
+        "p50": 243.5,
+        "highPct": 68.7,
+        "edgePct": 5.1
+      },
+      "middle": {
+        "p50": 229.1,
+        "highPct": 49.3,
+        "edgePct": 16
+      },
+      "right": {
+        "p50": 243.5,
+        "highPct": 71,
+        "edgePct": 3.4
+      }
+    },
+    {
+      "source": "T11",
+      "filename": "335_AnimeCG_C02_03.jpg",
+      "subject": "③両手と疑問符",
+      "width": 1000,
+      "height": 563,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 242.4,
+        "highPct": 56.6,
+        "edgePct": 11.9
+      },
+      "left": {
+        "p50": 243.5,
+        "highPct": 73.9,
+        "edgePct": 8.4
+      },
+      "middle": {
+        "p50": 227.1,
+        "highPct": 44.3,
+        "edgePct": 17.5
+      },
+      "right": {
+        "p50": 243.5,
+        "highPct": 64.1,
+        "edgePct": 4.4
+      }
+    },
+    {
+      "source": "T11",
+      "filename": "3273e4c80e8aaf93679d26f6522659776606c612.jpg",
+      "subject": "④両腕を開く",
+      "width": 1000,
+      "height": 559,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 243.3,
+        "highPct": 60.3,
+        "edgePct": 10.6
+      },
+      "left": {
+        "p50": 243.5,
+        "highPct": 63.6,
+        "edgePct": 5.9
+      },
+      "middle": {
+        "p50": 233.2,
+        "highPct": 51.7,
+        "edgePct": 15.9
+      },
+      "right": {
+        "p50": 243.5,
+        "highPct": 74.1,
+        "edgePct": 4.7
+      }
+    },
+    {
+      "source": "H22",
+      "filename": "Meitantei_precure_ED_01.png",
+      "subject": "遊園地の4人",
+      "width": 1920,
+      "height": 1080,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 157.3,
+        "highPct": 6,
+        "edgePct": 14.1
+      },
+      "left": {
+        "p50": 131.9,
+        "highPct": 1.3,
+        "edgePct": 4.5
+      },
+      "middle": {
+        "p50": 168.9,
+        "highPct": 10.5,
+        "edgePct": 22.2
+      },
+      "right": {
+        "p50": 160.3,
+        "highPct": 1.6,
+        "edgePct": 7.2
+      }
+    },
+    {
+      "source": "H22",
+      "filename": "Meitantei_precure_ED_02.png",
+      "subject": "二人の頬と指",
+      "width": 1920,
+      "height": 1080,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 185.2,
+        "highPct": 13.4,
+        "edgePct": 12.6
+      },
+      "left": {
+        "p50": 173.5,
+        "highPct": 17.4,
+        "edgePct": 10.6
+      },
+      "middle": {
+        "p50": 194.8,
+        "highPct": 6.2,
+        "edgePct": 16.7
+      },
+      "right": {
+        "p50": 180.3,
+        "highPct": 23.8,
+        "edgePct": 6.4
+      }
+    },
+    {
+      "source": "H22",
+      "filename": "Meitantei_precure_ED_03.png",
+      "subject": "水面と妖精",
+      "width": 1920,
+      "height": 1080,
+      "sharp": "0.34.5",
+      "vips": "8.17.3",
+      "full": {
+        "p50": 168.2,
+        "highPct": 6.6,
+        "edgePct": 7.9
+      },
+      "left": {
+        "p50": 149.7,
+        "highPct": 5.3,
+        "edgePct": 5.3
+      },
+      "middle": {
+        "p50": 174,
+        "highPct": 9.3,
+        "edgePct": 9.6
+      },
+      "right": {
+        "p50": 171.3,
+        "highPct": 2.4,
+        "edgePct": 7.2
+      }
+    }
+  ]
+}
