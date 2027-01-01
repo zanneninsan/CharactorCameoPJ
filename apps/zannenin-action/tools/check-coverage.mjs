@@ -52,7 +52,6 @@ const ASK = {
   'tales-voice:fio': '小話の相づちは未収録。VOICE_LATER で字幕表示',
   'talk-voice:fio': 'うーぱの声は未収録。VOICE_LATER で字幕表示',
   'live-voice:fio': '対バンのエリセの声は未収録。LIVE_VOICE_LATER で字幕表示',
-  'home-voice:erise': '作者の側で9本を用意してもらえるか（こちらでは作らない）。届くまでは文だけ',
   'home-voice:oto': 'いるかの声を、誰の声にするか（作者と相談してから。docs/guests/oto.md）。それまでは文だけ',
   'home-voice:non': '声を付けるか（作る前に、ユーザーへ確かめる）。それまでは文だけ',
   'credit:zannenin': 'このゲームの作り手の活動名・リンクを、どこに、どう出すか（src/credits.js の owner）',

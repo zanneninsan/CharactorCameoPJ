@@ -504,6 +504,15 @@ VOICE_LINES.push(...TALK_LINES.map((l) => ({ ...l, when: `${{ upa: 'うーぱ戦
 // ホームでキャラを押したときのひとことの声（2026-12-27 追加）。id は、文の置き場所（src/home-lines.js の homeVoice）から決まる：<キャラ>_home_<何番め か start・ticket・done>。
 // line は画面の文（2行をつないだ物）と同じにする（tools/check-talk-voice.mjs が見る）。魔法少女も、残念院さんの声。張り上げず、落ち着いた調子で（仮）。
 const HOME_VOICE_LINES = [
+  { id: 'erise_home_1', line: 'おかえり！　ステージ袖で、ずっと待ってたよ！', tts: '[warmly] おかえり！ [cheerfully] ステージそでで、ずっと待ってたよ！', lv: 3, who: 'エリセ', read: 'おかえり すてーじそでで ずっとまってたよ', supplied: true },
+  { id: 'erise_home_2', line: 'マイクチェック、ワン、ツー。……うん、今日もいい音！', tts: '[playfully] マイクチェック、ワン、ツー。[short pause] うん、今日もいい音！', lv: 3, who: 'エリセ', read: 'まいくちぇっく わん つー うん きょうもいいおと', supplied: true },
+  { id: 'erise_home_3', line: 'セットリスト、どうする？一曲目は、きみが決めて！', tts: '[curious] セットリスト、どうする？ [cheerfully] 一曲目は、きみが決めて！', lv: 3, who: 'エリセ', read: 'せっとりすと どうする いっきょくめは きみがきめて', supplied: true },
+  { id: 'erise_home_4', line: '左手のマイク、準備よし。蹴りのキレも、ばっちりだよ！', tts: '[energetic] 左手のマイク、準備よし。蹴りのキレも、ばっちりだよ！', lv: 4, who: 'エリセ', read: 'ひだりてのまいく じゅんびよし けりのきれも ばっちりだよ', supplied: true },
+  { id: 'erise_home_5', line: '本番前の静けさって、好きだな。すぐ、にぎやかになるけどね！', tts: '[softly] 本番前の静けさって、好きだな。[playfully] すぐ、にぎやかになるけどね！', lv: 2, who: 'エリセ', read: 'ほんばんまえのしずけさって すきだな すぐ にぎやかになるけどね', supplied: true },
+  { id: 'erise_home_6', line: 'わっ、最前列だね！近い近い、うれしいけど！', tts: '[surprised] わっ、最前列だね！ [playfully] 近い近い、うれしいけど！', lv: 3, who: 'エリセ', read: 'わっ さいぜんれつだね ちかいちかい うれしいけど', supplied: true },
+  { id: 'erise_home_start', line: 'はじめまして、だね！デビュー戦は、右のカードから！', tts: '[warmly] はじめまして、だね！ [cheerfully] デビュー戦は、右のカードから！', lv: 3, who: 'エリセ', read: 'はじめまして だね でびゅーせんは みぎのかーどから', supplied: true },
+  { id: 'erise_home_ticket', line: 'チケット、あるよ！ガチャ、いっしょに回そう！', tts: '[excited] チケット、あるよ！ ガチャ、いっしょに回そう！', lv: 4, who: 'エリセ', read: 'ちけっと あるよ がちゃ いっしょにまわそう', supplied: true },
+  { id: 'erise_home_done', line: '全公演、おつかれさま！アンコール、行っちゃう？', tts: '[warmly] 全公演、おつかれさま！ [playfully] アンコール、行っちゃう？', lv: 3, who: 'エリセ', read: 'ぜんこうえん おつかれさま あんこーる いっちゃう', supplied: true },
   { id: 'zannenin_home_1', line: 'おかえりなさい。お茶が、ちょうど はいりましたの。', tts: '[calm] [warmly] おかえりなさい。お茶が、ちょうどはいりましたの。', lv: 2, who: '残念院さん', read: 'おかえりなさい おちゃがちょおどはいりましたの' },
   { id: 'zannenin_home_2', line: '急がなくても、海は逃げませんわ。……少しは、逃げますけれど。', tts: '[calm] [softly] 急がなくても、海は逃げませんわ。すこしは、逃げますけれど。', lv: 2, who: '残念院さん', read: 'いそがなくてもうみわにげませんわ すこしわにげますけれど' },
   { id: 'zannenin_home_3', line: 'きょうも一歩。それで、十分ですわ。', tts: '[calm] [warmly] きょうも、一歩。それで、じゅうぶんですわ。', lv: 2, who: '残念院さん', read: 'きょおもいっぽ それでじゅうぶんですわ' },

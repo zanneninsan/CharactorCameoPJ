@@ -124,11 +124,11 @@ export default async function run(errors) {
 
   // 5の2. ひとことの声：人が押したときだけ鳴る。つぎの1本だけを先に読む。続けて押すと、前の声を止める。声の無いキャラ・音量0では鳴らない。出るときに、止めて手放す
   { const a = app.audio, names = ['voice', 'voiceReady', 'voiceLeft', 'stopVoice', 'warmVoices', 'dropVoices'], real = names.map((n) => a[n]), vol = a.getVolume('voice');
-    let log = [], warm = [], drop = [], left = -9; const has = (n) => /^(zannenin|mahou)_home_/.test(n);
+    let log = [], warm = [], drop = [], left = -9; const has = (n) => /^(zannenin|mahou|erise)_home_/.test(n);
     Object.assign(a, { voice(n) { log.push(n); left = 4; return true; }, voiceReady: has, voiceLeft: () => left, stopVoice() { if (left > 0) log.push('止'); left = -9; }, warmVoices(l) { warm.push(...l); }, dropVoices(l) { drop.push(...l); } });
     a.setVolume('voice', 0.8);
     const into = (id) => { app.go('title'); save.data.char = id; log = []; warm = []; drop = []; left = -9; app.go('home'); tick(60); };
-    for (const id of ['zannenin', 'mahou']) {
+    for (const id of ['zannenin', 'mahou', 'erise']) {
       into(id); assert.deepEqual(log, [], `${id}：入っただけで声が鳴った`); assert.equal(warm.length, 1, `${id}：先に読むのは1本だけ（${warm}）`);
       const first = warm[0]; press('char'); tick(5); assert.deepEqual(log, [first], '先に読んだ声と、鳴った声がちがう'); assert.equal(first, voiceOfLine(id, home.line)); assert.ok(first.startsWith(`${id}_home_`));
       press('char'); tick(5); assert.deepEqual(log, [first, '止', voiceOfLine(id, home.line)], '続けて押しても、前の声が止まらない');
